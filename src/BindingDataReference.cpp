@@ -188,6 +188,36 @@ Status BindingDataReference::clone(OperationBudget& budget,BindingDataReference&
         return status==Status::Ok?make_root(std::move(copy),budget,out):status;
     }
 
+Status BindingDataReference::clear(ClearMode mode,MemberId id,OperationBudget& budget) noexcept {
+    ValueSelector path;
+    if(mode==ClearMode::Value){
+        View view{};
+        auto st=inspect(view);if(st!=Status::Ok)return st;
+        if(view.kind==Kind::Map || view.kind==Kind::Bitset || view.kind==Kind::Bitmask)
+            return Status::Unsupported;
+        st=make_selector(view,id,path,budget);if(st!=Status::Ok)return st;
+    }else if(id!=self_id)return Status::InvalidArgument;
+    if(auto* root=std::get_if<Root>(&owner_))return (*root)->clear(mode,path,budget);
+    if(auto* loan=std::get_if<Lease>(&owner_))return (*loan)->clear(mode,path,budget);
+    return Status::Precondition;
+}
+
+Status BindingDataReference::equals(const BindingDataReference& other,bool& out,OperationBudget& budget) const noexcept {
+    // 루트는 직접 비교한다. 유효 loan은 기존 독립 복제 권한으로 값을 읽는다.
+    const auto resolve=[&](const BindingDataReference& ref,NativeData& copy,const NativeData*& data){
+        if(const auto* root=std::get_if<Root>(&ref.owner_)){
+            data=root->get();return data?Status::Ok:Status::Precondition;
+        }
+        const auto* lease=std::get_if<Lease>(&ref.owner_);if(!lease)return Status::Precondition;
+        data=&copy;return (*lease)->clone(budget,copy);
+    };
+    NativeData a,b;
+    const NativeData *left=nullptr,*right=nullptr;
+    auto st=resolve(*this,a,left);if(st!=Status::Ok)return st;
+    st=resolve(other,b,right);if(st!=Status::Ok)return st;
+    return left->equals(*right,out,budget);
+}
+
 Status BindingDataReference::erase_optional(MemberId id,OperationBudget& budget) noexcept {
         ValueSelector path;const auto status=selector(id,path,budget);
         if(status!=Status::Ok) return status;

@@ -1,4 +1,5 @@
 #include <dds/xtypes/detail/NativeData.hpp>
+#include <dds/xtypes/detail/TypeEquality.hpp>
 
 namespace dds::xtypes::detail {
 
@@ -1507,7 +1508,15 @@ Status NativeData::equal_payload(const StorageState& left,const StorageState& ri
         try {
             const auto& a=*left.payload;const auto& b=*right.payload;
             const auto initial=budget.charge(1,1,0);if(initial!=Status::Ok) return initial;
-            if(!a.layout.model_type().same_snapshot(b.layout.model_type())) {out=false;return Status::Ok;}
+            const bool shared=a.layout.model_type().same_snapshot(b.layout.model_type());
+            if(!shared){
+                // 서로 다른 arena의 숫자 NodeId는 의미가 없다. 선언 및 metadata부터 비교한다.
+                ResolvedTypeComparison comparison(budget.remaining().steps,&budget);
+                bool equivalent=false;
+                try {equivalent=comparison.compare(a.layout.model_type(),b.layout.model_type());}
+                catch(const ValidationStepsExceeded&){return Status::BudgetExceeded;}
+                if(!equivalent){out=false;return Status::Ok;}
+            }
             bool equal=true;
             if(const auto* value=std::get_if<FixedScalarValue>(&a.value)) {
                 const auto* other=std::get_if<FixedScalarValue>(&b.value);
@@ -1549,7 +1558,7 @@ Status NativeData::equal_payload(const StorageState& left,const StorageState& ri
                 const auto* x=record_at(a,id);const auto* y=record_at(b,other_id);
                 if(!x || !y || x->depth>budget.remaining().depth || y->depth>budget.remaining().depth)
                     return !x || !y?Status::Error:Status::BudgetExceeded;
-                if(a.layout.state_->model_nodes[x->node]!=b.layout.state_->model_nodes[y->node])
+                if(shared && a.layout.state_->model_nodes[x->node]!=b.layout.state_->model_nodes[y->node])
                     return Status::Error;
                 if(bool(x->choice)!=bool(y->choice) || bool(x->bits)!=bool(y->bits) ||
                    bool(x->elements)!=bool(y->elements) || bool(x->text)!=bool(y->text) ||

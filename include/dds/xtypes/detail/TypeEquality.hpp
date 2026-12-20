@@ -11,7 +11,7 @@ namespace dds::xtypes::detail {
 // Retained order, explicit values and local policy are intentionally significant.
 class ResolvedTypeComparison final {
 public:
-    explicit ResolvedTypeComparison(std::size_t steps):remaining_(steps) {}
+    explicit ResolvedTypeComparison(std::size_t steps,OperationBudget* budget=nullptr):remaining_(steps),budget_(budget) {}
     bool compare(const TypeRef& a,const TypeRef& b) {
         seen_.clear();work_.clear();
         if (!enqueue(a,b)) return false;
@@ -39,12 +39,19 @@ private:
     };
     static Key key(const TypeRef& t) {return {t.arena().get(),t.metadata().get(),t.node()};}
     void debit(std::size_t n=1) {
+        if(budget_ && budget_->charge(n,0,0)!=Status::Ok)throw ValidationStepsExceeded("type comparison steps");
         debit_validation_steps(remaining_,n,"type comparison budget");
     }
     bool enqueue(const TypeRef& a,const TypeRef& b) {
         debit();
         if (!a || !b) return bool(a)==bool(b);
         if (a.same_snapshot(b)) return true;
+        if(budget_){
+            // 논리 비교 pair의 공간과 탐색 비용을 선차감한다. allocator 실측은 별도이다.
+            debit(binary_lookup_steps(seen_.size()));
+            if(budget_->charge(0,1,sizeof(std::pair<Key,Key>)+sizeof(std::pair<TypeRef,TypeRef>))!=Status::Ok)
+                throw ValidationStepsExceeded("type comparison storage");
+        }
         if (seen_.emplace(key(a),key(b)).second) work_.emplace_back(a,b);
         return true;
     }
@@ -237,6 +244,7 @@ private:
         },l);
     }
     std::size_t remaining_;
+    OperationBudget* budget_;
     std::set<std::pair<Key,Key>> seen_;
     std::vector<std::pair<TypeRef,TypeRef>> work_;
     const TypeUsageMetadata empty_usage_{};

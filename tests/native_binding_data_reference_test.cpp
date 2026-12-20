@@ -2,7 +2,31 @@
 #include "allocation_failure_fixture.hpp"
 #include <cstdlib>
 using namespace dds::xtypes::detail;
+static void independent_values(){
+    OperationBudget budget({100000,100000,64,1024*1024});
+    const auto make=[&](NodeId scalar,BindingDataReference& out){
+        TypeArenaBuilder b({{2,2},1000});b.reserve_node();b.reserve_node();
+        b.define_node(scalar,PrimitiveSpec{Kind::Float128});
+        b.define_node(1-scalar,StructSpec{"Independent",AggregateExt::Final,{},{{9,"amount",scalar}}});
+        check(BindingDataReference::create(TypeRef(b.freeze(),1-scalar),{2,0,0,65536},budget,out)==Status::Ok);
+    };
+    BindingDataReference a,b;
+    make(0,a);make(1,b);
+    bool equal=false;
+    check(a.equals(b,equal,budget)==Status::Ok && equal);
+    Binary128 one{};one.bits[0]=0x3f;one.bits[1]=0xff;
+    check(binding_write(a,9,one,budget)==Status::Ok);
+    Binary128 copy{};
+    check(binding_read(a,9,copy,budget)==Status::Ok && copy.bits==one.bits);
+    check(a.equals(b,equal,budget)==Status::Ok && !equal);
+    OperationBudget denied({1,1,1,0});
+    check(a.equals(b,equal,denied)==Status::BudgetExceeded && !equal);
+    check(a.clear(ClearMode::Value,9,budget)==Status::Ok);
+    check(a.equals(b,equal,budget)==Status::Ok && equal);
+}
+
 int main(){
+    independent_values();
     TypeArenaBuilder b({{4,8},1000});
     for(unsigned i=0;i<4;++i)b.reserve_node();
     b.define_node(0,PrimitiveSpec{Kind::Int32});

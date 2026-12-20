@@ -29,6 +29,22 @@ public:
         // Reuse the budget-aware owning type projection used by TypeProvider.
         return DynamicType::reflect_model(std::move(type),&budget);
     }
+    bool equals(const DynamicData& other) const {
+        Budget budget(options_.work);bool equal=false;
+        require(ref_.equals(other.ref_,equal,budget));return equal;
+    }
+    void clear_all_values() const {
+        Budget budget(options_.work);
+        require(ref_.clear(dds::xtypes::detail::ClearMode::All,NativeDataRef::self_id,budget));
+    }
+    void clear_nonkey_values() const {
+        Budget budget(options_.work);
+        require(ref_.clear(dds::xtypes::detail::ClearMode::NonKey,NativeDataRef::self_id,budget));
+    }
+    void clear_value(std::uint32_t id) const {
+        Budget budget(options_.work);
+        require(ref_.clear(dds::xtypes::detail::ClearMode::Value,id,budget),Operation::MemberLookup);
+    }
     std::uint32_t member_id(const std::string& name) const {
         Budget budget(options_.work);std::uint32_t id=0;require(ref_.member_by_name(name,id,budget),Operation::MemberLookup);return id;
     }

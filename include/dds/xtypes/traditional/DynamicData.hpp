@@ -52,6 +52,8 @@ public:
     XTYPES_TR_VALUE(uint64,std::uint64_t,UInt64)
     XTYPES_TR_VALUE(float32,float,Float32)
     XTYPES_TR_VALUE(float64,double,Float64)
+    // canonical binary128의 명시적 preview. long double ABI는 후속이다.
+    XTYPES_TR_VALUE(float128,native::Binary128,Float128)
     XTYPES_TR_VALUE(char8,char,Char8)
     XTYPES_TR_VALUE(char16,char16_t,Char16)
 #undef XTYPES_TR_VALUE
@@ -76,6 +78,7 @@ public:
     XTYPES_TR_VALUES(uint64,std::uint64_t,UInt64)
     XTYPES_TR_VALUES(float32,float,Float32)
     XTYPES_TR_VALUES(float64,double,Float64)
+    XTYPES_TR_VALUES(float128,native::Binary128,Float128)
     XTYPES_TR_VALUES(char8,char,Char8)
     XTYPES_TR_VALUES(char16,char16_t,Char16)
     XTYPES_TR_VALUES(string,std::string,String8)
@@ -102,6 +105,30 @@ public:
         return preview_detail::boundary([&]{
             return preview_detail::project_member_descriptor(bc::DynamicTypeMember(*view),out);
         });
+    }
+    DynamicTypeRef get_type() const {
+        native::OperationBudget budget(options_.work);
+        native::TypeRef type;require(ref_.view_type(type));
+        require(budget.charge(1,1,sizeof(DynamicType)+sizeof(bc::DynamicType)));
+        try {return preview_detail::Access::wrap_model(std::move(type));}
+        catch(const std::bad_alloc&){throw preview_detail::StatusError(RETCODE_OUT_OF_RESOURCES);}
+    }
+    bool equals(const DynamicDataRef& other) const {
+        if(!other)return false;
+        native::OperationBudget budget(options_.work);bool equal=false;
+        require(ref_.equals(other->ref_,equal,budget));return equal;
+    }
+    ReturnCode_t clear_all_values() noexcept {
+        native::OperationBudget budget(options_.work);
+        return code(ref_.clear(native::ClearMode::All,native::BindingDataReference::self_id,budget));
+    }
+    ReturnCode_t clear_nonkey_values() noexcept {
+        native::OperationBudget budget(options_.work);
+        return code(ref_.clear(native::ClearMode::NonKey,native::BindingDataReference::self_id,budget));
+    }
+    ReturnCode_t clear_value(MemberId id) noexcept {
+        native::OperationBudget budget(options_.work);
+        return code(ref_.clear(native::ClearMode::Value,id,budget));
     }
     MemberId get_member_id_by_name(const ObjectName& name) const {
         native::OperationBudget budget(options_.work);MemberId id{};

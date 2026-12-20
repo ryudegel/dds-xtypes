@@ -542,7 +542,7 @@ private:
             const T value=input[i];
             if constexpr(std::is_same_v<T,char>) return {K,std::uint64_t{static_cast<unsigned char>(value)}};
             else if constexpr(std::is_same_v<T,char16_t>) return {K,std::uint64_t{value}};
-            else if constexpr(std::is_same_v<T,bool> || std::is_floating_point_v<T>) return {K,value};
+            else if constexpr(std::is_same_v<T,bool> || std::is_floating_point_v<T> || std::is_same_v<T,Binary128>) return {K,value};
             else if constexpr(std::is_signed_v<T>) return {K,static_cast<std::int64_t>(value)};
             else return {K,static_cast<std::uint64_t>(value)};
         },budget);

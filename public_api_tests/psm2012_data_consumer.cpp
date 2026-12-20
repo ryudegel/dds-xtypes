@@ -14,6 +14,13 @@ int main(){
     auto copy=data.clone();copy.value<std::int32_t>(0,99);
     check(data.value<std::int32_t>(0)==17);
     check(data.type().kind()==seq.kind());
+    check(!data.equals(copy));
+    copy.value<std::int32_t>(0,17);
+    check(data.equals(copy));
+    copy.clear_value(0);
+    check(copy.value<std::int32_t>(0)==0 && data.value<std::int32_t>(0)==17);
+    copy.clear_all_values();
+    check(copy.item_count()==0);
     // Modern value<T>의 owning vector 경로와 기존 scalar 원소 접근의 일치.
     const std::vector<std::int32_t> input{1,2,3};
     data.value(DynamicData::collection_self_id,input);

@@ -35,6 +35,11 @@ int main(){
     check(data->get_item_count()==1 && data->get_member_id_at_index(0)==MEMBER_ID_INVALID);
     auto copy=data->clone();check(copy->set_int32_value(MEMBER_ID_INVALID,8)==RETCODE_OK);
     check(data->get_int32_value(v,MEMBER_ID_INVALID)==RETCODE_OK && v==17);
+    check(!data->equals(copy));
+    check(copy->set_int32_value(MEMBER_ID_INVALID,17)==RETCODE_OK && data->equals(copy));
+    check(bool(copy->get_type()));
+    check(copy->clear_value(MEMBER_ID_INVALID)==RETCODE_OK);
+    check(copy->get_int32_value(v,MEMBER_ID_INVALID)==RETCODE_OK && v==0);
     // preview sequence의 bulk 접근, 80KB, 범위 실패 및 다른 Kind의 빈 입력.
     const auto seq=f->create_sequence_type(f->get_primitive_type(TK_INT32),20000)->build();
     check(DynamicData::create(seq,data)==RETCODE_OK);

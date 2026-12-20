@@ -27,6 +27,7 @@ XTYPES_DATA_TRAIT(std::int64_t,Int64)
 XTYPES_DATA_TRAIT(std::uint64_t,UInt64)
 XTYPES_DATA_TRAIT(float,Float32)
 XTYPES_DATA_TRAIT(double,Float64)
+XTYPES_DATA_TRAIT(Binary128,Float128)
 XTYPES_DATA_TRAIT(char,Char8)
 XTYPES_DATA_TRAIT(char16_t,Char16)
 XTYPES_DATA_TRAIT(std::string,String8)
@@ -101,7 +102,7 @@ public:
             return std::get<Lease>(owner_)->read({},out,budget);
         }
         if(budget.remaining().depth<1) return Status::BudgetExceeded;
-        if(view.kind!=Kind::Structure)
+        if(view.kind!=Kind::Structure && view.kind!=Kind::Union)
             return NativeData::read_collection_element(*view.payload,view.id,id,out,budget);
         const auto* record=NativeData::record_at(*view.payload,view.id);
         if(!record) return Status::Error;
@@ -124,7 +125,7 @@ public:
         if(state->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
         if(budget.remaining().depth<1) return Status::BudgetExceeded;
         auto& payload=*state->payload;
-        if(view.kind==Kind::Structure) {
+        if(view.kind==Kind::Structure || view.kind==Kind::Union) {
             auto* record=NativeData::record_at(payload,view.id);
             if(!record) return Status::Error;
             std::size_t slot=0;
@@ -220,6 +221,8 @@ public:
     Status write_complex_copy(MemberId id,const BindingDataReference& source,OperationBudget& budget) noexcept;
     Status clone(OperationBudget& budget,BindingDataReference& out) const noexcept;
     // 표준 required clear/append 정책과 구분한 명시적 preview extension.
+    Status clear(ClearMode mode,MemberId id,OperationBudget& budget) noexcept;
+    Status equals(const BindingDataReference& other,bool& out,OperationBudget& budget) const noexcept;
     Status erase_optional(MemberId id,OperationBudget& budget) noexcept;
     Status resize(std::size_t count,OperationBudget& budget) noexcept;
 private:
@@ -246,7 +249,7 @@ private:
     }
     // 단일 scalar API의 기존 ID admission을 owning selector 없이 수행한다.
     static bool scalar_member_view(Kind kind) noexcept {
-        return kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence;
+        return kind==Kind::Structure || kind==Kind::Union || kind==Kind::Array || kind==Kind::Sequence;
     }
     // owning selector는 실제 SelectorStep 저장 바이트도 한 번에 차감한다.
     static Status validate_scalar_id(const View& view,MemberId id,OperationBudget& budget,
@@ -256,7 +259,7 @@ private:
         if(id==self_id) return Status::InvalidArgument;
         const auto status=budget.charge(1,1,selector_bytes);
         if(status!=Status::Ok) return status;
-        if(view.kind!=Kind::Structure) {
+        if(view.kind!=Kind::Structure && view.kind!=Kind::Union) {
             const auto count=NativeData::collection_size(*view.payload,view.id);
             if(!count || id>=*count) return Status::NotFound;
         }
@@ -300,7 +303,7 @@ private:
         const auto status=validate_scalar_id(view,id,budget,sizeof(SelectorStep));
         if(status!=Status::Ok || !scalar_member_view(view.kind)) return status;
         try {
-            if(view.kind==Kind::Structure) out.path.emplace_back(MemberSelector{id});
+            if(view.kind==Kind::Structure || view.kind==Kind::Union) out.path.emplace_back(MemberSelector{id});
             else out.path.emplace_back(IndexSelector{id});
             return Status::Ok;
         } catch(const std::bad_alloc&) {return Status::NoMemory;}
@@ -318,7 +321,7 @@ Status binding_read(const BindingDataReference& ref,MemberId id,T& out,Operation
     try {
         if constexpr(std::is_same_v<T,char> || std::is_same_v<T,char16_t>)
             out=static_cast<T>(std::get<std::uint64_t>(value.scalar));
-        else if constexpr(std::is_same_v<T,bool> || std::is_floating_point_v<T>) out=std::get<T>(value.scalar);
+        else if constexpr(std::is_same_v<T,bool> || std::is_floating_point_v<T> || std::is_same_v<T,Binary128>) out=std::get<T>(value.scalar);
         else if constexpr(std::is_integral_v<T>) {
             using V=std::conditional_t<std::is_signed_v<T>,std::int64_t,std::uint64_t>;
             out=static_cast<T>(std::get<V>(value.scalar));
@@ -332,7 +335,7 @@ Status binding_write(BindingDataReference& ref,MemberId id,const T& input,Operat
         ValueInput value{K,false};
         if constexpr(std::is_same_v<T,char>) value.scalar=std::uint64_t{static_cast<unsigned char>(input)};
         else if constexpr(std::is_same_v<T,char16_t>) value.scalar=std::uint64_t{input};
-        else if constexpr(std::is_same_v<T,bool> || std::is_floating_point_v<T>) value.scalar=input;
+        else if constexpr(std::is_same_v<T,bool> || std::is_floating_point_v<T> || std::is_same_v<T,Binary128>) value.scalar=input;
         else if constexpr(std::is_integral_v<T>) {
             using V=std::conditional_t<std::is_signed_v<T>,std::int64_t,std::uint64_t>;
             value.scalar=static_cast<V>(input);
