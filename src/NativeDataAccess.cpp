@@ -1034,6 +1034,24 @@ void StagedWrite::abort() noexcept {
         phase_=Phase::Aborted;
     }
 
+Status StagedWrite::reset_map_for_conversion(std::uint64_t instance,OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        const auto status=NativeData::clear_map(*control_->staged_payload,instance,budget);
+        if(status!=Status::Ok)control_->stage_poisoned=true;
+        return status;
+    }
+
+Status StagedWrite::reset_text_element(std::uint64_t instance,std::size_t index,OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        auto& payload=*control_->staged_payload;
+        auto* record=NativeData::record_at(payload,instance);
+        if(!record || !record->text)return Status::InvalidArgument;
+        try {return NativeData::clear_text_element(payload,*record,index,budget);}
+        catch(const std::length_error&){return Status::LimitExceeded;}
+        catch(const std::bad_alloc&){return Status::NoMemory;}
+        catch(...){return Status::Error;}
+    }
+
 Status StagedWrite::reset_map_for_decode(std::uint64_t instance,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Decode) return Status::Precondition;
         const auto status=NativeData::clear_map(*control_->staged_payload,instance,budget);
@@ -1124,7 +1142,7 @@ Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& out,
                                       std::optional<std::size_t> replacement_count,
                                       const ValueInput* replacement_leaf,bool exact_aggregate) noexcept {
     if(!available(state_) || out.control_) return Status::Precondition;
-    if((replacement_count || replacement_leaf || exact_aggregate) && !decode) return Status::InvalidArgument;
+    if((replacement_leaf || exact_aggregate) && !decode) return Status::InvalidArgument;
     if(!expected || expected.state_!=state_->payload->layout.state_) return Status::InvalidArgument;
     if(state_->next_serial==(std::numeric_limits<std::uint64_t>::max)() ||
        state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;

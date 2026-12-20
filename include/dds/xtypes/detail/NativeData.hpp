@@ -254,6 +254,7 @@ private:
     friend class ConstBoundAccess;
     friend class LoanLease;
     friend class StagedWrite;
+    friend class NativeConversion;
     friend class DynamicDecoder;
     Status begin_decode(const ValueLayout&,StagedWrite&,OperationBudget&) noexcept;
     // 완전 교체 primitive root decode만 count를 전달한다. 일반 Edit/Graph는 복제 경로 유지.
@@ -1399,6 +1400,8 @@ public:
     Status clear_structure_child(std::uint64_t parent,LayoutAddress address,std::uint32_t expected_node,
                                  OperationBudget& budget) noexcept;
 
+    Status reset_map_for_conversion(std::uint64_t instance,OperationBudget& budget) noexcept;
+    Status reset_text_element(std::uint64_t instance,std::size_t index,OperationBudget& budget) noexcept;
     Status prepare_collection(std::uint64_t instance,std::size_t count,OperationBudget& budget) noexcept;
     // 미발행 compound map entry를 준비한다. 실패한 stage는 발행 금지.
     Status prepare_map_entry(std::uint64_t instance,const MapKey& key,std::uint64_t& out,

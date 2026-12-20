@@ -612,21 +612,23 @@ static void exact_receive_nested_reader_only_scalar(){
     check(output.read(shared,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==17);
 }
 // AR-P0-02: 중첩 문자열의 길이 정책과 USE_DEFAULT의 optional 부재를 검증한다.
-static void exact_receive_nested_text(){
+static void exact_receive_nested_text(bool deep=false){
     struct Case {std::uint32_t bound;TryConstruct policy;bool optional;};
     const Case cases[]{{8,TryConstruct::Discard,false},{2,TryConstruct::Discard,false},
         {2,TryConstruct::Trim,false},{2,TryConstruct::UseDefault,false},{2,TryConstruct::UseDefault,true}};
     for(auto kind:{Kind::String8,Kind::String16})
     for(const auto& [bound,policy,optional]:cases){
-        TypeArenaBuilder b({{6,6},1000});
-        for(unsigned i=0;i<6;++i)b.reserve_node();
+        TypeArenaBuilder b({{8,10},1000});
+        for(unsigned i=0;i<8;++i)b.reserve_node();
         b.define_node(0,StringSpec{kind,4});
         b.define_node(1,StringSpec{kind,bound});
         b.define_node(2,StructSpec{"WriterChild",AggregateExt::Mutable,{},{{7,"text",0,false,optional}}});
         b.define_node(3,StructSpec{"ReaderChild",AggregateExt::Mutable,{},
             {{7,"text",1,false,optional,false,false,policy}}});
-        b.define_node(4,StructSpec{"Writer",AggregateExt::Final,{},{{2,"child",2}}});
-        b.define_node(5,StructSpec{"Reader",AggregateExt::Final,{},{{2,"child",3}}});
+        b.define_node(6,StructSpec{"WriterMiddle",AggregateExt::Mutable,{},{{6,"inner",2}}});
+        b.define_node(7,StructSpec{"ReaderMiddle",AggregateExt::Mutable,{},{{6,"inner",3}}});
+        b.define_node(4,StructSpec{"Writer",AggregateExt::Final,{},{{2,"child",deep?6u:2u}}});
+        b.define_node(5,StructSpec{"Reader",AggregateExt::Final,{},{{2,"child",deep?7u:3u}}});
         const auto arena=b.freeze();
         OperationBudget budget({200000,200000,64,8*1024*1024});
         const BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,65536,100,dds::cdr::CdrVersion::XCDR2};
@@ -640,7 +642,7 @@ static void exact_receive_nested_text(){
         NativeData input,output;
         check(writer.create_sample(budget,input)==Status::Ok);
         check(NativeData::create(reader,{},options.limits,budget,output)==Status::Ok);
-        const auto path=nested(2,7);
+        const auto path=deep?ValueSelector{{MemberSelector{2},MemberSelector{6},MemberSelector{7}}}:nested(2,7);
         const ValueInput source{kind,kind==Kind::String8?ScalarValue{std::string("A\xc2\xb5" "Z")}:
             ScalarValue{std::u16string(u"A\U0001F642Z")}};
         const ValueInput previous{kind,kind==Kind::String8?ScalarValue{std::string("Q")}:
@@ -674,6 +676,7 @@ static void exact_receive_nested_text(){
 }
 int main(){
     exact_receive_nested_text();
+    exact_receive_nested_text(true);
     exact_receive_nested_reader_only_scalar();
     exact_receive_nested_optional_scalar();
     exact_receive_nested_writer_extra();

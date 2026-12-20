@@ -16,7 +16,90 @@ std::int64_t read_int(const NativeData& data,OperationBudget& budget) {
     return std::get<std::int64_t>(result.scalar);
 }
 }
+static void sequence_policy_conversion(){
+    for(auto policy:{TryConstruct::Discard,TryConstruct::Trim,TryConstruct::UseDefault}){
+        auto budget=enough();
+        TypeArenaBuilder b({{5,6},1000});for(unsigned i=0;i<5;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,SequenceSpec{0,4});
+        b.define_node(2,SequenceSpec{0,2});
+        b.define_node(3,StructSpec{"WriterSeq",AggregateExt::Final,{},{{1,"items",1}}});
+        b.define_node(4,StructSpec{"ReaderSeq",AggregateExt::Final,{},{{1,"items",2,false,false,false,false,policy}}});
+        const auto arena=b.freeze();
+        ValueLayout w,r;
+        check(ValueLayout::compile(TypeRef(arena,3),budget,w)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(arena,4),budget,r)==Status::Ok);
+        const DataAccessLimits quota{4,0,0,65536};
+        NativeData from,to;
+        check(NativeData::create(w,{},quota,budget,from)==Status::Ok);
+        check(NativeData::create(r,{},quota,budget,to)==Status::Ok);
+        const ValueSelector items{{MemberSelector{1}}};
+        const ValueSelector first{{MemberSelector{1},IndexSelector{0}}};
+        check(from.resize(items,3,budget)==Status::Ok);
+        check(to.resize(items,1,budget)==Status::Ok);
+        check(from.write(first,{Kind::Int32,std::int64_t{42}},budget)==Status::Ok);
+        check(to.write(first,{Kind::Int32,std::int64_t{9}},budget)==Status::Ok);
+        NativeConversionPlan plan;
+        check(NativeConversionPlan::make(r,w,budget,plan)==Status::Ok);
+        check(NativeConversion::execute(plan,to,from,budget)==
+              (policy==TryConstruct::Discard?Status::LimitExceeded:Status::Ok));
+        std::size_t count=0;
+        check(to.item_count(items,count,budget)==Status::Ok);
+        check(count==(policy==TryConstruct::Discard?1u:policy==TryConstruct::Trim?2u:0u));
+        if(count){
+            ValueInput value{};
+            check(to.read(first,value,budget)==Status::Ok &&
+                std::get<std::int64_t>(value.scalar)==(policy==TryConstruct::Discard?9:42));
+        }
+    }
+}
+
+static void collection_conversion(){
+    auto budget=enough();
+    TypeArenaBuilder b({{6,10},1000});for(unsigned i=0;i<6;++i)b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    b.define_node(1,SequenceSpec{0,4});
+    b.define_node(2,MapSpec{0,0,4});
+    b.define_node(3,ArraySpec{0,{2}});
+    b.define_node(4,BitsetSpec{"NativeFlags",16,{{"field",6,5,Kind::UInt16}}});
+    b.define_node(5,SequenceSpec{0,2});
+    const auto arena=b.freeze();
+    const DataAccessLimits quota{8,0,0,65536};
+    const ValueInput number{Kind::Int32,std::int64_t{27}};
+    for(NodeId id:{1u,2u,3u,4u}){
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(arena,id),budget,layout)==Status::Ok);
+        NativeData from,to;
+        check(NativeData::create(layout,{},quota,budget,from)==Status::Ok);
+        check(NativeData::create(layout,{},quota,budget,to)==Status::Ok);
+        if(id==1 || id==3){
+            if(id==1)check(from.resize({},3,budget)==Status::Ok);
+            check(from.write(ValueSelector{{IndexSelector{1}}},number,budget)==Status::Ok);
+        }else if(id==2){
+            check(from.insert_map({},{Kind::Int32,std::int64_t{3}},number,budget)==Status::Ok);
+            check(to.insert_map({},{Kind::Int32,std::int64_t{4}},number,budget)==Status::Ok);
+        }else check(from.write_bitfield({},6,{Kind::UInt16,std::uint64_t{29}},budget)==Status::Ok);
+        NativeConversionPlan plan;
+        check(NativeConversionPlan::make(layout,layout,budget,plan)==Status::Ok);
+        check(NativeConversion::execute(plan,to,from,budget)==Status::Ok);
+        bool equal=false;
+        check(to.equals(from,equal,budget)==Status::Ok && equal);
+        if(id==1){
+            ValueLayout narrow;
+            check(ValueLayout::compile(TypeRef(arena,5),budget,narrow)==Status::Ok);
+            NativeData result;
+            check(NativeData::create(narrow,{},quota,budget,result)==Status::Ok);
+            check(NativeConversionPlan::make(narrow,layout,budget,plan)==Status::Ok);
+            check(NativeConversion::execute(plan,result,from,budget)==Status::LimitExceeded);
+            std::size_t count=1;
+            check(result.item_count({},count,budget)==Status::Ok && count==0);
+        }
+    }
+}
+
 int main() {
+    collection_conversion();
+    sequence_policy_conversion();
     // RFA-003a: 전용 Int32 Union 표본의 의미를 공통 NativeData에서 검증한다.
     // 동일 branch 전환, 실패 시 값/활성 branch/revision 보존 및 Unknown default를 확인한다.
     {
@@ -267,13 +350,13 @@ int main() {
         const auto source_layout=layout(8,TryConstruct::Discard);
         const ValueSelector number{{MemberSelector{1}}},text{{MemberSelector{2}}};
         NativeData source;
-        check(NativeData::create(source_layout,{},limits,budget,source)==Status::Ok);
+        check(NativeData::create(source_layout,{},{1,0,0,65536},budget,source)==Status::Ok);
         check(source.write(number,{Kind::Int32,std::int64_t{9}},budget)==Status::Ok);
         check(source.write(text,{Kind::String8,std::string("a\xc3\xa9x")},budget)==Status::Ok);
         for(const auto policy:{TryConstruct::Discard,TryConstruct::Trim,TryConstruct::UseDefault}){
             const auto target_layout=layout(2,policy);
             NativeData target;
-            check(NativeData::create(target_layout,{},limits,budget,target)==Status::Ok);
+            check(NativeData::create(target_layout,{},{1,0,0,65536},budget,target)==Status::Ok);
             check(target.write(number,{Kind::Int32,std::int64_t{1}},budget)==Status::Ok);
             check(target.write(text,{Kind::String8,std::string("ok")},budget)==Status::Ok);
             NativeConversionPlan plan;
@@ -316,8 +399,8 @@ int main() {
         NativeConversionPlan plan;
         check(NativeConversionPlan::make(mutable_target,mutable_source,work,plan)==Status::Ok);
         NativeData from,to;
-        check(NativeData::create(mutable_source,{},limits,work,from)==Status::Ok);
-        check(NativeData::create(mutable_target,{},limits,work,to)==Status::Ok);
+        check(NativeData::create(mutable_source,{},{1,0,0,65536},work,from)==Status::Ok);
+        check(NativeData::create(mutable_target,{},{1,0,0,65536},work,to)==Status::Ok);
         const ValueSelector a{{MemberSelector{11}}},b{{MemberSelector{22}}},local{{MemberSelector{44}}};
         check(from.write(a,{Kind::Int32,std::int64_t{111}},work)==Status::Ok);
         check(from.write(b,{Kind::Int32,std::int64_t{222}},work)==Status::Ok);
@@ -343,7 +426,7 @@ int main() {
         ConstBoundAccess before;
         check(to.bind_read(mutable_target,before)==Status::Ok);
         NativeData foreign;
-        check(NativeData::create(other_set,{},limits,work,foreign)==Status::Ok);
+        check(NativeData::create(other_set,{},{1,0,0,65536},work,foreign)==Status::Ok);
         check(NativeConversion::execute(plan,to,foreign,work)==Status::InvalidArgument);
         LayoutAddress address{};
         check(mutable_target.resolve_declared(11,address)==Status::Ok);

@@ -34,54 +34,140 @@ Status apply_conversion_text_policy(const NativeConversionPlan::Step& step,Value
     return Status::Ok;
 }
 
-Status copy_structure_child(const NativeConversionPlan::Step& step,const ConstBoundAccess& read,
-                            StagedWrite& stage,OperationBudget& budget) {
-    if(!step.target)return Status::Error;
-    const DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
-    std::optional<ConstBoundAccess::ChildLocation> source;
-    if(step.source){
-        const auto st=read.resolve_child_location(1,*step.source,source,budget);if(st!=Status::Ok)return st;
-    }
-    // writer 선언에 없거나 sample에서 생략된 optional은 이전 reader 인스턴스를 지운다.
-    if(!source){
-        if(!step.optional)return Status::Error;
-        return stage.clear_structure_child(1,*step.target,step.target_node,budget);
-    }
-    if(source->node!=step.source_node)return Status::Error;
-    std::uint64_t target=0;
-    // present optional만 같은 reader stage/account에서 신규 자식을 만들 수 있다.
-    auto st=stage.prepare_structure_child(1,*step.target,step.target_node,target,budget,step.optional);
-    if(st!=Status::Ok)return st;
-    for(const auto& field:step.children){
-        if(!field.target)return Status::Error;
-        if(field.action==NativeConversionPlan::Action::DefaultMissing){
-            if(!field.optional || field.source)return Status::Error;
-            // 중첩 reader 전용 optional 기본형은 같은 자식 stage에서 부재로 바꾼다.
-            st=stage.clear_optional(target,*field.target,budget);if(st!=Status::Ok)return st;
-            continue;
+using Step=NativeConversionPlan::Step;
+using Action=NativeConversionPlan::Action;
+
+Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
+                    const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget);
+
+Status copy_union(const Step& step,std::uint64_t from,std::uint64_t to,
+                  const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget) {
+    ValueInput disc{};
+    auto st=read.union_discriminator(from,disc,budget);if(st!=Status::Ok)return st;
+    std::optional<MemberId> active;
+    st=read.union_active_member(from,active,budget);if(st!=Status::Ok)return st;
+    if(!active)return stage.select_union(to,disc,budget);
+    for(const auto& branch:step.children){
+        st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+        if(branch.member!=active)continue;
+        if(!branch.source)return Status::Error;
+        ValueInput value{};
+        st=read.read_union_scalar(from,*branch.source,value,budget);if(st!=Status::Ok)return st;
+        if(value.kind!=branch.kind)return Status::Error;
+        bool reset=false;
+        st=apply_conversion_text_policy(branch,value,budget,reset);if(st!=Status::Ok)return st;
+        if(reset){
+            st=stage.select_union(to,disc,budget);if(st!=Status::Ok)return st;
+            return stage.clear_member_value(to,*active,budget);
         }
-        if(!field.source || (field.action!=NativeConversionPlan::Action::Copy &&
-                            field.action!=NativeConversionPlan::Action::CheckStringLength))return Status::Error;
-        if(field.optional){
-            // optional 기본형은 자식의 실제 슬롯에서 부재와 값을 구분한다.
-            bool present=false;
-            st=read.slot_present(source->instance,*field.source,present,budget);if(st!=Status::Ok)return st;
-            if(!present){
-                st=stage.clear_optional(target,*field.target,budget);if(st!=Status::Ok)return st;
-                continue;
-            }
+        return stage.write_union_branch(to,*active,disc,value,budget);
+    }
+    return Status::Error;
+}
+
+Status copy_collection(const Step& step,std::uint64_t from,std::uint64_t to,
+                       std::size_t count,const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget) {
+    const bool map=step.kind==Kind::Map;
+    auto st=map?stage.reset_map_for_conversion(to,budget):stage.prepare_collection(to,count,budget);
+    if(st!=Status::Ok)return st;
+    const auto& element=step.children.back();
+    for(std::size_t i=0;i<count;++i){
+        MapKey key{};
+        if(element.action==Action::Structure){
+            std::uint64_t src=0,dst=0;
+            st=map?read.map_entry(from,i,key,src,budget):read.collection_child(from,i,src,budget);
+            if(st!=Status::Ok)return st;
+            if(map && key.kind!=step.children.front().kind)return Status::Error;
+            st=map?stage.prepare_map_entry(to,key,dst,budget):stage.collection_child(to,i,dst,budget);
+            if(st!=Status::Ok)return st;
+            st=execute_step(element,src,dst,read,stage,budget);if(st!=Status::Ok)return st;
+            continue;
         }
         ValueInput value{};
-        st=read.read_slot(source->instance,*field.source,value,budget);if(st!=Status::Ok)return st;
-        if(value.kind!=field.kind)return Status::Error;
-        bool use_default=false;
-        st=apply_conversion_text_policy(field,value,budget,use_default);if(st!=Status::Ok)return st;
-        if(use_default){
-            if(!field.member || field.key)return Status::Unsupported;
-            st=stage.clear_member_value(target,*field.member,budget);if(st!=Status::Ok)return st;
-            continue;
+        st=map?read.map_scalar_entry(from,i,key,value,budget):read.collection_value(from,i,value,budget);
+        if(st!=Status::Ok)return st;
+        if(value.kind!=element.kind || (map && key.kind!=step.children.front().kind))return Status::Error;
+        bool reset=false;
+        st=apply_conversion_text_policy(element,value,budget,reset);if(st!=Status::Ok)return st;
+        if(reset){
+            if(map)return Status::Unsupported;
+            st=stage.reset_text_element(to,i,budget);
+        }else st=map?stage.write_map_scalar(to,key,value,budget):stage.write_collection_value(to,i,value,budget);
+        if(st!=Status::Ok)return st;
+    }
+    return Status::Ok;
+}
+
+Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
+                    const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget) {
+    auto restore=[&]()->Status {
+        if(!step.member || step.key)return Status::Unsupported;
+        if(step.optional && step.target)return stage.clear_optional(to,*step.target,budget);
+        return stage.clear_member_value(to,*step.member,budget);
+    };
+    if(step.action==Action::DefaultMissing)return restore();
+    if(step.action==Action::Copy || step.action==Action::CheckStringLength){
+        if(step.optional){
+            if(!step.source)return Status::Error;
+            bool present=false;
+            const auto st=read.slot_present(from,*step.source,present,budget);if(st!=Status::Ok)return st;
+            if(!present)return restore();
         }
-        st=stage.write_slot(target,*field.target,value,budget);if(st!=Status::Ok)return st;
+        ValueInput value{};
+        auto st=step.source?read.read_slot(from,*step.source,value,budget):read.read_root_value(value,budget);
+        if(st!=Status::Ok)return st;
+        if(value.kind!=step.kind)return Status::Error;
+        bool reset=false;
+        st=apply_conversion_text_policy(step,value,budget,reset);if(st!=Status::Ok)return st;
+        if(reset)return restore();
+        return step.target?stage.write_slot(to,*step.target,value,budget):stage.write_root_value(value,budget);
+    }
+    const DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+    auto src=from,dst=to;
+    Status st=Status::Ok;
+    if(step.target){
+        std::optional<ConstBoundAccess::ChildLocation> location;
+        if(step.source){
+            st=read.resolve_child_location(from,*step.source,location,budget);if(st!=Status::Ok)return st;
+        }
+        if(!location){
+            if(!step.optional)return Status::Error;
+            if(step.action==Action::Structure)return stage.clear_structure_child(to,*step.target,step.target_node,budget);
+            return restore();
+        }
+        if(location->node!=step.source_node)return Status::Error;
+        src=location->instance;
+    }
+    // reader 선언의 길이 위반만 복구한다. 예산 및 writer의 잘못된 입력은 실패 처리한다.
+    std::size_t count=0;
+    if(step.action==Action::Collection){
+        st=read.collection_count(src,count,budget);if(st!=Status::Ok)return st;
+        if(step.target_bound && *step.target_bound && count>*step.target_bound){
+            if(step.key || step.on_failure==TryConstruct::Discard)return Status::LimitExceeded;
+            if(step.on_failure==TryConstruct::UseDefault)return restore();
+            if(step.kind!=Kind::Sequence || step.on_failure!=TryConstruct::Trim)return Status::Unsupported;
+            count=*step.target_bound;
+        }
+    }
+    if(step.target){
+        st=step.action==Action::Structure?
+            stage.prepare_structure_child(to,*step.target,step.target_node,dst,budget,step.optional):
+            stage.prepare_child(to,*step.target,dst,budget);
+        if(st!=Status::Ok)return st;
+    }
+    if(step.action==Action::Collection)return copy_collection(step,src,dst,count,read,stage,budget);
+    if(step.action==Action::Union)return copy_union(step,src,dst,read,stage,budget);
+    if(step.action==Action::Bitset){
+        for(auto position:step.bit_positions){
+            ValueInput value{};
+            st=read.read_bitfield(src,position,value,budget);if(st!=Status::Ok)return st;
+            st=stage.write_bitfield(dst,position,value,budget);if(st!=Status::Ok)return st;
+        }
+        return Status::Ok;
+    }
+    if(step.action!=Action::Structure)return Status::Error;
+    for(const auto& child:step.children){
+        st=execute_step(child,src,dst,read,stage,budget);if(st!=Status::Ok)return st;
     }
     return Status::Ok;
 }
@@ -100,14 +186,16 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
             else{
                 st=NativeSchema::from_layout(source,budget,from);if(st!=Status::Ok)return st;
             }
-            WireAssignment verdict;
-            // 실제 RX 표현이 있는 호출만 APPENDABLE 자식의 구분 가능성을 증명한다.
-            st=WireAssignability::compare(to,from,budget,verdict,writer_encoding);if(st!=Status::Ok)return st;
-            if(verdict.verdict!=WireAssignmentVerdict::Assignable)return Status::Unsupported;
             auto r=to.root(),w=from.root();
             st=resolve(to,r,budget);if(st!=Status::Ok)return st;
             st=resolve(from,w,budget);if(st!=Status::Ok)return st;
             const auto& reader=(*to.nodes())[r];const auto& writer=(*from.nodes())[w];
+            // Bitset 샘플 전송 규칙은 미확정이다. 로컬 값 복사만 별도로 검증한다.
+            if(reader.kind!=Kind::Bitset || writer.kind!=Kind::Bitset || writer_encoding){
+                WireAssignment verdict;
+                st=WireAssignability::compare(to,from,budget,verdict,writer_encoding);if(st!=Status::Ok)return st;
+                if(verdict.verdict!=WireAssignmentVerdict::Assignable)return Status::Unsupported;
+            }
             const bool structure=reader.kind==Kind::Structure;
             // 양의 wire assignability는 모든 native execution action의 지원을 보증하지 않는다.
             // Extra writer fields were already decoded and validated. Only
@@ -115,7 +203,7 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
             if(structure){
                 if(writer.kind!=Kind::Structure)
                     return Status::Unsupported;
-            }else if(wire_leaf_assignment(reader.kind,writer.kind)!=true)return Status::Unsupported;
+            }else if(reader.kind!=writer.kind)return Status::Unsupported;
             const auto count=structure?reader.members.size():1;
             const auto max=(std::numeric_limits<std::size_t>::max)();
             if(count>(max-sizeof(State))/sizeof(Step))return Status::LimitExceeded;
@@ -123,9 +211,15 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
             auto next=std::make_shared<State>();
             next->target=target;next->source=source;next->steps.reserve(count);
             if(!structure){
-                next->steps.push_back(step(reader,{},std::nullopt,std::nullopt,TryConstruct::Discard,false));
+                auto item=step(reader,{},std::nullopt,std::nullopt,TryConstruct::Discard,false);
+                if(!wire_leaf_kind(reader.kind)){
+                    item.target_node=r;item.source_node=w;
+                    st=compound_step(target,source,to,from,item,0,writer_encoding.has_value(),budget);
+                    if(st!=Status::Ok)return st;
+                }
+                next->steps.push_back(std::move(item));
             }else{
-                st=structure_steps(target,source,to,from,r,w,false,writer_encoding.has_value(),budget,next->steps);
+                st=structure_steps(target,source,to,from,r,w,0,writer_encoding.has_value(),budget,next->steps);
                 if(st!=Status::Ok)return st;
             }
             out.state_=std::move(next);return Status::Ok;
@@ -134,9 +228,104 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
          catch(...){return Status::Error;}
     }
 
+Status NativeConversionPlan::compound_step(const ValueLayout& target,const ValueLayout& source,
+        const WireSchema& to,const WireSchema& from,Step& item,std::size_t level,
+        bool writer_receive,OperationBudget& budget) {
+    if(level>=32)return Status::Unsupported;
+    if(level>=budget.remaining().depth)return Status::BudgetExceeded;
+    const auto& r=(*to.nodes())[item.target_node];const auto& w=(*from.nodes())[item.source_node];
+    if(item.key || r.kind!=w.kind)return Status::Unsupported;
+    if(r.kind==Kind::Bitset){
+        if(writer_receive || !r.bitset_extent || r.bitset_extent!=w.bitset_extent ||
+           r.bitfields.size()!=w.bitfields.size())return Status::Unsupported;
+        const auto count=r.bitfields.size();
+        if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(std::uint32_t))return Status::LimitExceeded;
+        auto st=budget.charge(count,count,count*sizeof(std::uint32_t));if(st!=Status::Ok)return st;
+        item.action=Action::Bitset;item.bit_positions.reserve(count);
+        for(std::size_t i=0;i<count;++i){
+            const auto& a=r.bitfields[i];const auto& b=w.bitfields[i];
+            st=budget.charge((std::min)(a.name.size(),b.name.size()),0,0);if(st!=Status::Ok)return st;
+            if(a.position!=b.position || a.holder!=b.holder || a.width!=b.width || a.name!=b.name)
+                return Status::Unsupported;
+            item.bit_positions.push_back(a.position);
+        }
+        return Status::Ok;
+    }
+    const auto leaf=[&](std::uint32_t a,std::uint32_t b,TryConstruct policy,bool fit)->Status {
+        auto st=resolve(to,a,budget);if(st!=Status::Ok)return st;
+        st=resolve(from,b,budget);if(st!=Status::Ok)return st;
+        const auto& x=(*to.nodes())[a];const auto& y=(*from.nodes())[b];
+        if(wire_leaf_assignment(x.kind,y.kind)!=true)return Status::Unsupported;
+        auto next=step(x,{},std::nullopt,std::nullopt,policy,false);
+        if(next.action==Action::CheckStringLength){
+            if(WireAssignability::all_lengths_fit(x,y)==true)next.action=Action::Copy;
+            else if(fit)return Status::Unsupported;
+        }
+        item.children.push_back(std::move(next));return Status::Ok;
+    };
+    if(r.kind==Kind::Union){
+        if(r.discriminator_key || !r.discriminator || !w.discriminator ||
+           r.members.size()!=w.members.size())return Status::Unsupported;
+        auto a=*r.discriminator,b=*w.discriminator;
+        auto st=resolve(to,a,budget);if(st!=Status::Ok)return st;
+        st=resolve(from,b,budget);if(st!=Status::Ok)return st;
+        if((*to.nodes())[a].kind!=(*from.nodes())[b].kind)return Status::Unsupported;
+        const auto count=r.members.size();
+        if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(Step))return Status::LimitExceeded;
+        st=budget.charge(count,count,count*sizeof(Step));if(st!=Status::Ok)return st;
+        item.action=Action::Union;item.children.reserve(count);
+        for(std::size_t i=0;i<count;++i){
+            const auto& x=r.members[i];std::size_t j=i;
+            if(x.id!=w.members[j].id){
+                if(r.extensibility!=WireAggregateExt::Mutable)return Status::Unsupported;
+                for(j=0;j<count;++j){
+                    st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                    if(w.members[j].id==x.id)break;
+                }
+                if(j==count)return Status::Unsupported;
+            }
+            const auto& y=w.members[j];
+            st=budget.charge(x.labels.size(),0,0);if(st!=Status::Ok)return st;
+            if(x.labels!=y.labels || x.default_branch!=y.default_branch || x.reachable!=y.reachable)
+                return Status::Unsupported;
+            st=leaf(x.child,y.child,x.try_construct,false);if(st!=Status::Ok)return st;
+            auto& branch=item.children.back();branch.member=x.id;
+            branch.source=LayoutAddress{source.identity(),item.source_node,static_cast<std::uint32_t>(j)};
+        }
+        return Status::Ok;
+    }
+    if((r.kind!=Kind::Array && r.kind!=Kind::Sequence && r.kind!=Kind::Map) ||
+       !r.element || !w.element || !r.element_flags.try_construct)return Status::Unsupported;
+    const auto count=r.kind==Kind::Map?2u:1u;
+    auto st=budget.charge(count,count,count*sizeof(Step));if(st!=Status::Ok)return st;
+    item.action=Action::Collection;item.children.reserve(count);
+    if(r.kind==Kind::Map){
+        if(!r.key || !w.key)return Status::Unsupported;
+        st=leaf(*r.key,*w.key,TryConstruct::Discard,true);if(st!=Status::Ok)return st;
+    }
+    auto a=*r.element,b=*w.element;
+    st=resolve(to,a,budget);if(st!=Status::Ok)return st;
+    st=resolve(from,b,budget);if(st!=Status::Ok)return st;
+    const auto& x=(*to.nodes())[a];const auto& y=(*from.nodes())[b];
+    if(x.kind==Kind::Structure && y.kind==Kind::Structure){
+        auto child=step(x,{},std::nullopt,std::nullopt,*r.element_flags.try_construct,false);
+        child.action=Action::Structure;child.target_node=a;child.source_node=b;
+        st=structure_steps(target,source,to,from,a,b,level+1,writer_receive,budget,child.children);
+        if(st!=Status::Ok)return st;
+        item.children.push_back(std::move(child));return Status::Ok;
+    }
+    return leaf(a,b,*r.element_flags.try_construct,
+                r.kind==Kind::Map && *r.element_flags.try_construct==TryConstruct::UseDefault);
+}
+
 Status NativeConversionPlan::structure_steps(const ValueLayout& target,const ValueLayout& source,
         const WireSchema& to,const WireSchema& from,std::uint32_t r,std::uint32_t w,
-        bool nested,bool writer_receive,OperationBudget& budget,std::vector<Step>& out) {
+        std::size_t level,bool writer_receive,OperationBudget& budget,std::vector<Step>& out) {
+    if(level>=32)return Status::Unsupported;
+    if(level>=budget.remaining().depth)return Status::BudgetExceeded;
+    const bool nested=level!=0;
+    if(!writer_receive && (*to.nodes())[r].members.size()!=(*from.nodes())[w].members.size())
+        return Status::Unsupported;
     const auto& reader=(*to.nodes())[r];
     if(nested){
         const auto count=reader.members.size();
@@ -151,7 +340,7 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
     Status st=Status::Ok;
     for(std::size_t i=0;i<reader.members.size();++i){
         const auto& rm=reader.members[i];
-        if(rm.external || (nested && rm.key))return Status::Unsupported;
+        if(nested && rm.key)return Status::Unsupported;
         LayoutAddress ra{},wa{};
         // NativeSchema는 동일 layout node 번호를 보존한다. 기존 MemberId 역색인을
         // 재사용하여 MUTABLE의 선언 순서 차이와 non-serialized 슬롯을 구별한다.
@@ -161,9 +350,8 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         const auto& leaf=(*to.nodes())[child];
         st=source.resolve_structure_member(w,rm.id,budget,wa);
         if(st==Status::NotFound){
-            if(rm.key || (rm.must_understand && !rm.optional))return Status::Unsupported;
-            if(nested && (!writer_receive || !rm.optional || rm.must_understand ||
-                          !is_primitive(leaf.kind)))return Status::Unsupported;
+            if(!writer_receive || rm.key || (rm.must_understand && !rm.optional))return Status::Unsupported;
+            if(nested && (!writer_receive || rm.must_understand))return Status::Unsupported;
             auto missing=step(leaf,rm.id,ra,std::nullopt,rm.try_construct,false);
             missing.optional=rm.optional;
             if(leaf.kind==Kind::Structure && rm.optional){
@@ -172,7 +360,9 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
                 missing.optional=true;
                 missing.target_node=child;
             }else{
-                if(!wire_leaf_kind(leaf.kind))return Status::Unsupported;
+                if(!wire_leaf_kind(leaf.kind) && !rm.optional && leaf.kind!=Kind::Structure &&
+                   leaf.kind!=Kind::Array && leaf.kind!=Kind::Sequence && leaf.kind!=Kind::Map &&
+                   leaf.kind!=Kind::Union)return Status::Unsupported;
                 missing.action=Action::DefaultMissing;
             }
             out.push_back(std::move(missing));
@@ -182,21 +372,28 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         LayoutMemberDeclaration declared;
         st=source.structure_member_declaration(wa,budget,declared);if(st!=Status::Ok)return st;
         const auto& wm=std::get<StructSpec>(declared.owner.spec()).members.at(declared.index);
-        if(wm.non_serialized || wm.optional!=rm.optional || wm.external)return Status::Unsupported;
+        if(wm.non_serialized || wm.optional!=rm.optional)return Status::Unsupported;
         auto source_child=(*source.nodes())[wa.node].slots[wa.slot].child;
         st=resolve(from,source_child,budget);if(st!=Status::Ok)return st;
         const auto& writer_leaf=(*from.nodes())[source_child];
         if(leaf.kind==Kind::Structure && writer_leaf.kind==Kind::Structure){
-            // optional 여부가 동일한 인라인 자식 한 단계만 재귀적으로 연결한다.
-            if(nested || rm.key || wm.key)return Status::Unsupported;
+            // 자식별 layout과 instance 좌표를 독립 유지한다.
+            if(rm.key || wm.key)return Status::Unsupported;
             auto item=step(leaf,rm.id,ra,wa,rm.try_construct,false);
             item.action=Action::Structure;
             item.optional=rm.optional;
             item.target_node=child;item.source_node=source_child;
-            st=structure_steps(target,source,to,from,child,source_child,true,writer_receive,budget,item.children);
+            st=structure_steps(target,source,to,from,child,source_child,level+1,writer_receive,budget,item.children);
             if(st!=Status::Ok)return st;
             out.push_back(std::move(item));
             continue;
+        }
+        if(!wire_leaf_kind(leaf.kind)){
+            auto item=step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key);
+            item.optional=rm.optional;item.target_node=child;item.source_node=source_child;
+            st=compound_step(target,source,to,from,item,level+1,writer_receive,budget);
+            if(st!=Status::Ok)return st;
+            out.push_back(std::move(item));continue;
         }
         if(wire_leaf_assignment(leaf.kind,writer_leaf.kind)!=true)return Status::Unsupported;
         auto item=step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key);
@@ -236,43 +433,22 @@ Status NativeConversion::execute(const NativeConversionPlan& plan,NativeData& ta
         ConstBoundAccess read;
         auto st=source.bind_read(plan.source(),read);if(st!=Status::Ok)return st;
         StagedWrite stage;
-        st=target.begin_write(plan.target(),stage,budget);if(st!=Status::Ok)return st;
+        // 모든 원소를 교체하는 primitive root만 이전 블록 복제를 피한다.
+        std::optional<std::size_t> replacement;
+        if(plan.steps()->size()==1){
+            const auto& root=plan.steps()->front();
+            if(!root.target && root.action==Action::Collection &&
+               root.kind!=Kind::Map && is_primitive(root.children.back().kind)){
+                std::size_t count=0;
+                st=read.collection_count(1,count,budget);if(st!=Status::Ok)return st;
+                if(root.target_bound && *root.target_bound && count>*root.target_bound)return Status::LimitExceeded;
+                replacement=count;
+            }
+        }
+        st=target.begin_stage(plan.target(),stage,budget,false,replacement);if(st!=Status::Ok)return st;
         try{
-            const auto restore_default=[&](const NativeConversionPlan::Step& item)->Status {
-                if(!item.member || item.key)return Status::Unsupported;
-                return stage.clear_member_value(1,*item.member,budget);
-            };
             for(const auto& step:*plan.steps()){
-                if(step.action==NativeConversionPlan::Action::Structure){
-                    st=copy_structure_child(step,read,stage,budget);if(st!=Status::Ok)return st;
-                    continue;
-                }
-                if(step.action==NativeConversionPlan::Action::DefaultMissing){
-                    st=restore_default(step);if(st!=Status::Ok)return st;
-                    continue;
-                }
-                if(step.optional){
-                    if(!step.source)return Status::Error;
-                    bool present=false;
-                    st=read.slot_present(1,*step.source,present,budget);
-                    if(st!=Status::Ok)return st;
-                    if(!present){
-                        st=restore_default(step);if(st!=Status::Ok)return st;
-                        continue;
-                    }
-                }
-                ValueInput value{};
-                st=step.source?read.read_slot(1,*step.source,value,budget):read.read_root_value(value,budget);
-                if(st!=Status::Ok)return st;
-                if(value.kind!=step.kind)return Status::Error;
-                bool use_default=false;
-                st=apply_conversion_text_policy(step,value,budget,use_default);if(st!=Status::Ok)return st;
-                if(use_default){
-                    st=restore_default(step);if(st!=Status::Ok)return st;
-                    continue;
-                }
-                st=step.target?stage.write_slot(1,*step.target,value,budget):stage.write_root_value(value,budget);
-                if(st!=Status::Ok)return st;
+                st=execute_step(step,1,1,read,stage,budget);if(st!=Status::Ok)return st;
             }
             // 같은 target allocator/stage에서 전체 검증과 단일 발행을 기존 경로로 수행한다.
             return stage.commit_checked(budget);
