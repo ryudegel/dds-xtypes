@@ -1,3 +1,7 @@
+## 2026-12-20 · DCR-588~593 · 공식 B05~B10 재개
+
+원격 코드 HEAD 15b01b38d88f6f83d606beafaa1951799aafec66. [배치별 실제 변경 및 잔여](design/r2_3/B05_B10_IMPLEMENTATION_20261220.ko.md), [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv). B05~B10 모두 PARTIAL에서 계속 관리한다. 구현 소스 커밋 6개, 신규/보완 fixture 미실행. 일반 journal, Bitset sample wire, 외부 수명 및 일반 복합 진화, PSM 격차 남음. B27 구현 완료 전 빌드·시험·CI 금지. AR-008 PARTIAL / 009b HOLD / NO-GO, 독립 32건 PENDING.
+
 ## 2026-12-17 · 공식 B01~B33 배치 기준
 
 [배치 계획](DEVELOPMENT_BATCH_PLAN.ko.md) 및 [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv)을 개발 재개 시 우선 참조한다. DCR-586은 공식 B05, DCR-587은 공식 B06/B07로 재분류한다. 과거 이력 보존. B05~B10 잔여 구현 계속. B27 구현 완료 전 실행 금지 유지.
