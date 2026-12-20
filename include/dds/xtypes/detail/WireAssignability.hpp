@@ -245,7 +245,8 @@ private:
         WireAssignment child;
         st=node(*reader.element,*writer.element,depth+1,child,allow_nested_aggregate);if(st!=Status::Ok)return st;
         if(child.verdict==Verdict::NotAssignable){out.verdict=child.verdict;return Status::Ok;}
-        bool supported_storage=reader.element_flags.external!=true && writer.element_flags.external!=true;
+        bool supported_storage=native_pair_ ||
+            (reader.element_flags.external!=true && writer.element_flags.external!=true);
         if(reader.kind==Kind::Map){
             WireAssignment key;
             st=node(*reader.key,*writer.key,depth+1,key,false);if(st!=Status::Ok)return st;
@@ -253,8 +254,7 @@ private:
             supported_storage=supported_storage && reader.key_flags.external!=true && writer.key_flags.external!=true;
             if(key.verdict!=Verdict::Assignable)child.verdict=Verdict::Indeterminate;
         }
-        // 기존 구조체/union 경계와 같이 명시 external collection storage는
-        // 지원 범위 밖이다. 단, 이미 증명된 타입 불일치는 숨기지 않는다.
+        // 양쪽 native graph의 소유 값만 허용한다. 원격 external 또는 external map key는 미지원.
         out.verdict=child.verdict;
         if(out.verdict==Verdict::Assignable && reader.kind!=Kind::Array){
             out.all_source_collection_lengths_fit=all_lengths_fit(reader,writer);
@@ -525,7 +525,7 @@ private:
                 }
                 if(cursor<r.members.size())rm=&r.members[cursor++];
             }
-            if(!rm || rm->id!=wm.id || rm->optional || wm.optional || rm->external || wm.external ||
+            if(!rm || rm->id!=wm.id || rm->optional || wm.optional || ((holder || !native_pair_) && (rm->external || wm.external)) ||
                (!holder && rm->must_understand!=wm.must_understand))return Status::Ok;
             st=budget_.charge((std::min)(rm->name.size(),wm.name.size()),0,0);if(st!=Status::Ok)return st;
             if(!options_.ignore_member_names && rm->name!=wm.name)return Status::Ok;
@@ -579,7 +579,7 @@ private:
             if(r.key!=w.key || r.must_understand!=w.must_understand)all_proven=false;
             st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
             if(!options_.ignore_member_names && r.name!=w.name){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-            if(r.external || w.external){all_proven=false;continue;}
+            if((r.key || w.key || !native_pair_) && (r.external || w.external)){all_proven=false;continue;}
             WireAssignment child;
             st=structure_member(r,w,depth+1,child);if(st!=Status::Ok)return st;
             if(child.verdict==Verdict::NotAssignable){out.verdict=child.verdict;return Status::Ok;}
@@ -634,7 +634,7 @@ private:
                 continue;
             }
             common=true;const auto& r=*matched;
-            if(r.key!=w.key || r.optional!=w.optional || r.external || w.external)all_proven=false;
+            if(r.key!=w.key || r.optional!=w.optional || ((r.key || w.key || !native_pair_) && (r.external || w.external)))all_proven=false;
             auto to=r.child,from=w.child;
             auto st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
             st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;
@@ -711,7 +711,7 @@ private:
         }
         bool all_proven=true,common=false,invalid=false;
         const auto match=[&](const WireAggregateMember& r,const WireAggregateMember& w){
-            if(r.external || w.external){all_proven=false;return Status::Ok;}
+            if(!native_pair_ && (r.external || w.external)){all_proven=false;return Status::Ok;}
             WireAssignment child;
             const auto result=node(r.child,w.child,depth+1,child);
             if(result!=Status::Ok)return result;

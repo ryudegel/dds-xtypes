@@ -784,7 +784,7 @@ Status StructureTypeSupportConversion::select_child(const ValueLayout& layout,st
         auto st=resolve_member(layout,parent_node,member,budget,address,declaration,owner);
         if(st!=Status::Ok)return st;
         const auto& parent=owner->members[declaration.index];
-        if(parent.key || parent.external || parent.non_serialized)return Status::Unsupported;
+        if(parent.key || parent.non_serialized)return Status::Unsupported;
         auto type=declaration.owner.related(parent.type);
         auto node=(*layout.nodes())[address.node].slots[address.slot].child;
         st=resolve_declared_node(layout,type,node,budget);if(st!=Status::Ok)return st;

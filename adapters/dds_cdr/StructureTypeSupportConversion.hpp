@@ -320,7 +320,7 @@ private:
                                  LayoutMemberDeclaration& declaration,const StructSpec*& owner) noexcept;
 
     // 선언의 원본 owner와 layout child 좌표를 동시에 해소한다. 실제 instance는 DAT에서 별도로 확인한다.
-    // 아직 nested key와 external/non_serialized 변환은 허용하지 않는다.
+    // nested key 및 non_serialized는 미지원. external은 소유 값 descriptor로 전달한다.
     static Status select_child(const ValueLayout& layout,std::uint32_t parent_node,MemberId member,
                                OperationBudget& budget,SelectedChild& out) noexcept;
 
@@ -449,7 +449,7 @@ private:
         const auto& member=owner->members[declaration.index];
         // 키 표시가 양쪽 선언에서 같을 때만 exact 값을 전달한다.
         if(member.optional!=Traits::optional || member.key!=StaticFieldIsKey<F>::value)return Status::InvalidArgument;
-        if(member.external || member.non_serialized)return Status::Unsupported;
+        if(member.non_serialized)return Status::Unsupported;
         auto child=(*layout.nodes())[address.node].slots[address.slot].child;
         auto type=declaration.owner.related(member.type);
         st=resolve_declared_node(layout,type,child,budget);if(st!=Status::Ok)return st;

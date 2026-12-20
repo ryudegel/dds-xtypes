@@ -1665,6 +1665,29 @@ int main(){
             check(dst.read(member(1),value,gb)==Status::Ok && std::get<std::int64_t>(value.scalar)==42);
         }
     }
+    // external 복합 값은 동일 NativeData 소유 트리와 기존 CDR framing을 사용한다.
+    {
+        TypeArenaBuilder eb({{3,3},1000});for(unsigned i=0;i<3;++i)eb.reserve_node();
+        eb.define_node(0,PrimitiveSpec{Kind::Int32});
+        eb.define_node(1,StructSpec{"ExternalChild",AggregateExt::Final,{},{{7,"number",0}}});
+        eb.define_node(2,StructSpec{"ExternalOwner",AggregateExt::Final,{},{{2,"child",1,false,false,false,true}}});
+        const auto ea=eb.freeze();
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            OperationBudget gb({100000,100000,64,1024*1024});
+            BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,8,version};
+            DynamicTypeSupport support;
+            check(support.create(TypeRef(ea,2),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
+            NativeData src,dst;
+            check(support.create_sample(gb,src)==Status::Ok && support.create_sample(gb,dst)==Status::Ok);
+            const auto path=nested(2,7);
+            check(src.write(path,{Kind::Int32,std::int64_t{42}},gb)==Status::Ok);
+            std::vector<std::uint8_t> bytes;
+            check(support.serialize(src,gb,bytes)==Status::Ok && bytes==std::vector<std::uint8_t>({42,0,0,0}));
+            check(support.deserialize_bare_exact({bytes.data(),bytes.size()},p,dst,gb)==Status::Ok);
+            ValueInput value{};
+            check(dst.read(path,value,gb)==Status::Ok && std::get<std::int64_t>(value.scalar)==42);
+        }
+    }
     // Boolean holder bitset은 native metadata로 보존하되 wire로 승격하지 않는다.
     {
         TypeArenaBuilder bb({{2,2},1000});bb.reserve_node();bb.reserve_node();
