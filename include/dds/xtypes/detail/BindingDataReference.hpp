@@ -312,6 +312,10 @@ private:
     using Root=std::shared_ptr<NativeData>;
     using Lease=std::shared_ptr<LoanLease>;
     struct View {const NativeData::PayloadState* payload=nullptr;std::uint64_t id=0;Kind kind=Kind::None;};
+    Status reserved_key(const View&,MemberId,MapKey&,OperationBudget&) const noexcept;
+    Status create_complex_member(const View&,MemberId,const NativeData&,OperationBudget&) noexcept;
+    static Status branch_discriminator(const NativeData::PayloadState&,const NativeData::InstanceRecord&,
+                                       std::size_t,ValueInput&,OperationBudget&) noexcept;
     Status insert_reserved_key(const View&,MemberId,const ValueInput&,OperationBudget&) noexcept;
     std::uint64_t current_view() const noexcept {
         const auto* loan=std::get_if<Lease>(&owner_);

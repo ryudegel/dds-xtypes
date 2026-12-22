@@ -377,8 +377,20 @@ Status BindingDataReference::write_complex_copy(MemberId id,const BindingDataRef
         const auto* leased_source=std::get_if<Lease>(&source.owner_);
         if((!owning_source || !*owning_source) && (!leased_source || !*leased_source))return Status::Precondition;
         ValueSelector path;
-        const auto selected=selector(id,path,budget);
-        if(selected!=Status::Ok)return selected;
+        View view{};
+        auto status=inspect(view);if(status!=Status::Ok)return status;
+        const auto selected=make_selector(view,id,path,budget);
+        bool create=selected==Status::NotFound && (view.kind==Kind::Map ||
+            (view.kind==Kind::Sequence && NativeData::collection_size(*view.payload,view.id)==id));
+        if(selected!=Status::Ok && !create)return selected;
+        if(view.kind==Kind::Union){
+            const auto* record=NativeData::record_at(*view.payload,view.id);
+            if(!record || !record->choice)return Status::Error;
+            std::size_t slot=0;
+            status=NativeData::find_slot(*view.payload,*record,id,slot,budget);
+            if(status!=Status::Ok)return status;
+            create=record->choice->active!=slot;
+        }
         NativeData detached;
         const NativeData* input=owning_source?owning_source->get():nullptr;
         if(!input){
@@ -387,6 +399,7 @@ Status BindingDataReference::write_complex_copy(MemberId id,const BindingDataRef
             if(copied!=Status::Ok)return copied;
             input=&detached;
         }
+        if(create)return create_complex_member(view,id,*input,budget);
         // 대상의 기존 allocator/loan 및 동일 schema 규칙으로 완성 후보를 발행한다.
         if(auto* root=std::get_if<Root>(&owner_))return (*root)->write_complex_copy(path,*input,budget);
         return std::get<Lease>(owner_)->write_complex_copy(path,*input,budget);
@@ -404,8 +417,75 @@ Status BindingDataReference::clone(OperationBudget& budget,BindingDataReference&
         return status==Status::Ok?make_root(std::move(copy),budget,out):status;
     }
 
+// A missing compound member is built in a private candidate. No placeholder
+// becomes visible on failure, including a failed copy after union selection.
+Status BindingDataReference::create_complex_member(const View& view,MemberId id,
+        const NativeData& input,OperationBudget& budget) noexcept {
+    auto* state=writable_state();
+    if(!state || !NativeData::available(input.state_))return Status::Precondition;
+    if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
+    if(!budget.remaining().depth)return Status::BudgetExceeded;
+    try{
+        const auto& p=*view.payload;
+        const auto& source=*input.state_->payload;
+        if(!NativeData::record_at(source,1) && !NativeData::block_at(source,1))return Status::InvalidArgument;
+        const auto* record=NativeData::record_at(p,view.id);
+        if(!record)return Status::InvalidArgument;
+        std::uint32_t node=0;
+        std::size_t slot=0;
+        ValueInput disc{};
+        MapKey key{};
+        Status st=Status::Ok;
+        if(view.kind==Kind::Union){
+            if(!record->choice)return Status::Error;
+            st=NativeData::find_slot(p,*record,id,slot,budget);if(st!=Status::Ok)return st;
+            node=NativeData::record_slots(p,*record)[slot].child;
+            st=branch_discriminator(p,*record,slot,disc,budget);if(st!=Status::Ok)return st;
+        }else{
+            const auto element=p.layout.state_->nodes[record->node].element;
+            if(!element)return Status::InvalidArgument;
+            node=*element;
+            if(view.kind==Kind::Map){
+                st=reserved_key(view,id,key,budget);if(st!=Status::Ok)return st;
+            }else if(view.kind!=Kind::Sequence || !record->elements || record->elements->size()!=id)
+                return Status::InvalidArgument;
+        }
+        if(!NativeData::declared_type(p,node).same_snapshot(source.layout.model_type()))
+            return Status::InvalidArgument;
+        std::shared_ptr<NativeData::PayloadState> candidate;
+        st=NativeData::prepare_payload_candidate(*state,budget,candidate);if(st!=Status::Ok)return st;
+        const auto limit=state->limits.max_live_instances;
+        std::uint64_t child=0;
+        if(view.kind==Kind::Union){
+            st=NativeData::select_union_candidate(*candidate,view.id,&disc,limit,state->account,budget,true,false);
+            if(st!=Status::Ok)return st;
+            const auto* parent=NativeData::record_at(*candidate,view.id);
+            if(!parent || !parent->choice || parent->choice->active!=slot)return Status::Error;
+            st=NativeData::member_child(*candidate,*parent,slot,child);
+        }else if(view.kind==Kind::Map){
+            st=NativeData::prepare_map_child(*candidate,view.id,key,limit,state->account,budget,child,true,true);
+        }else{
+            st=NativeData::resize_elements(*candidate,view.id,std::uint64_t{id}+1,limit,state->account,budget,true);
+            if(st==Status::Ok)st=NativeData::lookup_collection_child(*candidate,view.id,id,child,budget);
+        }
+        if(st!=Status::Ok)return st;
+        st=NativeData::reset_copy_target(*candidate,child,budget);if(st!=Status::Ok)return st;
+        st=NativeData::copy_record_tree(*candidate,child,source,1,limit,state->account,budget);
+        if(st!=Status::Ok)return st;
+        state->payload.swap(candidate);++state->revision;return Status::Ok;
+    }catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(...){return Status::Error;}
+}
+
 Status BindingDataReference::insert_reserved_key(const View& view,MemberId id,const ValueInput& input,
                                                        OperationBudget& budget) noexcept {
+    MapKey key{};
+    const auto st=reserved_key(view,id,key,budget);
+    return st==Status::Ok?insert_map(key,input,budget):st;
+}
+
+Status BindingDataReference::reserved_key(const View& view,MemberId id,MapKey& out,OperationBudget& budget) const noexcept {
     auto* state=writable_state();if(!state)return Status::Precondition;
     if(!budget.remaining().depth)return Status::BudgetExceeded;
     const auto& tokens=state->reservations;
@@ -416,7 +496,7 @@ Status BindingDataReference::insert_reserved_key(const View& view,MemberId id,co
         ValueInput key{};
         st=NativeData::read_field_value(*view.payload,*token.map_key,key,budget);
         if(st!=Status::Ok)return st;
-        return insert_map({key.kind,std::move(key.scalar)},input,budget);
+        out={key.kind,std::move(key.scalar)};return Status::Ok;
     }
     return Status::NotFound;
 }
@@ -430,8 +510,14 @@ Status BindingDataReference::insert_map(const MapKey& key,const ValueInput& valu
 Status BindingDataReference::activate_branch(NativeData::StorageState& state,std::uint64_t instance,
         const NativeData::InstanceRecord& record,std::size_t slot,MemberId member,
         const ValueInput& value,OperationBudget& budget) noexcept {
+    ValueInput disc{};
+    const auto st=branch_discriminator(*state.payload,record,slot,disc,budget);
+    return st==Status::Ok?NativeData::write_union_instance(state,instance,member,disc,value,budget):st;
+}
+
+Status BindingDataReference::branch_discriminator(const NativeData::PayloadState& p,
+        const NativeData::InstanceRecord& record,std::size_t slot,ValueInput& out,OperationBudget& budget) noexcept {
     try {
-        const auto& p=*state.payload;
         const auto& layout=*p.layout.state_;
         const auto node=layout.model_nodes[record.node];
         const auto& arena=*layout.model.arena();
@@ -467,7 +553,7 @@ Status BindingDataReference::activate_branch(NativeData::StorageState& state,std
             else if(disc.kind==Kind::Enum || signed_width(disc.kind))disc.scalar=static_cast<std::int64_t>(raw);
             else disc.scalar=static_cast<std::uint64_t>(raw);
         },label);
-        return NativeData::write_union_instance(state,instance,member,disc,value,budget);
+        out=std::move(disc);return Status::Ok;
     }catch(const std::bad_alloc&){return Status::NoMemory;}
      catch(const std::invalid_argument&){return Status::InvalidArgument;}
      catch(...){return Status::Error;}

@@ -110,6 +110,41 @@ static void map_bits_union(){
 int main(){
     map_bits_union();
     {
+        OperationBudget work({200000,200000,64,1024*1024});
+        TypeArenaBuilder builder({{60,61},10000});
+        for(unsigned i=0;i<5;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int32});
+        builder.define_node(1,StructSpec{"Child",AggregateExt::Final,{},{{7,"n",0}}});
+        builder.define_node(2,MapSpec{0,1,2});
+        builder.define_node(3,SequenceSpec{1,2});
+        builder.define_node(4,UnionSpec{"Choice",AggregateExt::Mutable,0,{
+            {1,"number",0,{{std::int64_t{0}}}},{2,"child",1,{{std::int64_t{4}}}}}});
+        const auto arena=builder.freeze();
+        const DataAccessLimits limits{16,4,4,262144};
+        BindingDataReference src,wrong;
+        check(BindingDataReference::create(TypeRef(arena,1),limits,work,src)==Status::Ok);
+        check(BindingDataReference::create(TypeRef(arena,3),limits,work,wrong)==Status::Ok);
+        check(binding_write(src,7,std::int32_t{65},work)==Status::Ok);
+        for(NodeId type:{2u,3u,4u}){
+            BindingDataReference dst,result;
+            check(BindingDataReference::create(TypeRef(arena,type),limits,work,dst)==Status::Ok);
+            MemberId id=type==4?2u:0u;
+            if(type==2)check(dst.member_by_name("42",id,work)==Status::Ok);
+            check(dst.write_complex_copy(id,wrong,work)==Status::InvalidArgument);
+            std::size_t count=0;
+            if(type!=4)check(dst.item_count(count,work)==Status::Ok && !count);
+            else {
+                std::int32_t old=1;
+                check(binding_read(dst,1,old,work)==Status::Ok && old==0);
+            }
+            check(dst.write_complex_copy(id,src,work)==Status::Ok);
+            if(type==2)check(dst.member_by_name("42",id,work)==Status::Ok);
+            check(dst.read_complex_copy(id,work,result)==Status::Ok);
+            std::int32_t n=0;
+            check(binding_read(result,7,n,work)==Status::Ok && n==65);
+        }
+    }
+    {
         OperationBudget work({10000,10000,64,65536});
         TypeArenaBuilder text({{8,9},1000});
         text.reserve_node();text.define_node(0,StringSpec{Kind::String8,16});
