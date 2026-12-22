@@ -94,7 +94,7 @@ Status TypedBlock::append(Kind kind,const ScalarValue& input,OperationBudget& bu
         if(fixed_) return Status::Unsupported;
         if(size()>=limit_) return Status::LimitExceeded;
         FixedScalarValue value;
-        const auto valid=FixedScalarStorage::prepare(resolved_.spec(),kind,input,budget,value);
+        const auto valid=FixedScalarStorage::prepare_resolved(resolved_,kind,input,budget,value);
         if(valid!=Status::Ok) return valid;
         try {
             return visit_values<Status>([&](auto& values) {
@@ -160,7 +160,7 @@ Status TypedBlock::resize(std::uint64_t count,OperationBudget& budget) noexcept 
 Status TypedBlock::write(std::uint64_t index,Kind kind,const ScalarValue& input,OperationBudget& budget) noexcept {
         if (index>=size()) return Status::NotFound;
         FixedScalarValue candidate;
-        const auto valid=FixedScalarStorage::prepare(resolved_.spec(),kind,input,budget,candidate);
+        const auto valid=FixedScalarStorage::prepare_resolved(resolved_,kind,input,budget,candidate);
         if (valid!=Status::Ok) return valid;
         visit_values<void>([&](auto& values) {
             using T=typename std::decay_t<decltype(values)>::value_type;

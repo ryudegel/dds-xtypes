@@ -596,6 +596,8 @@ private:
 
     // DCR-009: portable exact key domain. 문자열 키 조회 시 owner 할당 없음.
     static bool map_key_kind(Kind kind) noexcept;
+    static Status prepare_node_scalar(const PayloadState& payload,std::uint32_t node,Kind kind,
+                                      const ScalarValue& input,OperationBudget& budget,FixedScalarValue& out) noexcept;
     static const TypeSpec& node_spec(const PayloadState& payload,std::uint32_t node) noexcept;
     template<class Char>
     static Status validate_key_text(const StringSpec& spec,const ScalarValue& value,

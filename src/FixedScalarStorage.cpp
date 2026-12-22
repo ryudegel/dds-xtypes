@@ -1,6 +1,26 @@
 #include <dds/xtypes/detail/FixedScalarStorage.hpp>
+#include <algorithm>
 
 namespace dds::xtypes::detail {
+
+Status FixedScalarStorage::prepare_resolved(const TypeRef& resolved,Kind input_kind,const ScalarValue& input,
+                                   OperationBudget& budget,FixedScalarValue& out) noexcept {
+    try {
+        const auto& spec=resolved.spec();
+        if(!std::holds_alternative<EnumSpec>(spec))return prepare(spec,input_kind,input,budget,out);
+        const auto* raw=std::get_if<std::int64_t>(&input);
+        if(input_kind!=Kind::Enum || !raw || *raw<(std::numeric_limits<std::int32_t>::min)() ||
+           *raw>(std::numeric_limits<std::int32_t>::max)())return Status::InvalidArgument;
+        const auto& values=resolved.arena()->enum_values(resolved.node());
+        std::size_t cost=2;
+        for(auto n=values.size();n;n>>=1)++cost;
+        const auto st=budget.charge(cost,1,width(spec));if(st!=Status::Ok)return st;
+        if(!std::binary_search(values.begin(),values.end(),static_cast<std::int32_t>(*raw)))
+            return Status::InvalidArgument;
+        out=*raw;return Status::Ok;
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(...){return Status::Error;}
+}
 
 Status FixedScalarStorage::prepare(const TypeSpec& spec,Kind input_kind,const ScalarValue& input,
                           OperationBudget& budget,FixedScalarValue& out) noexcept {

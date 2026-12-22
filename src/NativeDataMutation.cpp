@@ -32,7 +32,7 @@ Status NativeData::select_union_candidate(PayloadState& payload,std::uint64_t id
             auto& choice=*record->choice;
             const auto& spec=node_spec(payload,choice.resolved);
             FixedScalarValue discriminator;
-            auto status=input?FixedScalarStorage::prepare(spec,input->kind,input->scalar,budget,discriminator):
+            auto status=input?prepare_node_scalar(payload,choice.resolved,input->kind,input->scalar,budget,discriminator):
                 FixedScalarStorage::default_value(declared_type(payload,choice.declared),spec,budget,discriminator);
             if(status!=Status::Ok) return status;
             std::optional<std::size_t> selected;
@@ -118,8 +118,7 @@ Status NativeData::verify_union_branch(const PayloadState& payload,std::uint64_t
         const auto found=find_slot(payload,*record,member,slot,budget);
         if(found!=Status::Ok) return found;
         if(!scalar_spec(field_spec(payload,record->aggregate.fields[slot]))) return Status::Unsupported;
-        const auto& spec=node_spec(payload,record->choice->resolved);
-        const auto prepared=FixedScalarStorage::prepare(spec,discriminator.kind,discriminator.scalar,budget,value);
+        const auto prepared=prepare_node_scalar(payload,record->choice->resolved,discriminator.kind,discriminator.scalar,budget,value);
         if(prepared!=Status::Ok) return prepared;
         std::optional<std::size_t> selected;
         const auto status=union_branch_for(payload,*record,value,selected,budget);
@@ -220,7 +219,7 @@ Status NativeData::select_union_instance(StorageState& control,std::uint64_t id,
         // 같은 branch에서는 discriminator만 검증하고 교체한다. 활성 값과
         // 하위 ID는 유지하며 다른 branch 전환에는 기존 전체 후보를 사용한다.
         FixedScalarValue discriminator;
-        auto status=FixedScalarStorage::prepare(node_spec(*control.payload,record->choice->resolved),
+        auto status=prepare_node_scalar(*control.payload,record->choice->resolved,
                                                 input.kind,input.scalar,budget,discriminator);
         if(status!=Status::Ok) return status;
         std::optional<std::size_t> selected;

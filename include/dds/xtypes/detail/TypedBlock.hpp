@@ -153,7 +153,7 @@ private:
                 for (std::size_t i=0;i<count;++i) {
                     const auto& input=get(i);
                     FixedScalarValue value;
-                    const auto valid=FixedScalarStorage::prepare(resolved_.spec(),input.kind,input.scalar,budget,value);
+                    const auto valid=FixedScalarStorage::prepare_resolved(resolved_,input.kind,input.scalar,budget,value);
                     if (valid!=Status::Ok) return valid;
                     candidate.push_back(stored<T>(value));
                 }
@@ -210,7 +210,7 @@ private:
                     if(pos<entries && get(pos).index==i) {
                         const auto& input=*get(pos++).value;
                         FixedScalarValue checked;
-                        const auto valid=FixedScalarStorage::prepare(resolved_.spec(),input.kind,input.scalar,budget,checked);
+                        const auto valid=FixedScalarStorage::prepare_resolved(resolved_,input.kind,input.scalar,budget,checked);
                         if(valid!=Status::Ok) return valid;
                         candidate.push_back(stored<T>(checked));
                     } else candidate.push_back(stored<T>(fallback));

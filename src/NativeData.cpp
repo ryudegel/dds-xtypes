@@ -1430,7 +1430,7 @@ Status NativeData::write_field_value(PayloadState& payload,AggregateValueSlots::
             return write_field_text<char16_t>(field,*text,std::get<StringSpec>(spec),owner,budget);
         }
         FixedScalarValue candidate;
-        const auto status=FixedScalarStorage::prepare(spec,input_kind,input,budget,candidate);
+        const auto status=prepare_node_scalar(payload,field.resolved_node,input_kind,input,budget,candidate);
         // 고정 값 후보 검증 후에만 optional presence를 생성한다.
         if (status==Status::Ok) field.value.emplace(std::in_place_type<FixedScalarValue>,candidate);
         return status;
@@ -1443,6 +1443,15 @@ bool NativeData::map_key_kind(Kind kind) noexcept {
         case Kind::String8: case Kind::String16:return true;
         default:return false;
         }
+    }
+
+Status NativeData::prepare_node_scalar(const PayloadState& payload,std::uint32_t node,Kind kind,
+                                     const ScalarValue& input,OperationBudget& budget,FixedScalarValue& out) noexcept {
+        if(kind!=Kind::Enum)return FixedScalarStorage::prepare(node_spec(payload,node),kind,input,budget,out);
+        try {
+            return FixedScalarStorage::prepare_resolved(declared_type(payload,node),kind,input,budget,out);
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
     }
 
 const TypeSpec& NativeData::node_spec(const PayloadState& payload,std::uint32_t node) noexcept {
@@ -1897,7 +1906,7 @@ Status NativeData::write_value(PayloadState& payload,const ValueInput& input,Ope
             return write_text_value(payload,std::u16string_view(*text),budget);
         }
         FixedScalarValue candidate;
-        const auto status=FixedScalarStorage::prepare(spec,input.kind,input.scalar,budget,candidate);
+        const auto status=FixedScalarStorage::prepare_resolved(payload.resolved_type,input.kind,input.scalar,budget,candidate);
         if (status==Status::Ok) std::get<FixedScalarValue>(payload.value)=candidate;
         return status;
     }
@@ -3626,7 +3635,7 @@ Status NativeData::create_scalar(const ValueLayout& layout_value,const ValueInpu
                 prepared=budget.charge(1,1,FixedScalarStorage::width(spec));
                 if (prepared==Status::Ok) sample=std::get<FixedScalarValue>(source->value);
             } else {
-                prepared=initial?FixedScalarStorage::prepare(spec,initial->kind,initial->scalar,budget,sample):
+                prepared=initial?FixedScalarStorage::prepare_resolved(resolved,initial->kind,initial->scalar,budget,sample):
                     FixedScalarStorage::default_value(layout_value.model_type(),spec,budget,sample);
             }
             if (prepared!=Status::Ok) return prepared;

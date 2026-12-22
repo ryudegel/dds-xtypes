@@ -845,7 +845,7 @@ Status StagedWrite::projected_union_member(std::uint64_t instance,const ValueInp
         const auto* record=NativeData::record_at(p,instance);
         if(!record || !record->choice)return Status::Unsupported;
         FixedScalarValue value;
-        auto st=FixedScalarStorage::prepare(NativeData::node_spec(p,record->choice->resolved),
+        auto st=NativeData::prepare_node_scalar(p,record->choice->resolved,
             input.kind,input.scalar,budget,value);
         if(st!=Status::Ok)return st;
         std::optional<std::size_t> slot;

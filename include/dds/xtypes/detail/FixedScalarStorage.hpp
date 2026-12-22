@@ -53,8 +53,10 @@ public:
     /**
      * @brief 입력 Kind와 선언 도메인을 검사하여 고정 값 후보를 만든다.
      * @note 모든 실패 가능한 검증은 out 교체 전에 수행한다.
-     *       Enum의 검사 작업량은 선언된 literal 수만큼 일괄 차감한다.
+     *       해소된 TypeRef는 불변 enum 인덱스를 쓰며 독립 TypeSpec은 선언 전체를 검사한다.
      */
+    static Status prepare_resolved(const TypeRef& resolved,Kind input_kind,const ScalarValue& input,
+                                   OperationBudget& budget,FixedScalarValue& out) noexcept;
     static Status prepare(const TypeSpec& spec,Kind input_kind,const ScalarValue& input,
                           OperationBudget& budget,FixedScalarValue& out) noexcept;
 
