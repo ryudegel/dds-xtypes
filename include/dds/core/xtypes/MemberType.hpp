@@ -36,8 +36,9 @@ public:
     // Explicit preview extensions for inspecting detached/reflected inputs.
     const std::vector<Annotation>& annotations() const noexcept {return annotations_;}
     std::uint32_t effective_id() const {
-        if (!view_) throw std::logic_error("detached member has no effective ID");
-        return view_->get_id().value();
+        if(sample_id_)return *sample_id_;
+        if(!view_ || !view_->get_id())throw std::logic_error("member has no declared ID");
+        return *view_->get_id();
     }
 private:
     friend class StructType;
@@ -46,7 +47,10 @@ private:
     // A reflected argument must identify the exact declaring snapshot. A
     // detached input must match the current member's name, type and ordered
     // explicit annotations. Never remove a different member by name alone.
+    // Runtime elements have no declaration site or IDL identifier.
+    MemberType(std::uint32_t id,DynamicType type):type_(std::move(type)),sample_id_(id) {}
     bool matches_removal(const MemberType& candidate) const {
+        if(sample_id_ || candidate.sample_id_)return false;
         if (!candidate.view_) return false;
         if (view_) return view_->same_declaration(*candidate.view_);
         if (name_!=candidate.name_ || annotations_.size()!=candidate.annotations_.size()) return false;
@@ -59,12 +63,12 @@ private:
     // losslessly representable as a detached input. Imported/inherited
     // declarations may carry unprojected metadata and remain unsupported.
     MemberType annotation_edit_input() const {
-        if (view_ && !plain_local_input_) throw dds::xtypes::detail::psm2012::UnsupportedProjection();
+        if (sample_id_ || (view_ && !plain_local_input_)) throw dds::xtypes::detail::psm2012::UnsupportedProjection();
         auto result=*this;
         result.view_.reset();result.plain_local_input_=false;
         return result;
     }
-    void require_detached() const {if (view_) throw std::logic_error("reflected member insertion not supported");}
+    void require_detached() const {if (view_ || sample_id_) throw std::logic_error("reflected member insertion not supported");}
     void validate_annotations() const {
         Access::validate_unique(annotations_);
         for (const auto& a:annotations_) {
@@ -103,6 +107,7 @@ private:
     DynamicType type_;
     std::vector<Annotation> annotations_;
     std::optional<ModelMember> view_;
+    std::optional<std::uint32_t> sample_id_;
     bool plain_local_input_=false;
 };
 // Historical helpers inspect explicit annotations, not inferred wire flags.

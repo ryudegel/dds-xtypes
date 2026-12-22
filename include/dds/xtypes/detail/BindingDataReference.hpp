@@ -95,6 +95,12 @@ public:
     Status member_by_name(std::string_view name,MemberId& out,OperationBudget& budget) const noexcept;
     // 현재 값 유무와 별개로 선언 metadata의 원본 MemberView를 돌려준다.
     // 상속 멤버는 실제 declaring node 및 local index를 유지한다.
+    struct ElementDescriptor {
+        TypeRef type;
+        MemberId index;
+        CollectionFlags flags;
+    };
+    Status describe_element(MemberId id,ElementDescriptor& out,OperationBudget& budget) const noexcept;
     Status describe(MemberId id,std::optional<MemberView>& out,OperationBudget& budget) const noexcept;
     Status member_by_index(std::uint64_t index,MemberId& out,OperationBudget& budget) const noexcept;
     Status item_count(std::size_t& out,OperationBudget& budget) const noexcept;

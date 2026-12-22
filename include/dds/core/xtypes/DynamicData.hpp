@@ -59,14 +59,12 @@ public:
     }
     // 선언 metadata를 복제한 별도 Arena가 아니라 동일 MemberView를 투영.
     MemberType member_type(std::uint32_t id) const {
-        Budget budget(options_.work);std::optional<dds::xtypes::detail::MemberView> view;
-        require(ref_.describe(id,view,budget),Operation::MemberLookup);return MemberType::reflect(*view);
+        Budget budget(options_.work);return project_member(id,budget);
     }
     MemberType member_type(const std::string& name) const {
         Budget budget(options_.work);std::uint32_t id=0;
         require(ref_.member_by_name(name,id,budget),Operation::MemberLookup);
-        std::optional<dds::xtypes::detail::MemberView> view;
-        require(ref_.describe(id,view,budget),Operation::MemberLookup);return MemberType::reflect(*view);
+        return project_member(id,budget);
     }
     // 기존 value<T> preview의 owning vector 확장. 컬렉션 자체를 지정할 때 사용하며
     // 실제 표준 MemberId sentinel 또는 최종 Reference ABI로 주장하지 않는다.
@@ -115,6 +113,19 @@ public:
     std::size_t item_count() const {Budget budget(options_.work);std::size_t n=0;require(ref_.item_count(n,budget));return n;}
 private:
     friend struct preview_detail::DataCodecAccess;
+    MemberType project_member(std::uint32_t id,Budget& budget) const {
+        std::optional<dds::xtypes::detail::MemberView> view;
+        const auto st=ref_.describe(id,view,budget);
+        if(st==Status::Unsupported){
+            NativeDataRef::ElementDescriptor element{};
+            require(ref_.describe_element(id,element,budget),Operation::MemberLookup);
+            return MemberType(id,DynamicType::reflect_model(std::move(element.type),&budget));
+        }
+        require(st,Operation::MemberLookup);
+        auto result=MemberType::reflect(*view);
+        if(!view->get_id())result.sample_id_=id;
+        return result;
+    }
     // 양 PSM의 scalar promotion과 소유 값 복사 경로를 공유한다.
     template<class T> Status read_value(std::uint32_t id,T& out,Budget& budget) const noexcept {
         if constexpr(std::is_same_v<T,DynamicData>) {

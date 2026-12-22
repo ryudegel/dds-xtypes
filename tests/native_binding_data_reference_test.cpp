@@ -64,6 +64,10 @@ static void map_bits_union(){
     check(pending.member_by_index(1,kept,budget)==Status::Ok && kept!=removed);
     check(pending.clear(ClearMode::Value,removed,budget)==Status::Ok);
     check(pending.member_by_index(0,id,budget)==Status::Ok && id==kept);
+    BindingDataReference::ElementDescriptor info{};
+    check(pending.describe_element(kept,info,budget)==Status::Ok && info.index==0 &&
+          info.type.same_snapshot(TypeRef(arena,0)));
+    check(pending.describe_element(removed,info,budget)==Status::NotFound && info.index==0);
     check(binding_write(pending,removed,std::int32_t{1},budget)==Status::NotFound);
     check(binding_read(pending,kept,number,budget)==Status::Ok && number==41);
     check(BindingDataReference::create(TypeRef(arena,2),quota,budget,bits)==Status::Ok);

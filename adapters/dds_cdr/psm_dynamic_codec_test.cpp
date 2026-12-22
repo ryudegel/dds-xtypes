@@ -35,6 +35,8 @@ int main(){
     std::int32_t value=0;check(traditional->get_int32_value(value,tr::MEMBER_ID_INVALID)==tr::RETCODE_OK && value==0x01020304);
     const mo::SequenceType sequence(mo::PrimitiveType<std::int32_t>(),16);
     mo::DynamicData modern(sequence);modern.resize(2);
+    const auto element_type=modern.member_type(1u);
+    check(element_type.effective_id()==1u && !element_type.type().is_nil());
     modern.value<std::int32_t>(0,123);modern.value<std::int32_t>(1,-456);
     auto shared=modern;shared.value<std::int32_t>(1,-7);
     n::DynamicTypeSupport support;
@@ -139,6 +141,11 @@ int main(){
     check(tr::DynamicData::create(builder->build(),classic_record)==tr::RETCODE_OK);
     check(classic_record->set_int32_values(6,{8,9})==tr::RETCODE_OK);
     auto classic_loan=classic_record->loan_value(6);
+    tr::MemberDescriptor element_info;
+    check(classic_loan->get_descriptor(element_info,1)==tr::RETCODE_OK &&
+          element_info.id==1 && element_info.index==1 && element_info.type);
+    check(classic_loan->get_descriptor(element_info,2)!=tr::RETCODE_OK &&
+          element_info.id==1 && element_info.index==1);
     check(ClassicAccess::bind(classic_loan,tx_options,budget,tx_support)==n::Status::Precondition &&
         tx_support.layout().identity()==layout_before);
     check(ClassicAccess::bind_execution("Loan",classic_loan,tx_options,budget,framed_common,framed_owned)==n::Status::Precondition);

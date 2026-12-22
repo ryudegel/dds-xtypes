@@ -183,6 +183,30 @@ Status BindingDataReference::member_by_name(std::string_view name,MemberId& out,
         return status;
     }
 
+Status BindingDataReference::describe_element(MemberId id,ElementDescriptor& out,
+                                               OperationBudget& budget) const noexcept {
+    View view{};
+    auto st=inspect(view);if(st!=Status::Ok)return st;
+    if(view.kind!=Kind::Array && view.kind!=Kind::Sequence && view.kind!=Kind::Map)
+        return Status::Unsupported;
+    // Map lookup converts the local ID copy to the current insertion index.
+    st=validate_scalar_id(view,id,budget);if(st!=Status::Ok)return st;
+    try{
+        const auto& p=*view.payload;
+        const auto* record=NativeData::record_at(p,view.id);
+        const auto node=record?record->node:p.layout.state_->resolved_root;
+        const auto element=p.layout.state_->nodes[node].element;
+        if(!element)return Status::Error;
+        const auto& spec=NativeData::node_spec(p,node);
+        const auto flags=view.kind==Kind::Map?std::get<MapSpec>(spec).element_flags:
+            view.kind==Kind::Array?std::get<ArraySpec>(spec).element_flags:
+                                  std::get<SequenceSpec>(spec).element_flags;
+        out={NativeData::declared_type(p,*element),id,flags};
+        return Status::Ok;
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(...){return Status::Error;}
+}
+
 Status BindingDataReference::describe(MemberId id,std::optional<MemberView>& out,OperationBudget& budget) const noexcept {
         View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;

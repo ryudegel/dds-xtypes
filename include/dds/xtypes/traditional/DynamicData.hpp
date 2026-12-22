@@ -97,10 +97,25 @@ public:
     ReturnCode_t set_wstring_value(MemberId id,const std::u16string& value) noexcept {
         native::OperationBudget budget(options_.work);return code(native::binding_write(ref_,id,value,budget));
     }
-    // 기존 선언 설명자 투영 재사용. 표본별/collection descriptor는 미지원.
+    // 선언과 표본 원소 모두 동일한 frozen type snapshot을 유지한다.
     ReturnCode_t get_descriptor(MemberDescriptor& out,MemberId id) const noexcept {
         native::OperationBudget budget(options_.work);std::optional<native::MemberView> view;
         const auto status=ref_.describe(id,view,budget);
+        if(status==native::Status::Unsupported){
+            native::BindingDataReference::ElementDescriptor element{};
+            auto st=ref_.describe_element(id,element,budget);
+            if(st!=native::Status::Ok)return code(st);
+            st=budget.charge(1,1,sizeof(DynamicType)+sizeof(bc::DynamicType));
+            if(st!=native::Status::Ok)return code(st);
+            return preview_detail::boundary([&]{
+                MemberDescriptor next;
+                next.id=id;next.index=element.index;
+                next.type=preview_detail::Access::wrap_model(element.type);
+                next.try_construct_kind=preview_detail::action(element.flags.try_construct);
+                next.is_shared=element.flags.external;
+                out=std::move(next);return bc::Status::Ok;
+            });
+        }
         if(status!=native::Status::Ok) return code(status);
         return preview_detail::boundary([&]{
             return preview_detail::project_member_descriptor(bc::DynamicTypeMember(*view),out);
