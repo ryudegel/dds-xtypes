@@ -1,6 +1,6 @@
-## 2026-12-23 · DCR-610~616 · B05 및 B07~B10
+## 2026-12-23 · DCR-610~618 · B05 및 B07~B10
 
-코드 HEAD 48706a4d5e9a57f4b91ec143197319bb7afc2ab6. [후속 검토](design/r2_3/B05_B10_DCR597_FOLLOWUP.ko.md), [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv). 정적 external 보유와 변환, Map ID, 중첩 키, 복합 값 생성, 전체 교체 비용 및 문자열 Map 키 실패 처리 반영. B05와 B07~B10 PARTIAL. 사용자 결정에 따라 B06 HOLD 및 XTypes 1.3 Bitset sample Unsupported 유지. B27 구현 판정 전 빌드·시험·CI 금지. AR-008 PARTIAL / 009b HOLD / NO-GO / 32건 PENDING.
+코드 HEAD d32512072ee164d437371e03e1bf2ea4c92ff600. [후속 검토](design/r2_3/B05_B10_DCR597_FOLLOWUP.ko.md), [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv). 정적 external 보유와 고정 배열 변환, Map ID, 양 PSM 원소 설명자, 중첩 키, 복합 값 생성, 전체 교체 비용 및 문자열 Map 키 실패 처리 반영. B05와 B07~B10 PARTIAL. 사용자 결정에 따라 B06 HOLD 및 XTypes 1.3 Bitset sample Unsupported 유지. B27 구현 판정 전 빌드·시험·CI 금지. AR-008 PARTIAL / 009b HOLD / NO-GO / 32건 PENDING.
 
 ## 2026-12-22 · DCR-607~609 · B06 HOLD
 

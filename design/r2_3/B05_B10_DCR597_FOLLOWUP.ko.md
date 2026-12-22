@@ -23,6 +23,12 @@
 - [DCR-608](https://github.com/ryudegel/dds-xtypes/commit/5e4dc71ce41b1c8f84c453c8986a0399514e1472) B05/B09. ReceivePlan::decode_exact에서 writer scratch의 실제 allocator 요청은 자체 한도와 reader 총한도를 모두 적용한다. 기존 reader 값과 staged candidate, writer scratch 합계가 reader 한도를 초과하면 LimitExceeded로 실패한다. 기존과 같은 한도로 성공하던 호출이 실패할 수 있다. malformed 수신 후 원래 사용량 복원과 peak 기록을 검사하는 fixture를 추가했다.
 - DCR-609 B06. 사용자 결정에 따라 XTypes 1.3 기준 유지, XCDR1/2 Bitset 샘플 미지원, B06 HOLD. 원장의 commit_ref는 결정 당시 코드 HEAD다.
 
+## 2026-12-23 추가 변경 · DCR-617~618
+
+- [DCR-617](https://github.com/ryudegel/dds-xtypes/commit/eb1be4746a09029a09cb276334481322b3c714ec) B07. StructureTypeSupportConversion::map_field에서 1차원 고정 배열의 길이와 원소 종류를 대조한다. read_field와 write_field는 외부 배열의 부재와 존재를 각각 반영한다. 다차원 배열을 1차원으로 추정하지 않는다.
+- [DCR-618](https://github.com/ryudegel/dds-xtypes/commit/d32512072ee164d437371e03e1bf2ea4c92ff600) B10. BindingDataReference::describe_element에서 실제 Array, Sequence, Map 원소의 선언 TypeRef 및 현재 순번을 찾는다. Traditional get_descriptor는 표본 ID와 순번을 구분한다. Modern member_type은 런타임 ID를 보존하며 이 값을 선언 삽입이나 수정에 쓰지 못하게 한다. 별도 판별자 ID도 데이터 접근 범위에 한정한다.
+- 잔여 범위는 B05 임의 구조 변경의 복제, B07 원격 external 증거 및 지원 범위 밖 정적 형식, B08/B09 복합 키와 MU 및 기본값 조합, B10 암묵적 원소 타입과 long double ABI다. B06은 사용자 결정대로 HOLD다. 시험과 빌드는 실행하지 않았다.
+
 ## 2026-12-23 후속 검토 · DCR-610~616
 
 | DCR | 커밋 | 배치 | 변경 | 적용 조건 |
