@@ -251,10 +251,11 @@ private:
             WireAssignment key;
             st=node(*reader.key,*writer.key,depth+1,key,false);if(st!=Status::Ok)return st;
             if(key.verdict==Verdict::NotAssignable){out.verdict=key.verdict;return Status::Ok;}
-            supported_storage=supported_storage && reader.key_flags.external!=true && writer.key_flags.external!=true;
+            supported_storage=supported_storage && (native_pair_ ||
+                (reader.key_flags.external!=true && writer.key_flags.external!=true));
             if(key.verdict!=Verdict::Assignable)child.verdict=Verdict::Indeterminate;
         }
-        // 양쪽 native graph의 소유 값만 허용한다. 원격 external 또는 external map key는 미지원.
+        // 양쪽 native graph의 소유 값만 허용한다. 원격 external는 미지원.
         out.verdict=child.verdict;
         if(out.verdict==Verdict::Assignable && reader.kind!=Kind::Array){
             out.all_source_collection_lengths_fit=all_lengths_fit(reader,writer);
@@ -376,7 +377,7 @@ private:
         // 동일 TypeArena의 key-shape gate는 map을 key projection으로 허용하지 않는다.
         // 별도 원격 key admission도 없는 현재 경계에서는 map holder를 승격하지 않는다.
         if(!collection(w.kind) || w.kind==Kind::Map)return Status::Ok;
-        if(r.element_flags.external!=false || w.element_flags.external!=false)return Status::Ok;
+        if(!native_pair_ && (r.element_flags.external!=false || w.element_flags.external!=false))return Status::Ok;
         if(w.kind==Kind::Array){
             st=budget_.charge(r.dimensions.size(),0,0);if(st!=Status::Ok)return st;
             if(r.dimensions!=w.dimensions){out.verdict=Verdict::NotAssignable;return Status::Ok;}
@@ -428,7 +429,7 @@ private:
             const auto compare_branch=[&](const WireAggregateMember* rb,const WireAggregateMember* wb){
                 if(!wb)return Status::Ok;
                 if(!rb){rejected=true;return Status::Ok;}
-                if(rb->external || wb->external){unknown=true;return Status::Ok;}
+                if(!native_pair_ && (rb->external || wb->external)){unknown=true;return Status::Ok;}
                 WireAssignment child;
                 const auto result=key_holder(rb->child,wb->child,depth+1,child);
                 if(result!=Status::Ok)return result;
@@ -525,7 +526,7 @@ private:
                 }
                 if(cursor<r.members.size())rm=&r.members[cursor++];
             }
-            if(!rm || rm->id!=wm.id || rm->optional || wm.optional || ((holder || !native_pair_) && (rm->external || wm.external)) ||
+            if(!rm || rm->id!=wm.id || rm->optional || wm.optional || (!native_pair_ && (rm->external || wm.external)) ||
                (!holder && rm->must_understand!=wm.must_understand))return Status::Ok;
             st=budget_.charge((std::min)(rm->name.size(),wm.name.size()),0,0);if(st!=Status::Ok)return st;
             if(!options_.ignore_member_names && rm->name!=wm.name)return Status::Ok;
@@ -579,7 +580,7 @@ private:
             if(r.key!=w.key || r.must_understand!=w.must_understand)all_proven=false;
             st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
             if(!options_.ignore_member_names && r.name!=w.name){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-            if((r.key || w.key || !native_pair_) && (r.external || w.external)){all_proven=false;continue;}
+            if(!native_pair_ && (r.external || w.external)){all_proven=false;continue;}
             WireAssignment child;
             st=structure_member(r,w,depth+1,child);if(st!=Status::Ok)return st;
             if(child.verdict==Verdict::NotAssignable){out.verdict=child.verdict;return Status::Ok;}
@@ -634,7 +635,7 @@ private:
                 continue;
             }
             common=true;const auto& r=*matched;
-            if(r.key!=w.key || r.optional!=w.optional || ((r.key || w.key || !native_pair_) && (r.external || w.external)))all_proven=false;
+            if(r.key!=w.key || r.optional!=w.optional || (!native_pair_ && (r.external || w.external)))all_proven=false;
             auto to=r.child,from=w.child;
             auto st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
             st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;

@@ -205,7 +205,7 @@ Status WirePlan::compile_native(const SerializationIR& ir,const ValueLayout& lay
             status=compile_collection(ir,l.nodes,node.kind,node.element,node.key,node.bound,profile,entry);
             if(status!=Status::Ok)return status;
             if(const auto* map=std::get_if<MapSpec>(&spec)){
-                if(map->key_flags.external || map->key_flags.try_construct!=TryConstruct::Discard)
+                if(map->key_flags.try_construct!=TryConstruct::Discard)
                     return Status::Unsupported;
             }
         } else {
@@ -253,7 +253,8 @@ Status WirePlan::compile_schema(const SerializationIR& ir,BarePrimitiveProfile p
             if(!known(node.element_flags) || (node.kind==Kind::Map && !known(node.key_flags)))
                 return Status::InsufficientInformation;
             if((!schema.has_native_graph_evidence() && !valid(node.element_flags)) ||
-               (node.kind==Kind::Map && !valid(node.key_flags)))
+               (node.kind==Kind::Map && (node.key_flags.try_construct!=TryConstruct::Discard ||
+                 (!schema.has_native_graph_evidence() && !valid(node.key_flags)))))
                 return Status::Unsupported;
             std::uint64_t bound=1;
             if(node.kind==Kind::Array){
@@ -627,7 +628,7 @@ Status CanonicalKeyProjection::append_structure(const SerializationIR& ir,std::u
         for(const auto i:selected){
             const auto& slot=slots[i];const auto& site=l.member_sites[node][i];
             const auto& m=std::get<StructSpec>(l.model.arena()->at(site.owner)).members.at(site.index);
-            if(m.optional || m.non_serialized || m.external || m.try_construct!=TryConstruct::Discard)
+            if(m.optional || m.non_serialized || m.try_construct!=TryConstruct::Discard)
                 return Status::Unsupported;
             const auto edge=ir.entry(slot.child);if(!edge)return Status::Error;
             const auto child=edge->resolved;

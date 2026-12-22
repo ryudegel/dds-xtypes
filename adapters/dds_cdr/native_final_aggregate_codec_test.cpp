@@ -1348,6 +1348,26 @@ int main(){
         check(Keyless::calculate_key_hash(sample,16,gb,hash)==Status::Precondition && hash==digest);
         check(Unsupported::calculate_key_hash(FloatKey{1.0f},16,gb,hash)==Status::Unsupported && hash==digest);
     }
+    // Owning @external key and inline key have the same canonical projection.
+    {
+        TypeArenaBuilder kb({{4,8},1000});
+        for(unsigned i=0;i<3;++i)kb.reserve_node();
+        kb.define_node(0,PrimitiveSpec{Kind::Int32});
+        kb.define_node(1,StructSpec{"InlineKey",AggregateExt::Final,{},{{1,"id",0,true,false,true,false}}});
+        kb.define_node(2,StructSpec{"ExternalKey",AggregateExt::Final,{},{{1,"id",0,true,false,true,true}}});
+        auto arena=kb.freeze();
+        for(NodeId id:{1u,2u}){
+            OperationBudget gb({100000,100000,64,1024*1024});
+            ValueLayout layout;check(ValueLayout::compile(TypeRef(arena,id),gb,layout)==Status::Ok);
+            NativeData sample;check(NativeData::create(layout,{}, {4,0,0,65536},gb,sample)==Status::Ok);
+            check(sample.write(member(1),{Kind::Int32,std::int32_t{42}},gb)==Status::Ok);
+            CanonicalKeyProjection projection;check(CanonicalKeyProjection::lower(layout,1024,gb,projection)==Status::Ok);
+            BoundKeyHash hash;check(BoundKeyHash::bind(projection,layout,gb,hash)==Status::Ok);
+            KeyHash result{};check(hash.calculate(sample,gb,result)==Status::Ok);
+            std::string expected(4,'\0');expected[3]=42;
+            check(hash.maximum_size()==4 && result==finish_key_hash(expected,4));
+        }
+    }
     // Declaration order differs from canonical MemberId order. 16/17 boundary
     // must select hash mode from schema maximum, not runtime input length.
     {
