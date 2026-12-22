@@ -821,6 +821,23 @@ Status StagedWrite::write_union_branch(std::uint64_t instance,MemberId member,co
         return status;
     }
 
+Status StagedWrite::default_discriminator(std::uint64_t instance,ValueInput& out,OperationBudget& budget) const noexcept {
+        if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        const auto& p=control_->edits?*control_->payload:*control_->staged_payload;
+        const auto* record=NativeData::record_at(p,instance);
+        if(!record || !record->choice)return Status::Unsupported;
+        const auto& choice=*record->choice;
+        try {
+            const auto& spec=NativeData::node_spec(p,choice.resolved);
+            FixedScalarValue initial;
+            const auto st=FixedScalarStorage::default_value(NativeData::declared_type(p,choice.declared),spec,budget,initial);
+            if(st!=Status::Ok)return st;
+            out={binding_kind(spec),FixedScalarStorage::export_value(initial)};
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
+    }
+
 Status StagedWrite::projected_union_member(std::uint64_t instance,const ValueInput& input,
                                   std::optional<MemberId>& out,OperationBudget& budget) const noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
@@ -1149,6 +1166,20 @@ void StagedWrite::abort() noexcept {
         }
         control_.reset();
         phase_=Phase::Aborted;
+    }
+
+Status StagedWrite::reset_subtree_for_conversion(std::uint64_t instance,OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        Status status=Status::Error;
+        try {
+            status=NativeData::clear_tree(*control_->staged_payload,instance,false,
+                control_->limits.max_live_instances,control_->account,budget,true);
+        }catch(const std::bad_alloc&){status=Status::NoMemory;}
+         catch(const std::length_error&){status=Status::LimitExceeded;}
+         catch(...){status=Status::Error;}
+        if(status!=Status::Ok)control_->stage_poisoned=true;
+        return status;
     }
 
 Status StagedWrite::reset_map_for_conversion(std::uint64_t instance,OperationBudget& budget) noexcept {

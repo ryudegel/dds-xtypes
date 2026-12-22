@@ -1393,6 +1393,7 @@ public:
     // 선택과 명시 값을 하나의 stage 연산으로 처리한다. 실패는 후보 발행을 금지한다.
     Status write_union_branch(std::uint64_t instance,MemberId member,const ValueInput& discriminator,
                               const ValueInput& input,OperationBudget& budget) noexcept;
+    Status default_discriminator(std::uint64_t instance,ValueInput& out,OperationBudget& budget) const noexcept;
     Status projected_union_member(std::uint64_t instance,const ValueInput& input,
                                   std::optional<MemberId>& out,OperationBudget& budget) const noexcept;
     Status select_union(std::uint64_t instance,const ValueInput& input,OperationBudget& budget) noexcept;
@@ -1420,6 +1421,7 @@ public:
                                  OperationBudget& budget) noexcept;
 
     Status reset_map_for_conversion(std::uint64_t instance,OperationBudget& budget) noexcept;
+    Status reset_subtree_for_conversion(std::uint64_t instance,OperationBudget& budget) noexcept;
     Status reset_text_element(std::uint64_t instance,std::size_t index,OperationBudget& budget) noexcept;
     // TryConstruct의 선언 기본값은 PSM clear의 enum 첫 literal/sequence 원소 삭제와 다르다.
     Status reset_collection_element_for_conversion(std::uint64_t instance,std::size_t index,OperationBudget& budget) noexcept;

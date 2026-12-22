@@ -679,15 +679,18 @@ private:
         auto st=node(*reader.discriminator,*writer.discriminator,depth+1,discriminator);
         if(st!=Status::Ok)return st;
         if(discriminator.verdict!=Verdict::Assignable){out.verdict=discriminator.verdict;return Status::Ok;}
-        // Enum의 확장된 domain은 default 영역을 바꾼다. 동일 값 domain만
-        // 현재 양의 판정으로 수용하고 나머지는 추후 증거로 남긴다.
+        // Native non-key discriminator의 domain 차이는 변환 시 reader 정책으로 처리한다.
+        // 원격 또는 key는 기존 동일 domain 증명을 유지한다.
         auto rd_index=*reader.discriminator,wd_index=*writer.discriminator;
         st=resolve(target_,rd_index,budget_);if(st!=Status::Ok)return st;
         st=resolve(source_,wd_index,budget_);if(st!=Status::Ok)return st;
         const auto& rdomain=target_[rd_index];const auto& wdomain=source_[wd_index];
         if(rdomain.kind==Kind::Enum || wdomain.kind==Kind::Enum){
-            if(rdomain.kind!=wdomain.kind || rdomain.enumerated.size()!=wdomain.enumerated.size())return Status::Ok;
-            for(std::size_t i=0;i<rdomain.enumerated.size();++i){
+            if(rdomain.kind!=wdomain.kind)return Status::Ok;
+            const bool runtime_domain=native_pair_ && !reader.discriminator_key &&
+                reader.discriminator_try_construct.has_value() && writer.discriminator_try_construct.has_value();
+            if(!runtime_domain && rdomain.enumerated.size()!=wdomain.enumerated.size())return Status::Ok;
+            for(std::size_t i=0;!runtime_domain && i<rdomain.enumerated.size();++i){
                 st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
                 if(rdomain.enumerated[i].value!=wdomain.enumerated[i].value)return Status::Ok;
             }

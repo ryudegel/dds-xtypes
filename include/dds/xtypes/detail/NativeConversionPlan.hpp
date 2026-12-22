@@ -23,6 +23,7 @@ public:
         std::vector<std::int32_t> enum_values{};
         std::size_t ancestor_distance=0;
         std::optional<MemberId> writer_member{};
+        TryConstruct discriminator_policy=TryConstruct::Discard;
     };
 
     explicit operator bool() const noexcept {return bool(state_);}

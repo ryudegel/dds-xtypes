@@ -604,6 +604,39 @@ int main(){
         check(dst.read(member(2),value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==87);
         check(dst.read(member(1),value,work)==Status::NotFound);
     }
+    // DCR-600: Map TRIM keeps writer order. Failed element construction resets
+    // the enclosing sequence without losing successfully converted siblings.
+    {
+        auto work=enough();
+        TypeArenaBuilder rb({{51,52},10000}),wb({{51,53},10000});
+        for(auto* b:{&rb,&wb}){
+            for(unsigned i=0;i<5;++i)b->reserve_node();
+            b->define_node(0,PrimitiveSpec{Kind::Int32});
+            b->define_node(1,StringSpec{Kind::String8,b==&rb?2u:8u});
+            b->define_node(2,SequenceSpec{1,4});
+            b->define_node(3,MapSpec{0,0,b==&rb?1u:3u});
+            b->define_node(4,StructSpec{"Envelope",AggregateExt::Mutable,{},{
+                {1,"labels",2,false,false,false,false,TryConstruct::UseDefault},
+                {2,"lookup",3,false,false,false,false,TryConstruct::Trim}}});
+        }
+        ValueLayout reader,writer;
+        check(ValueLayout::compile(TypeRef(rb.freeze(),4),work,reader)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(wb.freeze(),4),work,writer)==Status::Ok);
+        NativeData src,dst;
+        check(NativeData::create(writer,{},composite_limits,work,src)==Status::Ok);
+        check(NativeData::create(reader,{},composite_limits,work,dst)==Status::Ok);
+        check(src.resize(member(1),2,work)==Status::Ok);
+        check(src.write(element(member(1),1),{Kind::String8,std::string("long")},work)==Status::Ok);
+        check(src.insert_map(member(2),key2,{Kind::Int32,std::int64_t{72}},work)==Status::Ok);
+        check(src.insert_map(member(2),key1,{Kind::Int32,std::int64_t{71}},work)==Status::Ok);
+        NativeConversionPlan plan;
+        check(NativeConversionPlan::make(reader,writer,work,plan,RepresentationId::Xcdr2)==Status::Ok);
+        check(NativeConversion::execute(plan,dst,src,work)==Status::Ok);
+        check(dst.item_count(member(1),count,work)==Status::Ok && count==0);
+        check(dst.item_count(member(2),count,work)==Status::Ok && count==1);
+        check(dst.read(ValueSelector{{MemberSelector{2},key2}},value,work)==Status::Ok &&
+              std::get<std::int64_t>(value.scalar)==72);
+    }
     // DCR-595: USE_DEFAULT는 collection extent/key를 유지하고 reader 선언의 기본값을 사용한다.
     {
         auto work=enough();

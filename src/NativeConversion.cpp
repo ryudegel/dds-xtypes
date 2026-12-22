@@ -16,6 +16,10 @@ void trim_conversion_text(ValueInput& value,std::size_t count) {
         }
     }
 
+// Only a proved reader domain or length mismatch may propagate to the enclosing
+// TryConstruct owner. Storage, writer, key and resource errors remain Status values.
+struct ConstructionFailure {};
+
 Status apply_reader_policy(const NativeConversionPlan::Step& step,ValueInput& value,
                                     OperationBudget& budget,bool& use_default) {
     use_default=false;
@@ -26,7 +30,8 @@ Status apply_reader_policy(const NativeConversionPlan::Step& step,ValueInput& va
         if(*raw>=(std::numeric_limits<std::int32_t>::min)() && *raw<=(std::numeric_limits<std::int32_t>::max)() &&
            std::binary_search(step.enum_values.begin(),step.enum_values.end(),static_cast<std::int32_t>(*raw)))
             return Status::Ok;
-        if(step.key || step.on_failure!=TryConstruct::UseDefault)return Status::LimitExceeded;
+        if(step.key)return Status::LimitExceeded;
+        if(step.on_failure!=TryConstruct::UseDefault)throw ConstructionFailure{};
         use_default=true;return Status::Ok;
     }
     if(step.action!=NativeConversionPlan::Action::CheckStringLength ||
@@ -36,7 +41,8 @@ Status apply_reader_policy(const NativeConversionPlan::Step& step,ValueInput& va
     if(count<=*step.target_bound)return Status::Ok;
     // 데이터의 알려진 길이 위반에만 owner의 정책을 적용한다.
     // 키, 예산, 할당, 바인딩 실패는 값으로 대체할 수 없다.
-    if(step.key || step.on_failure==TryConstruct::Discard)return Status::LimitExceeded;
+    if(step.key)return Status::LimitExceeded;
+    if(step.on_failure==TryConstruct::Discard)throw ConstructionFailure{};
     if(step.on_failure==TryConstruct::UseDefault){use_default=true;return Status::Ok;}
     if(step.on_failure!=TryConstruct::Trim)return Status::Unsupported;
     const auto st=budget.charge(4,0,0);if(st!=Status::Ok)return st;
@@ -68,6 +74,17 @@ Status copy_union(const Step& step,std::uint64_t from,std::uint64_t to,
     auto st=read.union_discriminator(from,disc,budget);if(st!=Status::Ok)return st;
     std::optional<MemberId> active;
     st=read.union_active_member(from,active,budget);if(st!=Status::Ok)return st;
+    bool defaulted=false;
+    if(!step.enum_values.empty()){
+        const auto* raw=std::get_if<std::int64_t>(&disc.scalar);
+        if(!raw || disc.kind!=Kind::Enum)return Status::Error;
+        st=budget.charge(binary_lookup_steps(step.enum_values.size()),0,0);if(st!=Status::Ok)return st;
+        if(!std::binary_search(step.enum_values.begin(),step.enum_values.end(),*raw)){
+            if(step.discriminator_policy!=TryConstruct::UseDefault)throw ConstructionFailure{};
+            st=stage.default_discriminator(to,disc,budget);if(st!=Status::Ok)return st;
+            defaulted=true;
+        }
+    }
     std::optional<MemberId> selected;
     st=stage.projected_union_member(to,disc,selected,budget);if(st!=Status::Ok)return st;
     if(!selected)return stage.select_union(to,disc,budget);
@@ -94,7 +111,7 @@ Status copy_union(const Step& step,std::uint64_t from,std::uint64_t to,
         }
         return stage.write_union_branch(to,*selected,disc,value,budget);
     }
-    return Status::Error;
+    return defaulted?Status::Unsupported:Status::Error;
 }
 
 Status copy_collection(const Step& step,std::uint64_t from,std::uint64_t to,
@@ -137,16 +154,13 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
     auto restore=[&]()->Status {
         if(step.key)return Status::Unsupported;
         if(!step.member){
-            // 중첩 collection 원소의 USE_DEFAULT는 원소를 삭제하는 PSM clear가 아니다.
-            // reader의 sequence/map 인스턴스를 유지하며 빈 선언 기본값으로 되돌린다.
-            if(step.target)return Status::Error;
-            if(step.kind==Kind::Sequence)return stage.prepare_collection(to,0,budget);
-            if(step.kind==Kind::Map)return stage.reset_map_for_conversion(to,budget);
-            return Status::Unsupported;
+            if(step.target || !compound_action(step.action))return Status::Error;
+            return stage.reset_subtree_for_conversion(to,budget);
         }
         if(step.optional && step.target)return stage.clear_optional(to,*step.target,budget);
         return stage.clear_member_value(to,*step.member,budget);
     };
+    try {
     if(step.action==Action::DefaultMissing)return restore();
     if(step.action==Action::Copy || step.action==Action::CheckStringLength || step.action==Action::CheckEnumDomain){
         if(step.optional){
@@ -185,9 +199,11 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
     if(step.action==Action::Collection){
         st=read.collection_count(src,count,budget);if(st!=Status::Ok)return st;
         if(step.target_bound && *step.target_bound && count>*step.target_bound){
-            if(step.key || step.on_failure==TryConstruct::Discard)return Status::LimitExceeded;
+            if(step.key)return Status::LimitExceeded;
+            if(step.on_failure==TryConstruct::Discard)throw ConstructionFailure{};
             if(step.on_failure==TryConstruct::UseDefault)return restore();
-            if(step.kind!=Kind::Sequence || step.on_failure!=TryConstruct::Trim)return Status::Unsupported;
+            if((step.kind!=Kind::Sequence && step.kind!=Kind::Map) ||
+               step.on_failure!=TryConstruct::Trim)return Status::Unsupported;
             count=*step.target_bound;
         }
     }
@@ -223,6 +239,10 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
         st=execute_step(child,src,dst,read,stage,budget,&frame);if(st!=Status::Ok)return st;
     }
     return Status::Ok;
+    }catch(const ConstructionFailure&){
+        if(step.key || step.on_failure!=TryConstruct::UseDefault)throw;
+        return restore();
+    }
 }
 
 } // namespace
@@ -333,6 +353,13 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
         auto st=resolve(to,a,budget);if(st!=Status::Ok)return st;
         st=resolve(from,b,budget);if(st!=Status::Ok)return st;
         if((*to.nodes())[a].kind!=(*from.nodes())[b].kind)return Status::Unsupported;
+        if((*to.nodes())[a].kind==Kind::Enum){
+            if(!r.discriminator_try_construct)return Status::InsufficientInformation;
+            item.discriminator_policy=*r.discriminator_try_construct;
+            auto domain=step((*to.nodes())[a],{},std::nullopt,std::nullopt,item.discriminator_policy,false);
+            st=leaf_step((*to.nodes())[a],(*from.nodes())[b],domain,budget);if(st!=Status::Ok)return st;
+            item.enum_values=std::move(domain.enum_values);
+        }
         // Build a route for each actual overlap, including explicit/default splits.
         // The native discriminator lookup selects the route at execution time.
         item.action=Action::Union;
@@ -361,6 +388,15 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
                     std::size_t slot=0;
                     st=explicit_slot(w,label,slot);if(st!=Status::Ok)return st;
                     if(slot==w.members.size()){overlap=true;break;}
+                }
+                if(!overlap && !item.enum_values.empty() && item.discriminator_policy==TryConstruct::UseDefault){
+                    // A defaulted discriminator can select a different partition.
+                    // Extra routes require independent same-kind primitive/text evidence.
+                    auto rx=x.child,wy=y.child;
+                    st=resolve(to,rx,budget);if(st!=Status::Ok)return st;
+                    st=resolve(from,wy,budget);if(st!=Status::Ok)return st;
+                    const auto kind=(*to.nodes())[rx].kind;
+                    overlap=kind==(*from.nodes())[wy].kind && wire_leaf_kind(kind);
                 }
                 if(!overlap)continue;
                 st=budget.charge(1,1,sizeof(Step));if(st!=Status::Ok)return st;
@@ -565,7 +601,8 @@ Status NativeConversion::execute(const NativeConversionPlan& plan,NativeData& ta
             }
             // 같은 target allocator/stage에서 전체 검증과 단일 발행을 기존 경로로 수행한다.
             return stage.commit_checked(budget);
-        }catch(const std::bad_alloc&){return Status::NoMemory;}
+        }catch(const ConstructionFailure&){return Status::LimitExceeded;}
+         catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(...){return Status::Error;}
     }
