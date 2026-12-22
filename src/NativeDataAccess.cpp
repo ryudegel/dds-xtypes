@@ -1335,7 +1335,7 @@ Status StagedWrite::seal_verified_decode(OperationBudget& budget) noexcept {
 Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& out,
                                       OperationBudget& budget,bool decode,
                                       std::optional<std::size_t> replacement_count,
-                                      const ValueInput* replacement_leaf,bool exact_aggregate) noexcept {
+                                      const ValueInput* replacement_leaf,bool exact_aggregate,bool conversion) noexcept {
     if(!available(state_) || out.control_) return Status::Precondition;
     if((replacement_leaf || exact_aggregate) && !decode) return Status::InvalidArgument;
     if(!expected || expected.state_!=state_->payload->layout.state_) return Status::InvalidArgument;
@@ -1343,12 +1343,13 @@ Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& out,
        state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
     std::shared_ptr<PayloadState> candidate;
     bool fresh_collection=false;
-    if(!decode && !replacement_count && (state_->payload->kind==Kind::Structure || state_->payload->kind==Kind::Union)){
+    if(decode && conversion)return Status::InvalidArgument;
+    if(!decode && !conversion && !replacement_count && (state_->payload->kind==Kind::Structure || state_->payload->kind==Kind::Union)){
         const auto charge=budget.charge(1,0,0);if(charge!=Status::Ok)return charge;
         state_->edits.emplace(SampleStorageAllocator<SlotChange>(state_->account));
     }else{
     const auto status=prepare_payload_candidate(*state_,budget,candidate,replacement_count,replacement_leaf,
-        exact_aggregate,&fresh_collection);
+        exact_aggregate,&fresh_collection,conversion);
     if(status!=Status::Ok) return replacement_leaf && status==Status::InvalidArgument?Status::Malformed:status;
     if(!candidate || candidate->next_child<state_->payload->next_child ||
        candidate->next_child<state_->child_floor)return Status::Error;

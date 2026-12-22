@@ -681,6 +681,8 @@ int main(){
         NativeData src,dst;
         check(NativeData::create(writer,{},composite_limits,work,src)==Status::Ok);
         check(NativeData::create(reader,{},composite_limits,work,dst)==Status::Ok);
+        check(dst.resize(member(1),4,work)==Status::Ok);
+        check(dst.insert_map(member(2),key1,{Kind::Int32,std::int64_t{9}},work)==Status::Ok);
         check(src.resize(member(1),2,work)==Status::Ok);
         check(src.write(element(member(1),1),{Kind::String8,std::string("long")},work)==Status::Ok);
         check(src.insert_map(member(2),key2,{Kind::Int32,std::int64_t{72}},work)==Status::Ok);
@@ -690,6 +692,7 @@ int main(){
         check(NativeConversion::execute(plan,dst,src,work)==Status::Ok);
         check(dst.item_count(member(1),count,work)==Status::Ok && count==0);
         check(dst.item_count(member(2),count,work)==Status::Ok && count==1);
+        check(dst.read(ValueSelector{{MemberSelector{2},key1}},value,work)==Status::NotFound);
         check(dst.read(ValueSelector{{MemberSelector{2},key2}},value,work)==Status::Ok &&
               std::get<std::int64_t>(value.scalar)==72);
     }

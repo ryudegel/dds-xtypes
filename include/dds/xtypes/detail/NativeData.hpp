@@ -264,7 +264,7 @@ private:
     Status begin_stage(const ValueLayout&,StagedWrite&,OperationBudget&,bool decode,
                        std::optional<std::size_t> replacement_count={},
                        const ValueInput* replacement_leaf=nullptr,
-                       bool exact_aggregate=false) noexcept;
+                       bool exact_aggregate=false,bool conversion=false) noexcept;
 
     // String8/16, 문자열 collection 및 map key의 공통 native 저장 연산.
     // 같은 owner의 지역 후보를 검증한 후 교체하며 CDR 바이트 처리는 하지 않는다.
@@ -1163,7 +1163,8 @@ private:
                                 std::optional<std::size_t> replacement_count={},
                                 const ValueInput* replacement_leaf=nullptr,
                                 bool exact_aggregate=false,
-                                bool* fresh_collection=nullptr) noexcept;
+                                bool* fresh_collection=nullptr,bool conversion=false) noexcept;
+    static Status reserve_root_release(const PayloadState& old,OperationBudget& budget) noexcept;
     /**
      * @brief 미발행 compound sequence 후보의 길이를 바꾼다.
      * @note grow는 기존 BFS 생성, shrink는 parent-before-child tombstone 순회.

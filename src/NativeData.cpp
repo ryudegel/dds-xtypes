@@ -3214,14 +3214,8 @@ Status NativeData::read_complex(const StorageState& control,std::uint64_t base,c
         } catch(...) {return Status::Error;}
     }
 
-Status NativeData::replace_root_record(StorageState& control,const PayloadState& source,
-                                      OperationBudget& budget) {
-        const auto& old=*control.payload;
-        const auto* root=record_at(old,1);
-        if(!root || !record_at(source,1)) return Status::InvalidArgument;
-        if(!budget.remaining().depth) return Status::BudgetExceeded;
-        const auto limit=control.limits.max_live_instances;
-        if(!limit || source.live_children>=limit) return Status::LimitExceeded;
+Status NativeData::reserve_root_release(const PayloadState& old,OperationBudget& budget) noexcept {
+        const auto* root=record_at(old,1);if(!root)return Status::Error;
         // 기존 공개 payload 소멸 작업을 사전 차감한다. 동적 값 복사는 하지 않는다.
         const auto max=(std::numeric_limits<std::size_t>::max)();
         std::size_t direct=root->aggregate.fields.size();
@@ -3233,8 +3227,19 @@ Status NativeData::replace_root_record(StorageState& control,const PayloadState&
            (root->text && !add(root->text->size())) ||
            (root->bits && !add(root->bits->size())) ||
            (root->map_index && !add(root->map_index->size()))) return Status::BudgetExceeded;
-        auto status=reserve_reclaim_work(old,direct,budget);
-        if(status!=Status::Ok) return status;
+        return reserve_reclaim_work(old,direct,budget);
+    }
+
+Status NativeData::replace_root_record(StorageState& control,const PayloadState& source,
+                                      OperationBudget& budget) {
+        const auto& old=*control.payload;
+        const auto* root=record_at(old,1);
+        if(!root || !record_at(source,1)) return Status::InvalidArgument;
+        if(!budget.remaining().depth) return Status::BudgetExceeded;
+        const auto limit=control.limits.max_live_instances;
+        if(!limit || source.live_children>=limit) return Status::LimitExceeded;
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        auto status=reserve_root_release(old,budget);if(status!=Status::Ok)return status;
         status=budget.charge(1,0,sizeof(PayloadState));
         if(status!=Status::Ok) return status;
         const auto& account=control.account;
@@ -3872,7 +3877,7 @@ Status NativeData::prepare_payload_candidate(const StorageState& control,Operati
                                 std::optional<std::size_t> replacement_count,
                                 const ValueInput* replacement_leaf,
                                 bool exact_aggregate,
-                                bool* fresh_collection) noexcept {
+                                bool* fresh_collection,bool conversion) noexcept {
         const auto& source=*control.payload;
         const auto* old_block=std::get_if<TypedBlock>(&source.value);
         if(replacement_leaf && (replacement_count || old_block ||
@@ -3881,14 +3886,35 @@ Status NativeData::prepare_payload_candidate(const StorageState& control,Operati
             replacement_leaf->kind!=source.kind)) return Status::InvalidArgument;
         if(replacement_count && (!old_block || !source.children.empty() || source.live_children))
             return Status::InvalidArgument;
-        bool fresh_shape=false;
-        if(exact_aggregate) {
-            const auto status=exact_replacement_shape(source,budget,fresh_shape);
-            if(status!=Status::Ok) return status;
-        }
-        const auto charged=budget.charge(1,0,sizeof(PayloadState));
-        if(charged!=Status::Ok) return charged;
         try {
+            bool fresh_shape=false;
+            if(conversion && std::holds_alternative<InstanceRecord>(source.value)){
+                // A complete conversion initializes reader defaults, unlike a wire decoder.
+                // Preserve the old tree when a reachable local-only field might survive.
+                const auto& layout=*source.layout.state_;
+                fresh_shape=true;
+                for(std::size_t i=0;i<layout.nodes.size() && fresh_shape;++i){
+                    auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                    const auto& node=layout.nodes[i];
+                    if(node.related || node.kind!=Kind::Structure)continue;
+                    st=budget.charge(node.slots.size(),0,0);if(st!=Status::Ok)return st;
+                    if(i>=layout.member_sites.size() || layout.member_sites[i].size()!=node.slots.size())
+                        return Status::Error;
+                    for(const auto& site:layout.member_sites[i]){
+                        const auto* owner=std::get_if<StructSpec>(&layout.model.spec_at(site.owner));
+                        if(!owner || site.index>=owner->members.size())return Status::Error;
+                        if(owner->members[site.index].non_serialized){fresh_shape=false;break;}
+                    }
+                }
+                if(fresh_shape){
+                    const auto st=reserve_root_release(source,budget);if(st!=Status::Ok)return st;
+                }
+            }else if(exact_aggregate) {
+                const auto status=exact_replacement_shape(source,budget,fresh_shape);
+                if(status!=Status::Ok) return status;
+            }
+            const auto charged=budget.charge(1,0,sizeof(PayloadState));
+            if(charged!=Status::Ok) return charged;
             const auto& account=control.account;
             auto next=std::allocate_shared<PayloadState>(SampleStorageAllocator<PayloadState>(account),
                 source.layout,source.resolved_type,source.kind,account);
@@ -3909,7 +3935,7 @@ Status NativeData::prepare_payload_candidate(const StorageState& control,Operati
             else if(source.kind==Kind::String16) status=init_text<char16_t>(*next,nullptr,&source,account,budget);
             else if(std::holds_alternative<InstanceRecord>(source.value))
                 status=init_structure(*next,nullptr,fresh_shape?nullptr:&source,account,
-                    control.limits.max_live_instances,budget,fresh_shape);
+                    control.limits.max_live_instances,budget,fresh_shape && !conversion);
             else if(source.kind==Kind::Array || source.kind==Kind::Sequence)
                 status=init_block(*next,&source,account,budget);
             else {
@@ -3917,7 +3943,7 @@ Status NativeData::prepare_payload_candidate(const StorageState& control,Operati
                 if(status==Status::Ok) std::get<FixedScalarValue>(next->value)=std::get<FixedScalarValue>(source.value);
             }
             if(status!=Status::Ok) return status;
-            if(fresh_collection) *fresh_collection=fresh_shape &&
+            if(fresh_collection) *fresh_collection=fresh_shape && !conversion &&
                 (source.kind==Kind::Array || source.kind==Kind::Sequence || source.kind==Kind::Structure);
             out=std::move(next);
             return Status::Ok;

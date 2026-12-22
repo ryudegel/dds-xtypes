@@ -620,7 +620,17 @@ Status NativeConversion::execute(const NativeConversionPlan& plan,NativeData& ta
                 replacement=count;
             }
         }
-        st=target.begin_stage(plan.target(),stage,budget,false,replacement);if(st!=Status::Ok)return st;
+        // Keep the sparse journal for leaf-only edits. A graph replacement must
+        // not copy old collection contents that the plan will immediately erase.
+        bool graph=false;
+        if(!replacement){
+            st=budget.charge(plan.steps()->size(),0,0);if(st!=Status::Ok)return st;
+            for(const auto& step:*plan.steps())if(compound_action(step.action)){
+                graph=true;break;
+            }
+        }
+        st=target.begin_stage(plan.target(),stage,budget,false,replacement,nullptr,false,graph);
+        if(st!=Status::Ok)return st;
         try{
             const Frame root{*plan.steps(),nullptr,0};
             for(const auto& step:*plan.steps()){
