@@ -1360,7 +1360,7 @@ int main(){
             OperationBudget gb({100000,100000,64,1024*1024});
             ValueLayout layout;check(ValueLayout::compile(TypeRef(arena,id),gb,layout)==Status::Ok);
             NativeData sample;check(NativeData::create(layout,{}, {4,0,0,65536},gb,sample)==Status::Ok);
-            check(sample.write(member(1),{Kind::Int32,std::int32_t{42}},gb)==Status::Ok);
+            check(sample.write(member(1),{Kind::Int32,std::int64_t{42}},gb)==Status::Ok);
             CanonicalKeyProjection projection;check(CanonicalKeyProjection::lower(layout,1024,gb,projection)==Status::Ok);
             BoundKeyHash hash;check(BoundKeyHash::bind(projection,layout,gb,hash)==Status::Ok);
             KeyHash result{};check(hash.calculate(sample,gb,result)==Status::Ok);

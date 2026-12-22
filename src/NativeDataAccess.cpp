@@ -802,8 +802,20 @@ Status StagedWrite::write_slot(std::uint64_t instance,LayoutAddress address,cons
 
 Status StagedWrite::apply(const WriteIntent& intent,const ValueInput& input,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit) return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         std::size_t slot=0;
+        if(control_->edits && intent.kind==WriteIntentKind::Existing && !intent.selector.path.empty() &&
+           std::holds_alternative<MemberSelector>(intent.selector.path.back())){
+            const auto& payload=*control_->payload;
+            const auto checked=NativeData::validate_intent(*control_,payload,intent,budget,slot);
+            if(checked==Status::Ok){
+                const auto* record=NativeData::record_at(payload,intent.parent_instance_id);
+                if(!record || slot>(std::numeric_limits<std::uint32_t>::max)())return Status::Error;
+                return write_slot(intent.parent_instance_id,
+                    {payload.layout.identity(),record->node,static_cast<std::uint32_t>(slot)},input,budget);
+            }
+            if(checked!=Status::Precondition || control_->edits->empty())return checked;
+        }
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         const auto checked=NativeData::validate_intent(*control_,*control_->staged_payload,intent,budget,slot);
         if(checked!=Status::Ok) return checked;
         if(intent.kind==WriteIntentKind::UnionSelect)
@@ -876,8 +888,7 @@ Status StagedWrite::write_union_scalar(std::uint64_t instance,LayoutAddress addr
 Status StagedWrite::prepare_child(std::uint64_t parent,LayoutAddress address,std::uint64_t& out,
                          OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
-        auto& p=*control_->staged_payload;
+        auto& p=control_->edits?*control_->payload:*control_->staged_payload;
         auto* record=NativeData::record_at(p,parent);
         if(!record) return Status::NotFound;
         if(!NativeData::matches_slot(p,*record,address)) return Status::InvalidArgument;
@@ -886,7 +897,8 @@ Status StagedWrite::prepare_child(std::uint64_t parent,LayoutAddress address,std
         if(record->choice && record->choice->active!=address.slot) return Status::NotFound;
         auto& field=record->aggregate.fields[address.slot];
         if(!field.value) {
-            const auto status=NativeData::create_optional_child(p,parent,address.slot,
+            if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+            const auto status=NativeData::create_optional_child(*control_->staged_payload,parent,address.slot,
                 control_->limits.max_live_instances,control_->account,budget,out);
             if(status!=Status::Ok) control_->stage_poisoned=true;
             return status;
@@ -913,7 +925,7 @@ Status StagedWrite::prepare_structure_child(std::uint64_t parent,LayoutAddress a
         status=prepare_child(parent,address,id,budget);
         if(status!=Status::Ok)return status;
         // optional 생성 시 record 주소가 이동할 수 있으므로 실제 자식을 다시 확인한다.
-        const auto* child=NativeData::record_at(*control_->staged_payload,id);
+        const auto* child=NativeData::record_at(control_->edits?*control_->payload:*control_->staged_payload,id);
         if(!child || id<=parent || child->parent_id!=parent || child->node!=expected_node) {
             control_->stage_poisoned=true;
             return Status::Error;
@@ -1331,7 +1343,7 @@ Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& out,
        state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
     std::shared_ptr<PayloadState> candidate;
     bool fresh_collection=false;
-    if(!decode && !replacement_count && state_->payload->kind==Kind::Structure){
+    if(!decode && !replacement_count && (state_->payload->kind==Kind::Structure || state_->payload->kind==Kind::Union)){
         const auto charge=budget.charge(1,0,0);if(charge!=Status::Ok)return charge;
         state_->edits.emplace(SampleStorageAllocator<SlotChange>(state_->account));
     }else{

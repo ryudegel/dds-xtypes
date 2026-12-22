@@ -97,8 +97,11 @@ int main(){
         {FailAllocation fail(0);check(stage.write_slot(1,slot,{Kind::Int32,std::int64_t{8}},work)==Status::Ok);}
         stage.abort();
         check(sample.read(path,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==0);
+        WriteIntent intent{};
+        check(sample.resolve_for_write(path,intent,work)==Status::Ok);
         check(sample.begin_write(item,stage,work)==Status::Ok);
-        check(stage.write_slot(1,slot,{Kind::Int32,std::int64_t{9}},work)==Status::Ok);
+        check(stage.apply(intent,{Kind::Int32,std::int64_t{7}},work)==Status::Ok);
+        {FailAllocation fail(0);check(stage.apply(intent,{Kind::Int32,std::int64_t{9}},work)==Status::Ok);}
         {FailAllocation fail(0);check(stage.commit_checked(work)==Status::Ok);}
         check(sample.read(path,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==9);
         check(sample.begin_write(item,stage,work)==Status::Ok);
