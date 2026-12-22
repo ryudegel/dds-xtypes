@@ -84,6 +84,29 @@ int main(){
     large.define_node(3,MapSpec{0,0,65});
     const auto large_arena=large.freeze();
     auto work=enough();
+    {
+        ValueLayout item;
+        check(ValueLayout::compile(TypeRef(large_arena,1),work,item)==Status::Ok);
+        NativeData sample;
+        check(NativeData::create(item,{},limits,work,sample)==Status::Ok);
+        LayoutAddress slot{};
+        check(item.resolve_declared(7,slot)==Status::Ok);
+        const ValueSelector path{{MemberSelector{7}}};
+        {FailAllocation fail(0);check(sample.begin_write(item,stage,work)==Status::Ok);}
+        check(stage.write_slot(1,slot,{Kind::Int32,std::int64_t{4}},work)==Status::Ok);
+        {FailAllocation fail(0);check(stage.write_slot(1,slot,{Kind::Int32,std::int64_t{8}},work)==Status::Ok);}
+        stage.abort();
+        check(sample.read(path,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==0);
+        check(sample.begin_write(item,stage,work)==Status::Ok);
+        check(stage.write_slot(1,slot,{Kind::Int32,std::int64_t{9}},work)==Status::Ok);
+        {FailAllocation fail(0);check(stage.commit_checked(work)==Status::Ok);}
+        check(sample.read(path,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==9);
+        check(sample.begin_write(item,stage,work)==Status::Ok);
+        check(stage.write_slot(1,slot,{Kind::Int32,std::int64_t{5}},work)==Status::Ok);
+        check(stage.clear(ClearMode::All,{},work)==Status::Ok);
+        check(stage.commit_checked(work)==Status::Ok);
+        check(sample.read(path,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==0);
+    }
     ValueLayout sequence,map;
     check(ValueLayout::compile(TypeRef(large_arena,2),work,sequence)==Status::Ok);
     check(ValueLayout::compile(TypeRef(large_arena,3),work,map)==Status::Ok);

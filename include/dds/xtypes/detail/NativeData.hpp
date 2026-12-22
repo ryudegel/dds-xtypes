@@ -372,6 +372,12 @@ private:
     };
     // Optional/append 예약은 owning selector를 저장하지 않고 검증된 단일 ID만 보유.
     struct MemberReservation {DataMemberHandle handle;};
+    struct SlotChange {
+        std::uint64_t instance;
+        std::size_t slot;
+        AggregateValueSlots::Field replacement;
+    };
+    using SlotJournal=std::vector<SlotChange,SampleStorageAllocator<SlotChange>>;
     struct StorageState {
         StorageState(DataAccessLimits configured,SampleStorageAllocator<std::byte> owner,
                      std::shared_ptr<PayloadState> value);
@@ -385,6 +391,7 @@ private:
         std::shared_ptr<PayloadState> payload;
         // stage handle은 control만 보유. revoke 시 후보도 즉시 회수한다.
         std::shared_ptr<PayloadState> staged_payload;
+        std::optional<SlotJournal> edits;
         // stage에서 노출된 자식 ID는 abort 이후에도 재발급하지 않는다.
         std::uint64_t child_floor=2;
         bool stage_poisoned=false;
@@ -1463,6 +1470,8 @@ private:
     enum class Purpose {Edit,Decode};
     // poison은 StorageState::stage_poisoned의 단일 권한 상태로 관리한다.
     enum class Phase {Open,Verified,Committed,Aborted};
+    Status materialize(OperationBudget& budget) noexcept;
+    Status publish_edits(NativeData::PayloadState& target,bool apply) noexcept;
     bool authority() const noexcept;
     bool open() const noexcept;
     // Edit verify와 Decode seal은 동일 구조 검증/poison 경계를 공유한다.

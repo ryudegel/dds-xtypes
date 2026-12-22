@@ -739,17 +739,20 @@ StagedWrite::~StagedWrite() noexcept {abort();}
 Status StagedWrite::write_bitmask_flag(std::uint64_t instance,const ValueSelector& path,std::uint32_t position,
                               bool enabled,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         return NativeData::set_mask_flag(*control_->staged_payload,instance,path,position,enabled,budget);
     }
 
 Status StagedWrite::write_bitfield(std::uint64_t instance,std::uint32_t position,const ValueInput& input,
                           OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         return NativeData::write_bitfield_at(*control_->staged_payload,instance,position,input,budget);
     }
 
 Status StagedWrite::write_root_value(const ValueInput& input,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         auto& payload=*control_->staged_payload;
         if(NativeData::record_at(payload,1) || NativeData::block_at(payload,1)) return Status::Unsupported;
         return NativeData::write_value(payload,input,budget);
@@ -757,7 +760,7 @@ Status StagedWrite::write_root_value(const ValueInput& input,OperationBudget& bu
 
 Status StagedWrite::root_instance(std::uint64_t& out) const noexcept {
         if(!open()) return Status::Precondition;
-        const auto& p=*control_->staged_payload;
+        const auto& p=control_->edits?*control_->payload:*control_->staged_payload;
         if(!NativeData::record_at(p,1) && !NativeData::block_at(p,1)) return Status::Unsupported;
         out=1;return Status::Ok;
     }
@@ -765,17 +768,41 @@ Status StagedWrite::root_instance(std::uint64_t& out) const noexcept {
 Status StagedWrite::write_slot(std::uint64_t instance,LayoutAddress address,const ValueInput& input,
                       OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        auto& p=*control_->staged_payload;
+        auto& p=control_->edits?*control_->payload:*control_->staged_payload;
         auto* record=NativeData::record_at(p,instance);
         if(!record) return Status::NotFound;
         if(!NativeData::matches_slot(p,*record,address)) return Status::InvalidArgument;
         const auto debit=budget.charge(1,1,0);
         if(debit!=Status::Ok) return debit;
-        return NativeData::write_field(p,*record,address.slot,input,budget);
+        if(!control_->edits)return NativeData::write_field(p,*record,address.slot,input,budget);
+        if(record->choice && record->choice->active!=address.slot)return Status::NotFound;
+        if(address.slot>=record->aggregate.fields.size())return Status::InvalidArgument;
+        auto& edits=*control_->edits;
+        auto status=budget.charge(edits.size(),0,0);if(status!=Status::Ok)return status;
+        for(auto& entry:edits)if(entry.instance==instance && entry.slot==address.slot)
+            return NativeData::write_field_value(p,entry.replacement,record->aggregate.fields.get_allocator(),
+                input.kind,input.scalar,budget);
+        NativeData::SlotChange change{instance,address.slot,{record->aggregate.fields[address.slot].resolved_node,std::nullopt}};
+        status=NativeData::write_field_value(p,change.replacement,record->aggregate.fields.get_allocator(),
+            input.kind,input.scalar,budget);
+        if(status!=Status::Ok)return status;
+        try {
+            if(edits.size()==edits.capacity()){
+                const auto cap=edits.capacity();
+                if(cap>edits.max_size()/2)return Status::LimitExceeded;
+                const auto next=cap?2*cap:1;
+                status=budget.charge(cap,0,next*sizeof(NativeData::SlotChange));if(status!=Status::Ok)return status;
+                edits.reserve(next);
+            }
+            edits.push_back(std::move(change));return Status::Ok;
+        } catch(const std::bad_alloc&){return Status::NoMemory;}
+          catch(const std::length_error&){return Status::LimitExceeded;}
+          catch(...){return Status::Error;}
     }
 
 Status StagedWrite::apply(const WriteIntent& intent,const ValueInput& input,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         std::size_t slot=0;
         const auto checked=NativeData::validate_intent(*control_,*control_->staged_payload,intent,budget,slot);
         if(checked!=Status::Ok) return checked;
@@ -787,6 +814,7 @@ Status StagedWrite::apply(const WriteIntent& intent,const ValueInput& input,Oper
 Status StagedWrite::write_union_branch(std::uint64_t instance,MemberId member,const ValueInput& discriminator,
                               const ValueInput& input,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         const auto status=NativeData::write_union_candidate(*control_->staged_payload,instance,member,
             discriminator,input,control_->limits.max_live_instances,control_->account,budget);
         if(status!=Status::Ok) control_->stage_poisoned=true;
@@ -795,6 +823,7 @@ Status StagedWrite::write_union_branch(std::uint64_t instance,MemberId member,co
 
 Status StagedWrite::select_union(std::uint64_t instance,const ValueInput& input,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         const auto status=NativeData::select_union_candidate(*control_->staged_payload,instance,&input,
             control_->limits.max_live_instances,control_->account,budget,false,true);
         if(status!=Status::Ok) control_->stage_poisoned=true;
@@ -804,7 +833,7 @@ Status StagedWrite::select_union(std::uint64_t instance,const ValueInput& input,
 Status StagedWrite::write_union_scalar(std::uint64_t instance,LayoutAddress address,const ValueInput& input,
                               OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        const auto* record=NativeData::record_at(*control_->staged_payload,instance);
+        const auto* record=NativeData::record_at(control_->edits?*control_->payload:*control_->staged_payload,instance);
         if(!record || !record->choice) return Status::Unsupported;
         return write_slot(instance,address,input,budget);
     }
@@ -812,6 +841,7 @@ Status StagedWrite::write_union_scalar(std::uint64_t instance,LayoutAddress addr
 Status StagedWrite::prepare_child(std::uint64_t parent,LayoutAddress address,std::uint64_t& out,
                          OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         auto& p=*control_->staged_payload;
         auto* record=NativeData::record_at(p,parent);
         if(!record) return Status::NotFound;
@@ -858,6 +888,7 @@ Status StagedWrite::prepare_structure_child(std::uint64_t parent,LayoutAddress a
 
 Status StagedWrite::ensure_optional(std::uint64_t parent,LayoutAddress address,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         auto& payload=*control_->staged_payload;
         const auto* record=NativeData::record_at(payload,parent);
         if(!record) return Status::NotFound;
@@ -870,6 +901,7 @@ Status StagedWrite::ensure_optional(std::uint64_t parent,LayoutAddress address,O
 
 Status StagedWrite::clear(ClearMode mode,const ValueSelector& selector,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         const auto status=NativeData::clear_candidate(*control_->staged_payload,1,mode,selector,
             control_->limits.max_live_instances,control_->account,budget);
         if(status!=Status::Ok) control_->stage_poisoned=true;
@@ -878,6 +910,7 @@ Status StagedWrite::clear(ClearMode mode,const ValueSelector& selector,Operation
 
 Status StagedWrite::clear_member_value(std::uint64_t parent,MemberId member,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         try {
             auto& payload=*control_->staged_payload;
             auto* record=NativeData::record_at(payload,parent);
@@ -907,6 +940,7 @@ Status StagedWrite::clear_member_value(std::uint64_t parent,MemberId member,Oper
 
 Status StagedWrite::clear_optional(std::uint64_t parent,LayoutAddress address,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         auto& p=*control_->staged_payload;
         auto* record=NativeData::record_at(p,parent);
         if(!record) return Status::NotFound;
@@ -925,6 +959,7 @@ Status StagedWrite::clear_structure_child(std::uint64_t parent,LayoutAddress add
 
 Status StagedWrite::prepare_collection(std::uint64_t instance,std::size_t count,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         auto& payload=*control_->staged_payload;
         if(auto* block=NativeData::block_at(payload,instance)) {
             if(fresh_collection_) return block->prepare_decode_extent(count,budget);
@@ -953,6 +988,7 @@ Status StagedWrite::prepare_collection(std::uint64_t instance,std::size_t count,
 Status StagedWrite::prepare_map_entry(std::uint64_t instance,const MapKey& key,std::uint64_t& out,
                              OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         const auto status=NativeData::prepare_map_child(*control_->staged_payload,instance,key,
             control_->limits.max_live_instances,control_->account,budget,out);
         if(status!=Status::Ok) control_->stage_poisoned=true;
@@ -962,24 +998,27 @@ Status StagedWrite::prepare_map_entry(std::uint64_t instance,const MapKey& key,s
 Status StagedWrite::write_map_scalar(std::uint64_t instance,const MapKey& key,const ValueInput& input,
                             OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         return NativeData::write_map_value(*control_->staged_payload,instance,key,input,budget,true);
     }
 
 Status StagedWrite::collection_child(std::uint64_t instance,std::size_t index,std::uint64_t& out,
                             OperationBudget& budget) const noexcept {
         if(!open()) return Status::Precondition;
-        return NativeData::lookup_collection_child(*control_->staged_payload,instance,index,out,budget);
+        return NativeData::lookup_collection_child(control_->edits?*control_->payload:*control_->staged_payload,instance,index,out,budget);
     }
 
 Status StagedWrite::write_collection_value(std::uint64_t instance,std::uint64_t index,const ValueInput& input,
                                   OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         return NativeData::write_collection_element(*control_->staged_payload,instance,index,input,budget);
     }
 
 Status StagedWrite::write_collection_block(std::uint64_t instance,BulkRequest request,ByteView input,
                                   OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         auto* block=NativeData::block_at(*control_->staged_payload,instance);
         if(!block) return Status::NotFound;
         return block->write_block(request,input,budget);
@@ -988,6 +1027,7 @@ Status StagedWrite::write_collection_block(std::uint64_t instance,BulkRequest re
 Status StagedWrite::fill_collection_block(std::uint64_t instance,BulkRequest request,void* context,
                                  FillBlockFn fill,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         if(!fill) return Status::InvalidArgument;
         auto control=control_;
         auto candidate=control->staged_payload;
@@ -1007,6 +1047,38 @@ Status StagedWrite::fill_collection_block(std::uint64_t instance,BulkRequest req
         return status;
     }
 
+// Journal entries are validated before the first noexcept move. A structural edit
+// promotes the entire journal to an isolated payload without touching the source.
+Status StagedWrite::publish_edits(NativeData::PayloadState& target,bool apply) noexcept {
+        auto& edits=*control_->edits;
+        for(const auto& edit:edits){
+            const auto* record=NativeData::record_at(target,edit.instance);
+            if(!record || edit.slot>=record->aggregate.fields.size() ||
+               (record->choice && record->choice->active!=edit.slot) ||
+               record->aggregate.fields[edit.slot].resolved_node!=edit.replacement.resolved_node ||
+               !edit.replacement.value)return Status::Error;
+        }
+        if(!apply)return Status::Ok;
+        static_assert(std::is_nothrow_move_constructible_v<NativeData::FieldValue>);
+        for(auto& edit:edits){
+            auto* record=NativeData::record_at(target,edit.instance);
+            record->aggregate.fields[edit.slot].value.emplace(std::move(*edit.replacement.value));
+        }
+        control_->edits.reset();
+        return Status::Ok;
+    }
+
+Status StagedWrite::materialize(OperationBudget& budget) noexcept {
+        if(!control_->edits)return Status::Ok;
+        auto status=budget.charge(control_->edits->size(),0,0);if(status!=Status::Ok)return status;
+        std::shared_ptr<NativeData::PayloadState> next;
+        status=NativeData::prepare_payload_candidate(*control_,budget,next);
+        if(status!=Status::Ok)return status;
+        status=publish_edits(*next,true);if(status!=Status::Ok)return status;
+        control_->staged_payload=std::move(next);
+        return Status::Ok;
+    }
+
 Status StagedWrite::verify(OperationBudget& budget) noexcept {
         return verify_stage(Purpose::Edit,budget);
     }
@@ -1021,6 +1093,13 @@ Status StagedWrite::commit() noexcept {
         if((purpose_==Purpose::Edit && phase_!=Phase::Open && phase_!=Phase::Verified) ||
            (purpose_==Purpose::Decode && phase_!=Phase::Verified)) return Status::Precondition;
         if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        if(control_->edits){
+            const auto status=publish_edits(*control_->payload,true);
+            if(status!=Status::Ok){control_->stage_poisoned=true;return status;}
+            ++control_->revision;
+            control_->active_stage_serial.reset();
+            phase_=Phase::Committed;control_.reset();return Status::Ok;
+        }
         // candidate가 이전에 발급된 ID를 다시 사용하도록 허용하지 않는다.
         if(control_->staged_payload->next_child<control_->payload->next_child ||
            control_->staged_payload->next_child<control_->child_floor){
@@ -1045,6 +1124,7 @@ void StagedWrite::abort() noexcept {
                 control_->child_floor=control_->staged_payload->next_child;
             if(control_->payload && control_->payload->next_child<control_->child_floor)
                 control_->payload->next_child=control_->child_floor;
+            control_->edits.reset();
             control_->staged_payload.reset();
             control_->active_stage_serial.reset();
             control_->stage_poisoned=false;
@@ -1055,6 +1135,7 @@ void StagedWrite::abort() noexcept {
 
 Status StagedWrite::reset_map_for_conversion(std::uint64_t instance,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         const auto status=NativeData::clear_map(*control_->staged_payload,instance,budget);
         if(status!=Status::Ok)control_->stage_poisoned=true;
         return status;
@@ -1062,6 +1143,7 @@ Status StagedWrite::reset_map_for_conversion(std::uint64_t instance,OperationBud
 
 Status StagedWrite::reset_text_element(std::uint64_t instance,std::size_t index,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         auto& payload=*control_->staged_payload;
         auto* record=NativeData::record_at(payload,instance);
         if(!record || !record->text)return Status::InvalidArgument;
@@ -1074,6 +1156,7 @@ Status StagedWrite::reset_text_element(std::uint64_t instance,std::size_t index,
 Status StagedWrite::reset_collection_element_for_conversion(std::uint64_t instance,std::size_t index,
                               OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         auto& payload=*control_->staged_payload;
         auto* block=NativeData::block_at(payload,instance);
         Status status=Status::Ok;
@@ -1092,6 +1175,7 @@ Status StagedWrite::reset_collection_element_for_conversion(std::uint64_t instan
 Status StagedWrite::insert_default_map_value_for_conversion(std::uint64_t instance,const MapKey& key,
                               OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         const auto status=NativeData::write_map_scalar_candidate(*control_->staged_payload,instance,key,
             nullptr,budget,true,true);
         if(status!=Status::Ok)control_->stage_poisoned=true;
@@ -1138,7 +1222,7 @@ Status StagedWrite::inspect_structure_child(std::uint64_t parent,LayoutAddress a
                                    bool require_optional,OperationBudget& budget,
                                    std::optional<std::uint64_t>& out) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
-        const auto& payload=*control_->staged_payload;
+        const auto& payload=control_->edits?*control_->payload:*control_->staged_payload;
         const auto* record=NativeData::record_at(payload,parent);
         if(!record)return Status::NotFound;
         if(!NativeData::matches_slot(payload,*record,address) ||
@@ -1164,7 +1248,7 @@ Status StagedWrite::inspect_structure_child(std::uint64_t parent,LayoutAddress a
 
 bool StagedWrite::authority() const noexcept {
         return NativeData::live(control_) && control_->active_stage_serial==serial_ &&
-            control_->revision==revision_ && control_->staged_payload && !control_->active_leaf_serial;
+            control_->revision==revision_ && (control_->staged_payload || control_->edits) && !control_->active_leaf_serial;
     }
 
 bool StagedWrite::open() const noexcept {
@@ -1174,7 +1258,11 @@ bool StagedWrite::open() const noexcept {
 
 Status StagedWrite::verify_stage(Purpose expected,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=expected) return Status::Precondition;
-        const auto status=NativeData::validate_candidate(*control_,budget);
+        auto status=Status::Ok;
+        if(control_->edits){
+            status=budget.charge(1+control_->edits->size(),control_->edits->size(),0);
+            if(status==Status::Ok)status=publish_edits(*control_->payload,false);
+        }else status=NativeData::validate_candidate(*control_,budget);
         if(status!=Status::Ok) {control_->stage_poisoned=true;return status;}
         phase_=Phase::Verified;return Status::Ok;
     }
@@ -1194,11 +1282,16 @@ Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& out,
        state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
     std::shared_ptr<PayloadState> candidate;
     bool fresh_collection=false;
+    if(!decode && !replacement_count && state_->payload->kind==Kind::Structure){
+        const auto charge=budget.charge(1,0,0);if(charge!=Status::Ok)return charge;
+        state_->edits.emplace(SampleStorageAllocator<SlotChange>(state_->account));
+    }else{
     const auto status=prepare_payload_candidate(*state_,budget,candidate,replacement_count,replacement_leaf,
         exact_aggregate,&fresh_collection);
     if(status!=Status::Ok) return replacement_leaf && status==Status::InvalidArgument?Status::Malformed:status;
     if(!candidate || candidate->next_child<state_->payload->next_child ||
        candidate->next_child<state_->child_floor)return Status::Error;
+    }
     state_->child_floor=state_->payload->next_child;
     const auto serial=state_->next_serial++;
     state_->staged_payload=std::move(candidate);

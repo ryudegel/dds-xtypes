@@ -1877,6 +1877,7 @@ void NativeData::revoke() noexcept {
         decltype(state_->reservations) no_reservations(state_->reservations.get_allocator());
         state_->reservations.swap(no_reservations);
         state_->active_stage_serial.reset();
+        state_->edits.reset();
         state_->staged_payload.reset();
         state_->payload.reset();
         state_.reset();
@@ -2906,12 +2907,16 @@ Status NativeData::clear_instance(StorageState& control,std::uint64_t base,Clear
                 if(found!=Status::Ok)return found;
                 auto& field=record->aggregate.fields[slot];
                 const auto& spec=field_spec(payload,field);
-                if(scalar_spec(spec) && !std::holds_alternative<EnumSpec>(spec)){
+                if(scalar_spec(spec)){
                     try {
                         AggregateValueSlots::Field next{field.resolved_node,std::nullopt};
                         auto st=budget.charge(1,1,sizeof(next));if(st!=Status::Ok)return st;
                         if(!record_slots(payload,*record)[slot].optional){
-                            st=prepare_field_default(payload,*record,slot,next,budget,false);
+                            if(const auto* enumeration=std::get_if<EnumSpec>(&spec)){
+                                if(enumeration->literals.empty())return Status::InsufficientInformation;
+                                st=write_field_value(payload,next,record->aggregate.fields.get_allocator(),
+                                    Kind::Enum,std::int64_t{enumeration->literals.front().value},budget);
+                            }else st=prepare_field_default(payload,*record,slot,next,budget,false);
                             if(st!=Status::Ok)return st;
                         }
                         static_assert(std::is_nothrow_move_constructible_v<FieldValue>);
