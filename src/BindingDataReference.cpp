@@ -54,8 +54,8 @@ Status BindingDataReference::promote_scalar(MemberId id,ValueInput& value,Kind r
     if(view.kind==Kind::Structure || view.kind==Kind::Union || view.kind==Kind::Map){
         const auto* record=NativeData::record_at(p,view.id);if(!record)return Status::Error;
         if(record->map)spec=&NativeData::node_spec(p,record->map->value);
-        else if(record->choice && id==0 &&
-                std::get<UnionSpec>(NativeData::node_spec(p,record->node)).id_policy==UnionIdPolicy::ReserveZero)
+        else if(record->choice &&
+                id==discriminator_id(std::get<UnionSpec>(NativeData::node_spec(p,record->node))))
             spec=&NativeData::node_spec(p,record->choice->resolved);
         else{
             std::size_t slot=0;status=NativeData::find_slot(p,*record,id,slot,budget);
@@ -159,9 +159,7 @@ Status BindingDataReference::member_by_name(std::string_view name,MemberId& out,
         const auto* record=NativeData::record_at(payload,view.id);
         if(!record) return Status::Error;
         if(view.kind==Kind::Union && name=="discriminator"){
-            if(std::get<UnionSpec>(NativeData::node_spec(payload,record->node)).id_policy!=UnionIdPolicy::ReserveZero)
-                return Status::Unsupported;
-            out=0;return Status::Ok;
+            out=discriminator_id(std::get<UnionSpec>(NativeData::node_spec(payload,record->node)));return Status::Ok;
         }
         std::size_t slot=0;
         status=NativeData::find_named_slot(payload,*record,name,slot,budget);
@@ -178,8 +176,8 @@ Status BindingDataReference::describe(MemberId id,std::optional<MemberView>& out
         if(!record) return Status::Error;
         try {
             const auto& layout=*payload.layout.state_;
-            if(view.kind==Kind::Union && id==0 &&
-               std::get<UnionSpec>(NativeData::node_spec(payload,record->node)).id_policy==UnionIdPolicy::ReserveZero){
+            if(view.kind==Kind::Union &&
+               id==discriminator_id(std::get<UnionSpec>(NativeData::node_spec(payload,record->node)))){
                 status=budget.charge(1,1,0);if(status!=Status::Ok)return status;
                 out=MemberView(NativeData::declared_type(payload,record->node),AnnotationSiteKind::Discriminator,0,0);
                 return Status::Ok;
@@ -211,9 +209,7 @@ Status BindingDataReference::member_by_index(std::uint64_t index,MemberId& out,O
             const auto* record=NativeData::record_at(*view.payload,view.id);
             if(!record)return Status::Error;
             if(index==0){
-                if(std::get<UnionSpec>(NativeData::node_spec(*view.payload,record->node)).id_policy!=UnionIdPolicy::ReserveZero)
-                    return Status::Unsupported;
-                out=0;return Status::Ok;
+                out=discriminator_id(std::get<UnionSpec>(NativeData::node_spec(*view.payload,record->node)));return Status::Ok;
             }
             if(index!=1)return Status::NotFound;
             std::optional<MemberId> active;

@@ -63,6 +63,12 @@ public:
         if(this!=&other){owner_=std::move(other.owner_);other.owner_=std::monostate{};}return *this;
     }
     static constexpr MemberId self_id=0xffffffffu;
+    // Local selector only. Never serialized or returned as a declaration ID.
+    static constexpr MemberId separate_discriminator_id=self_id-1;
+    static_assert(separate_discriminator_id>max_wire_member_id);
+    static constexpr MemberId discriminator_id(const UnionSpec& spec) noexcept {
+        return spec.id_policy==UnionIdPolicy::ReserveZero?0:separate_discriminator_id;
+    }
     explicit operator bool() const noexcept {return !std::holds_alternative<std::monostate>(owner_);}
     static Status make_root(NativeData&& root,OperationBudget& budget,BindingDataReference& out) noexcept {
         if(!root) return Status::InvalidArgument;
@@ -130,11 +136,11 @@ public:
             if(!record || !record->map)return Status::Error;
             return NativeData::read_field_value(*view.payload,record->aggregate.fields[2*static_cast<std::size_t>(id)+1],out,budget);
         }
-        if(view.kind==Kind::Union && id==0){
+        if(view.kind==Kind::Union && (id==0 || id==separate_discriminator_id)){
             const auto* record=NativeData::record_at(*view.payload,view.id);
             if(!record)return Status::Error;
             const auto& spec=std::get<UnionSpec>(NativeData::node_spec(*view.payload,record->node));
-            if(spec.id_policy==UnionIdPolicy::ReserveZero)
+            if(id==discriminator_id(spec))
                 return NativeData::read_discriminator(*view.payload,view.id,out,budget);
         }
         if(view.kind!=Kind::Structure && view.kind!=Kind::Union)
@@ -190,8 +196,8 @@ public:
         }else if(view.kind==Kind::Structure || view.kind==Kind::Union) {
             auto* record=NativeData::record_at(payload,view.id);
             if(!record) return Status::Error;
-            if(view.kind==Kind::Union && id==0 &&
-               std::get<UnionSpec>(NativeData::node_spec(payload,record->node)).id_policy==UnionIdPolicy::ReserveZero)
+            if(view.kind==Kind::Union &&
+               id==discriminator_id(std::get<UnionSpec>(NativeData::node_spec(payload,record->node))))
                 return NativeData::select_union_instance(*state,view.id,value,budget);
             std::size_t slot=0;
             status=NativeData::find_slot(payload,*record,id,slot,budget);
@@ -384,10 +390,10 @@ private:
                 const auto st=NativeData::read_field_value(*view.payload,record->aggregate.fields[2*static_cast<std::size_t>(id)],key,budget);
                 if(st!=Status::Ok)return st;
                 out.path.emplace_back(MapKey{key.kind,std::move(key.scalar)});
-            }else if(view.kind==Kind::Union && id==0){
+            }else if(view.kind==Kind::Union && (id==0 || id==separate_discriminator_id)){
                 const auto* record=NativeData::record_at(*view.payload,view.id);
                 if(!record)return Status::Error;
-                if(std::get<UnionSpec>(NativeData::node_spec(*view.payload,record->node)).id_policy==UnionIdPolicy::ReserveZero)
+                if(id==discriminator_id(std::get<UnionSpec>(NativeData::node_spec(*view.payload,record->node))))
                     out.path.emplace_back(DiscriminatorSelector{});
                 else out.path.emplace_back(MemberSelector{id});
             }else if(view.kind==Kind::Structure || view.kind==Kind::Union) out.path.emplace_back(MemberSelector{id});

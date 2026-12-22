@@ -27,13 +27,14 @@ static void independent_values(){
 
 static void map_bits_union(){
     OperationBudget budget({100000,100000,64,1024*1024});
-    TypeArenaBuilder b({{5,8},1000});for(unsigned i=0;i<5;++i)b.reserve_node();
+    TypeArenaBuilder b({{6,8},1000});for(unsigned i=0;i<6;++i)b.reserve_node();
     b.define_node(0,PrimitiveSpec{Kind::Int32});
     b.define_node(1,MapSpec{0,0,4});
     b.define_node(2,BitsetSpec{"Bits",16,{{"part",6,5,Kind::UInt16}}});
     b.define_node(3,BitmaskSpec{"Mask",8,Extensibility::Final,{{"ready",3}}});
     UnionSpec u{"Choice",AggregateExt::Final,0,{{1,"number",0,{{std::int64_t{1}}}}}};
     u.id_policy=UnionIdPolicy::ReserveZero;b.define_node(4,std::move(u));
+    b.define_node(5,UnionSpec{"Separate",AggregateExt::Final,0,{{0,"zero",0,{{std::int64_t{2}}}}}});
     const auto arena=b.freeze();
     const DataAccessLimits quota{4,0,0,65536};
     BindingDataReference map,bits,mask,choice;
@@ -74,6 +75,17 @@ static void map_bits_union(){
     check(choice.member_by_index(1,id,budget)==Status::Ok && id==1);
     check(binding_write(choice,id,std::int32_t{42},budget)==Status::Ok);
     check(binding_read(choice,id,number,budget)==Status::Ok && number==42);
+    BindingDataReference separate;
+    check(BindingDataReference::create(TypeRef(arena,5),quota,budget,separate)==Status::Ok);
+    check(separate.member_by_name("discriminator",id,budget)==Status::Ok &&
+          id==BindingDataReference::separate_discriminator_id);
+    MemberId index=0;
+    check(separate.member_by_index(0,index,budget)==Status::Ok && index==id);
+    check(separate.describe(id,descriptor,budget)==Status::Ok && descriptor && !descriptor->get_id());
+    check(binding_write(separate,id,std::int32_t{2},budget)==Status::Ok);
+    check(binding_write(separate,0,std::int32_t{17},budget)==Status::Ok);
+    check(binding_read(separate,id,number,budget)==Status::Ok && number==2);
+    check(binding_read(separate,0,number,budget)==Status::Ok && number==17);
 }
 
 int main(){
