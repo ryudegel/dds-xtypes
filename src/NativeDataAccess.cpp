@@ -1479,6 +1479,13 @@ Status NativeData::mint_member(StorageState& control,std::uint64_t base,std::uin
         DataMemberHandle next{control.storage_id,view,0,control.revision,id};
         if(info.present) {out=next;return Status::Ok;}
         if(mode!=MemberLookupMode::AllowInsertReservation || !writable_view) return Status::NotFound;
+        return reserve_member(control,next,out,budget);
+    }
+
+Status NativeData::reserve_member(StorageState& control,DataMemberHandle next,
+                                  DataMemberHandle& out,OperationBudget& budget,
+                                  const MapKey* key,const InstanceRecord* record,
+                                  const FixedScalarValue* prepared) noexcept {
         auto& reservations=control.reservations;
         // revision 변화/대여 회수에 따른 무효 항목 제거; 살아 있는 예약은 동일 ID로 재사용.
         const auto max=(std::numeric_limits<std::size_t>::max)();
@@ -1489,8 +1496,16 @@ Status NativeData::mint_member(StorageState& control,std::uint64_t base,std::uin
         if(work!=Status::Ok) return work;
         reservations.erase(std::remove_if(reservations.begin(),reservations.end(),
             [&](const auto& r){return !reservation_live(control,r.handle);}),reservations.end());
-        for(const auto& r:reservations)
-            if(r.handle.view_id==view && r.handle.public_id==id) {out=r.handle;return Status::Ok;}
+        for(const auto& r:reservations){
+            if(r.handle.view_id!=next.view_id)continue;
+            if(key && r.map_key){
+                int order=0;
+                const auto st=compare_map_key(*r.map_key,*key,order,budget);
+                if(st!=Status::Ok)return st;
+                if(order)continue;
+            }else if(key || r.map_key || r.handle.public_id!=next.public_id)continue;
+            out=r.handle;return Status::Ok;
+        }
         if(reservations.size()>=control.limits.max_lookup_tokens ||
            control.next_serial==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
         try {
@@ -1508,7 +1523,16 @@ Status NativeData::mint_member(StorageState& control,std::uint64_t base,std::uin
                 if(debit!=Status::Ok) return debit;
             }
             next.serial=control.next_serial;
-            reservations.push_back({next});++control.next_serial;out=next;return Status::Ok;
+            MemberReservation pending{next};
+            if(key){
+                if(!record || !record->map || !prepared)return Status::Error;
+                pending.map_key.emplace();
+                pending.map_key->resolved_node=record->map->key;
+                const auto st=store_validated_map_key(*control.payload,*pending.map_key,*key,*prepared,
+                    record->aggregate.fields.get_allocator(),budget);
+                if(st!=Status::Ok)return st;
+            }
+            reservations.push_back(std::move(pending));++control.next_serial;out=next;return Status::Ok;
         } catch(const std::length_error&) {return Status::LimitExceeded;}
           catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(...) {return Status::Error;}
@@ -1601,7 +1625,7 @@ Status NativeData::describe_handle(const StorageState& control,std::uint64_t bas
             if(debit!=Status::Ok) return debit;
             const auto it=std::lower_bound(reservations.begin(),reservations.end(),handle.serial,
                 [](const MemberReservation& r,std::uint64_t serial){return r.handle.serial<serial;});
-            if(it==reservations.end() || !same_handle(it->handle,handle) || info.present)
+            if(it==reservations.end() || it->map_key || !same_handle(it->handle,handle) || info.present)
                 return Status::Precondition;
         }
         if(resolved_slot && info.declaration_id) *resolved_slot=slot;

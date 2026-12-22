@@ -149,7 +149,24 @@ Status BindingDataReference::member_by_name(std::string_view name,MemberId& out,
             status=NativeData::parse_key_spec(NativeData::node_spec(*view.payload,record->map->key),name,budget,key);
             if(status!=Status::Ok)return status;
             std::size_t ordinal=0;
-            status=NativeData::find_map_entry(*view.payload,*record,key,ordinal,budget);
+            FixedScalarValue prepared{};
+            status=NativeData::find_map_entry(*view.payload,*record,key,ordinal,budget,nullptr,&prepared);
+            if(status==Status::NotFound){
+                auto* state=writable_state();
+                if(!state || !state->limits.max_lookup_tokens)return Status::NotFound;
+                const auto bound=view.payload->layout.state_->nodes[record->node].bound;
+                if(bound && record->aggregate.fields.size()/2>=bound)return Status::LimitExceeded;
+                // IDs descend from the sentinel. Even after expiry they cannot name an ordinal.
+                if(state->next_serial>=self_id)return Status::LimitExceeded;
+                const auto id=static_cast<MemberId>(self_id-state->next_serial);
+                const auto capacity=state->limits.max_storage_bytes/(2*sizeof(NativeData::AggregateValueSlots::Field));
+                if(id<capacity && (!bound || id<bound))return Status::LimitExceeded;
+                DataMemberHandle handle{};
+                status=NativeData::reserve_member(*state,
+                    {state->storage_id,current_view(),0,state->revision,id},handle,budget,&key,record,&prepared);
+                if(status==Status::Ok)out=handle.public_id;
+                return status;
+            }
             if(status!=Status::Ok)return status;
             if(ordinal>=self_id)return Status::LimitExceeded;
             out=static_cast<MemberId>(ordinal);return Status::Ok;
@@ -381,6 +398,23 @@ Status BindingDataReference::clone(OperationBudget& budget,BindingDataReference&
         }
         return status==Status::Ok?make_root(std::move(copy),budget,out):status;
     }
+
+Status BindingDataReference::insert_reserved_key(const View& view,MemberId id,const ValueInput& input,
+                                                       OperationBudget& budget) noexcept {
+    auto* state=writable_state();if(!state)return Status::Precondition;
+    if(!budget.remaining().depth)return Status::BudgetExceeded;
+    const auto& tokens=state->reservations;
+    auto st=budget.charge(1+tokens.size(),1,0);if(st!=Status::Ok)return st;
+    for(const auto& token:tokens){
+        if(!token.map_key || token.handle.public_id!=id || token.handle.view_id!=current_view())continue;
+        if(token.handle.epoch!=state->revision)return Status::Precondition;
+        ValueInput key{};
+        st=NativeData::read_field_value(*view.payload,*token.map_key,key,budget);
+        if(st!=Status::Ok)return st;
+        return insert_map({key.kind,std::move(key.scalar)},input,budget);
+    }
+    return Status::NotFound;
+}
 
 Status BindingDataReference::insert_map(const MapKey& key,const ValueInput& value,OperationBudget& budget) noexcept {
     if(auto* root=std::get_if<Root>(&owner_))return (*root)->insert_map({},key,value,budget);

@@ -370,8 +370,11 @@ private:
         std::uint32_t declared_node;
         LoanMode mode;
     };
-    // Optional/append 예약은 owning selector를 저장하지 않고 검증된 단일 ID만 보유.
-    struct MemberReservation {DataMemberHandle handle;};
+    // Only a pending map insert owns a key. The normal slot allocator charges its text.
+    struct MemberReservation {
+        DataMemberHandle handle;
+        std::optional<AggregateValueSlots::Field> map_key{};
+    };
     struct SlotChange {
         std::uint64_t instance;
         std::size_t slot;
@@ -855,6 +858,10 @@ private:
                               RuntimeMemberInfo& info,OperationBudget& budget,
                               std::optional<std::size_t> known_slot={},std::size_t* resolved_slot=nullptr) noexcept;
     // ExistingOnly은 존재하는 값만 반환한다. 예약은 owner 장부의 bounded vector.
+    static Status reserve_member(StorageState& control,DataMemberHandle next,
+                                 DataMemberHandle& out,OperationBudget& budget,
+                                 const MapKey* key=nullptr,const InstanceRecord* record=nullptr,
+                                 const FixedScalarValue* prepared=nullptr) noexcept;
     static Status mint_member(StorageState& control,std::uint64_t base,std::uint64_t view,
                               MemberId id,MemberLookupMode mode,bool writable_view,
                               DataMemberHandle& out,OperationBudget& budget,

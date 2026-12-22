@@ -167,6 +167,8 @@ public:
             if(status==Status::Ok)++state->revision;
             return status;
         }
+        if(view.kind==Kind::Map && id!=self_id && id>=NativeData::collection_size(*view.payload,view.id).value_or(0))
+            return insert_reserved_key(view,id,value,budget);
         if(view.kind==Kind::Sequence && id!=self_id && NativeData::collection_size(*view.payload,view.id)==id){
             auto* state=writable_state();if(!state)return Status::Precondition;
             if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
@@ -309,6 +311,11 @@ private:
     using Root=std::shared_ptr<NativeData>;
     using Lease=std::shared_ptr<LoanLease>;
     struct View {const NativeData::PayloadState* payload=nullptr;std::uint64_t id=0;Kind kind=Kind::None;};
+    Status insert_reserved_key(const View&,MemberId,const ValueInput&,OperationBudget&) noexcept;
+    std::uint64_t current_view() const noexcept {
+        const auto* loan=std::get_if<Lease>(&owner_);
+        return loan?(*loan)->token_.view_id:0;
+    }
     Status inspect(View& out) const noexcept {
         if(const auto* root=std::get_if<Root>(&owner_)) {
             const auto& state=(*root)->state_;
@@ -344,7 +351,7 @@ private:
         }
         return Status::Ok;
     }
-    NativeData::StorageState* writable_state(std::uint64_t* base=nullptr) noexcept {
+    NativeData::StorageState* writable_state(std::uint64_t* base=nullptr) const noexcept {
         if(auto* root=std::get_if<Root>(&owner_)) {
             if(!NativeData::available((*root)->state_)) return nullptr;
             if(base) *base=1;
