@@ -448,7 +448,7 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
 
 Status NativeConversionPlan::structure_steps(const ValueLayout& target,const ValueLayout& source,
         const WireSchema& to,const WireSchema& from,std::uint32_t r,std::uint32_t w,
-        std::size_t level,bool writer_receive,OperationBudget& budget,std::vector<Step>& out,Path& path,std::size_t& distance) {
+        std::size_t level,bool writer_receive,OperationBudget& budget,std::vector<Step>& out,Path& path,std::size_t& distance,bool key_context) {
     if(level>=32)return Status::Unsupported;
     if(level>=budget.remaining().depth)return Status::BudgetExceeded;
     const bool nested=level!=0;
@@ -456,6 +456,7 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
     const auto scan=budget.charge(level,0,0);if(scan!=Status::Ok)return scan;
     for(std::size_t i=0;i<level;++i){
         if(path.pairs[i]!=pair)continue;
+        if(key_context)return Status::Unsupported;
         // WireAssignability already proved this native recursive pair. Reuse the
         // ancestor body, retaining the edge's own optional and address semantics.
         distance=level-i;return Status::Ok;
@@ -475,9 +476,16 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         out.reserve(count);
     }
     Status st=Status::Ok;
+    bool implicit_keys=key_context;
+    if(key_context){
+        st=budget.charge(reader.members.size(),0,0);if(st!=Status::Ok)return st;
+        for(const auto& member:reader.members)if(member.key){implicit_keys=false;break;}
+    }
     for(std::size_t i=0;i<reader.members.size();++i){
         const auto& rm=reader.members[i];
-        if(nested && rm.key)return Status::Unsupported;
+        // In a holder with no declared key every field must convert losslessly.
+        const bool key=rm.key || implicit_keys;
+        if(key && rm.optional)return Status::Unsupported;
         LayoutAddress ra{},wa{};
         // NativeSchema는 동일 layout node 번호를 보존한다. 기존 MemberId 역색인을
         // 재사용하여 MUTABLE의 선언 순서 차이와 non-serialized 슬롯을 구별한다.
@@ -487,7 +495,7 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         const auto& leaf=(*to.nodes())[child];
         st=source.resolve_structure_member(w,rm.id,budget,wa);
         if(st==Status::NotFound){
-            if(!writer_receive || rm.key || (rm.must_understand && !rm.optional))return Status::Unsupported;
+            if(!writer_receive || key || (rm.must_understand && !rm.optional))return Status::Unsupported;
             if(nested && (!writer_receive || rm.must_understand))return Status::Unsupported;
             auto missing=step(leaf,rm.id,ra,std::nullopt,rm.try_construct,false);
             missing.optional=rm.optional;
@@ -509,33 +517,31 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         LayoutMemberDeclaration declared;
         st=source.structure_member_declaration(wa,budget,declared);if(st!=Status::Ok)return st;
         const auto& wm=std::get<StructSpec>(declared.owner.spec()).members.at(declared.index);
-        if(wm.non_serialized || wm.optional!=rm.optional)return Status::Unsupported;
+        if(wm.non_serialized || wm.optional!=rm.optional || wm.key!=rm.key)return Status::Unsupported;
         auto source_child=(*source.nodes())[wa.node].slots[wa.slot].child;
         st=resolve(from,source_child,budget);if(st!=Status::Ok)return st;
         const auto& writer_leaf=(*from.nodes())[source_child];
         if(leaf.kind==Kind::Structure && writer_leaf.kind==Kind::Structure){
             // 자식별 layout과 instance 좌표를 독립 유지한다.
-            if(rm.key || wm.key)return Status::Unsupported;
-            auto item=step(leaf,rm.id,ra,wa,rm.try_construct,false);
+            auto item=step(leaf,rm.id,ra,wa,rm.try_construct,key);
             item.action=Action::Structure;
             item.optional=rm.optional;
             item.target_node=child;item.source_node=source_child;
-            st=structure_steps(target,source,to,from,child,source_child,level+1,writer_receive,budget,item.children,path,item.ancestor_distance);
+            st=structure_steps(target,source,to,from,child,source_child,level+1,writer_receive,budget,item.children,path,item.ancestor_distance,key);
             if(st!=Status::Ok)return st;
             out.push_back(std::move(item));
             continue;
         }
         if(!wire_leaf_kind(leaf.kind) && leaf.kind!=Kind::Enum && leaf.kind!=Kind::Bitmask){
-            auto item=step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key);
+            auto item=step(leaf,rm.id,ra,wa,rm.try_construct,key);
             item.optional=rm.optional;item.target_node=child;item.source_node=source_child;
             st=compound_step(target,source,to,from,item,level+1,writer_receive,budget,path);
             if(st!=Status::Ok)return st;
             out.push_back(std::move(item));continue;
         }
-        auto item=step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key);
-        st=leaf_step(leaf,writer_leaf,item,budget);if(st!=Status::Ok)return st;
+        auto item=step(leaf,rm.id,ra,wa,rm.try_construct,key);
+        st=leaf_step(leaf,writer_leaf,item,budget,key);if(st!=Status::Ok)return st;
         if(nested){
-            if(item.key)return Status::Unsupported;
             if(item.action==Action::CheckStringLength){
                 if(WireAssignability::all_lengths_fit(leaf,writer_leaf)==true)item.action=Action::Copy;
                 // 좁은 reader의 길이 조건은 writer 전체 exact decode 이후에 검사한다.

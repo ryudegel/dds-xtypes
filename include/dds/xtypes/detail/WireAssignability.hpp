@@ -229,7 +229,13 @@ private:
             if(depth!=0){
                 if(!allow_nested_aggregate || !delimited_aggregate(writer))return Status::Ok;
                 bool keyless=false;st=keyless_pair(reader,writer,keyless);if(st!=Status::Ok)return st;
-                if(!keyless)return Status::Ok; // 일반 KeyErased/KeyHolder는 미완.
+                if(!keyless){
+                    if(!native_pair_)return Status::Ok;
+                    WireAssignment data;
+                    st=related_structure(to,from,false,depth,data);
+                    if(st!=Status::Ok || data.verdict!=Verdict::Assignable)return st;
+                    return related_structure(to,from,true,depth,out);
+                }
             }
             return final_structure(reader,writer,depth,out);
         }

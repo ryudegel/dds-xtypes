@@ -604,6 +604,31 @@ int main(){
         check(dst.read(member(2),value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==87);
         check(dst.read(member(1),value,work)==Status::NotFound);
     }
+    // A nested holder must preserve its declared key even if MUTABLE fields move.
+    {
+        auto work=enough();
+        TypeArenaBuilder rb({{51,52},10000}),wb({{51,53},10000});
+        for(auto* b:{&rb,&wb}){
+            for(unsigned i=0;i<3;++i)b->reserve_node();
+            b->define_node(0,PrimitiveSpec{Kind::Int32});
+            b->define_node(2,StructSpec{"Envelope",AggregateExt::Final,{},{{1,"nested",1,true}}});
+        }
+        rb.define_node(1,StructSpec{"Item",AggregateExt::Mutable,{},{{7,"id",0,true},{8,"data",0}}});
+        wb.define_node(1,StructSpec{"Item",AggregateExt::Mutable,{},{{8,"data",0},{7,"id",0,true}}});
+        ValueLayout reader,writer;
+        check(ValueLayout::compile(TypeRef(rb.freeze(),2),work,reader)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(wb.freeze(),2),work,writer)==Status::Ok);
+        NativeData src,dst;
+        check(NativeData::create(writer,{},composite_limits,work,src)==Status::Ok);
+        check(NativeData::create(reader,{},composite_limits,work,dst)==Status::Ok);
+        check(src.write(nested(1,7),{Kind::Int32,std::int64_t{31}},work)==Status::Ok);
+        check(src.write(nested(1,8),{Kind::Int32,std::int64_t{33}},work)==Status::Ok);
+        NativeConversionPlan plan;
+        check(NativeConversionPlan::make(reader,writer,work,plan,RepresentationId::Xcdr2)==Status::Ok);
+        check(NativeConversion::execute(plan,dst,src,work)==Status::Ok);
+        check(dst.read(nested(1,7),value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==31);
+        check(dst.read(nested(1,8),value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==33);
+    }
     // The writer-only enum literal maps to the reader default. Its structure
     // must be proved independently of the common scalar case.
     {

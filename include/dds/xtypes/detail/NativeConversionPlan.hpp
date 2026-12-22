@@ -48,7 +48,7 @@ private:
     static Status structure_steps(const ValueLayout& target,const ValueLayout& source,
                                   const WireSchema& to,const WireSchema& from,
                                   std::uint32_t r,std::uint32_t w,std::size_t level,bool writer_receive,
-                                  OperationBudget& budget,std::vector<Step>& out,Path& path,std::size_t& distance);
+                                  OperationBudget& budget,std::vector<Step>& out,Path& path,std::size_t& distance,bool key_context=false);
 
     static Status compound_step(const ValueLayout& target,const ValueLayout& source,
                                 const WireSchema& to,const WireSchema& from,Step& item,
