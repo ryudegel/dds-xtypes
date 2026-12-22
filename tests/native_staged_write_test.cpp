@@ -79,7 +79,7 @@ int main(){
     TypeArenaBuilder large({{4,8},10000});
     for(NodeId i=0;i<4;++i) large.reserve_node();
     large.define_node(0,PrimitiveSpec{Kind::Int32});
-    large.define_node(1,StructSpec{"Item",AggregateExt::Final,{},{{7,"value",0}}});
+    large.define_node(1,StructSpec{"Item",AggregateExt::Final,{},{{7,"value",0},{8,"maybe",0,false,true}}});
     large.define_node(2,SequenceSpec{1,65});
     large.define_node(3,MapSpec{0,0,65});
     const auto large_arena=large.freeze();
@@ -104,6 +104,23 @@ int main(){
         {FailAllocation fail(0);check(stage.apply(intent,{Kind::Int32,std::int64_t{9}},work)==Status::Ok);}
         {FailAllocation fail(0);check(stage.commit_checked(work)==Status::Ok);}
         check(sample.read(path,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==9);
+        check(sample.begin_write(item,stage,work)==Status::Ok);
+        LayoutAddress maybe{};
+        check(item.resolve_declared(8,maybe)==Status::Ok);
+        const ValueSelector optional_path{{MemberSelector{8}}};
+        check(stage.write_slot(1,maybe,{Kind::Int32,std::int64_t{11}},work)==Status::Ok);
+        {FailAllocation fail(0);
+            check(stage.clear_optional(1,maybe,work)==Status::Ok);
+            check(stage.ensure_optional(1,maybe,work)==Status::Ok);
+            check(stage.commit_checked(work)==Status::Ok);
+        }
+        check(sample.read(optional_path,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==0);
+        check(sample.resolve_for_write(optional_path,intent,work)==Status::Ok);
+        check(sample.begin_write(item,stage,work)==Status::Ok);
+        check(stage.clear_optional(1,maybe,work)==Status::Ok);
+        check(stage.apply(intent,{Kind::Int32,std::int64_t{12}},work)==Status::Precondition);
+        check(stage.commit_checked(work)==Status::Ok);
+        check(sample.read(optional_path,value,work)==Status::NotFound);
         check(sample.begin_write(item,stage,work)==Status::Ok);
         check(stage.write_slot(1,slot,{Kind::Int32,std::int64_t{5}},work)==Status::Ok);
         check(stage.clear(ClearMode::All,{},work)==Status::Ok);

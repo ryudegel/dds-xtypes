@@ -1491,6 +1491,8 @@ private:
     enum class Purpose {Edit,Decode};
     // poison은 StorageState::stage_poisoned의 단일 권한 상태로 관리한다.
     enum class Phase {Open,Verified,Committed,Aborted};
+    Status append_edit(NativeData::SlotChange&& change,OperationBudget& budget) noexcept;
+    Status journal_default(std::uint64_t parent,std::size_t slot,bool ensure,OperationBudget& budget) noexcept;
     Status materialize(OperationBudget& budget) noexcept;
     Status publish_edits(NativeData::PayloadState& target,bool apply) noexcept;
     bool authority() const noexcept;

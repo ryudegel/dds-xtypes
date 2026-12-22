@@ -786,18 +786,53 @@ Status StagedWrite::write_slot(std::uint64_t instance,LayoutAddress address,cons
         status=NativeData::write_field_value(p,change.replacement,record->aggregate.fields.get_allocator(),
             input.kind,input.scalar,budget);
         if(status!=Status::Ok)return status;
+        return append_edit(std::move(change),budget);
+    }
+
+Status StagedWrite::append_edit(NativeData::SlotChange&& change,OperationBudget& budget) noexcept {
+        auto& edits=*control_->edits;
         try {
             if(edits.size()==edits.capacity()){
                 const auto cap=edits.capacity();
                 if(cap>edits.max_size()/2)return Status::LimitExceeded;
                 const auto next=cap?2*cap:1;
-                status=budget.charge(cap,0,next*sizeof(NativeData::SlotChange));if(status!=Status::Ok)return status;
+                const auto status=budget.charge(cap,0,next*sizeof(NativeData::SlotChange));if(status!=Status::Ok)return status;
                 edits.reserve(next);
             }
             edits.push_back(std::move(change));return Status::Ok;
         } catch(const std::bad_alloc&){return Status::NoMemory;}
           catch(const std::length_error&){return Status::LimitExceeded;}
           catch(...){return Status::Error;}
+    }
+
+Status StagedWrite::journal_default(std::uint64_t parent,std::size_t slot,bool ensure,
+                                    OperationBudget& budget) noexcept {
+        auto& p=*control_->payload;
+        const auto* record=NativeData::record_at(p,parent);
+        if(!record || slot>=record->aggregate.fields.size())return Status::NotFound;
+        const auto& field=record->aggregate.fields[slot];
+        if(!NativeData::scalar_spec(NativeData::field_spec(p,field)))return Status::Unsupported;
+        const auto optional=NativeData::record_slots(p,*record)[slot].optional;
+        auto& edits=*control_->edits;
+        auto st=budget.charge(1+edits.size(),1,0);if(st!=Status::Ok)return st;
+        auto it=std::find_if(edits.begin(),edits.end(),[&](const auto& e){
+            return e.instance==parent && e.slot==slot;
+        });
+        const bool present=it==edits.end()?bool(field.value):bool(it->replacement.value);
+        if(optional && present==ensure)return Status::Ok;
+        NativeData::SlotChange change{parent,slot,{field.resolved_node,std::nullopt}};
+        try{
+            if(!optional || ensure){
+                st=NativeData::prepare_field_default(p,*record,slot,change.replacement,budget,ensure);
+                if(st!=Status::Ok)return st;
+            }
+            if(it==edits.end())return append_edit(std::move(change),budget);
+            if(change.replacement.value)it->replacement.value.emplace(std::move(*change.replacement.value));
+            else it->replacement.value.reset();
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
     }
 
 Status StagedWrite::apply(const WriteIntent& intent,const ValueInput& input,OperationBudget& budget) noexcept {
@@ -810,6 +845,10 @@ Status StagedWrite::apply(const WriteIntent& intent,const ValueInput& input,Oper
             if(checked==Status::Ok){
                 const auto* record=NativeData::record_at(payload,intent.parent_instance_id);
                 if(!record || slot>(std::numeric_limits<std::uint32_t>::max)())return Status::Error;
+                const auto debit=budget.charge(control_->edits->size(),0,0);if(debit!=Status::Ok)return debit;
+                for(const auto& edit:*control_->edits)
+                    if(edit.instance==intent.parent_instance_id && edit.slot==slot && !edit.replacement.value)
+                        return Status::Precondition;
                 return write_slot(intent.parent_instance_id,
                     {payload.layout.identity(),record->node,static_cast<std::uint32_t>(slot)},input,budget);
             }
@@ -935,6 +974,16 @@ Status StagedWrite::prepare_structure_child(std::uint64_t parent,LayoutAddress a
 
 Status StagedWrite::ensure_optional(std::uint64_t parent,LayoutAddress address,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(control_->edits){
+            const auto& p=*control_->payload;
+            const auto* record=NativeData::record_at(p,parent);
+            if(!record)return Status::NotFound;
+            if(!NativeData::matches_slot(p,*record,address))return Status::InvalidArgument;
+            if(record->choice || !NativeData::record_slots(p,*record)[address.slot].optional)
+                return Status::Precondition;
+            const auto st=journal_default(parent,address.slot,true,budget);
+            if(st!=Status::Unsupported)return st;
+        }
         if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         auto& payload=*control_->staged_payload;
         const auto* record=NativeData::record_at(payload,parent);
@@ -957,6 +1006,18 @@ Status StagedWrite::clear(ClearMode mode,const ValueSelector& selector,Operation
 
 Status StagedWrite::clear_member_value(std::uint64_t parent,MemberId member,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        if(control_->edits){
+            const auto& p=*control_->payload;
+            const auto* record=NativeData::record_at(p,parent);if(!record)return Status::NotFound;
+            std::size_t slot=0;
+            auto st=NativeData::find_slot(p,*record,member,slot,budget);if(st!=Status::Ok)return st;
+            if(record->choice && record->choice->active!=slot)return Status::NotFound;
+            st=journal_default(parent,slot,false,budget);
+            if(st!=Status::Unsupported){
+                if(st!=Status::Ok)control_->stage_poisoned=true;
+                return st;
+            }
+        }
         if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         try {
             auto& payload=*control_->staged_payload;
@@ -987,6 +1048,16 @@ Status StagedWrite::clear_member_value(std::uint64_t parent,MemberId member,Oper
 
 Status StagedWrite::clear_optional(std::uint64_t parent,LayoutAddress address,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(control_->edits){
+            const auto& p=*control_->payload;
+            const auto* record=NativeData::record_at(p,parent);
+            if(!record)return Status::NotFound;
+            if(!NativeData::matches_slot(p,*record,address))return Status::InvalidArgument;
+            if(record->choice || !NativeData::record_slots(p,*record)[address.slot].optional)
+                return Status::Precondition;
+            const auto st=journal_default(parent,address.slot,false,budget);
+            if(st!=Status::Unsupported)return st;
+        }
         if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
         auto& p=*control_->staged_payload;
         auto* record=NativeData::record_at(p,parent);
@@ -1103,13 +1174,16 @@ Status StagedWrite::publish_edits(NativeData::PayloadState& target,bool apply) n
             if(!record || edit.slot>=record->aggregate.fields.size() ||
                (record->choice && record->choice->active!=edit.slot) ||
                record->aggregate.fields[edit.slot].resolved_node!=edit.replacement.resolved_node ||
-               !edit.replacement.value)return Status::Error;
+               (!edit.replacement.value && !NativeData::record_slots(target,*record)[edit.slot].optional))
+                return Status::Error;
         }
         if(!apply)return Status::Ok;
         static_assert(std::is_nothrow_move_constructible_v<NativeData::FieldValue>);
         for(auto& edit:edits){
             auto* record=NativeData::record_at(target,edit.instance);
-            record->aggregate.fields[edit.slot].value.emplace(std::move(*edit.replacement.value));
+            auto& value=record->aggregate.fields[edit.slot].value;
+            if(edit.replacement.value)value.emplace(std::move(*edit.replacement.value));
+            else value.reset();
         }
         control_->edits.reset();
         return Status::Ok;
