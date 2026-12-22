@@ -1,3 +1,7 @@
+## 2026-12-23 · DCR-610~616 · B05 및 B07~B10
+
+코드 HEAD 48706a4d5e9a57f4b91ec143197319bb7afc2ab6. [후속 검토](design/r2_3/B05_B10_DCR597_FOLLOWUP.ko.md), [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv). 정적 external 보유와 변환, Map ID, 중첩 키, 복합 값 생성, 전체 교체 비용 및 문자열 Map 키 실패 처리 반영. B05와 B07~B10 PARTIAL. 사용자 결정에 따라 B06 HOLD 및 XTypes 1.3 Bitset sample Unsupported 유지. B27 구현 판정 전 빌드·시험·CI 금지. AR-008 PARTIAL / 009b HOLD / NO-GO / 32건 PENDING.
+
 ## 2026-12-22 · DCR-607~609 · B06 HOLD
 
 사용자 결정으로 XTypes 1.3 유지, XCDR1/2 Bitset 샘플 전송 미지원(Unsupported), B06 보류. B05 및 B07~10은 PARTIAL로 계속 진행한다. [원장](DEVELOPMENT_BATCH_STATUS.tsv) 및 [보고서](design/r2_3/B05_B10_DCR597_FOLLOWUP.ko.md). 코드 HEAD 5e4dc71ce41b1c8f84c453c8986a0399514e1472. Union enum default 복합 분기와 수신 scratch 총한도 반영. B27 전 실행 금지 유지.

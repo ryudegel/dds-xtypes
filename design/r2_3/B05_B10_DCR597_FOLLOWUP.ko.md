@@ -23,7 +23,28 @@
 - [DCR-608](https://github.com/ryudegel/dds-xtypes/commit/5e4dc71ce41b1c8f84c453c8986a0399514e1472) B05/B09. ReceivePlan::decode_exact에서 writer scratch의 실제 allocator 요청은 자체 한도와 reader 총한도를 모두 적용한다. 기존 reader 값과 staged candidate, writer scratch 합계가 reader 한도를 초과하면 LimitExceeded로 실패한다. 기존과 같은 한도로 성공하던 호출이 실패할 수 있다. malformed 수신 후 원래 사용량 복원과 peak 기록을 검사하는 fixture를 추가했다.
 - DCR-609 B06. 사용자 결정에 따라 XTypes 1.3 기준 유지, XCDR1/2 Bitset 샘플 미지원, B06 HOLD. 원장의 commit_ref는 결정 당시 코드 HEAD다.
 
-## 종료 조건별 판정
+## 2026-12-23 후속 검토 · DCR-610~616
+
+| DCR | 커밋 | 배치 | 변경 | 적용 조건 |
+|---|---|---|---|---|
+| 610 | [d795e0ca](https://github.com/ryudegel/dds-xtypes/commit/d795e0ca666754d5d412ce5539e48298b1d9b108) | B07 | 정적 FINAL의 StaticExternal로 스칼라, 하위 구조체와 고정 배열을 보유 | optional은 기존 XCDR2 presence 사용 |
+| 611 | [6c1dc737](https://github.com/ryudegel/dds-xtypes/commit/6c1dc73729bdeaf5c9912c987baa321ad2866b49) | B07 | StructureTypeSupportConversion에서 외부 스칼라와 하위 구조체 양방향 전달 | 원시 포인터 ABI 미도입 |
+| 612 | [e6b203eb](https://github.com/ryudegel/dds-xtypes/commit/e6b203ebfc8e1b396588157bd01cde789576f75e) | B10 | Map MemberId와 물리적 삽입 순번 분리 | 삭제된 ID는 재사용하지 않음 |
+| 613 | [2793e2ba](https://github.com/ryudegel/dds-xtypes/commit/2793e2ba7149f5d3bc448a2cda2973991ab1cef1) | B09 | 중첩 구조체의 data 및 key holder 판정 후 변환 | 재귀 키 경로는 거절 |
+| 614 | [c15721fe](https://github.com/ryudegel/dds-xtypes/commit/c15721fed0ce5c78d5efa72d7bec6e77994ff713) | B10 | Map 예약, Sequence append 및 비활성 Union 분기에 복합 값 복사 | 성공 시 한 번만 revision 증가 |
+| 615 | [e04fa761](https://github.com/ryudegel/dds-xtypes/commit/e04fa76139449f23715939ad952a8dedab58a882) | B05/B09 | 전체 그래프 변환 시 기존 컬렉션 복제 생략 | non_serialized 존재 시 기존 후보 복제 유지 |
+| 616 | [48706a4d](https://github.com/ryudegel/dds-xtypes/commit/48706a4d5e9a57f4b91ec143197319bb7afc2ab6) | B08/B09 | 수신 Map의 문자열 키 길이 실패를 Map 단위로 전파 | 일반 복사에서는 기존 정적 길이 증명 유지 |
+
+- **B05**. 전체 변환 시 NativeData::reserve_root_release로 해제 작업을 사전 차감한다. 작은 필드 편집은 기존 변경분 journal을 사용한다. 임의의 구조 변경은 여전히 전체 후보를 복제할 수 있다.
+- **B06**. 사용자 결정으로 HOLD 유지. XTypes 1.3 Bitset 샘플 전송은 Unsupported다.
+- **B07**. StaticExternal의 비어 있는 필수 값은 값 초기화로 처리하고 optional은 부재로 처리한다. 보유 객체는 불변으로 공유한다. 정적 FINAL 고정 배열은 코덱에서 처리하며 구조체 변환 브리지는 스칼라와 하위 구조체에 적용한다. 원격 증거와 변환 브리지의 배열 경로는 추가 검토가 필요하다.
+- **B08**. [XTypes 1.3 Table 17](https://www.omg.org/spec/DDS-XTypes/1.3/PDF)의 키 구성 실패 규칙을 적용한다. reader 키 길이 초과는 Map 전체의 구성 실패다. 상위 USE_DEFAULT만 Map을 기본값으로 복구할 수 있다. 키 하나를 자르거나 대체하지 않는다. 손상된 writer 데이터와 리소스 오류는 복구하지 않는다.
+- **B09**. 중첩 구조체는 선언 키가 없고 상위 필드가 키일 때 모든 하위 멤버의 무손실 변환을 요구한다. 재귀 키, 복합 key holder 및 MU 조합은 추가 검토 대상이다.
+- **B10**. 한 저장소에서 Map ID를 단조 증가시키고 기존 항목을 이진 탐색한다. 삽입 예약은 일회용이다. 복합 값 생성은 동일 선언 snapshot을 요구한다. collection descriptor와 long double ABI는 추가 검토 대상이다.
+
+원장에 부모 커밋과 실제 변경 파일을 기록했다. B05 및 B07~B10은 PARTIAL이고 B06은 HOLD다. 원격 소스와 커밋 조회만으로 시험 통과를 판정하지 않는다.
+
+## DCR-609 시점 종료 조건별 판정 (이력)
 
 - **B05 PARTIAL**. NativeData::begin_stage는 Structure/Union Edit에서 빈 journal로 시작한다. StagedWrite::write_slot과 apply는 같은 slot을 덮어쓰며 publish_edits는 모든 대상의 shape를 확인한 뒤 이동한다. materialize는 구조 변경 전 복제 성공 후 편집분을 이전한다. Decode 후보는 격리를 유지한다. FixedScalarStorage::prepare_resolved는 arena enum 인덱스를 사용한다. 물리적 압축과 단조 ID 방식은 유지한다. 구조 변경과 collection 전반의 복제 비용, 반복 삭제와 대여 중 회수 및 peak 상한은 잔여다.
 - **B06 HOLD**. DynamicCodec의 native와 schema 경로 모두 Bitset sample을 Unsupported로 처리한다. [OMG DDSXTY15-5](https://issues.omg.org/issues/spec/DDS-XTypes/1.3b1?view=OPEN)의 표현·할당 규칙 공백을 고려했다. BitsetLayout의 메모리 배치와 Annex B의 메타데이터만으로 상호운용을 보증할 수 없다. XCDR1/2에 적용할 승인 규칙 또는 별도 명시적 확장 프로필이 필요하다. holder, 정렬, endian, padding, 상속과 미사용 비트, schema 증거 및 assignability를 정한 후 동일 Core 경로에 codec/size/maximum과 대조 벡터가 필요하다.
