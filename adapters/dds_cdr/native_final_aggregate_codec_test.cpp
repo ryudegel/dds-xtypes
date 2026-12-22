@@ -1232,6 +1232,36 @@ int main(){
             check(shallow.remaining().depth==1);
         }
     }
+    // Static external storage has no pointer representation in the sample.
+    {
+        struct Child {std::int32_t value;};
+        using Key=StaticExternal<std::int32_t>;
+        using Box=StaticExternal<Child,true>;
+        struct Outside {Key id;Box child;};
+        struct Inside {std::int32_t id;std::optional<Child> child;};
+        using External=StaticFinalStructCodec<Outside,StaticKeyField<1,&Outside::id>,
+            StaticStructField<2,&Outside::child,StaticField<1,&Child::value>>>;
+        using Inline=StaticFinalStructCodec<Inside,StaticKeyField<1,&Inside::id>,
+            StaticStructField<2,&Inside::child,StaticField<1,&Child::value>>>;
+        static_assert(External::reviewed && External::has_external_fields && External::has_optional_fields);
+        const StaticScalarProfile p{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::BIG,64};
+        OperationBudget gb({4000,4000,16,65536});
+        Outside sample{Key{42},Box{Child{19}}},target{Key{1},Box{Child{2}}};
+        const Outside old=target;
+        std::vector<std::uint8_t> a,b;
+        check(External::encode_atomic(sample,p,gb,a)==Status::Ok);
+        check(Inline::encode_atomic(Inside{42,Child{19}},p,gb,b)==Status::Ok && a==b);
+        KeyHash kh{},ki{};
+        check(External::calculate_key_hash(sample,4,gb,kh)==Status::Ok);
+        check(Inline::calculate_key_hash(Inside{42,{}},4,gb,ki)==Status::Ok && kh==ki);
+        check(External::decode_bare_exact({a.data(),a.size()-1},p,target,gb)==Status::Malformed);
+        check(target.id.get()==1 && target.child.get().value==2);
+        check(External::decode_bare_exact({a.data(),a.size()},p,target,gb)==Status::Ok);
+        check(target.id.get()==42 && target.child.get().value==19 && old.id.get()==1 && old.child.get().value==2);
+        check(External::encode_atomic(Outside{},p,gb,a)==Status::Ok);
+        check(External::decode_bare_exact({a.data(),a.size()},p,target,gb)==Status::Ok);
+        check(!target.child.has_value() && target.id.get()==0);
+    }
     // Optional nested FINAL의 presence와 inner optional의 크기를 함께 처리한다.
     {
         struct Inner {std::uint16_t value;std::optional<std::int32_t> extra;};

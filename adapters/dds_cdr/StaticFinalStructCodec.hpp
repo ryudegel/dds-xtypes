@@ -33,13 +33,37 @@ template<class F> struct StaticFieldIsKey : std::false_type {};
 template<std::uint32_t MemberId, auto Pointer>
 struct StaticFieldIsKey<StaticKeyField<MemberId,Pointer>> : std::true_type {};
 
+// Explicit storage mapping for @external. An empty required holder denotes
+// the value-initialized object. An empty optional holder denotes absence.
+// Copies share immutable objects. Decoding always allocates a detached value.
+template<class V,bool Optional=false>
+class StaticExternal final {
+    static_assert(std::is_nothrow_default_constructible_v<V> &&
+                  std::is_nothrow_copy_constructible_v<V> && std::is_nothrow_destructible_v<V>);
+    template<class,class...> friend class StaticFinalStructCodec;
+    std::shared_ptr<const V> value_;
+public:
+    StaticExternal() noexcept=default;
+    explicit StaticExternal(const V& value):value_(std::make_shared<const V>(value)) {}
+    bool has_value() const noexcept {return !Optional || bool(value_);}
+    const V& get() const noexcept {
+        if(value_)return *value_;
+        static const V initial{};
+        return initial;
+    }
+};
+
 template<class T> struct StaticFinalFieldTraits {
     using Value=T;
-    static constexpr bool optional=false;
+    static constexpr bool optional=false,external=false;
 };
 template<class T> struct StaticFinalFieldTraits<std::optional<T>> {
     using Value=T;
-    static constexpr bool optional=true;
+    static constexpr bool optional=true,external=false;
+};
+template<class T,bool Optional> struct StaticFinalFieldTraits<StaticExternal<T,Optional>> {
+    using Value=T;
+    static constexpr bool optional=Optional,external=true;
 };
 
 // 명시적인 FINAL 하위 구조체 field pack. 추론된 reflection이나 별도 wire frame은 아니다.
@@ -120,9 +144,20 @@ class StaticFinalStructCodec final {
     template<class V> using Traits=ReviewedStaticScalar<typename StaticFinalFieldTraits<V>::Value>;
     template<class F> using Value=typename StaticFinalFieldTraits<Field<F>>::Value;
     template<class F> using Nested=StaticNestedCodec<Value<F>,F>;
+    template<class F> static constexpr bool external=StaticFinalFieldTraits<Field<F>>::external;
+    template<class F> static constexpr bool owns_external() noexcept {
+        if constexpr(external<F>)return true;
+        else if constexpr(Nested<F>::nested)return Nested<F>::Codec::has_external_fields;
+        else return false;
+    }
+    template<class F> static const Value<F>& required_value(const T& sample) noexcept {
+        if constexpr(external<F>)return (sample.*F::pointer).get();
+        else return sample.*F::pointer;
+    }
     template<class F> static constexpr bool field_supported() noexcept {
         if constexpr(StaticFieldIsArray<F>::value)
-            return !StaticFinalFieldTraits<Field<F>>::optional && StaticFixedArray<Value<F>>::supported;
+            return (external<F> || !StaticFinalFieldTraits<Field<F>>::optional) &&
+                StaticFixedArray<Value<F>>::supported;
         else if constexpr(Nested<F>::nested)
             return Nested<F>::Codec::reviewed &&
                 (!StaticFinalFieldTraits<Field<F>>::optional || std::is_nothrow_default_constructible_v<Value<F>>);
@@ -205,12 +240,15 @@ class StaticFinalStructCodec final {
             unique_fields<Fields...>();
     }
     static constexpr bool supported=valid_fields() && std::is_aggregate_v<T> && !std::is_union_v<T> &&
-        std::is_nothrow_copy_constructible_v<T> && std::is_trivially_destructible_v<T> &&
+        std::is_nothrow_copy_constructible_v<T> &&
+        (std::is_trivially_destructible_v<T> ||
+         ((owns_external<Fields>() || ...) && std::is_nothrow_destructible_v<T>)) &&
         std::is_nothrow_copy_assignable_v<T> && (field_supported<Fields>() && ...);
 
 public:
     // 내부 TypeSupport는 이미 검토된 field pack의 codec 조건만 재사용한다.
     static constexpr bool reviewed=supported;
+    static constexpr bool has_external_fields=(owns_external<Fields>() || ...);
     static constexpr bool has_optional_fields=optional;
     static constexpr bool has_key_fields=(field_has_key<Fields>() || ...);
     static constexpr bool canonical_nested_key_supported=supported && key_projection_supported<key_count==0>();
@@ -423,7 +461,16 @@ private:
     // 하위 FINAL은 부모 calculator/buffer를 사용한다. 별도 encapsulation/DHEADER는 없다.
     template<class F>
     static Status size_member(cdr::CdrSizeCalculator& size,const T& sample,OperationBudget& budget) {
-        if constexpr(StaticFieldIsArray<F>::value)
+        if constexpr(external<F>){
+            const auto& field=sample.*F::pointer;
+            if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
+                if(!size.optional_xcdr2())return Status::LimitExceeded;
+                if(!field.has_value())return Status::Ok;
+            }
+            if constexpr(StaticFieldIsArray<F>::value)return StaticFixedArray<Value<F>>::layout(size,budget);
+            else if constexpr(Nested<F>::nested)return Nested<F>::Codec::size_body(size,field.get(),budget);
+            else return size.scalar(Traits<Field<F>>::width)?Status::Ok:Status::LimitExceeded;
+        }else if constexpr(StaticFieldIsArray<F>::value)
             return StaticFixedArray<Value<F>>::layout(size,budget);
         else if constexpr(Nested<F>::nested){
             const auto& field=sample.*F::pointer;
@@ -436,9 +483,13 @@ private:
     }
     template<class F>
     static Status layout_member(cdr::CdrSizeCalculator& size,bool present,OperationBudget& budget) {
-        if constexpr(StaticFieldIsArray<F>::value)
+        if constexpr(StaticFieldIsArray<F>::value){
+            if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
+                if(!size.optional_xcdr2())return Status::LimitExceeded;
+                if(!present)return Status::Ok;
+            }
             return StaticFixedArray<Value<F>>::layout(size,budget);
-        else if constexpr(Nested<F>::nested){
+        }else if constexpr(Nested<F>::nested){
             if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
                 if(!size.optional_xcdr2())return Status::LimitExceeded;
                 if(!present)return Status::Ok;
@@ -448,7 +499,16 @@ private:
     }
     template<class F>
     static Status write_member(cdr::CdrBuffer& buffer,const T& sample,OperationBudget& budget) {
-        if constexpr(StaticFieldIsArray<F>::value)
+        if constexpr(external<F>){
+            const auto& field=sample.*F::pointer;
+            if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
+                if(!cdr::ValueCodec::write_bool(buffer,field.has_value()))return Status::Error;
+                if(!field.has_value())return Status::Ok;
+            }
+            if constexpr(StaticFieldIsArray<F>::value)return StaticFixedArray<Value<F>>::write(buffer,field.get(),budget);
+            else if constexpr(Nested<F>::nested)return Nested<F>::Codec::write_body(buffer,field.get(),budget);
+            else return Traits<Field<F>>::write(buffer,field.get())?Status::Ok:Status::Error;
+        }else if constexpr(StaticFieldIsArray<F>::value)
             return StaticFixedArray<Value<F>>::write(buffer,sample.*F::pointer,budget);
         else if constexpr(Nested<F>::nested){
             const auto& field=sample.*F::pointer;
@@ -461,7 +521,21 @@ private:
     }
     template<class F>
     static Status read_member(cdr::CdrBuffer& buffer,T& sample,OperationBudget& budget) {
-        if constexpr(StaticFieldIsArray<F>::value)
+        if constexpr(external<F>){
+            auto& field=sample.*F::pointer;
+            if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
+                bool present=false;
+                if(!cdr::ValueCodec::read_bool(buffer,present))return Status::Malformed;
+                if(!present){field.value_.reset();return Status::Ok;}
+            }
+            auto st=budget.charge(1,1,sizeof(Value<F>));if(st!=Status::Ok)return st;
+            auto next=std::make_shared<Value<F>>(field.get());
+            if constexpr(StaticFieldIsArray<F>::value)st=StaticFixedArray<Value<F>>::read(buffer,*next,budget);
+            else if constexpr(Nested<F>::nested)st=Nested<F>::Codec::read_body(buffer,*next,budget);
+            else if(!Traits<Field<F>>::read(buffer,*next))return Status::Malformed;
+            if(st==Status::Ok)field.value_=std::move(next);
+            return st;
+        }else if constexpr(StaticFieldIsArray<F>::value)
             return StaticFixedArray<Value<F>>::read(buffer,sample.*F::pointer,budget);
         else if constexpr(Nested<F>::nested){
             auto& field=sample.*F::pointer;
@@ -540,8 +614,8 @@ private:
     static Status key_write_member(cdr::CdrBuffer& buffer,const T& sample,OperationBudget& budget) {
         if constexpr(!key_field_supported<F>())return Status::Unsupported;
         else if constexpr(Nested<F>::nested)
-            return Nested<F>::Codec::nested_key_write(buffer,sample.*F::pointer,budget);
-        else return Traits<Field<F>>::write(buffer,sample.*F::pointer)?Status::Ok:Status::Error;
+            return Nested<F>::Codec::nested_key_write(buffer,required_value<F>(sample),budget);
+        else return Traits<Field<F>>::write(buffer,required_value<F>(sample))?Status::Ok:Status::Error;
     }
 
     // 중첩 출력도 하나의 임시 문자열에 추가한다. 중간에 완성된 child 문자열을 발행하지 않는다.
@@ -562,7 +636,12 @@ private:
         if(status!=Status::Ok)return false;
         first=false;
         const auto& value=sample.*F::pointer;
-        if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
+        if constexpr(external<F>){
+            if(!value.has_value())status=append_diagnostic_text(candidate,"null",max_chars,budget,1);
+            else if constexpr(Nested<F>::nested)
+                status=Nested<F>::Codec::append_structure(value.get(),candidate,max_chars,budget);
+            else status=append_diagnostic_scalar(value.get(),candidate,max_chars,budget);
+        }else if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
             if(!value)status=append_diagnostic_text(candidate,"null",max_chars,budget,1);
             else if constexpr(Nested<F>::nested)
                 status=Nested<F>::Codec::append_structure(*value,candidate,max_chars,budget);
