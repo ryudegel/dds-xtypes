@@ -3607,7 +3607,8 @@ Status NativeData::init_structure(PayloadState& payload,const InitialValues* ini
 
 Status NativeData::create_scalar(const ValueLayout& layout_value,const ValueInput* initial,
                                 DataAccessLimits limits,OperationBudget& budget,NativeData& out,
-                                const PayloadState* source,const InitialValues* aggregate_initial) noexcept {
+                                const PayloadState* source,const InitialValues* aggregate_initial,
+                                const SampleStorageAllocator<std::byte>* scratch_owner) noexcept {
         if (live(out.state_) && !available(out.state_)) return Status::Precondition;
         if (!layout_value) return Status::InvalidArgument;
         // compile에서 확정한 provenance로 실제 선언을 조회한다.
@@ -3647,7 +3648,8 @@ Status NativeData::create_scalar(const ValueLayout& layout_value,const ValueInpu
         const auto charged=budget.charge(2,0,sizeof(PayloadState)+sizeof(StorageState));
         if (charged!=Status::Ok) return charged;
         try {
-            const SampleStorageAllocator<std::byte> account(limits.max_storage_bytes);
+            const auto account=scratch_owner?scratch_owner->scratch(limits.max_storage_bytes):
+                SampleStorageAllocator<std::byte>(limits.max_storage_bytes);
             auto payload=std::allocate_shared<PayloadState>(SampleStorageAllocator<PayloadState>(account),
                 layout_value,std::move(resolved),kind,account);
             // 문자 버퍼도 제어 블록과 같은 장부를 사용한다. 실패하면 후보 전체 해제.

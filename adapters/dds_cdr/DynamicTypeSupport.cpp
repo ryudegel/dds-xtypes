@@ -94,7 +94,7 @@ Status DynamicTypeSupport::ReceivePlan::decode_exact(ByteView input,NativeData& 
     if(!conversion_)return decoder_.decode_exact(body,target,budget);
     // An invalid writer sample must never be repaired by reader try_construct.
     NativeData scratch;
-    auto st=NativeData::create(writer_,{},scratch_limits_,budget,scratch);
+    auto st=NativeConversion::create_writer_scratch(writer_,target,scratch_limits_,budget,scratch);
     if(st!=Status::Ok)return st;
     st=decoder_.decode_exact(body,scratch,budget);
     if(st!=Status::Ok)return st;

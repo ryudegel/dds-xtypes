@@ -1139,7 +1139,8 @@ private:
 
     static Status create_scalar(const ValueLayout& layout_value,const ValueInput* initial,
                                 DataAccessLimits limits,OperationBudget& budget,NativeData& out,
-                                const PayloadState* source=nullptr,const InitialValues* aggregate_initial=nullptr) noexcept;
+                                const PayloadState* source=nullptr,const InitialValues* aggregate_initial=nullptr,
+                                const SampleStorageAllocator<std::byte>* scratch_owner=nullptr) noexcept;
     // 같은 owner에 비공개 후보를 복제한다. 공개 NativeData clone과 달리 새
     // storage ID/control/allocator 장부를 만들지 않는다. 현재 전체 후보 방식은
     // 정확성 우선의 첫 구현이며 affected-container journal 최적화는 후속.

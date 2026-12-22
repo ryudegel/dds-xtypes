@@ -436,7 +436,12 @@ static void exact_receive_nested_structure(AggregateExt extensibility,bool optio
         check(output.read(nested(2,id),value,budget)==Status::Ok);
         return std::get<std::int64_t>(value.scalar);
     };
+    DataStorageUsage before_rx{},after_failure{};
+    check(output.storage_usage(before_rx)==Status::Ok);
     check(receive.decode_exact({wire.data(),wire.size()-1},output,budget)==Status::Malformed);
+    check(output.storage_usage(after_failure)==Status::Ok);
+    check(after_failure.charged_bytes==before_rx.charged_bytes &&
+          after_failure.peak_charged_bytes>before_rx.charged_bytes);
     check(read_value(7)==39 && read_value(8)==0);
     check(receive.decode_exact({wire.data(),wire.size()},output,budget)==Status::Ok);
     check(read_value(7)==17 && read_value(8)==28);

@@ -15,7 +15,9 @@ namespace dds::xtypes::detail {
 
 class SampleStorageByteBudget final {
 public:
-    explicit SampleStorageByteBudget(std::size_t limit) noexcept : limit_(limit) {}
+    explicit SampleStorageByteBudget(std::size_t limit,
+            std::shared_ptr<SampleStorageByteBudget> parent={}) noexcept
+        : limit_(limit),parent_(std::move(parent)) {}
 
 private:
     template<class> friend class SampleStorageAllocator;
@@ -28,6 +30,10 @@ private:
         do {
             if (bytes>limit_-used) throw std::length_error("sample storage byte limit");
         } while (!used_.compare_exchange_weak(used,used+bytes,std::memory_order_relaxed));
+        if(parent_){
+            try {parent_->reserve(bytes);}
+            catch(...){used_.fetch_sub(bytes,std::memory_order_relaxed);throw;}
+        }
         // 예약을 포함한 동일 장부의 최고 요청량. RSS 또는 upstream 실측이 아니다.
         const auto total=used+bytes;
         auto peak=peak_.load(std::memory_order_relaxed);
@@ -35,10 +41,13 @@ private:
     }
 
     void release(std::size_t bytes) noexcept {
-        if (bytes!=0) used_.fetch_sub(bytes,std::memory_order_relaxed);
+        if(!bytes)return;
+        used_.fetch_sub(bytes,std::memory_order_relaxed);
+        if(parent_)parent_->release(bytes);
     }
 
     const std::size_t limit_;
+    const std::shared_ptr<SampleStorageByteBudget> parent_;
     std::atomic<std::size_t> used_{0},peak_{0};
 };
 
@@ -52,6 +61,14 @@ public:
     SampleStorageAllocator() noexcept=default;
     explicit SampleStorageAllocator(std::optional<std::size_t> limit)
         : budget_(limit?std::make_shared<SampleStorageByteBudget>(*limit):nullptr) {}
+
+    // Writer scratch has its own cap and shares the reader's total live-byte cap.
+    SampleStorageAllocator scratch(std::size_t limit) const {
+        if(!budget_ || budget_->parent_)throw std::invalid_argument("scratch requires root owner");
+        SampleStorageAllocator child;
+        child.budget_=std::make_shared<SampleStorageByteBudget>(limit,budget_);
+        return child;
+    }
 
     template<class U>
     SampleStorageAllocator(const SampleStorageAllocator<U>& other) noexcept : budget_(other.budget_) {}
