@@ -61,6 +61,9 @@ static void map_bits_union(){
     check(mask.item_count(count,budget)==Status::Ok && count==0);
     check(BindingDataReference::create(TypeRef(arena,4),quota,budget,choice)==Status::Ok);
     check(choice.member_by_name("discriminator",id,budget)==Status::Ok && id==0);
+    std::optional<MemberView> descriptor;
+    check(choice.describe(0,descriptor,budget)==Status::Ok && descriptor && descriptor->get_id()==0);
+    check(choice.describe(1,descriptor,budget)==Status::Ok && descriptor && descriptor->get_id()==1);
     check(binding_write(choice,id,std::int32_t{1},budget)==Status::Ok);
     check(choice.member_by_index(1,id,budget)==Status::Ok && id==1);
     check(binding_write(choice,id,std::int32_t{42},budget)==Status::Ok);
@@ -69,6 +72,25 @@ static void map_bits_union(){
 
 int main(){
     map_bits_union();
+    {
+        OperationBudget work({10000,10000,64,65536});
+        TypeArenaBuilder text({{8,9},1000});
+        text.reserve_node();text.define_node(0,StringSpec{Kind::String8,16});
+        BindingDataReference ref;
+        check(BindingDataReference::create(TypeRef(text.freeze(),0),{1,0,0,65536},work,ref)==Status::Ok);
+        const auto self=BindingDataReference::self_id;
+        check(binding_write(ref,self,std::string("a\xc3\xa9"),work)==Status::Ok);
+        std::size_t units=0;MemberId index=99;char c=0;
+        check(ref.item_count(units,work)==Status::Ok && units==3);
+        check(ref.member_by_index(0,index,work)==Status::Ok && index==0);
+        check(binding_read(ref,index,c,work)==Status::Ok && c=='a');
+        check(binding_write(ref,index,'b',work)==Status::Ok);
+        check(ref.clear(ClearMode::Value,1,work)==Status::InvalidArgument);
+        std::string output;
+        check(binding_read(ref,self,output,work)==Status::Ok && output=="b\xc3\xa9");
+        check(ref.clear(ClearMode::Value,0,work)==Status::Ok);
+        check(ref.item_count(units,work)==Status::Ok && units==2);
+    }
     independent_values();
     TypeArenaBuilder b({{4,8},1000});
     for(unsigned i=0;i<4;++i)b.reserve_node();
@@ -169,8 +191,11 @@ int main(){
     check(loan.write_typed_values(BindingDataReference::self_id,typed,budget)==Status::Precondition);
     BindingDataReference loan_snapshot;
     check(loan.clone(budget,loan_snapshot)==Status::Ok);
+    bool same_loan=false;
+    check(loan.equals(loan_snapshot,same_loan,budget)==Status::Ok && same_loan);
     const std::vector<std::int32_t> changed_copy{12};
     check(loan_snapshot.write_typed_values(BindingDataReference::self_id,changed_copy,budget)==Status::Ok);
+    check(loan.equals(loan_snapshot,same_loan,budget)==Status::Ok && !same_loan);
     check(loan.read_typed_values(BindingDataReference::self_id,typed_out,budget)==Status::Ok && typed_out==typed);
     const auto returned_alias=loan;
     check(root.return_loan(loan)==Status::Ok);

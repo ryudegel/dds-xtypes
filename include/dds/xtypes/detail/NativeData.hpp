@@ -1090,7 +1090,8 @@ private:
     // 두 registry의 독립 ID를 pair로 순회한다. map은 sorted ordinal을 사용하여
     // 삽입 순서와 무관하게 동일 key/value를 비교한다.
     static Status equal_payload(const StorageState& left,const StorageState& right,bool& out,
-                                OperationBudget& budget) noexcept;
+                                OperationBudget& budget,const LoanRecord* lhs=nullptr,
+                                const LoanRecord* rhs=nullptr) noexcept;
 
     // 초기값의 정렬용 entry는 원본 입력을 빌린다. 별도 ScalarValue/문자열 복제 없이
     // 실제 instance ID와 flat index만 기록하고, scratch도 후보 owner 장부에 청구한다.

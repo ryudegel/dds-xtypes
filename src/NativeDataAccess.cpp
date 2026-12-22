@@ -1660,16 +1660,18 @@ Status NativeData::equal_block(const TypedBlock& a,const TypedBlock& b,bool& equ
     }
 
 Status NativeData::equal_payload(const StorageState& left,const StorageState& right,bool& out,
-                                OperationBudget& budget) noexcept {
+                                OperationBudget& budget,const LoanRecord* lhs,const LoanRecord* rhs) noexcept {
         try {
             const auto& a=*left.payload;const auto& b=*right.payload;
             const auto initial=budget.charge(1,1,0);if(initial!=Status::Ok) return initial;
-            const bool shared=a.layout.model_type().same_snapshot(b.layout.model_type());
+            const auto type_a=lhs?declared_type(a,lhs->declared_node):a.layout.model_type();
+            const auto type_b=rhs?declared_type(b,rhs->declared_node):b.layout.model_type();
+            const bool shared=type_a.same_snapshot(type_b);
             if(!shared){
                 // 서로 다른 arena의 숫자 NodeId는 의미가 없다. 선언 및 metadata부터 비교한다.
                 ResolvedTypeComparison comparison(budget.remaining().steps,&budget);
                 bool equivalent=false;
-                try {equivalent=comparison.compare(a.layout.model_type(),b.layout.model_type());}
+                try {equivalent=comparison.compare(type_a,type_b);}
                 catch(const ValidationStepsExceeded&){return Status::BudgetExceeded;}
                 if(!equivalent){out=false;return Status::Ok;}
             }
@@ -1703,7 +1705,13 @@ Status NativeData::equal_payload(const StorageState& left,const StorageState& ri
                 }
                 work.push_back(item);return Status::Ok;
             };
-            auto status=enqueue({1,1});if(status!=Status::Ok) return status;
+            const auto first_a=lhs?lhs->instance:std::uint64_t{1};
+            const auto first_b=rhs?rhs->instance:std::uint64_t{1};
+            const auto* anchor_a=record_at(a,first_a);
+            const auto* anchor_b=record_at(b,first_b);
+            const auto offset_a=anchor_a && anchor_a->depth?anchor_a->depth-1:0;
+            const auto offset_b=anchor_b && anchor_b->depth?anchor_b->depth-1:0;
+            auto status=enqueue({first_a,first_b});if(status!=Status::Ok) return status;
             for(std::size_t cursor=0;equal && cursor<work.size();++cursor) {
                 const auto [id,other_id]=work[cursor];
                 if(const auto* block=block_at(a,id)) {
@@ -1712,8 +1720,9 @@ Status NativeData::equal_payload(const StorageState& left,const StorageState& ri
                     continue;
                 }
                 const auto* x=record_at(a,id);const auto* y=record_at(b,other_id);
-                if(!x || !y || x->depth>budget.remaining().depth || y->depth>budget.remaining().depth)
-                    return !x || !y?Status::Error:Status::BudgetExceeded;
+                if(!x || !y || x->depth<=offset_a || y->depth<=offset_b)return Status::Error;
+                if(x->depth-offset_a>budget.remaining().depth || y->depth-offset_b>budget.remaining().depth)
+                    return Status::BudgetExceeded;
                 if(shared && a.layout.state_->model_nodes[x->node]!=b.layout.state_->model_nodes[y->node])
                     return Status::Error;
                 if(bool(x->choice)!=bool(y->choice) || bool(x->bits)!=bool(y->bits) ||

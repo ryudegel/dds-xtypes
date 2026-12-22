@@ -51,17 +51,24 @@ Status BindingDataReference::member_by_name(std::string_view name,MemberId& out,
 Status BindingDataReference::describe(MemberId id,std::optional<MemberView>& out,OperationBudget& budget) const noexcept {
         View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;
-        if(view.kind!=Kind::Structure) return Status::Unsupported;
+        if(view.kind!=Kind::Structure && view.kind!=Kind::Union)return Status::Unsupported;
         const auto& payload=*view.payload;
         const auto* record=NativeData::record_at(payload,view.id);
         if(!record) return Status::Error;
-        std::size_t slot=0;status=NativeData::find_slot(payload,*record,id,slot,budget);
-        if(status!=Status::Ok) return status;
         try {
             const auto& layout=*payload.layout.state_;
+            if(view.kind==Kind::Union && id==0 &&
+               std::get<UnionSpec>(NativeData::node_spec(payload,record->node)).id_policy==UnionIdPolicy::ReserveZero){
+                status=budget.charge(1,1,0);if(status!=Status::Ok)return status;
+                out=MemberView(NativeData::declared_type(payload,record->node),AnnotationSiteKind::Discriminator,0,0);
+                return Status::Ok;
+            }
+            std::size_t slot=0;status=NativeData::find_slot(payload,*record,id,slot,budget);
+            if(status!=Status::Ok)return status;
             const auto& site=layout.member_sites[record->node][slot];
             const auto& declared=NativeData::record_slots(payload,*record)[slot];
-            MemberView next(layout.model.related(site.owner),AnnotationSiteKind::StructMember,
+            MemberView next(layout.model.related(site.owner),view.kind==Kind::Union?
+                            AnnotationSiteKind::UnionBranch:AnnotationSiteKind::StructMember,
                             site.index,declared.declaration_index);
             out=std::move(next);return Status::Ok;
         } catch(const std::bad_alloc&) {return Status::NoMemory;}
@@ -106,6 +113,12 @@ Status BindingDataReference::member_by_index(std::uint64_t index,MemberId& out,O
             if(!record)return Status::Error;
             return NativeData::bitfield_by_index(*view.payload,*record,index,out,budget);
         }
+        if(view.kind==Kind::String8 || view.kind==Kind::String16){
+            std::size_t size=0;status=item_count(size,budget);if(status!=Status::Ok)return status;
+            if(index>=size)return Status::NotFound;
+            if(index>=self_id)return Status::LimitExceeded;
+            out=static_cast<MemberId>(index);return Status::Ok;
+        }
         if(view.kind==Kind::Sequence || view.kind==Kind::Array || view.kind==Kind::Map) {
             status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
             const auto count=NativeData::collection_size(*view.payload,view.id);
@@ -127,6 +140,12 @@ Status BindingDataReference::item_count(std::size_t& out,OperationBudget& budget
         if(is_primitive(view.kind)||view.kind==Kind::Enum){
             status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
             out=1;return Status::Ok;
+        }
+        if(view.kind==Kind::String8 || view.kind==Kind::String16){
+            status=budget.charge(1,0,0);if(status!=Status::Ok)return status;
+            out=view.kind==Kind::String8?std::get<NativeData::Text8>(view.payload->value).size():
+                std::get<NativeData::Text16>(view.payload->value).size();
+            return Status::Ok;
         }
         if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->item_count({},out,budget);
         return std::get<Lease>(owner_)->item_count({},out,budget);
@@ -244,11 +263,50 @@ Status BindingDataReference::insert_map(const MapKey& key,const ValueInput& valu
     return Status::Precondition;
 }
 
+Status BindingDataReference::edit_text_unit(MemberId id,const ValueInput* value,OperationBudget& budget) noexcept {
+    auto* state=writable_state();if(!state)return Status::Precondition;
+    if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
+    auto& payload=*state->payload;
+    const auto edit=[&](auto& text)->Status {
+        using Storage=std::decay_t<decltype(text)>;
+        using Char=typename Storage::value_type;
+        constexpr bool narrow=std::is_same_v<Char,char>;
+        if(id>=text.size())return Status::NotFound;
+        Char replacement{};
+        if(value){
+            const auto* raw=std::get_if<std::uint64_t>(&value->scalar);
+            if(!raw || *raw>(narrow?255u:65535u) || !*raw ||
+               value->kind!=(narrow?Kind::Char8:Kind::Char16))return Status::InvalidArgument;
+            replacement=static_cast<Char>(*raw);
+        }
+        const auto n=text.size();
+        if(n>((std::numeric_limits<std::size_t>::max)()-1)/(3*sizeof(Char)))return Status::LimitExceeded;
+        const auto st=budget.charge(1+3*n,n,n*sizeof(Char));if(st!=Status::Ok)return st;
+        Storage candidate(text,text.get_allocator());
+        if(value)candidate[id]=replacement;
+        else candidate.erase(id,1);
+        const std::basic_string_view<Char> view(candidate.data(),candidate.size());
+        if constexpr(narrow){
+            if(!valid_utf8_no_nul(view))return Status::InvalidArgument;
+        }else if(!valid_utf16_no_nul(view))return Status::InvalidArgument;
+        text.swap(candidate);++state->revision;return Status::Ok;
+    };
+    try{
+        if(payload.kind==Kind::String8)return edit(std::get<NativeData::Text8>(payload.value));
+        if(payload.kind==Kind::String16)return edit(std::get<NativeData::Text16>(payload.value));
+        return Status::Unsupported;
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(...){return Status::Error;}
+}
+
 Status BindingDataReference::clear(ClearMode mode,MemberId id,OperationBudget& budget) noexcept {
     ValueSelector path;
     if(mode==ClearMode::Value){
         View view{};
         auto st=inspect(view);if(st!=Status::Ok)return st;
+        if((view.kind==Kind::String8 || view.kind==Kind::String16) && id!=self_id)
+            return edit_text_unit(id,nullptr,budget);
         if(view.kind==Kind::Bitmask && id!=self_id)return write(id,{Kind::Boolean,false},budget);
         if(view.kind==Kind::Bitset){
             ValueInput old{};
@@ -267,19 +325,21 @@ Status BindingDataReference::clear(ClearMode mode,MemberId id,OperationBudget& b
 }
 
 Status BindingDataReference::equals(const BindingDataReference& other,bool& out,OperationBudget& budget) const noexcept {
-    // 루트는 직접 비교한다. 유효 loan은 기존 독립 복제 권한으로 값을 읽는다.
-    const auto resolve=[&](const BindingDataReference& ref,NativeData& copy,const NativeData*& data){
+    const auto resolve=[](const BindingDataReference& ref,const NativeData::StorageState*& state,
+                          const NativeData::LoanRecord*& active){
         if(const auto* root=std::get_if<Root>(&ref.owner_)){
-            data=root->get();return data?Status::Ok:Status::Precondition;
+            if(!*root || !NativeData::available((*root)->state_))return Status::Precondition;
+            state=(*root)->state_.get();return Status::Ok;
         }
-        const auto* lease=std::get_if<Lease>(&ref.owner_);if(!lease)return Status::Precondition;
-        data=&copy;return (*lease)->clone(budget,copy);
+        const auto* lease=std::get_if<Lease>(&ref.owner_);
+        if(!lease || !*lease || !(active=(*lease)->active()))return Status::Precondition;
+        state=(*lease)->control_.get();return Status::Ok;
     };
-    NativeData a,b;
-    const NativeData *left=nullptr,*right=nullptr;
-    auto st=resolve(*this,a,left);if(st!=Status::Ok)return st;
-    st=resolve(other,b,right);if(st!=Status::Ok)return st;
-    return left->equals(*right,out,budget);
+    const NativeData::StorageState *left=nullptr,*right=nullptr;
+    const NativeData::LoanRecord *lhs=nullptr,*rhs=nullptr;
+    auto st=resolve(*this,left,lhs);if(st!=Status::Ok)return st;
+    st=resolve(other,right,rhs);if(st!=Status::Ok)return st;
+    return NativeData::equal_payload(*left,*right,out,budget,lhs,rhs);
 }
 
 Status BindingDataReference::erase_optional(MemberId id,OperationBudget& budget) noexcept {

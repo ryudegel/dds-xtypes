@@ -95,6 +95,19 @@ public:
     Status read(MemberId id,ValueInput& out,OperationBudget& budget) const noexcept {
         View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;
+        if((view.kind==Kind::String8 || view.kind==Kind::String16) && id!=self_id){
+            status=budget.charge(1,1,0);if(status!=Status::Ok)return status;
+            if(view.kind==Kind::String8){
+                const auto& text=std::get<NativeData::Text8>(view.payload->value);
+                if(id>=text.size())return Status::NotFound;
+                out={Kind::Char8,std::uint64_t{static_cast<unsigned char>(text[id])}};
+            }else{
+                const auto& text=std::get<NativeData::Text16>(view.payload->value);
+                if(id>=text.size())return Status::NotFound;
+                out={Kind::Char16,std::uint64_t{text[id]}};
+            }
+            return Status::Ok;
+        }
         if(view.kind==Kind::Bitmask && id!=self_id){
             bool value=false;
             status=NativeData::mask_flag(*view.payload,view.id,{},id,value,budget);
@@ -134,6 +147,8 @@ public:
     Status write(MemberId id,const ValueInput& value,OperationBudget& budget) noexcept {
         View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;
+        if((view.kind==Kind::String8 || view.kind==Kind::String16) && id!=self_id)
+            return edit_text_unit(id,&value,budget);
         if((view.kind==Kind::Bitmask && id!=self_id) || view.kind==Kind::Bitset){
             auto* state=writable_state();if(!state)return Status::Precondition;
             if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
@@ -269,6 +284,7 @@ public:
     Status resize(std::size_t count,OperationBudget& budget) noexcept;
 private:
     friend class DynamicTypeSupport;
+    Status edit_text_unit(MemberId id,const ValueInput* value,OperationBudget& budget) noexcept;
     using Root=std::shared_ptr<NativeData>;
     using Lease=std::shared_ptr<LoanLease>;
     struct View {const NativeData::PayloadState* payload=nullptr;std::uint64_t id=0;Kind kind=Kind::None;};
