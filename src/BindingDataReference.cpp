@@ -156,20 +156,19 @@ Status BindingDataReference::member_by_name(std::string_view name,MemberId& out,
                 if(!state || !state->limits.max_lookup_tokens)return Status::NotFound;
                 const auto bound=view.payload->layout.state_->nodes[record->node].bound;
                 if(bound && record->aggregate.fields.size()/2>=bound)return Status::LimitExceeded;
-                // IDs descend from the sentinel. Even after expiry they cannot name an ordinal.
-                if(state->next_serial>=self_id)return Status::LimitExceeded;
-                const auto id=static_cast<MemberId>(self_id-state->next_serial);
-                const auto capacity=state->limits.max_storage_bytes/(2*sizeof(NativeData::AggregateValueSlots::Field));
-                if(id<capacity && (!bound || id<bound))return Status::LimitExceeded;
+                const auto id=state->payload->next_map_id;
+                if(id==self_id)return Status::LimitExceeded;
                 DataMemberHandle handle{};
                 status=NativeData::reserve_member(*state,
                     {state->storage_id,current_view(),0,state->revision,id},handle,budget,&key,record,&prepared);
-                if(status==Status::Ok)out=handle.public_id;
+                if(status==Status::Ok){
+                    if(handle.public_id==id)++state->payload->next_map_id;
+                    out=handle.public_id;
+                }
                 return status;
             }
             if(status!=Status::Ok)return status;
-            if(ordinal>=self_id)return Status::LimitExceeded;
-            out=static_cast<MemberId>(ordinal);return Status::Ok;
+            out=record->aggregate.fields[2*ordinal].map_id;return Status::Ok;
         }
         if(view.kind!=Kind::Structure && view.kind!=Kind::Union)return Status::Unsupported;
         const auto& payload=*view.payload;
@@ -259,6 +258,12 @@ Status BindingDataReference::member_by_index(std::uint64_t index,MemberId& out,O
             status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
             const auto count=NativeData::collection_size(*view.payload,view.id);
             if(!count || index>*count || (index==*count && view.kind!=Kind::Sequence))return Status::NotFound;
+            if(view.kind==Kind::Map){
+                const auto* record=NativeData::record_at(*view.payload,view.id);
+                if(!record || !record->map)return Status::Error;
+                out=record->aggregate.fields[2*static_cast<std::size_t>(index)].map_id;
+                return Status::Ok;
+            }
             if(index==*count){
                 const auto* record=NativeData::record_at(*view.payload,view.id);
                 const auto& layout=*view.payload->layout.state_;

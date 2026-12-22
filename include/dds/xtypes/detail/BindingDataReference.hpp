@@ -167,8 +167,6 @@ public:
             if(status==Status::Ok)++state->revision;
             return status;
         }
-        if(view.kind==Kind::Map && id!=self_id && id>=NativeData::collection_size(*view.payload,view.id).value_or(0))
-            return insert_reserved_key(view,id,value,budget);
         if(view.kind==Kind::Sequence && id!=self_id && NativeData::collection_size(*view.payload,view.id)==id){
             auto* state=writable_state();if(!state)return Status::Precondition;
             if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
@@ -178,7 +176,10 @@ public:
             if(status==Status::Ok)++state->revision;
             return status;
         }
+        const auto requested=id;
         status=validate_scalar_id(view,id,budget);
+        if(status==Status::NotFound && view.kind==Kind::Map)
+            return insert_reserved_key(view,requested,value,budget);
         if(status!=Status::Ok) return status;
         if(!scalar_member_view(view.kind)) {
             if(auto* root=std::get_if<Root>(&owner_)) return (*root)->write({},value,budget);
@@ -338,13 +339,28 @@ private:
         return kind==Kind::Structure || kind==Kind::Union || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map;
     }
     // owning selector는 실제 SelectorStep 저장 바이트도 한 번에 차감한다.
-    static Status validate_scalar_id(const View& view,MemberId id,OperationBudget& budget,
+    static Status validate_scalar_id(const View& view,MemberId& id,OperationBudget& budget,
                                      std::size_t selector_bytes=0) noexcept {
         if(!scalar_member_view(view.kind))
             return id==self_id?budget.charge(1,0,0):Status::InvalidArgument;
         if(id==self_id) return Status::InvalidArgument;
         const auto status=budget.charge(1,1,selector_bytes);
         if(status!=Status::Ok) return status;
+        if(view.kind==Kind::Map){
+            const auto* record=NativeData::record_at(*view.payload,view.id);
+            if(!record || !record->map)return Status::Error;
+            const auto& fields=record->aggregate.fields;
+            std::size_t lo=0,hi=fields.size()/2;
+            const auto work=budget.charge(binary_lookup_steps(hi),0,0);
+            if(work!=Status::Ok)return work;
+            while(lo<hi){
+                const auto mid=lo+(hi-lo)/2;
+                if(fields[2*mid].map_id<id)lo=mid+1;else hi=mid;
+            }
+            if(lo==fields.size()/2 || fields[2*lo].map_id!=id)return Status::NotFound;
+            id=static_cast<MemberId>(lo); // only the caller's local copy becomes an ordinal
+            return Status::Ok;
+        }
         if(view.kind!=Kind::Structure && view.kind!=Kind::Union) {
             const auto count=NativeData::collection_size(*view.payload,view.id);
             if(!count || id>=*count) return Status::NotFound;
@@ -390,7 +406,7 @@ private:
         if(status!=Status::Ok || !scalar_member_view(view.kind)) return status;
         try {
             if(view.kind==Kind::Map){
-                // Map ID는 현재 표본의 insertion ordinal이다. 제거 후 다시 조회한다.
+                // 검증된 현재 ordinal로 key를 복사한다.
                 const auto* record=NativeData::record_at(*view.payload,view.id);
                 if(!record || !record->map)return Status::Error;
                 ValueInput key{};

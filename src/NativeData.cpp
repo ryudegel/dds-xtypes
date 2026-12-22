@@ -1603,6 +1603,7 @@ Status NativeData::store_validated_map_key(PayloadState& payload,AggregateValueS
 
 Status NativeData::reserve_map_pair(PayloadState& payload,InstanceRecord& record,OperationBudget& budget,std::size_t sorted_position) {
         auto& fields=record.aggregate.fields;
+        if(payload.next_map_id==native_self_id)return Status::LimitExceeded;
         const auto& node=payload.layout.state_->nodes[record.node];
         const auto cap=node.bound?node.bound:(std::numeric_limits<std::uint32_t>::max)();
         if(fields.size()/2>=cap || fields.max_size()-fields.size()<2) return Status::LimitExceeded;
@@ -1690,6 +1691,7 @@ Status NativeData::write_map_scalar_candidate(PayloadState& payload,std::uint64_
             if(status!=Status::Ok) return status;
             static_assert(std::is_nothrow_move_constructible_v<Field>);
             const auto ordinal=fields.size()/2;
+            k.map_id=payload.next_map_id++;
             fields.push_back(std::move(k));fields.push_back(std::move(v));
             auto& sorted=*record->map_index;
             sorted.insert(sorted.begin()+static_cast<typename InstanceRecord::MapIndex::difference_type>(position),ordinal);
@@ -1750,6 +1752,7 @@ Status NativeData::prepare_map_child(PayloadState& payload,std::uint64_t id,cons
             auto& fields=record_at(payload,id)->aggregate.fields;
             static_assert(std::is_nothrow_move_constructible_v<Field>);
             const auto ordinal=fields.size()/2;
+            k.map_id=payload.next_map_id++;
             fields.push_back(std::move(k));fields.push_back(std::move(v));
             auto& sorted=*record_at(payload,id)->map_index;
             sorted.insert(sorted.begin()+static_cast<typename InstanceRecord::MapIndex::difference_type>(position),ordinal);
@@ -3062,8 +3065,12 @@ Status NativeData::clone_record(PayloadState& payload,InstanceRecord& record,
             std::uint32_t resolved=0;
             const auto mapped=remap_layout_node(payload,origin,item.resolved_node,resolved,budget);
             if(mapped!=Status::Ok) return mapped;
+            if(record.map && origin && fields.size()%2==0 && payload.next_map_id==native_self_id)
+                return Status::LimitExceeded;
             fields.push_back({resolved,std::nullopt});
             auto& field=fields.back();
+            if(record.map && fields.size()%2==1)
+                field.map_id=origin?payload.next_map_id++:item.map_id;
             if(!item.value) continue;
             const auto& spec=field_spec(payload,field);
             Status status=Status::Ok;
@@ -3235,6 +3242,7 @@ Status NativeData::replace_root_record(StorageState& control,const PayloadState&
             old.layout,old.resolved_type,old.kind,account);
         next->value.emplace<InstanceRecord>(account,root->node,1);
         next->next_child=old.next_child;
+        next->next_map_id=old.next_map_id;
         const auto count=source.live_children;
         if(count>next->children.max_size() || count>max/sizeof(InstanceRecord))
             return Status::LimitExceeded;
@@ -3556,6 +3564,7 @@ Status NativeData::init_structure(PayloadState& payload,const InitialValues* ini
         payload.value.emplace<InstanceRecord>(account,root,1);
         if(source) {
             if(source->live_children>=limit) return Status::LimitExceeded;
+            payload.next_map_id=source->next_map_id;
             // Copy only live records. Logical IDs, including gaps, survive staging.
             const auto count=source->live_children;
             const auto scan=budget.charge(source->children.size(),0,0);
@@ -3772,6 +3781,8 @@ Status NativeData::validate_candidate(const StorageState& control,OperationBudge
                         bitmap_bytes(pairs),0,SampleStorageAllocator<std::uint8_t>(control.account));
                     for(auto ordinal:*r->map_index) {
                         if(ordinal>=pairs || !mark_once(seen,ordinal)) return Status::Error;
+                        if(fields[ordinal*2].map_id>=p.next_map_id ||
+                           (ordinal && fields[ordinal*2-2].map_id>=fields[ordinal*2].map_id))return Status::Error;
                         if(!fields[ordinal*2].value || !fields[ordinal*2+1].value ||
                            fields[ordinal*2].resolved_node!=r->map->key ||
                            fields[ordinal*2+1].resolved_node!=r->map->value ||
@@ -3882,6 +3893,7 @@ Status NativeData::prepare_payload_candidate(const StorageState& control,Operati
             auto next=std::allocate_shared<PayloadState>(SampleStorageAllocator<PayloadState>(account),
                 source.layout,source.resolved_type,source.kind,account);
             next->next_child=source.next_child;
+            next->next_map_id=source.next_map_id;
             Status status=Status::Ok;
             if(replacement_count) {
                 // 기존 immutable element metadata만 재사용한다. old vector/기본값 복사 금지.

@@ -297,7 +297,11 @@ private:
     struct ChildInstance { std::uint64_t id; };
     using FieldValue=std::variant<FixedScalarValue,Text8,Text16,ChildInstance>;
     struct AggregateValueSlots {
-        struct Field { std::uint32_t resolved_node=0; std::optional<FieldValue> value; };
+        struct Field {
+            std::uint32_t resolved_node=0;
+            std::optional<FieldValue> value;
+            MemberId map_id=0; // only meaningful on a Map key, never serialized
+        };
         using Fields=std::vector<Field,SampleStorageAllocator<Field>>;
         explicit AggregateValueSlots(const SampleStorageAllocator<std::byte>& account);
         Fields fields;
@@ -359,6 +363,7 @@ private:
         // The root is 1. Children remain sorted by monotonically issued ID.
         // Compaction changes physical positions only. UINT64_MAX is the exhausted sentinel.
         std::uint64_t next_child=2;
+        MemberId next_map_id=0; // monotonic across erase, clear and payload replacement
         std::vector<InstanceRecord,SampleStorageAllocator<InstanceRecord>> children;
         std::size_t live_children=0;
     };
