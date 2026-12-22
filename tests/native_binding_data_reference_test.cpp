@@ -64,6 +64,12 @@ static void map_bits_union(){
     std::optional<MemberView> descriptor;
     check(choice.describe(0,descriptor,budget)==Status::Ok && descriptor && descriptor->get_id()==0);
     check(choice.describe(1,descriptor,budget)==Status::Ok && descriptor && descriptor->get_id()==1);
+    check(binding_write(choice,1,std::int16_t{19},budget)==Status::Ok);
+    check(binding_read(choice,0,number,budget)==Status::Ok && number==1);
+    double wider=0;
+    check(binding_read(choice,1,wider,budget)==Status::Ok && wider==19.0);
+    float narrow=3;
+    check(binding_read(choice,1,narrow,budget)==Status::InvalidArgument && narrow==3);
     check(binding_write(choice,id,std::int32_t{1},budget)==Status::Ok);
     check(choice.member_by_index(1,id,budget)==Status::Ok && id==1);
     check(binding_write(choice,id,std::int32_t{42},budget)==Status::Ok);
@@ -90,6 +96,9 @@ int main(){
         check(binding_read(ref,self,output,work)==Status::Ok && output=="b\xc3\xa9");
         check(ref.clear(ClearMode::Value,0,work)==Status::Ok);
         check(ref.item_count(units,work)==Status::Ok && units==2);
+        check(ref.member_by_index(2,index,work)==Status::Ok && index==2);
+        check(binding_write(ref,index,'z',work)==Status::Ok);
+        check(binding_read(ref,index,c,work)==Status::Ok && c=='z');
     }
     independent_values();
     TypeArenaBuilder b({{4,8},1000});

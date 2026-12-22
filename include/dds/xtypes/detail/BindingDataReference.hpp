@@ -13,7 +13,7 @@ struct DataBindingOptions {
     DataAccessLimits storage{100000,100000,64,64u*1024u*1024u};
 };
 
-// 정확한 C++ 값 형식만 허용. 장기 표준 promotion/long double 매핑은 별도.
+// C++ 접근자 형식. scalar promotion은 선언 Kind를 확인한 뒤 공통 경로에서 수행한다.
 template<class T> struct DataValueTraits;
 #define XTYPES_DATA_TRAIT(T,K) template<> struct DataValueTraits<T>{static constexpr Kind kind=Kind::K;};
 XTYPES_DATA_TRAIT(bool,Boolean)
@@ -92,6 +92,7 @@ public:
     Status describe(MemberId id,std::optional<MemberView>& out,OperationBudget& budget) const noexcept;
     Status member_by_index(std::uint64_t index,MemberId& out,OperationBudget& budget) const noexcept;
     Status item_count(std::size_t& out,OperationBudget& budget) const noexcept;
+    Status promote_scalar(MemberId id,ValueInput& value,Kind requested,bool writing,OperationBudget& budget) const noexcept;
     Status read(MemberId id,ValueInput& out,OperationBudget& budget) const noexcept {
         View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;
@@ -160,6 +161,15 @@ public:
             if(status==Status::Ok)++state->revision;
             return status;
         }
+        if(view.kind==Kind::Sequence && id!=self_id && NativeData::collection_size(*view.payload,view.id)==id){
+            auto* state=writable_state();if(!state)return Status::Precondition;
+            if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
+            if(!budget.remaining().depth)return Status::BudgetExceeded;
+            status=budget.charge(1,1,0);if(status!=Status::Ok)return status;
+            status=NativeData::append_scalar(*state->payload,view.id,value,budget);
+            if(status==Status::Ok)++state->revision;
+            return status;
+        }
         status=validate_scalar_id(view,id,budget);
         if(status!=Status::Ok) return status;
         if(!scalar_member_view(view.kind)) {
@@ -185,6 +195,8 @@ public:
                 return NativeData::select_union_instance(*state,view.id,value,budget);
             std::size_t slot=0;
             status=NativeData::find_slot(payload,*record,id,slot,budget);
+            if(status==Status::Ok && record->choice && record->choice->active!=slot)
+                return activate_branch(*state,view.id,*record,slot,id,value,budget);
             if(status==Status::Ok) status=NativeData::write_field(payload,*record,slot,value,budget);
         } else status=NativeData::write_collection_element(payload,view.id,id,value,budget);
         if(status==Status::Ok) ++state->revision;
@@ -284,6 +296,9 @@ public:
     Status resize(std::size_t count,OperationBudget& budget) noexcept;
 private:
     friend class DynamicTypeSupport;
+    static Status activate_branch(NativeData::StorageState& state,std::uint64_t instance,
+        const NativeData::InstanceRecord& record,std::size_t slot,MemberId member,
+        const ValueInput& value,OperationBudget& budget) noexcept;
     Status edit_text_unit(MemberId id,const ValueInput* value,OperationBudget& budget) noexcept;
     using Root=std::shared_ptr<NativeData>;
     using Lease=std::shared_ptr<LoanLease>;
@@ -389,7 +404,10 @@ template<class T,Kind K=DataValueTraits<T>::kind>
 Status binding_read(const BindingDataReference& ref,MemberId id,T& out,OperationBudget& budget) noexcept {
     ValueInput value{};const auto status=ref.read(id,value,budget);
     if(status!=Status::Ok) return status;
-    if(value.kind!=K) return Status::InvalidArgument;
+    if(value.kind!=K){
+        const auto promoted=ref.promote_scalar(id,value,K,false,budget);
+        if(promoted!=Status::Ok)return promoted;
+    }
     try {
         if constexpr(std::is_same_v<T,char> || std::is_same_v<T,char16_t>)
             out=static_cast<T>(std::get<std::uint64_t>(value.scalar));
@@ -418,6 +436,8 @@ Status binding_write(BindingDataReference& ref,MemberId id,const T& input,Operat
             if(debit!=Status::Ok) return debit;
             value.scalar.template emplace<T>(input);
         }
+        const auto promoted=ref.promote_scalar(id,value,K,true,budget);
+        if(promoted!=Status::Ok)return promoted;
         return ref.write(id,value,budget);
     } catch(const std::bad_alloc&) {return Status::NoMemory;}
       catch(const std::length_error&) {return Status::LimitExceeded;}

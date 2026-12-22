@@ -50,6 +50,10 @@ public:
         Budget budget(options_.work);
         require(ref_.clear(dds::xtypes::detail::ClearMode::Value,id,budget),Operation::MemberLookup);
     }
+    std::uint32_t member_id_at_index(std::uint32_t index) const {
+        Budget budget(options_.work);std::uint32_t id=0;
+        require(ref_.member_by_index(index,id,budget),Operation::MemberLookup);return id;
+    }
     std::uint32_t member_id(const std::string& name) const {
         Budget budget(options_.work);std::uint32_t id=0;require(ref_.member_by_name(name,id,budget),Operation::MemberLookup);return id;
     }
@@ -111,7 +115,7 @@ public:
     std::size_t item_count() const {Budget budget(options_.work);std::size_t n=0;require(ref_.item_count(n,budget));return n;}
 private:
     friend struct preview_detail::DataCodecAccess;
-    // 두 PSM이 동일 exact-kind 경로를 공유한다. 문자열/스칼라의 기존 정책은 유지.
+    // 양 PSM의 scalar promotion과 소유 값 복사 경로를 공유한다.
     template<class T> Status read_value(std::uint32_t id,T& out,Budget& budget) const noexcept {
         if constexpr(std::is_same_v<T,DynamicData>) {
             // 복합 값은 Traditional과 같은 독립 owner 사본 경로를 사용한다.

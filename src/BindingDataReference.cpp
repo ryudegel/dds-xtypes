@@ -1,4 +1,5 @@
 #include <dds/xtypes/detail/BindingDataReference.hpp>
+#include <cmath>
 
 namespace dds::xtypes::detail {
 
@@ -12,9 +13,129 @@ Status BindingDataReference::create(const TypeRef& type,DataAccessLimits limits,
         return status==Status::Ok?make_root(std::move(root),budget,out):status;
     }
 
+namespace {
+unsigned signed_width(Kind k) noexcept {
+    switch(k){
+    case Kind::Int8:return 8;case Kind::Int16:return 16;
+    case Kind::Int32:return 32;case Kind::Int64:return 64;
+    default:return 0;
+    }
+}
+unsigned unsigned_width(Kind k) noexcept {
+    switch(k){
+    case Kind::UInt8:return 8;case Kind::UInt16:return 16;
+    case Kind::UInt32:return 32;case Kind::UInt64:return 64;
+    default:return 0;
+    }
+}
+
+// All allowed source significands fit exactly within binary128's 113 bits.
+Binary128 widen_binary128(bool negative,std::uint64_t significand,int exponent) noexcept {
+    Binary128 result{};
+    if(negative)result.bits[0]=0x80;
+    if(!significand)return result;
+    unsigned leading=0;
+    for(auto v=significand;v>1;v>>=1)++leading;
+    const auto biased=static_cast<unsigned>(16383+exponent+static_cast<int>(leading));
+    result.bits[0]|=static_cast<std::uint8_t>(biased>>8);
+    result.bits[1]=static_cast<std::uint8_t>(biased);
+    for(unsigned i=0;i<leading;++i)
+        if((significand>>(leading-i-1))&1u)
+            result.bits[2+i/8]|=static_cast<std::uint8_t>(0x80u>>(i%8));
+    return result;
+}
+}
+
+Status BindingDataReference::promote_scalar(MemberId id,ValueInput& value,Kind requested,bool writing,
+                                            OperationBudget& budget) const noexcept {
+    View view{};auto status=inspect(view);if(status!=Status::Ok)return status;
+    const auto& p=*view.payload;
+    const TypeSpec* spec=nullptr;
+    if(view.kind==Kind::Structure || view.kind==Kind::Union || view.kind==Kind::Map){
+        const auto* record=NativeData::record_at(p,view.id);if(!record)return Status::Error;
+        if(record->map)spec=&NativeData::node_spec(p,record->map->value);
+        else if(record->choice && id==0 &&
+                std::get<UnionSpec>(NativeData::node_spec(p,record->node)).id_policy==UnionIdPolicy::ReserveZero)
+            spec=&NativeData::node_spec(p,record->choice->resolved);
+        else{
+            std::size_t slot=0;status=NativeData::find_slot(p,*record,id,slot,budget);
+            if(status!=Status::Ok)return status;
+            spec=&NativeData::field_spec(p,record->aggregate.fields[slot]);
+        }
+    }else if(view.kind==Kind::Array || view.kind==Kind::Sequence){
+        const auto* record=NativeData::record_at(p,view.id);
+        std::uint32_t declared=0,resolved=0;bool compound=false;
+        status=NativeData::collection_shape(p,record?record->node:p.layout.state_->resolved_root,
+            declared,resolved,compound,budget);
+        if(status!=Status::Ok)return status;
+        spec=&NativeData::node_spec(p,resolved);
+    }else if(view.kind==Kind::Bitset || (id!=self_id &&
+             (view.kind==Kind::String8 || view.kind==Kind::String16 || view.kind==Kind::Bitmask)))
+        return writing?Status::Ok:Status::InvalidArgument;
+    else spec=&p.resolved_type.spec();
+    const auto declared=binding_kind(*spec);
+    if(requested==declared)return Status::Ok;
+    status=budget.charge(1,1,0);if(status!=Status::Ok)return status;
+    const auto target=writing?declared:requested;
+    if(declared==Kind::Enum || declared==Kind::Bitmask){
+        const bool ok=declared==Kind::Enum?signed_width(requested)>=std::get<EnumSpec>(*spec).bound:
+            unsigned_width(requested)>=std::get<BitmaskSpec>(*spec).bound;
+        if(!ok)return Status::InvalidArgument;
+        value.kind=target;return Status::Ok;
+    }
+    const auto source=value.kind;
+    const auto sw=signed_width(source),uw=unsigned_width(source);
+    const auto ts=signed_width(target),tu=unsigned_width(target);
+    const bool boolean=source==Kind::Boolean,byte=source==Kind::Byte;
+    const bool character=source==Kind::Char8 || source==Kind::Char16;
+    const bool floating=source==Kind::Float32 || source==Kind::Float64;
+    if(!sw && !uw && !boolean && !byte && !character && !floating)return Status::InvalidArgument;
+    const auto width=sw?sw:uw?uw:source==Kind::Char16?16u:boolean?1u:8u;
+    const bool integral=!floating && ((ts && (ts>width || (byte && ts==8))) ||
+        (tu && !sw && !character && (tu>width || (byte && tu==8))) ||
+        (target==Kind::Char16 && (source==Kind::Char8 || byte)) ||
+        (byte && (target==Kind::Char8 || target==Kind::Boolean)));
+    const bool real=target==Kind::Float128 || (target==Kind::Float64 && source!=Kind::Float64 && width<=32) ||
+        (target==Kind::Float32 && !floating && width<=16);
+    if(!integral && !real)return Status::InvalidArgument;
+    try {
+        if(floating){
+            const double number=source==Kind::Float32?static_cast<double>(std::get<float>(value.scalar)):
+                std::get<double>(value.scalar);
+            if(target==Kind::Float64)value.scalar=number;
+            else{
+                Binary128 bits{};
+                if(!std::isfinite(number)){
+                    bits.bits[0]=std::signbit(number)?0xff:0x7f;bits.bits[1]=0xff;
+                    if(std::isnan(number))bits.bits[2]=0x80;
+                }else{
+                    int exp=0;
+                    const auto fraction=std::frexp(std::fabs(number),&exp);
+                    bits=widen_binary128(std::signbit(number),static_cast<std::uint64_t>(std::ldexp(fraction,53)),exp-53);
+                }
+                value.scalar=bits;
+            }
+        }else{
+            const auto s=sw?std::get<std::int64_t>(value.scalar):std::int64_t{0};
+            const auto u=sw?static_cast<std::uint64_t>(s):boolean?static_cast<std::uint64_t>(std::get<bool>(value.scalar)):
+                std::get<std::uint64_t>(value.scalar);
+            if(target==Kind::Float128)value.scalar=widen_binary128(s<0,s<0?std::uint64_t{0}-u:u,0);
+            else if(target==Kind::Float64)value.scalar=sw?static_cast<double>(s):static_cast<double>(u);
+            else if(target==Kind::Float32)value.scalar=sw?static_cast<float>(s):static_cast<float>(u);
+            else if(target==Kind::Boolean){if(u>1)return Status::InvalidArgument;value.scalar=bool(u);}
+            else if(ts){if(byte && ts==8 && u>127)return Status::InvalidArgument;value.scalar=sw?s:static_cast<std::int64_t>(u);}
+            else value.scalar=u;
+        }
+        value.kind=target;return Status::Ok;
+    }catch(...){return Status::InvalidArgument;}
+}
+
 Status BindingDataReference::member_by_name(std::string_view name,MemberId& out,OperationBudget& budget) const noexcept {
         View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;
+        if(name.empty() && (is_primitive(view.kind) || view.kind==Kind::Enum)){
+            status=budget.charge(1,0,0);if(status==Status::Ok)out=self_id;return status;
+        }
         if(view.kind==Kind::Bitmask)return NativeData::mask_flag_name(*view.payload,view.id,{},name,out,budget);
         if(view.kind==Kind::Bitset){
             const auto* record=NativeData::record_at(*view.payload,view.id);
@@ -115,14 +236,22 @@ Status BindingDataReference::member_by_index(std::uint64_t index,MemberId& out,O
         }
         if(view.kind==Kind::String8 || view.kind==Kind::String16){
             std::size_t size=0;status=item_count(size,budget);if(status!=Status::Ok)return status;
-            if(index>=size)return Status::NotFound;
+            if(index>size)return Status::NotFound;
+            const auto bound=std::get<StringSpec>(view.payload->resolved_type.spec()).bound;
+            if(index==size && bound && size>=bound)return Status::LimitExceeded;
             if(index>=self_id)return Status::LimitExceeded;
             out=static_cast<MemberId>(index);return Status::Ok;
         }
         if(view.kind==Kind::Sequence || view.kind==Kind::Array || view.kind==Kind::Map) {
             status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
             const auto count=NativeData::collection_size(*view.payload,view.id);
-            if(!count || index>=*count) return Status::NotFound;
+            if(!count || index>*count || (index==*count && view.kind!=Kind::Sequence))return Status::NotFound;
+            if(index==*count){
+                const auto* record=NativeData::record_at(*view.payload,view.id);
+                const auto& layout=*view.payload->layout.state_;
+                const auto bound=layout.nodes[record?record->node:layout.resolved_root].bound;
+                if(bound && index>=bound)return Status::LimitExceeded;
+            }
             if(index>=self_id) return Status::LimitExceeded;
             out=static_cast<MemberId>(index);return Status::Ok;
         }
@@ -263,6 +392,52 @@ Status BindingDataReference::insert_map(const MapKey& key,const ValueInput& valu
     return Status::Precondition;
 }
 
+Status BindingDataReference::activate_branch(NativeData::StorageState& state,std::uint64_t instance,
+        const NativeData::InstanceRecord& record,std::size_t slot,MemberId member,
+        const ValueInput& value,OperationBudget& budget) noexcept {
+    try {
+        const auto& p=*state.payload;
+        const auto& layout=*p.layout.state_;
+        const auto node=layout.model_nodes[record.node];
+        const auto& arena=*layout.model.arena();
+        const auto& cases=arena.union_branch_at(node,slot).cases;
+        const auto st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
+        if(cases.labels.empty() && (!cases.is_default || !arena.union_default_reachable(node)))
+            return Status::NotFound;
+        auto label=cases.labels.empty()?arena.union_default_discriminator(node):cases.labels.front();
+        const auto& spec=NativeData::node_spec(p,record.choice->resolved);
+        ValueInput disc{binding_kind(spec),false};
+        if(cases.labels.empty() && arena.select_union_branch(node,label)!=slot){
+            // A type's initial discriminator may select an explicit case. Search
+            // for an unused value in declaration order for enums, then 0,-1,1,... for signed.
+            const auto* enumeration=std::get_if<EnumSpec>(&spec);
+            for(std::uint64_t i=0;;++i){
+                const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok)return debit;
+                if(enumeration){
+                    if(i>=enumeration->literals.size())return Status::NotFound;
+                    label=std::int64_t{enumeration->literals[static_cast<std::size_t>(i)].value};
+                }else if(signed_width(disc.kind)){
+                    const auto n=static_cast<std::int64_t>(i/2);
+                    label=i%2?-n-1:n;
+                }else{
+                    if(disc.kind==Kind::Char16 && i==0xd800u)i=0xe000u;
+                    label=i;
+                }
+                if(arena.select_union_branch(node,label)==slot)break;
+                if(i==(std::numeric_limits<std::uint64_t>::max)())return Status::NotFound;
+            }
+        }
+        std::visit([&](auto raw){
+            if(disc.kind==Kind::Boolean)disc.scalar=bool(raw);
+            else if(disc.kind==Kind::Enum || signed_width(disc.kind))disc.scalar=static_cast<std::int64_t>(raw);
+            else disc.scalar=static_cast<std::uint64_t>(raw);
+        },label);
+        return NativeData::write_union_instance(state,instance,member,disc,value,budget);
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::invalid_argument&){return Status::InvalidArgument;}
+     catch(...){return Status::Error;}
+}
+
 Status BindingDataReference::edit_text_unit(MemberId id,const ValueInput* value,OperationBudget& budget) noexcept {
     auto* state=writable_state();if(!state)return Status::Precondition;
     if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
@@ -271,7 +446,9 @@ Status BindingDataReference::edit_text_unit(MemberId id,const ValueInput* value,
         using Storage=std::decay_t<decltype(text)>;
         using Char=typename Storage::value_type;
         constexpr bool narrow=std::is_same_v<Char,char>;
-        if(id>=text.size())return Status::NotFound;
+        if(id>text.size() || (!value && id==text.size()))return Status::NotFound;
+        const auto bound=std::get<StringSpec>(payload.resolved_type.spec()).bound;
+        if(id==text.size() && bound && text.size()>=bound)return Status::LimitExceeded;
         Char replacement{};
         if(value){
             const auto* raw=std::get_if<std::uint64_t>(&value->scalar);
@@ -279,11 +456,12 @@ Status BindingDataReference::edit_text_unit(MemberId id,const ValueInput* value,
                value->kind!=(narrow?Kind::Char8:Kind::Char16))return Status::InvalidArgument;
             replacement=static_cast<Char>(*raw);
         }
-        const auto n=text.size();
+        const auto n=text.size()+(id==text.size()?1u:0u);
         if(n>((std::numeric_limits<std::size_t>::max)()-1)/(3*sizeof(Char)))return Status::LimitExceeded;
         const auto st=budget.charge(1+3*n,n,n*sizeof(Char));if(st!=Status::Ok)return st;
         Storage candidate(text,text.get_allocator());
-        if(value)candidate[id]=replacement;
+        if(id==candidate.size())candidate.push_back(replacement);
+        else if(value)candidate[id]=replacement;
         else candidate.erase(id,1);
         const std::basic_string_view<Char> view(candidate.data(),candidate.size());
         if constexpr(narrow){
