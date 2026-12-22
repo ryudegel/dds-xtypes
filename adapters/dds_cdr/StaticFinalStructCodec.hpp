@@ -41,11 +41,15 @@ class StaticExternal final {
     static_assert(std::is_nothrow_default_constructible_v<V> &&
                   std::is_nothrow_copy_constructible_v<V> && std::is_nothrow_destructible_v<V>);
     template<class,class...> friend class StaticFinalStructCodec;
+    friend class StructureTypeSupportConversion;
     std::shared_ptr<const V> value_;
 public:
     StaticExternal() noexcept=default;
     explicit StaticExternal(const V& value):value_(std::make_shared<const V>(value)) {}
     bool has_value() const noexcept {return !Optional || bool(value_);}
+    explicit operator bool() const noexcept {return has_value();}
+    const V& operator*() const noexcept {return get();}
+    void reset() noexcept {value_.reset();}
     const V& get() const noexcept {
         if(value_)return *value_;
         static const V initial{};

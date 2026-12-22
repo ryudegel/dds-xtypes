@@ -494,7 +494,17 @@ private:
                 else return Status::Error;
             }
             if(child->node!=mapping.node)return Status::Error;
-            if constexpr(Traits::optional){
+            if constexpr(Traits::external){
+                const auto debit=budget.charge(1,1,sizeof(V));if(debit!=Status::Ok)return debit;
+                try{
+                    auto detached=std::make_shared<V>(field.get());
+                    const auto copy=read_fields(*detached,access,child->instance,mapping.children,
+                                                budget,typename Nested::Fields{});
+                    if(copy==Status::Ok)field.value_=std::move(detached);
+                    return copy;
+                }catch(const std::bad_alloc&){return Status::NoMemory;}
+                 catch(...){return Status::Error;}
+            }else if constexpr(Traits::optional){
                 // 별도 하위 표본이나 stack 사본을 만들지 않는다.
                 if(!field)field.emplace();
                 return read_fields(*field,access,child->instance,mapping.children,budget,typename Nested::Fields{});
@@ -515,8 +525,14 @@ private:
             else{
                 V decoded{};
                 const auto checked=ScalarValueTransfer::unpack(value,decoded);
-                if(checked==Status::Ok)field=decoded;
-                return checked;
+                if(checked!=Status::Ok)return checked;
+                if constexpr(Traits::external){
+                    const auto debit=budget.charge(1,1,sizeof(V));if(debit!=Status::Ok)return debit;
+                    try{field=FieldType<T,F>(decoded);}
+                    catch(const std::bad_alloc&){return Status::NoMemory;}
+                    catch(...){return Status::Error;}
+                }else field=decoded;
+                return Status::Ok;
             }
         }
     }
@@ -550,7 +566,7 @@ private:
             std::uint64_t child=0;
             const auto st=candidate.prepare_structure_child(root,mapping.address,mapping.node,child,budget,Traits::optional);
             if(st!=Status::Ok)return st;
-            if constexpr(Traits::optional)
+            if constexpr(Traits::optional || Traits::external)
                 return write_fields(*field,candidate,child,mapping.children,budget,typename Nested::Fields{});
             else return write_fields(field,candidate,child,mapping.children,budget,typename Nested::Fields{});
         }else{
@@ -560,7 +576,7 @@ private:
                 if(!field)return candidate.clear_optional(root,mapping.address,budget);
             }
             const V& value=[&]() -> const V& {
-                if constexpr(Traits::optional)return *field;
+                if constexpr(Traits::optional || Traits::external)return *field;
                 else return field;
             }();
             // stage.write_slot은 원소 검증 성공 후에만 optional presence를 만든다.
