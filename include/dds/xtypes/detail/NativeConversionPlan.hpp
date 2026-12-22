@@ -41,7 +41,10 @@ public:
 private:
     struct State {ValueLayout target,source;std::vector<Step> steps;};
 
-    using Path=std::array<std::pair<std::uint32_t,std::uint32_t>,32>;
+    struct Path {
+        std::array<std::pair<std::uint32_t,std::uint32_t>,32> pairs{};
+        std::optional<RepresentationId> encoding;
+    };
     static Status structure_steps(const ValueLayout& target,const ValueLayout& source,
                                   const WireSchema& to,const WireSchema& from,
                                   std::uint32_t r,std::uint32_t w,std::size_t level,bool writer_receive,

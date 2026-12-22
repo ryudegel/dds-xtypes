@@ -604,6 +604,37 @@ int main(){
         check(dst.read(member(2),value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==87);
         check(dst.read(member(1),value,work)==Status::NotFound);
     }
+    // The writer-only enum literal maps to the reader default. Its structure
+    // must be proved independently of the common scalar case.
+    {
+        auto work=enough();
+        TypeArenaBuilder rb({{48,49},10000}),wb({{48,50},10000});
+        for(auto* b:{&rb,&wb}){
+            for(unsigned i=0;i<4;++i)b->reserve_node();
+            b->define_node(0,PrimitiveSpec{Kind::Int32});
+            b->define_node(2,StructSpec{"Payload",AggregateExt::Appendable,{},{{7,"number",0}}});
+        }
+        rb.define_node(1,EnumSpec{"Mode",8,Extensibility::Appendable,{{"A",1},{"B",2,true}}});
+        wb.define_node(1,EnumSpec{"Mode",8,Extensibility::Appendable,{{"A",1},{"B",2,true},{"C",3}}});
+        UnionSpec r{"Choice",AggregateExt::Mutable,1,{
+            {1,"common",0,{{std::int64_t{1}}}},{2,"fallback",2,{{std::int64_t{2}}}}}};
+        r.discriminator_try_construct=TryConstruct::UseDefault;
+        rb.define_node(3,std::move(r));
+        wb.define_node(3,UnionSpec{"Choice",AggregateExt::Mutable,1,{
+            {1,"common",0,{{std::int64_t{1}}}},{3,"extra",2,{{std::int64_t{3}}}}}});
+        ValueLayout reader,writer;
+        check(ValueLayout::compile(TypeRef(rb.freeze(),3),work,reader)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(wb.freeze(),3),work,writer)==Status::Ok);
+        NativeData src,dst;
+        check(NativeData::create(writer,{},composite_limits,work,src)==Status::Ok);
+        check(NativeData::create(reader,{},composite_limits,work,dst)==Status::Ok);
+        check(src.select_union({},{Kind::Enum,std::int64_t{3}},work)==Status::Ok);
+        check(src.write(nested(3,7),{Kind::Int32,std::int64_t{87}},work)==Status::Ok);
+        NativeConversionPlan plan;
+        check(NativeConversionPlan::make(reader,writer,work,plan,RepresentationId::Xcdr2)==Status::Ok);
+        check(NativeConversion::execute(plan,dst,src,work)==Status::Ok);
+        check(dst.read(nested(2,7),value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==87);
+    }
     // DCR-600: Map TRIM keeps writer order. Failed element construction resets
     // the enclosing sequence without losing successfully converted siblings.
     {

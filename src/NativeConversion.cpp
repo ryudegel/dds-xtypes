@@ -283,7 +283,7 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
             st=budget.charge(count,count,sizeof(State)+count*sizeof(Step));if(st!=Status::Ok)return st;
             auto next=std::make_shared<State>();
             next->target=target;next->source=source;next->steps.reserve(count);
-            Path path{};
+            Path path{};path.encoding=writer_encoding;
             if(!structure){
                 auto item=step(reader,{},std::nullopt,std::nullopt,TryConstruct::Discard,false);
                 if(!wire_leaf_kind(reader.kind) && reader.kind!=Kind::Enum && reader.kind!=Kind::Bitmask){
@@ -310,7 +310,7 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
         bool writer_receive,OperationBudget& budget,Path& path) {
     if(level>=32)return Status::Unsupported;
     if(level>=budget.remaining().depth)return Status::BudgetExceeded;
-    path[level]={item.target_node,item.source_node};
+    path.pairs[level]={item.target_node,item.source_node};
     const auto& r=(*to.nodes())[item.target_node];const auto& w=(*from.nodes())[item.source_node];
     if(item.key || r.kind!=w.kind)return Status::Unsupported;
     if(r.kind==Kind::Bitset){
@@ -373,6 +373,13 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
             }
             return Status::Ok;
         };
+        std::size_t fallback=r.members.size();
+        const bool may_default=!item.enum_values.empty() && item.discriminator_policy==TryConstruct::UseDefault;
+        if(may_default){
+            const auto value=(*to.nodes())[a].enum_default_value;
+            if(!value)return Status::InsufficientInformation;
+            st=explicit_slot(r,static_cast<std::uint64_t>(*value),fallback);if(st!=Status::Ok)return st;
+        }
         for(std::size_t i=0;i<r.members.size();++i){
             const auto& x=r.members[i];
             for(std::size_t j=0;j<w.members.size();++j){
@@ -389,14 +396,28 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
                     st=explicit_slot(w,label,slot);if(st!=Status::Ok)return st;
                     if(slot==w.members.size()){overlap=true;break;}
                 }
-                if(!overlap && !item.enum_values.empty() && item.discriminator_policy==TryConstruct::UseDefault){
+                if(!overlap && may_default && (i==fallback || (fallback==r.members.size() && x.default_branch))){
+                    bool reachable=false;
+                    for(const auto& literal:(*from.nodes())[b].enumerated){
+                        st=budget.charge(1+binary_lookup_steps(item.enum_values.size()),0,0);
+                        if(st!=Status::Ok)return st;
+                        if(std::binary_search(item.enum_values.begin(),item.enum_values.end(),literal.value))continue;
+                        std::size_t slot=0;
+                        st=explicit_slot(w,static_cast<std::uint64_t>(literal.value),slot);if(st!=Status::Ok)return st;
+                        if(slot==j || (slot==w.members.size() && y.default_branch)){reachable=true;break;}
+                    }
+                    if(!reachable)continue;
                     // A defaulted discriminator can select a different partition.
-                    // Extra routes require independent same-kind primitive/text evidence.
+                    // The normal overlap proof says nothing about this child pair.
                     auto rx=x.child,wy=y.child;
                     st=resolve(to,rx,budget);if(st!=Status::Ok)return st;
                     st=resolve(from,wy,budget);if(st!=Status::Ok)return st;
                     const auto kind=(*to.nodes())[rx].kind;
-                    overlap=kind==(*from.nodes())[wy].kind && wire_leaf_kind(kind);
+                    if(kind!=(*from.nodes())[wy].kind)continue;
+                    WireAssignment evidence{};
+                    st=WireAssignability::compare_branch(to,from,rx,wy,level+1,path.encoding,budget,evidence);
+                    if(st!=Status::Ok)return st;
+                    overlap=evidence.verdict==WireAssignmentVerdict::Assignable;
                 }
                 if(!overlap)continue;
                 st=budget.charge(1,1,sizeof(Step));if(st!=Status::Ok)return st;
@@ -434,12 +455,12 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
     const auto pair=std::make_pair(r,w);
     const auto scan=budget.charge(level,0,0);if(scan!=Status::Ok)return scan;
     for(std::size_t i=0;i<level;++i){
-        if(path[i]!=pair)continue;
+        if(path.pairs[i]!=pair)continue;
         // WireAssignability already proved this native recursive pair. Reuse the
         // ancestor body, retaining the edge's own optional and address semantics.
         distance=level-i;return Status::Ok;
     }
-    path[level]=pair;
+    path.pairs[level]=pair;
     if(!writer_receive && (*to.nodes())[r].members.size()!=(*from.nodes())[w].members.size())
         return Status::Unsupported;
     const auto& reader=(*to.nodes())[r];

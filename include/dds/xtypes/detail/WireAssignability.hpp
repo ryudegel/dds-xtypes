@@ -56,6 +56,18 @@ public:
     }
 
 private:
+    // A defaulted discriminator may select a pair outside the label overlap.
+    // Check it at its real nesting depth, with the same encoding and evidence.
+    friend class NativeConversionPlan;
+    static Status compare_branch(const WireSchema& target,const WireSchema& source,
+                                 std::uint32_t to,std::uint32_t from,std::size_t depth,
+                                 std::optional<RepresentationId> encoding,OperationBudget& budget,
+                                 WireAssignment& result) noexcept {
+        if(!depth || !target.has_native_graph_evidence() || !source.has_native_graph_evidence())
+            return Status::Unsupported;
+        WireAssignability comparison(*target.nodes(),*source.nodes(),budget,encoding,{},true);
+        return comparison.node(to,from,depth,result);
+    }
     using Verdict=WireAssignmentVerdict;
     using Pair=std::pair<std::uint32_t,std::uint32_t>;
     enum class RelatedView {Normal,Data,Holder};
