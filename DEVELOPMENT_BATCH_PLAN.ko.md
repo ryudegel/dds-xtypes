@@ -15,7 +15,7 @@ B01~B04 직렬화 엔진 → B05~B10 DynamicData 및 타입 진화 → B11~B16 T
 | B03 | FinalAggregate 실행 통합 | P1-02 | FINAL 필드 순회, 중첩 구조체, flat layout, size 중복 제거 | 공통 실행 내부 최적화 |
 | B04 | WirePlan 및 Size 통합 | P0-01,P1-02 | GraphSizer/GraphMaximum, optional/union/mutable, DHEADER, prefix/exact/framed, 최대 증명 | 동일 와이어 정책; Core probe 잔여 명시 |
 | B05 | DynamicData 메모리 관리 | P0-05,P1-03 | tombstone 회수, stage 변경분 journal, generation/loan, allocator peak, 실패 원자성, enum 인덱스 | 회수·수명·예산·원자성 계약 충족 |
-| B06 | Bitset 와이어 지원 | P0-02,P2-12 | holder 정책, XCDR1/2 규범 근거, codec/size/maximum, TypeObject/schema/assignability | 근거 있는 샘플 wire 지원 및 메타데이터 일치 |
+| B06 | Bitset 와이어 지원 (HOLD) | P0-02,P2-12 | holder 정책, XCDR1/2 규범 근거, codec/size/maximum, TypeObject/schema/assignability | 근거 있는 샘플 wire 지원 및 메타데이터 일치 |
 | B07 | External 처리 | P0-02 | 소유권, struct/union/collection, static/dynamic, optional 조합 | 허용되는 external 전 범위의 접근과 수명 계약 |
 | B08 | TryConstruct 일반화 | P0-02 | DISCARD, USE_DEFAULT, TRIM, 선언 기본값, 복합 타입; malformed writer와 구분 | 적용 가능한 reader 정책 및 실패 원자성 |
 | B09 | 다단계 타입 진화 | P0-02 | 중첩, APPENDABLE/MUTABLE, union, sequence/array/map, reader 초기화, writer 생략, MU, scratch 비용 | 방향성 변환 및 단일 발행 |
@@ -44,11 +44,15 @@ B01~B04 직렬화 엔진 → B05~B10 DynamicData 및 타입 진화 → B11~B16 T
 | B32 | 성능 및 대용량 스트레스 | 종합 | static/dynamic, bulk, 진화, TypeObject, allocation/peak, 64KiB/1MiB/10MiB 이상 | 실측 결과 및 회귀 판정 |
 | B33 | 최종 독립 리뷰 및 릴리스 판정 | 종합 | 독립 검토, 미해결 결함, gate, 릴리스 판정 | R2.3 최종 판정 |
 
+## 2026-12-22 사용자 결정 · DCR-609
+
+B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은 미지원(Unsupported)이다. 로컬 값 처리 및 TypeObject 메타데이터는 별개다. 별도 확장 프로필을 도입하지 않는다. 위 완료 기준은 재개 시 적용하며 HOLD를 완료로 집계하지 않는다. B05, B07~B10은 계속 개발한다.
+
 ## 관리 규칙
 
 - 번호 및 범위 임의 변경 금지. 변경 필요 시 사용자 승인과 이력 기록.
 - 상태는 [DEVELOPMENT_BATCH_STATUS.tsv](DEVELOPMENT_BATCH_STATUS.tsv)에서 관리한다. IMPLEMENTED는 구현 보고 상태이며 시험/독립 검증 완료가 아니다. OPEN은 잔여 작업으로 기존 코드가 없다는 뜻이 아니다.
-- DCR-586의 B05~B06 표기는 공식 B05로 재분류한다. DCR-587의 B07~B08 표기는 external=B07, bitfield=B06으로 재분류한다. 기존 커밋/체크포인트 이력 보존. 당시 상태는 이력으로 보존한다. [DCR-597~606의 구현 및 잔여](design/r2_3/B05_B10_DCR597_FOLLOWUP.ko.md)와 상태 원장을 우선 참조한다.
-- 다음 작업은 B05~B10 잔여 구현. B01~B04의 기존 컴파일 API 및 Core probe 잔여는 B26 감사에서 재확인한다.
+- DCR-586의 B05~B06 표기는 공식 B05로 재분류한다. DCR-587의 B07~B08 표기는 external=B07, bitfield=B06으로 재분류한다. 기존 커밋/체크포인트 이력 보존. 당시 상태는 이력으로 보존한다. [DCR-597~609의 구현 및 잔여](design/r2_3/B05_B10_DCR597_FOLLOWUP.ko.md)와 상태 원장을 우선 참조한다.
+- 다음 작업은 B05, B07~B10 잔여 구현. B01~B04의 기존 컴파일 API 및 Core probe 잔여는 B26 감사에서 재확인한다.
 - 각 배치에서 실제 변경 파일, DCR/커밋, 결함, 잔여 범위, 검증 상태를 갱신한다. AR-008 PARTIAL / 009b HOLD / NO-GO 유지. 기존 32건 독립 판정 PENDING.
 - B27 구현 완료 판정 전 configure/build/compile/link/install/test/CI/benchmark 금지. 성능 NOT MEASURED. main, DynamicType, pinned Core, canonical 계약 보호. [skip ci] 및 비강제 expected HEAD 갱신.

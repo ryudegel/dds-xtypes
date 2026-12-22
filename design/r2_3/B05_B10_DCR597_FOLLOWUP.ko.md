@@ -17,13 +17,19 @@
 
 파일 경로와 부모 커밋은 [설계 변경 원장](DESIGN_CHANGE_REGISTER_R23.tsv)에 기록했다. 이전 [DCR-594~596 보고서](B05_B10_IMPLEMENTATION_20261222.ko.md)의 미해결 항목 중 아래 범위만 갱신한다.
 
+## DCR-607~609 후속
+
+- [DCR-607](https://github.com/ryudegel/dds-xtypes/commit/e6310fb908d333b4ec65104f4b937f225abdfa7d) B08/B09. reader enum default와 writer 전용 literal이 실제로 선택하는 분기만 비교한다. WireAssignability::compare_branch는 중첩 depth와 원래 XCDR 표현을 유지한다. APPENDABLE 구조체의 XCDR2 분기 사례를 추가했다.
+- [DCR-608](https://github.com/ryudegel/dds-xtypes/commit/5e4dc71ce41b1c8f84c453c8986a0399514e1472) B05/B09. ReceivePlan::decode_exact에서 writer scratch의 실제 allocator 요청은 자체 한도와 reader 총한도를 모두 적용한다. 기존 reader 값과 staged candidate, writer scratch 합계가 reader 한도를 초과하면 LimitExceeded로 실패한다. 기존과 같은 한도로 성공하던 호출이 실패할 수 있다. malformed 수신 후 원래 사용량 복원과 peak 기록을 검사하는 fixture를 추가했다.
+- DCR-609 B06. 사용자 결정에 따라 XTypes 1.3 기준 유지, XCDR1/2 Bitset 샘플 미지원, B06 HOLD. 원장의 commit_ref는 결정 당시 코드 HEAD다.
+
 ## 종료 조건별 판정
 
 - **B05 PARTIAL**. NativeData::begin_stage는 Structure/Union Edit에서 빈 journal로 시작한다. StagedWrite::write_slot과 apply는 같은 slot을 덮어쓰며 publish_edits는 모든 대상의 shape를 확인한 뒤 이동한다. materialize는 구조 변경 전 복제 성공 후 편집분을 이전한다. Decode 후보는 격리를 유지한다. FixedScalarStorage::prepare_resolved는 arena enum 인덱스를 사용한다. 물리적 압축과 단조 ID 방식은 유지한다. 구조 변경과 collection 전반의 복제 비용, 반복 삭제와 대여 중 회수 및 peak 상한은 잔여다.
-- **B06 PARTIAL**. DynamicCodec의 native와 schema 경로 모두 Bitset sample을 Unsupported로 처리한다. [OMG DDSXTY15-5](https://issues.omg.org/issues/spec/DDS-XTypes/1.3b1?view=OPEN)의 표현·할당 규칙 공백을 고려했다. BitsetLayout의 메모리 배치와 Annex B의 메타데이터만으로 상호운용을 보증할 수 없다. XCDR1/2에 적용할 승인 규칙 또는 별도 명시적 확장 프로필이 필요하다. holder, 정렬, endian, padding, 상속과 미사용 비트, schema 증거 및 assignability를 정한 후 동일 Core 경로에 codec/size/maximum과 대조 벡터가 필요하다.
+- **B06 HOLD**. DynamicCodec의 native와 schema 경로 모두 Bitset sample을 Unsupported로 처리한다. [OMG DDSXTY15-5](https://issues.omg.org/issues/spec/DDS-XTypes/1.3b1?view=OPEN)의 표현·할당 규칙 공백을 고려했다. BitsetLayout의 메모리 배치와 Annex B의 메타데이터만으로 상호운용을 보증할 수 없다. XCDR1/2에 적용할 승인 규칙 또는 별도 명시적 확장 프로필이 필요하다. holder, 정렬, endian, padding, 상속과 미사용 비트, schema 증거 및 assignability를 정한 후 동일 Core 경로에 codec/size/maximum과 대조 벡터가 필요하다.
 - **B07 PARTIAL**. NativeData가 소유하는 값에서만 WireAssignability의 external 제한을 완화했다. CanonicalKeyProjection::append_structure에서 external 저장 위치는 생략하고 optional 등 기존 제한을 유지한다. 키 해시 알고리즘은 동일하다. 외부 포인터 수명·원격 증거와 static optional 조합은 보류한다.
-- **B08 PARTIAL**. NativeConversion의 ConstructionFailure를 통해 reader 도메인·길이 위반만 상위 USE_DEFAULT 복구 대상으로 전달한다. Map TRIM은 입력 순서를 보존한다. writer malformed, 예산, 키 오류는 복구하지 않는다. discriminator 대체 후 복합 분기 대응과 모든 선언 기본값 조합을 추가 확인해야 한다.
-- **B09 PARTIAL**. ancestor_distance와 실행 frame으로 재귀 구조체 쌍을 참조한다. plan 깊이와 실행 깊이는 제한한다. Union의 명시 label과 default 경로를 나누고 writer의 실제 분기를 유지한다. key가 있는 일부 중첩 타입, 일반 Map key 변환, writer scratch와 reader 동시 peak 및 MU 조합은 잔여다.
+- **B08 PARTIAL**. NativeConversion의 ConstructionFailure를 통해 reader 도메인·길이 위반만 상위 USE_DEFAULT 복구 대상으로 전달한다. Map TRIM은 입력 순서를 보존한다. writer malformed, 예산, 키 오류는 복구하지 않는다. 독립 판정이 불가능한 discriminator 대체 분기와 모든 선언 기본값 조합을 추가 확인해야 한다.
+- **B09 PARTIAL**. ancestor_distance와 실행 frame으로 재귀 구조체 쌍을 참조한다. plan 깊이와 실행 깊이는 제한한다. Union의 명시 label과 default 경로를 나누고 writer의 실제 분기를 유지한다. key가 있는 일부 중첩 타입, 일반 Map key 변환, 동시 peak 실측 및 MU 조합은 잔여다.
 - **B10 PARTIAL**. BindingDataReference에서 대여 값 직접 비교, 문자열 단위 편집, scalar promotion과 분기 선택을 구현했다. 별도 판별자는 0xfffffffe를 로컬 접근에만 쓰며 선언 ID는 비워 둔다. Map에서 이름으로 없는 키를 조회하면 쓰기 가능하고 예약 한도가 있는 경우에만 키를 소유한다. 삽입 후에는 다시 조회해야 한다. 기존 ordinal의 구조 변경 후 수명, 복합 값 예약·분기 생성, collection descriptor 및 long double ABI는 별도 검토가 필요하다.
 
 ## 검증 경계
