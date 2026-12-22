@@ -110,9 +110,15 @@ Status TypedBlock::append(Kind kind,const ScalarValue& input,OperationBudget& bu
     }
 
 Status TypedBlock::clear_values(OperationBudget& budget) noexcept {
+        return reset_values(budget,false);
+    }
+
+Status TypedBlock::reset_values(OperationBudget& budget,bool declaration_defaults) noexcept {
         if(!fixed_) return resize(0,budget);
         FixedScalarValue value;
-        const auto status=FixedScalarStorage::clear_value(declared_,resolved_.spec(),budget,value);
+        const auto status=declaration_defaults?
+            FixedScalarStorage::default_value(declared_,resolved_.spec(),budget,value):
+            FixedScalarStorage::clear_value(declared_,resolved_.spec(),budget,value);
         if(status!=Status::Ok) return status;
         const auto debit=charge_elements(size(),0,budget);
         if(debit!=Status::Ok) return debit;

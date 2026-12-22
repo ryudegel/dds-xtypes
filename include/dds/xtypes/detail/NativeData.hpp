@@ -1025,7 +1025,7 @@ private:
     // projection에 포함된 값, root_nonkey=true는 clear_nonkey의 시작점이다.
     static Status clear_tree(PayloadState& payload,std::uint64_t first,bool root_nonkey,
                              std::size_t limit,const SampleStorageAllocator<std::byte>& account,
-                             OperationBudget& budget);
+                             OperationBudget& budget,bool declaration_defaults=false);
     // 한 번의 candidate에서 ClearMode를 해소한다. 단일 map key clear는 erase.
     static Status clear_candidate(PayloadState& payload,std::uint64_t base,ClearMode mode,const ValueSelector& selector,
                                   std::size_t limit,const SampleStorageAllocator<std::byte>& account,
@@ -1401,7 +1401,7 @@ public:
     Status ensure_optional(std::uint64_t parent,LayoutAddress address,OperationBudget& budget) noexcept;
     // Clear 실패 후보는 commit할 수 없다.
     Status clear(ClearMode mode,const ValueSelector& selector,OperationBudget& budget) noexcept;
-    // 이미 확인한 부모 인스턴스의 상대 멤버에 기존 Value clear 정책을 적용한다.
+    // 변환 전용 reader 선언 기본값: 하위 enum도 PSM clear의 첫 literal로 바꾸지 않는다.
     Status clear_member_value(std::uint64_t parent,MemberId member,OperationBudget& budget) noexcept;
     Status clear_optional(std::uint64_t parent,LayoutAddress address,OperationBudget& budget) noexcept;
     // 명시된 optional 구조체 자식만 제거한다. 부재를 생성하거나 기본값으로 바꾸지 않는다.

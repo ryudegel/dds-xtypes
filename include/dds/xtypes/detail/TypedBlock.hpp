@@ -68,6 +68,7 @@ private:
     friend class NativeData;
     friend class ConstBoundAccess;
     friend class StagedWrite;
+    Status reset_values(OperationBudget& budget,bool declaration_defaults) noexcept;
     static_assert(sizeof(Binary128)==16 && std::is_trivially_copyable_v<Binary128>,
                   "binary128 block requires 16 canonical octets");
 

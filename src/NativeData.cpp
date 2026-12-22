@@ -2703,7 +2703,8 @@ Status NativeData::clear_map(PayloadState& payload,std::uint64_t id,OperationBud
 
 Status NativeData::clear_tree(PayloadState& payload,std::uint64_t first,bool root_nonkey,
                              std::size_t limit,const SampleStorageAllocator<std::byte>& account,
-                             OperationBudget& budget) {
+                             OperationBudget& budget,bool declaration_defaults) {
+        if(declaration_defaults && root_nonkey)return Status::InvalidArgument;
         struct Task {std::uint64_t id;bool preserve;bool root_nonkey;};
         std::vector<Task,SampleStorageAllocator<Task>> pending{SampleStorageAllocator<Task>(account)};
         const auto push=[&](Task task)->Status {
@@ -2723,7 +2724,7 @@ Status NativeData::clear_tree(PayloadState& payload,std::uint64_t first,bool roo
             const auto task=pending[cursor];
             auto* record=record_at(payload,task.id);
             if(auto* block=block_at(payload,task.id)) {
-                if(!task.preserve) {status=block->clear_values(budget);if(status!=Status::Ok) return status;}
+                if(!task.preserve) {status=block->reset_values(budget,declaration_defaults);if(status!=Status::Ok) return status;}
                 continue;
             }
             if(!record) return Status::NotFound;
@@ -2774,7 +2775,8 @@ Status NativeData::clear_tree(PayloadState& payload,std::uint64_t first,bool roo
                     if(!field.value) return Status::Error;
                     if(const auto* child=std::get_if<ChildInstance>(&*field.value))
                         status=push({child->id,false,false});
-                    else status=clear_field(payload,*record,slot,budget);
+                    else status=declaration_defaults?initialize_field_default(payload,*record,slot,budget):
+                        clear_field(payload,*record,slot,budget);
                     if(status!=Status::Ok) return status;
                 }
                 continue;
@@ -2796,7 +2798,8 @@ Status NativeData::clear_tree(PayloadState& payload,std::uint64_t first,bool roo
                 if(!field.value) {if(slots[i].optional) continue;return Status::Error;}
                 if(const auto* child=std::get_if<ChildInstance>(&*field.value))
                     status=push({child->id,preserve,false});
-                else if(!preserve) status=clear_field(payload,*record,i,budget);
+                else if(!preserve) status=declaration_defaults?initialize_field_default(payload,*record,i,budget):
+                    clear_field(payload,*record,i,budget);
                 else status=Status::Ok;
                 if(status!=Status::Ok) return status;
             }

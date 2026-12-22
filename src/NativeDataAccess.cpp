@@ -879,32 +879,30 @@ Status StagedWrite::clear(ClearMode mode,const ValueSelector& selector,Operation
 Status StagedWrite::clear_member_value(std::uint64_t parent,MemberId member,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
         try {
-            ValueSelector selector;
-            const auto debit=budget.charge(1,1,sizeof(decltype(selector.path)::value_type));
-            if(debit!=Status::Ok)return debit;
-            selector.path.emplace_back(MemberSelector{member});
-            // 변환의 USE_DEFAULT는 선언 기본값을 사용한다. PSM enum clear의 첫 literal 규칙과 구별한다.
             auto& payload=*control_->staged_payload;
             auto* record=NativeData::record_at(payload,parent);
             if(!record)return Status::NotFound;
             std::size_t slot=0;
-            auto found=NativeData::find_slot(payload,*record,member,slot,budget);
-            if(found!=Status::Ok)return found;
+            auto status=NativeData::find_slot(payload,*record,member,slot,budget);
+            if(status!=Status::Ok)return status;
             if(record->choice && record->choice->active!=slot)return Status::NotFound;
-            if(!NativeData::record_slots(payload,*record)[slot].optional &&
-               std::holds_alternative<EnumSpec>(NativeData::field_spec(payload,record->aggregate.fields[slot]))){
-                const auto status=NativeData::initialize_field_default(payload,*record,slot,budget);
-                if(status!=Status::Ok)control_->stage_poisoned=true;
-                return status;
-            }
-            // 실제 자식에서 시작해 같은 layout의 선언 기본값과 optional 부재 규칙을 사용한다.
-            const auto status=NativeData::clear_candidate(*control_->staged_payload,parent,ClearMode::Value,selector,
-                control_->limits.max_live_instances,control_->account,budget);
+            const auto& slots=NativeData::record_slots(payload,*record);
+            if(slot>=slots.size() || slot>=record->aggregate.fields.size())return Status::Error;
+            const auto& field=record->aggregate.fields[slot];
+            if(slots[slot].optional)status=NativeData::erase_optional_field(payload,parent,slot,budget);
+            else if(!field.value)status=Status::Error;
+            else if(const auto* child=std::get_if<NativeData::ChildInstance>(&*field.value)){
+                const auto* next=NativeData::record_at(payload,child->id);
+                if(!next || child->id<=parent || next->parent_id!=parent || next->node!=field.resolved_node)
+                    status=Status::Error;
+                else status=NativeData::clear_tree(payload,child->id,false,control_->limits.max_live_instances,
+                    control_->account,budget,true);
+            }else status=NativeData::initialize_field_default(payload,*record,slot,budget);
             if(status!=Status::Ok)control_->stage_poisoned=true;
             return status;
-        } catch(const std::bad_alloc&) {return Status::NoMemory;}
-          catch(const std::length_error&) {return Status::LimitExceeded;}
-          catch(...) {return Status::Error;}
+        } catch(const std::bad_alloc&) {control_->stage_poisoned=true;return Status::NoMemory;}
+          catch(const std::length_error&) {control_->stage_poisoned=true;return Status::LimitExceeded;}
+          catch(...) {control_->stage_poisoned=true;return Status::Error;}
     }
 
 Status StagedWrite::clear_optional(std::uint64_t parent,LayoutAddress address,OperationBudget& budget) noexcept {

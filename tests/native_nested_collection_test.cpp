@@ -603,6 +603,41 @@ int main(){
         }
     }
 
+    // DCR-596: reader-only compound 복원은 내부 enum과 고정 배열에까지 선언 default를 전파한다.
+    {
+        auto work=enough();
+        TypeArenaBuilder rb({{31,32},10000}),wb({{31,33},10000});
+        for(unsigned i=0;i<5;++i)rb.reserve_node();
+        rb.define_node(0,PrimitiveSpec{Kind::Int32});
+        rb.define_node(1,EnumSpec{"Mode",8,Extensibility::Final,{{"A",3},{"B",5,true}}});
+        rb.define_node(2,ArraySpec{1,{2}});
+        rb.define_node(3,StructSpec{"Extra",AggregateExt::Final,{},{{1,"mode",1},{2,"modes",2}}});
+        rb.define_node(4,StructSpec{"Root",AggregateExt::Mutable,{},{{1,"number",0},{2,"extra",3}}});
+        wb.reserve_node();wb.reserve_node();
+        wb.define_node(0,PrimitiveSpec{Kind::Int32});
+        wb.define_node(1,StructSpec{"Root",AggregateExt::Mutable,{},{{1,"number",0}}});
+        ValueLayout reader,writer;
+        check(ValueLayout::compile(TypeRef(rb.freeze(),4),work,reader)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(wb.freeze(),1),work,writer)==Status::Ok);
+        NativeData src,dst;
+        check(NativeData::create(writer,{},composite_limits,work,src)==Status::Ok);
+        check(NativeData::create(reader,{},composite_limits,work,dst)==Status::Ok);
+        const ValueSelector mode{{MemberSelector{2},MemberSelector{1}}};
+        const ValueSelector modes0{{MemberSelector{2},MemberSelector{2},IndexSelector{0}}};
+        const ValueSelector modes1{{MemberSelector{2},MemberSelector{2},IndexSelector{1}}};
+        check(dst.write(mode,{Kind::Enum,std::int64_t{3}},work)==Status::Ok);
+        check(dst.write(modes0,{Kind::Enum,std::int64_t{3}},work)==Status::Ok);
+        check(dst.write(modes1,{Kind::Enum,std::int64_t{3}},work)==Status::Ok);
+        NativeConversionPlan plan;
+        check(NativeConversionPlan::make(reader,writer,work,plan,RepresentationId::Xcdr2)==Status::Ok);
+        check(NativeConversion::execute(plan,dst,src,work)==Status::Ok);
+        for(const auto* p:{&mode,&modes0,&modes1})
+            check(dst.read(*p,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==5);
+        check(dst.clear(ClearMode::Value,member(2),work)==Status::Ok);
+        for(const auto* p:{&mode,&modes0,&modes1})
+            check(dst.read(*p,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==3);
+    }
+
     // Bitset native 위치 접근: 상속 gap, signed width, 64-bit 경계와 원자성.
     TypeArenaBuilder bit_builder({{4,8},10000});
     for(unsigned i=0;i<4;++i) bit_builder.reserve_node();
