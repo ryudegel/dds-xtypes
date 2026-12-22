@@ -1392,6 +1392,8 @@ public:
     // 선택과 명시 값을 하나의 stage 연산으로 처리한다. 실패는 후보 발행을 금지한다.
     Status write_union_branch(std::uint64_t instance,MemberId member,const ValueInput& discriminator,
                               const ValueInput& input,OperationBudget& budget) noexcept;
+    Status projected_union_member(std::uint64_t instance,const ValueInput& input,
+                                  std::optional<MemberId>& out,OperationBudget& budget) const noexcept;
     Status select_union(std::uint64_t instance,const ValueInput& input,OperationBudget& budget) noexcept;
     Status write_union_scalar(std::uint64_t instance,LayoutAddress address,const ValueInput& input,
                               OperationBudget& budget) noexcept;

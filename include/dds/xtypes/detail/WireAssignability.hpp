@@ -80,7 +80,7 @@ private:
 
     // 독립 TypeArena의 제한적 coinductive graph 검증: 각 pair는 한 번만
     // 조사하고, 다시 나타난 pair는 미해결 obligation으로 취급한다.
-    // 전체 worklist가 성공할 때만 양의 결과를 발행한다. key, external,
+    // 전체 worklist가 성공할 때만 양의 결과를 발행한다. key, 원격 external,
     // union, 비-delimited nested aggregate 등의 미지원 규칙은 우회하지 않는다.
     Status prove_recursive_subset(std::uint32_t root_r,std::uint32_t root_w,WireAssignment& out) noexcept {
         struct Item {Pair pair;std::size_t depth;};
@@ -121,7 +121,7 @@ private:
                     const auto& rm=r.members[j];const auto& wm=w.members[j];
                     st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
                     st=budget_.charge((std::min)(rm.name.size(),wm.name.size()),0,0);if(st!=Status::Ok)return st;
-                    if(rm.key || wm.key || rm.external || wm.external || rm.id!=wm.id ||
+                    if(rm.key || wm.key || (!native_pair_ && (rm.external || wm.external)) || rm.id!=wm.id ||
                        rm.optional!=wm.optional || rm.must_understand!=wm.must_understand ||
                        rm.try_construct!=wm.try_construct ||
                        (!options_.ignore_member_names && rm.name!=wm.name))return Status::Ok;
@@ -130,7 +130,7 @@ private:
                     if(st!=Status::Ok)return st;
                 }
             }else if(w.kind==Kind::Sequence || w.kind==Kind::Array){
-                if(r.element_flags.external!=false || w.element_flags.external!=false ||
+                if((!native_pair_ && (r.element_flags.external!=false || w.element_flags.external!=false)) ||
                    !r.element_flags.try_construct || r.element_flags.try_construct!=w.element_flags.try_construct)
                     return Status::Ok;
                 if(w.kind==Kind::Sequence && (!r.bound || r.bound!=w.bound))return Status::Ok;
@@ -619,7 +619,7 @@ private:
                 // §7.6.3.4: reader에만 있는 필수 필드의 widening을 금지한다.
                 if((options_.prevent_type_widening && !r.optional) ||
                    r.key || (r.must_understand && !r.optional))return reject();
-                if(r.must_understand || r.external)all_proven=false;
+                if(r.must_understand || (!native_pair_ && r.external))all_proven=false;
             }
         }
         for(const auto& w:writer.members){
@@ -630,7 +630,7 @@ private:
             }
             if(!matched){
                 if(w.key || (w.must_understand && !w.optional))return reject();
-                if(w.must_understand || w.external)all_proven=false;
+                if(w.must_understand || (!native_pair_ && w.external))all_proven=false;
                 continue;
             }
             common=true;const auto& r=*matched;

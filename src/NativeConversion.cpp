@@ -52,24 +52,36 @@ bool compound_action(Action action) noexcept {
            action==Action::Union || action==Action::Bitset;
 }
 
+struct Frame {
+    const std::vector<Step>& children;
+    const Frame* parent;
+    std::size_t depth;
+};
+
 Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
                     const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget,
-                    bool union_branch=false);
+                    const Frame* parent,bool union_branch=false);
 
 Status copy_union(const Step& step,std::uint64_t from,std::uint64_t to,
-                  const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget) {
+                  const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget,const Frame& frame) {
     ValueInput disc{};
     auto st=read.union_discriminator(from,disc,budget);if(st!=Status::Ok)return st;
     std::optional<MemberId> active;
     st=read.union_active_member(from,active,budget);if(st!=Status::Ok)return st;
-    if(!active)return stage.select_union(to,disc,budget);
+    std::optional<MemberId> selected;
+    st=stage.projected_union_member(to,disc,selected,budget);if(st!=Status::Ok)return st;
+    if(!selected)return stage.select_union(to,disc,budget);
+    if(!active){
+        st=stage.select_union(to,disc,budget);if(st!=Status::Ok)return st;
+        return stage.clear_member_value(to,*selected,budget);
+    }
     for(const auto& branch:step.children){
         st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
-        if(branch.member!=active)continue;
+        if(branch.writer_member!=active || branch.member!=selected)continue;
         if(!branch.source || !branch.target)return Status::Error;
         if(compound_action(branch.action)){
             st=stage.select_union(to,disc,budget);if(st!=Status::Ok)return st;
-            return execute_step(branch,from,to,read,stage,budget,true);
+            return execute_step(branch,from,to,read,stage,budget,&frame,true);
         }
         ValueInput value{};
         st=read.read_union_scalar(from,*branch.source,value,budget);if(st!=Status::Ok)return st;
@@ -78,15 +90,15 @@ Status copy_union(const Step& step,std::uint64_t from,std::uint64_t to,
         st=apply_reader_policy(branch,value,budget,reset);if(st!=Status::Ok)return st;
         if(reset){
             st=stage.select_union(to,disc,budget);if(st!=Status::Ok)return st;
-            return stage.clear_member_value(to,*active,budget);
+            return stage.clear_member_value(to,*selected,budget);
         }
-        return stage.write_union_branch(to,*active,disc,value,budget);
+        return stage.write_union_branch(to,*selected,disc,value,budget);
     }
     return Status::Error;
 }
 
 Status copy_collection(const Step& step,std::uint64_t from,std::uint64_t to,
-                       std::size_t count,const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget) {
+                       std::size_t count,const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget,const Frame& frame) {
     const bool map=step.kind==Kind::Map;
     auto st=map?stage.reset_map_for_conversion(to,budget):stage.prepare_collection(to,count,budget);
     if(st!=Status::Ok)return st;
@@ -100,7 +112,7 @@ Status copy_collection(const Step& step,std::uint64_t from,std::uint64_t to,
             if(map && key.kind!=step.children.front().kind)return Status::Error;
             st=map?stage.prepare_map_entry(to,key,dst,budget):stage.collection_child(to,i,dst,budget);
             if(st!=Status::Ok)return st;
-            st=execute_step(element,src,dst,read,stage,budget);if(st!=Status::Ok)return st;
+            st=execute_step(element,src,dst,read,stage,budget,&frame);if(st!=Status::Ok)return st;
             continue;
         }
         ValueInput value{};
@@ -120,7 +132,8 @@ Status copy_collection(const Step& step,std::uint64_t from,std::uint64_t to,
 
 Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
                     const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget,
-                    bool union_branch) {
+                    const Frame* parent,bool union_branch) {
+    if(parent && parent->depth>=64)return Status::BudgetExceeded;
     auto restore=[&]()->Status {
         if(step.key)return Status::Unsupported;
         if(!step.member){
@@ -184,8 +197,19 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
             stage.prepare_child(to,*step.target,dst,budget);
         if(st!=Status::Ok)return st;
     }
-    if(step.action==Action::Collection)return copy_collection(step,src,dst,count,read,stage,budget);
-    if(step.action==Action::Union)return copy_union(step,src,dst,read,stage,budget);
+    const auto* body=&step.children;
+    if(step.ancestor_distance){
+        const auto* ancestor=parent;
+        for(std::size_t i=1;i<step.ancestor_distance;++i){
+            if(!ancestor)return Status::Error;
+            ancestor=ancestor->parent;
+        }
+        if(!ancestor || step.action!=Action::Structure)return Status::Error;
+        body=&ancestor->children;
+    }
+    const Frame frame{*body,parent,parent?parent->depth+1:1};
+    if(step.action==Action::Collection)return copy_collection(step,src,dst,count,read,stage,budget,frame);
+    if(step.action==Action::Union)return copy_union(step,src,dst,read,stage,budget,frame);
     if(step.action==Action::Bitset){
         for(auto position:step.bit_positions){
             ValueInput value{};
@@ -195,8 +219,8 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
         return Status::Ok;
     }
     if(step.action!=Action::Structure)return Status::Error;
-    for(const auto& child:step.children){
-        st=execute_step(child,src,dst,read,stage,budget);if(st!=Status::Ok)return st;
+    for(const auto& child:frame.children){
+        st=execute_step(child,src,dst,read,stage,budget,&frame);if(st!=Status::Ok)return st;
     }
     return Status::Ok;
 }
@@ -239,18 +263,20 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
             st=budget.charge(count,count,sizeof(State)+count*sizeof(Step));if(st!=Status::Ok)return st;
             auto next=std::make_shared<State>();
             next->target=target;next->source=source;next->steps.reserve(count);
+            Path path{};
             if(!structure){
                 auto item=step(reader,{},std::nullopt,std::nullopt,TryConstruct::Discard,false);
                 if(!wire_leaf_kind(reader.kind) && reader.kind!=Kind::Enum && reader.kind!=Kind::Bitmask){
                     item.target_node=r;item.source_node=w;
-                    st=compound_step(target,source,to,from,item,0,writer_encoding.has_value(),budget);
+                    st=compound_step(target,source,to,from,item,0,writer_encoding.has_value(),budget,path);
                     if(st!=Status::Ok)return st;
                 }else{
                     st=leaf_step(reader,writer,item,budget);if(st!=Status::Ok)return st;
                 }
                 next->steps.push_back(std::move(item));
             }else{
-                st=structure_steps(target,source,to,from,r,w,0,writer_encoding.has_value(),budget,next->steps);
+                std::size_t root_distance=0;
+                st=structure_steps(target,source,to,from,r,w,0,writer_encoding.has_value(),budget,next->steps,path,root_distance);
                 if(st!=Status::Ok)return st;
             }
             out.state_=std::move(next);return Status::Ok;
@@ -261,9 +287,10 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
 
 Status NativeConversionPlan::compound_step(const ValueLayout& target,const ValueLayout& source,
         const WireSchema& to,const WireSchema& from,Step& item,std::size_t level,
-        bool writer_receive,OperationBudget& budget) {
+        bool writer_receive,OperationBudget& budget,Path& path) {
     if(level>=32)return Status::Unsupported;
     if(level>=budget.remaining().depth)return Status::BudgetExceeded;
+    path[level]={item.target_node,item.source_node};
     const auto& r=(*to.nodes())[item.target_node];const auto& w=(*from.nodes())[item.source_node];
     if(item.key || r.kind!=w.kind)return Status::Unsupported;
     if(r.kind==Kind::Bitset){
@@ -294,41 +321,54 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
             next.target_node=a;next.source_node=b;
             if(x.kind==Kind::Structure){
                 next.action=Action::Structure;
-                st=structure_steps(target,source,to,from,a,b,level+1,writer_receive,budget,next.children);
-            }else st=compound_step(target,source,to,from,next,level+1,writer_receive,budget);
+                st=structure_steps(target,source,to,from,a,b,level+1,writer_receive,budget,next.children,path,next.ancestor_distance);
+            }else st=compound_step(target,source,to,from,next,level+1,writer_receive,budget,path);
         }else st=leaf_step(x,y,next,budget,fit);
         if(st!=Status::Ok)return st;
         item.children.push_back(std::move(next));return Status::Ok;
     };
     if(r.kind==Kind::Union){
-        if(r.discriminator_key || !r.discriminator || !w.discriminator ||
-           r.members.size()!=w.members.size())return Status::Unsupported;
+        if(r.discriminator_key || !r.discriminator || !w.discriminator)return Status::Unsupported;
         auto a=*r.discriminator,b=*w.discriminator;
         auto st=resolve(to,a,budget);if(st!=Status::Ok)return st;
         st=resolve(from,b,budget);if(st!=Status::Ok)return st;
         if((*to.nodes())[a].kind!=(*from.nodes())[b].kind)return Status::Unsupported;
-        const auto count=r.members.size();
-        if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(Step))return Status::LimitExceeded;
-        st=budget.charge(count,count,count*sizeof(Step));if(st!=Status::Ok)return st;
-        item.action=Action::Union;item.children.reserve(count);
-        for(std::size_t i=0;i<count;++i){
-            const auto& x=r.members[i];std::size_t j=i;
-            if(x.id!=w.members[j].id){
-                if(r.extensibility!=WireAggregateExt::Mutable)return Status::Unsupported;
-                for(j=0;j<count;++j){
-                    st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
-                    if(w.members[j].id==x.id)break;
-                }
-                if(j==count)return Status::Unsupported;
+        // Build a route for each actual overlap, including explicit/default splits.
+        // The native discriminator lookup selects the route at execution time.
+        item.action=Action::Union;
+        const auto explicit_slot=[&](const WireSchemaNode& node,std::uint64_t label,std::size_t& slot)->Status {
+            slot=node.members.size();
+            for(std::size_t k=0;k<node.members.size();++k){
+                const auto& labels=node.members[k].labels;
+                auto debit=budget.charge(1,0,0);if(debit!=Status::Ok)return debit;
+                debit=budget.charge(labels.size(),0,0);if(debit!=Status::Ok)return debit;
+                if(std::find(labels.begin(),labels.end(),label)!=labels.end()){slot=k;break;}
             }
-            const auto& y=w.members[j];
-            st=budget.charge(x.labels.size(),0,0);if(st!=Status::Ok)return st;
-            if(x.labels!=y.labels || x.default_branch!=y.default_branch || x.reachable!=y.reachable)
-                return Status::Unsupported;
-            st=child_step(x.child,y.child,x.try_construct,false,true);if(st!=Status::Ok)return st;
-            auto& branch=item.children.back();branch.member=x.id;
-            branch.source=LayoutAddress{source.identity(),item.source_node,static_cast<std::uint32_t>(j)};
-            branch.target=LayoutAddress{target.identity(),item.target_node,static_cast<std::uint32_t>(i)};
+            return Status::Ok;
+        };
+        for(std::size_t i=0;i<r.members.size();++i){
+            const auto& x=r.members[i];
+            for(std::size_t j=0;j<w.members.size();++j){
+                const auto& y=w.members[j];
+                st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                bool overlap=x.default_branch && y.default_branch;
+                for(auto label:y.labels){
+                    std::size_t slot=0;
+                    st=explicit_slot(r,label,slot);if(st!=Status::Ok)return st;
+                    if(slot==i || (slot==r.members.size() && x.default_branch)){overlap=true;break;}
+                }
+                if(!overlap && y.default_branch)for(auto label:x.labels){
+                    std::size_t slot=0;
+                    st=explicit_slot(w,label,slot);if(st!=Status::Ok)return st;
+                    if(slot==w.members.size()){overlap=true;break;}
+                }
+                if(!overlap)continue;
+                st=budget.charge(1,1,sizeof(Step));if(st!=Status::Ok)return st;
+                st=child_step(x.child,y.child,x.try_construct,false,true);if(st!=Status::Ok)return st;
+                auto& branch=item.children.back();branch.member=x.id;branch.writer_member=y.id;
+                branch.source=LayoutAddress{source.identity(),item.source_node,static_cast<std::uint32_t>(j)};
+                branch.target=LayoutAddress{target.identity(),item.target_node,static_cast<std::uint32_t>(i)};
+            }
         }
         return Status::Ok;
     }
@@ -351,10 +391,19 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
 
 Status NativeConversionPlan::structure_steps(const ValueLayout& target,const ValueLayout& source,
         const WireSchema& to,const WireSchema& from,std::uint32_t r,std::uint32_t w,
-        std::size_t level,bool writer_receive,OperationBudget& budget,std::vector<Step>& out) {
+        std::size_t level,bool writer_receive,OperationBudget& budget,std::vector<Step>& out,Path& path,std::size_t& distance) {
     if(level>=32)return Status::Unsupported;
     if(level>=budget.remaining().depth)return Status::BudgetExceeded;
     const bool nested=level!=0;
+    const auto pair=std::make_pair(r,w);
+    const auto scan=budget.charge(level,0,0);if(scan!=Status::Ok)return scan;
+    for(std::size_t i=0;i<level;++i){
+        if(path[i]!=pair)continue;
+        // WireAssignability already proved this native recursive pair. Reuse the
+        // ancestor body, retaining the edge's own optional and address semantics.
+        distance=level-i;return Status::Ok;
+    }
+    path[level]=pair;
     if(!writer_receive && (*to.nodes())[r].members.size()!=(*from.nodes())[w].members.size())
         return Status::Unsupported;
     const auto& reader=(*to.nodes())[r];
@@ -414,7 +463,7 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
             item.action=Action::Structure;
             item.optional=rm.optional;
             item.target_node=child;item.source_node=source_child;
-            st=structure_steps(target,source,to,from,child,source_child,level+1,writer_receive,budget,item.children);
+            st=structure_steps(target,source,to,from,child,source_child,level+1,writer_receive,budget,item.children,path,item.ancestor_distance);
             if(st!=Status::Ok)return st;
             out.push_back(std::move(item));
             continue;
@@ -422,7 +471,7 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         if(!wire_leaf_kind(leaf.kind) && leaf.kind!=Kind::Enum && leaf.kind!=Kind::Bitmask){
             auto item=step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key);
             item.optional=rm.optional;item.target_node=child;item.source_node=source_child;
-            st=compound_step(target,source,to,from,item,level+1,writer_receive,budget);
+            st=compound_step(target,source,to,from,item,level+1,writer_receive,budget,path);
             if(st!=Status::Ok)return st;
             out.push_back(std::move(item));continue;
         }
@@ -510,8 +559,9 @@ Status NativeConversion::execute(const NativeConversionPlan& plan,NativeData& ta
         }
         st=target.begin_stage(plan.target(),stage,budget,false,replacement);if(st!=Status::Ok)return st;
         try{
+            const Frame root{*plan.steps(),nullptr,0};
             for(const auto& step:*plan.steps()){
-                st=execute_step(step,1,1,read,stage,budget);if(st!=Status::Ok)return st;
+                st=execute_step(step,1,1,read,stage,budget,step.target?&root:nullptr);if(st!=Status::Ok)return st;
             }
             // 같은 target allocator/stage에서 전체 검증과 단일 발행을 기존 경로로 수행한다.
             return stage.commit_checked(budget);

@@ -821,6 +821,24 @@ Status StagedWrite::write_union_branch(std::uint64_t instance,MemberId member,co
         return status;
     }
 
+Status StagedWrite::projected_union_member(std::uint64_t instance,const ValueInput& input,
+                                  std::optional<MemberId>& out,OperationBudget& budget) const noexcept {
+        if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        const auto& p=control_->edits?*control_->payload:*control_->staged_payload;
+        const auto* record=NativeData::record_at(p,instance);
+        if(!record || !record->choice)return Status::Unsupported;
+        FixedScalarValue value;
+        auto st=FixedScalarStorage::prepare(NativeData::node_spec(p,record->choice->resolved),
+            input.kind,input.scalar,budget,value);
+        if(st!=Status::Ok)return st;
+        std::optional<std::size_t> slot;
+        st=NativeData::union_branch_for(p,*record,value,slot,budget);
+        if(st!=Status::Ok)return st;
+        if(slot)out=NativeData::record_slots(p,*record)[*slot].member;
+        else out.reset();
+        return Status::Ok;
+    }
+
 Status StagedWrite::select_union(std::uint64_t instance,const ValueInput& input,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
         if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;

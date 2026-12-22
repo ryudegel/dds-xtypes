@@ -21,6 +21,8 @@ public:
         std::vector<Step> children{};
         std::vector<std::uint32_t> bit_positions{};
         std::vector<std::int32_t> enum_values{};
+        std::size_t ancestor_distance=0;
+        std::optional<MemberId> writer_member{};
     };
 
     explicit operator bool() const noexcept {return bool(state_);}
@@ -38,14 +40,15 @@ public:
 private:
     struct State {ValueLayout target,source;std::vector<Step> steps;};
 
+    using Path=std::array<std::pair<std::uint32_t,std::uint32_t>,32>;
     static Status structure_steps(const ValueLayout& target,const ValueLayout& source,
                                   const WireSchema& to,const WireSchema& from,
                                   std::uint32_t r,std::uint32_t w,std::size_t level,bool writer_receive,
-                                  OperationBudget& budget,std::vector<Step>& out);
+                                  OperationBudget& budget,std::vector<Step>& out,Path& path,std::size_t& distance);
 
     static Status compound_step(const ValueLayout& target,const ValueLayout& source,
                                 const WireSchema& to,const WireSchema& from,Step& item,
-                                std::size_t level,bool writer_receive,OperationBudget& budget);
+                                std::size_t level,bool writer_receive,OperationBudget& budget,Path& path);
 
     static Status leaf_step(const WireSchemaNode& reader,const WireSchemaNode& writer,
                             Step& item,OperationBudget& budget,bool require_fit=false);

@@ -554,6 +554,56 @@ int main(){
         check(to.read(first_value,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==42);
     }
 
+    // DCR-598: repeated native pairs are finite plans, optional absence terminates execution.
+    {
+        auto work=enough();
+        TypeArenaBuilder b({{41,42},10000});
+        b.reserve_node();b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,StructSpec{"Node",AggregateExt::Mutable,{},{
+            {1,"value",0},{2,"next",1,false,true,false,true}}});
+        const auto arena=b.freeze();
+        ValueLayout reader,writer;
+        check(ValueLayout::compile(TypeRef(arena,1),work,reader)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(arena,1),work,writer)==Status::Ok);
+        NativeData src,dst;
+        check(NativeData::create(writer,{},composite_limits,work,src)==Status::Ok);
+        check(NativeData::create(reader,{},composite_limits,work,dst)==Status::Ok);
+        check(src.ensure_optional(member(2),work)==Status::Ok);
+        check(src.write(nested(2,1),{Kind::Int32,std::int64_t{71}},work)==Status::Ok);
+        NativeConversionPlan plan;
+        check(NativeConversionPlan::make(reader,writer,work,plan,RepresentationId::Xcdr2)==Status::Ok);
+        check(NativeConversion::execute(plan,dst,src,work)==Status::Ok);
+        check(dst.read(nested(2,1),value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==71);
+        check(src.erase(member(2),work)==Status::Ok);
+        check(NativeConversion::execute(plan,dst,src,work)==Status::Ok);
+        check(dst.read(nested(2,1),value,work)==Status::NotFound);
+    }
+    {
+        auto work=enough();
+        TypeArenaBuilder rb({{45,46},10000}),wb({{45,47},10000});
+        for(auto* b:{&rb,&wb}){
+            b->reserve_node();b->reserve_node();
+            b->define_node(0,PrimitiveSpec{Kind::Int32});
+        }
+        rb.define_node(1,UnionSpec{"Choice",AggregateExt::Mutable,0,{
+            {1,"common",0,{{std::int64_t{0}}}},{2,"split",0,{{std::int64_t{1}}}}}});
+        wb.define_node(1,UnionSpec{"Choice",AggregateExt::Mutable,0,{
+            {1,"common",0,{{std::int64_t{0},std::int64_t{1}}}}}});
+        ValueLayout reader,writer;
+        check(ValueLayout::compile(TypeRef(rb.freeze(),1),work,reader)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(wb.freeze(),1),work,writer)==Status::Ok);
+        NativeData src,dst;
+        check(NativeData::create(writer,{},composite_limits,work,src)==Status::Ok);
+        check(NativeData::create(reader,{},composite_limits,work,dst)==Status::Ok);
+        check(src.select_union({},{Kind::Int32,std::int64_t{1}},work)==Status::Ok);
+        check(src.write(member(1),{Kind::Int32,std::int64_t{87}},work)==Status::Ok);
+        NativeConversionPlan plan;
+        check(NativeConversionPlan::make(reader,writer,work,plan,RepresentationId::Xcdr2)==Status::Ok);
+        check(NativeConversion::execute(plan,dst,src,work)==Status::Ok);
+        check(dst.read(member(2),value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==87);
+        check(dst.read(member(1),value,work)==Status::NotFound);
+    }
     // DCR-595: USE_DEFAULT는 collection extent/key를 유지하고 reader 선언의 기본값을 사용한다.
     {
         auto work=enough();

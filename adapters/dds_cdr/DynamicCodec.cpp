@@ -229,6 +229,7 @@ Status WirePlan::compile_schema(const SerializationIR& ir,BarePrimitiveProfile p
         const auto op=ir.entry(static_cast<std::uint32_t>(i));if(!op)return Status::Error;
         if(op->op==SerializationIR::Op::Alias)continue;
         st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
+        if(op->op==SerializationIR::Op::Bitset)return Status::Unsupported;
         if(node.kind==Kind::Structure){
             // 검증된 native projection의 base-first 순서와 직렬화 대상만 사용한다.
             // 원격 TypeObject의 정규 순서/상속 및 선택적 필드의 정확한 최대는
@@ -240,7 +241,7 @@ Status WirePlan::compile_schema(const SerializationIR& ir,BarePrimitiveProfile p
             if(st!=Status::Ok)return st;
             for(const auto& m:node.members){
                 if(!m.source_declaration_index)return Status::InsufficientInformation;
-                if(m.optional || m.external || m.try_construct!=TryConstruct::Discard)
+                if(m.optional)
                     return Status::Unsupported;
                 // 의미 순번은 실제 주소가 아니다. LayoutAddress는 항상 비어 있다.
                 st=append_member(ir,entry,{},m.id,m.child,m.optional,m.must_understand || m.key,m.reachable);
@@ -251,7 +252,8 @@ Status WirePlan::compile_schema(const SerializationIR& ir,BarePrimitiveProfile p
             const auto valid=[](const WireCollectionFlags& f){return f.external==false && f.try_construct==TryConstruct::Discard;};
             if(!known(node.element_flags) || (node.kind==Kind::Map && !known(node.key_flags)))
                 return Status::InsufficientInformation;
-            if(!valid(node.element_flags) || (node.kind==Kind::Map && !valid(node.key_flags)))
+            if((!schema.has_native_graph_evidence() && !valid(node.element_flags)) ||
+               (node.kind==Kind::Map && !valid(node.key_flags)))
                 return Status::Unsupported;
             std::uint64_t bound=1;
             if(node.kind==Kind::Array){
