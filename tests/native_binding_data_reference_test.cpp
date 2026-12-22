@@ -19,6 +19,28 @@ static void independent_values(){
     Binary128 copy{};
     check(binding_read(a,9,copy,budget)==Status::Ok && copy.bits==one.bits);
     check(a.equals(b,equal,budget)==Status::Ok && !equal);
+    using Host=std::numeric_limits<long double>;
+    if constexpr(Host::is_iec559 && Host::radix==2 && Host::digits<=113){
+        long double sample=5;
+        check(binding_read(a,9,sample,budget)==Status::Ok && sample==1.0L);
+        check(binding_write(a,9,-1.5L,budget)==Status::Ok);
+        auto expected=one;expected.bits[0]=0xbf;expected.bits[2]=0x80;
+        check(binding_read(a,9,copy,budget)==Status::Ok && copy.bits==expected.bits);
+        if constexpr(Host::digits<113){
+            auto narrow=one;narrow.bits[15]=1;
+            check(binding_write(a,9,narrow,budget)==Status::Ok);
+            sample=7;
+            check(binding_read(a,9,sample,budget)==Status::Unsupported && sample==7);
+        }
+        std::vector<Binary128> raw;
+        const std::vector<long double> input{0.0L,-0.0L,1.5L,Host::infinity()};
+        check(exact_float128_values(input,raw,budget)==Status::Ok && raw.size()==4 &&
+              raw[1].bits[0]==0x80 && raw[3].bits[1]==0xff);
+        std::vector<long double> decoded;
+        check(exact_float128_values(raw,decoded,budget)==Status::Ok && decoded==input);
+        raw.back().bits[15]=1;
+        check(exact_float128_values(raw,decoded,budget)==Status::Unsupported && decoded==input);
+    }
     OperationBudget denied({1,1,1,0});
     check(a.equals(b,equal,denied)==Status::BudgetExceeded && !equal);
     check(a.clear(ClearMode::Value,9,budget)==Status::Ok);

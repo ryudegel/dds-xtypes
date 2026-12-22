@@ -46,6 +46,62 @@ Binary128 widen_binary128(bool negative,std::uint64_t significand,int exponent) 
 }
 }
 
+// Numeric conversion, independent of byte order and the host long double ABI.
+// NaNs remain available through the raw accessor, including signaling/payload bits.
+Status exact_float128(long double value,Binary128& out,OperationBudget& budget) noexcept {
+    using Host=std::numeric_limits<long double>;
+    if(!Host::is_iec559 || Host::radix!=2 || Host::digits>113 || std::isnan(value))
+        return Status::Unsupported;
+    const auto debit=budget.charge(113,1,0);if(debit!=Status::Ok)return debit;
+    Binary128 bits{};
+    if(std::signbit(value))bits.bits[0]=0x80;
+    if(std::isinf(value)){
+        bits.bits[0]|=0x7f;bits.bits[1]=0xff;
+    }else if(value!=0){
+        int exponent=0;
+        auto fraction=std::frexp(std::fabs(value),&exponent);
+        if(exponent>16384 || exponent< -16493)return Status::Unsupported;
+        const int biased=exponent+16382;
+        if(biased>0){
+            bits.bits[0]|=static_cast<std::uint8_t>(biased>>8);
+            bits.bits[1]=static_cast<std::uint8_t>(biased);
+            fraction=fraction*2-1;
+        }else fraction=std::ldexp(fraction,biased);
+        for(unsigned i=0;i<112 && fraction!=0;++i){
+            fraction*=2;
+            if(fraction>=1){
+                bits.bits[2+i/8]|=static_cast<std::uint8_t>(0x80u>>(i%8));
+                fraction-=1;
+            }
+        }
+        if(fraction!=0)return Status::Unsupported;
+    }
+    out=bits;return Status::Ok;
+}
+
+Status exact_float128(const Binary128& value,long double& out,OperationBudget& budget) noexcept {
+    using Host=std::numeric_limits<long double>;
+    if(!Host::is_iec559 || Host::radix!=2 || Host::digits>113)return Status::Unsupported;
+    const auto debit=budget.charge(113,1,0);if(debit!=Status::Ok)return debit;
+    const auto& b=value.bits;
+    const int biased=((b[0]&0x7f)<<8)|b[1];
+    const int power=(biased?biased:1)-16383;
+    long double magnitude=0;
+    int first=-1;
+    for(int i=0;i<=112;++i){
+        const bool set=i==0?biased!=0 && biased!=32767:
+            (b[2+(i-1)/8]&(0x80u>>((i-1)%8)))!=0;
+        if(!set)continue;
+        if(first<0)first=i;
+        if(biased==32767 || i-first>=Host::digits || power-i>=Host::max_exponent ||
+           power-i<Host::min_exponent-Host::digits)return Status::Unsupported;
+        magnitude+=std::ldexp(1.0L,power-i);
+    }
+    if(biased==32767)magnitude=Host::infinity();
+    out=(b[0]&0x80)?-magnitude:magnitude;
+    return Status::Ok;
+}
+
 Status BindingDataReference::promote_scalar(MemberId id,ValueInput& value,Kind requested,bool writing,
                                             OperationBudget& budget) const noexcept {
     View view{};auto status=inspect(view);if(status!=Status::Ok)return status;

@@ -52,7 +52,8 @@ public:
     XTYPES_TR_VALUE(uint64,std::uint64_t,UInt64)
     XTYPES_TR_VALUE(float32,float,Float32)
     XTYPES_TR_VALUE(float64,double,Float64)
-    // canonical binary128의 명시적 preview. long double ABI는 후속이다.
+    // NaN payload와 host에서 정확히 표현할 수 없는 값은 Binary128으로 접근한다.
+    XTYPES_TR_VALUE(float128,long double,Float128)
     XTYPES_TR_VALUE(float128,native::Binary128,Float128)
     XTYPES_TR_VALUE(char8,char,Char8)
     XTYPES_TR_VALUE(char16,char16_t,Char16)
@@ -79,6 +80,7 @@ public:
     XTYPES_TR_VALUES(float32,float,Float32)
     XTYPES_TR_VALUES(float64,double,Float64)
     XTYPES_TR_VALUES(float128,native::Binary128,Float128)
+    XTYPES_TR_VALUES(float128,long double,Float128)
     XTYPES_TR_VALUES(char8,char,Char8)
     XTYPES_TR_VALUES(char16,char16_t,Char16)
     XTYPES_TR_VALUES(string,std::string,String8)

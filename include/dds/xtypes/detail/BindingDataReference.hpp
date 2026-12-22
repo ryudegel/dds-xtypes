@@ -28,6 +28,7 @@ XTYPES_DATA_TRAIT(std::uint64_t,UInt64)
 XTYPES_DATA_TRAIT(float,Float32)
 XTYPES_DATA_TRAIT(double,Float64)
 XTYPES_DATA_TRAIT(Binary128,Float128)
+XTYPES_DATA_TRAIT(long double,Float128)
 XTYPES_DATA_TRAIT(char,Char8)
 XTYPES_DATA_TRAIT(char16_t,Char16)
 XTYPES_DATA_TRAIT(std::string,String8)
@@ -35,7 +36,26 @@ XTYPES_DATA_TRAIT(std::u16string,String16)
 #undef XTYPES_DATA_TRAIT
 
 // 고정 primitive와 String8/16의 owning vector를 지원. Byte/UInt8은 명시 Kind로 구별한다.
-// long double 표준 ABI는 별도 gate로 보존한다.
+// The native and wire representation remains Binary128. Never copy host padding.
+Status exact_float128(long double value,Binary128& out,OperationBudget& budget) noexcept;
+Status exact_float128(const Binary128& value,long double& out,OperationBudget& budget) noexcept;
+template<class To,class From>
+Status exact_float128_values(const std::vector<From>& in,std::vector<To>& out,OperationBudget& budget) noexcept {
+    if(in.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(To))return Status::BudgetExceeded;
+    auto st=budget.charge(1,in.size(),in.size()*sizeof(To));if(st!=Status::Ok)return st;
+    try{
+        std::vector<To> next;
+        next.reserve(in.size());
+        for(const auto& element:in){
+            To value{};
+            st=exact_float128(element,value,budget);if(st!=Status::Ok)return st;
+            next.push_back(value);
+        }
+        out.swap(next);return Status::Ok;
+    }catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(...){return Status::Error;}
+}
 template<class T> struct BindingVectorTraits {static constexpr bool enabled=false;};
 template<class T> struct BindingVectorTraits<std::vector<T>> {
     static constexpr bool enabled=true;
@@ -255,7 +275,12 @@ public:
         } else {
             const auto found=NativeData::locate_block(*view.payload,path,instance,budget,path.path.size(),view.id);
             if(found!=Status::Ok) return found;
-            return NativeData::read_typed_block(*NativeData::block_at(*view.payload,instance),K,budget,out);
+            const auto& block=*NativeData::block_at(*view.payload,instance);
+            if constexpr(std::is_same_v<T,long double>){
+                std::vector<Binary128> raw;
+                const auto st=NativeData::read_typed_block(block,K,budget,raw);
+                return st==Status::Ok?exact_float128_values(raw,out,budget):st;
+            }else return NativeData::read_typed_block(block,K,budget,out);
         }
     }
     /**
@@ -282,7 +307,12 @@ public:
         } else {
             const auto found=NativeData::locate_block(*state->payload,path,instance,budget,path.path.size(),base);
             if(found!=Status::Ok) return found;
-            changed=NativeData::replace_typed_block<T,K>(*NativeData::block_at(*state->payload,instance),input,budget);
+            auto& block=*NativeData::block_at(*state->payload,instance);
+            if constexpr(std::is_same_v<T,long double>){
+                std::vector<Binary128> raw;
+                const auto st=exact_float128_values(input,raw,budget);if(st!=Status::Ok)return st;
+                changed=NativeData::replace_typed_block<Binary128,K>(block,raw,budget);
+            }else changed=NativeData::replace_typed_block<T,K>(block,input,budget);
         }
         if(changed==Status::Ok) ++state->revision;
         return changed;
@@ -448,7 +478,9 @@ Status binding_read(const BindingDataReference& ref,MemberId id,T& out,Operation
         if(promoted!=Status::Ok)return promoted;
     }
     try {
-        if constexpr(std::is_same_v<T,char> || std::is_same_v<T,char16_t>)
+        if constexpr(std::is_same_v<T,long double>)
+            return exact_float128(std::get<Binary128>(value.scalar),out,budget);
+        else if constexpr(std::is_same_v<T,char> || std::is_same_v<T,char16_t>)
             out=static_cast<T>(std::get<std::uint64_t>(value.scalar));
         else if constexpr(std::is_same_v<T,bool> || std::is_floating_point_v<T> || std::is_same_v<T,Binary128>) out=std::get<T>(value.scalar);
         else if constexpr(std::is_integral_v<T>) {
@@ -462,7 +494,11 @@ template<class T,Kind K=DataValueTraits<T>::kind>
 Status binding_write(BindingDataReference& ref,MemberId id,const T& input,OperationBudget& budget) noexcept {
     try {
         ValueInput value{K,false};
-        if constexpr(std::is_same_v<T,char>) value.scalar=std::uint64_t{static_cast<unsigned char>(input)};
+        if constexpr(std::is_same_v<T,long double>){
+            Binary128 bits{};
+            const auto st=exact_float128(input,bits,budget);if(st!=Status::Ok)return st;
+            value.scalar=bits;
+        }else if constexpr(std::is_same_v<T,char>) value.scalar=std::uint64_t{static_cast<unsigned char>(input)};
         else if constexpr(std::is_same_v<T,char16_t>) value.scalar=std::uint64_t{input};
         else if constexpr(std::is_same_v<T,bool> || std::is_floating_point_v<T> || std::is_same_v<T,Binary128>) value.scalar=input;
         else if constexpr(std::is_integral_v<T>) {
