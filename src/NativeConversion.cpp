@@ -181,6 +181,15 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
         return stage.clear_member_value(to,*step.member,budget);
     };
     try {
+    if(step.action==Action::RejectIfPresent){
+        if(!step.source || step.target)return Status::Error;
+        bool present=false;
+        const auto st=read.slot_present(from,*step.source,present,budget);
+        if(st!=Status::Ok)return st;
+        // A missing reader cannot interpret this value. No enclosing
+        // USE_DEFAULT may recover a must-understand violation.
+        return present?Status::Unsupported:Status::Ok;
+    }
     if(step.action==Action::DefaultMissing)return restore();
     if(step.action==Action::Copy || step.action==Action::CheckStringLength || step.action==Action::CheckEnumDomain){
         if(step.optional){
@@ -224,6 +233,17 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
             if(step.on_failure==TryConstruct::UseDefault)return restore();
             if((step.kind!=Kind::Sequence && step.kind!=Kind::Map) ||
                step.on_failure!=TryConstruct::Trim)return Status::Unsupported;
+            // TRIM limits retained entries, but must never mask a key-domain
+            // failure in the discarded suffix. Inspect lengths without exporting values.
+            if(step.kind==Kind::Map && step.children.front().action==Action::CheckStringLength){
+                const auto& key=step.children.front();
+                if(!key.target_bound)return Status::Error;
+                for(std::size_t i=*step.target_bound;i<count;++i){
+                    std::size_t units=0;
+                    st=read.map_key_units(src,i,key.kind,units,budget);if(st!=Status::Ok)return st;
+                    if(*key.target_bound && units>*key.target_bound)throw ConstructionFailure{};
+                }
+            }
             count=*step.target_bound;
         }
     }
@@ -332,7 +352,9 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
     if(level>=budget.remaining().depth)return Status::BudgetExceeded;
     path.pairs[level]={item.target_node,item.source_node};
     const auto& r=(*to.nodes())[item.target_node];const auto& w=(*from.nodes())[item.source_node];
-    if(item.key || r.kind!=w.kind)return Status::Unsupported;
+    if(r.kind!=w.kind || (item.key && r.kind==Kind::Map))return Status::Unsupported;
+    if(item.key && r.kind==Kind::Sequence && WireAssignability::all_lengths_fit(r,w)!=true)
+        return Status::Unsupported;
     if(r.kind==Kind::Bitset){
         if(writer_receive || !r.bitset_extent || r.bitset_extent!=w.bitset_extent ||
            r.bitfields.size()!=w.bitfields.size())return Status::Unsupported;
@@ -354,21 +376,22 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
         auto st=resolve(to,a,budget);if(st!=Status::Ok)return st;
         st=resolve(from,b,budget);if(st!=Status::Ok)return st;
         const auto& x=(*to.nodes())[a];const auto& y=(*from.nodes())[b];
-        auto next=step(x,{},std::nullopt,std::nullopt,policy,false);
+        const bool key=item.key && !(r.kind==Kind::Union && r.discriminator_key);
+        auto next=step(x,{},std::nullopt,std::nullopt,policy,key);
         if(x.kind!=y.kind)return Status::Unsupported;
         if(!wire_leaf_kind(x.kind) && x.kind!=Kind::Enum && x.kind!=Kind::Bitmask){
             if(!allow_compound)return Status::Unsupported;
             next.target_node=a;next.source_node=b;
             if(x.kind==Kind::Structure){
                 next.action=Action::Structure;
-                st=structure_steps(target,source,to,from,a,b,level+1,writer_receive,budget,next.children,path,next.ancestor_distance);
+                st=structure_steps(target,source,to,from,a,b,level+1,writer_receive,budget,next.children,path,next.ancestor_distance,key);
             }else st=compound_step(target,source,to,from,next,level+1,writer_receive,budget,path);
-        }else st=leaf_step(x,y,next,budget,fit);
+        }else st=leaf_step(x,y,next,budget,fit || key);
         if(st!=Status::Ok)return st;
         item.children.push_back(std::move(next));return Status::Ok;
     };
     if(r.kind==Kind::Union){
-        if(r.discriminator_key || !r.discriminator || !w.discriminator)return Status::Unsupported;
+        if(r.discriminator_key!=w.discriminator_key || !r.discriminator || !w.discriminator)return Status::Unsupported;
         auto a=*r.discriminator,b=*w.discriminator;
         auto st=resolve(to,a,budget);if(st!=Status::Ok)return st;
         st=resolve(from,b,budget);if(st!=Status::Ok)return st;
@@ -376,7 +399,7 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
         if((*to.nodes())[a].kind==Kind::Enum){
             if(!r.discriminator_try_construct)return Status::InsufficientInformation;
             item.discriminator_policy=*r.discriminator_try_construct;
-            auto domain=step((*to.nodes())[a],{},std::nullopt,std::nullopt,item.discriminator_policy,false);
+            auto domain=step((*to.nodes())[a],{},std::nullopt,std::nullopt,item.discriminator_policy,item.key || r.discriminator_key);
             st=leaf_step((*to.nodes())[a],(*from.nodes())[b],domain,budget);if(st!=Status::Ok)return st;
             item.enum_values=std::move(domain.enum_values);
         }
@@ -496,6 +519,29 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         out.reserve(count);
     }
     Status st=Status::Ok;
+    // Check unknown optional MU fields before applying any reader action.
+    const auto& incoming=(*from.nodes())[w].members;
+    st=budget.charge(incoming.size(),0,0);if(st!=Status::Ok)return st;
+    for(const auto& wm:incoming){
+        if(!wm.optional || !wm.must_understand)continue;
+        bool known=false;
+        for(const auto& rm:reader.members){
+            st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+            if(rm.id==wm.id){known=true;break;}
+        }
+        if(known)continue;
+        if(!writer_receive)return Status::Unsupported;
+        LayoutAddress address{};
+        st=source.resolve_structure_member(w,wm.id,budget,address);if(st!=Status::Ok)return st;
+        if(reader.members.size()>=out.max_size()-out.size())return Status::LimitExceeded;
+        const auto capacity=reader.members.size()+out.size()+1;
+        if(capacity>(std::numeric_limits<std::size_t>::max)()/sizeof(Step))return Status::LimitExceeded;
+        st=budget.charge(capacity,1,capacity*sizeof(Step));if(st!=Status::Ok)return st;
+        out.reserve(capacity);
+        auto guard=step((*from.nodes())[wm.child],wm.id,std::nullopt,address,TryConstruct::Discard,false);
+        guard.action=Action::RejectIfPresent;
+        out.push_back(std::move(guard));
+    }
     bool implicit_keys=key_context;
     if(key_context){
         st=budget.charge(reader.members.size(),0,0);if(st!=Status::Ok)return st;
@@ -516,7 +562,6 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         st=source.resolve_structure_member(w,rm.id,budget,wa);
         if(st==Status::NotFound){
             if(!writer_receive || key || (rm.must_understand && !rm.optional))return Status::Unsupported;
-            if(nested && (!writer_receive || rm.must_understand))return Status::Unsupported;
             auto missing=step(leaf,rm.id,ra,std::nullopt,rm.try_construct,false);
             missing.optional=rm.optional;
             if(leaf.kind==Kind::Structure && rm.optional){

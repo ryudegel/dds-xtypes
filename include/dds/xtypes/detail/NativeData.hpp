@@ -1219,6 +1219,8 @@ public:
                             OperationBudget& budget) const noexcept;
     Status collection_value(std::uint64_t instance,std::uint64_t index,ValueInput& out,OperationBudget& budget) const noexcept;
     // scalar key/value owning 출력은 둘 다 준비한 뒤 교체한다.
+    Status map_key_units(std::uint64_t instance,std::size_t index,Kind kind,
+                         std::size_t& units,OperationBudget& budget) const noexcept;
     Status map_scalar_entry(std::uint64_t instance,std::size_t index,MapKey& key,ValueInput& out,
                             OperationBudget& budget) const noexcept;
     // compound entry의 key와 실제 child ID는 revision에 묶인다.

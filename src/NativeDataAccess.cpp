@@ -130,6 +130,17 @@ Status ConstBoundAccess::collection_value(std::uint64_t instance,std::uint64_t i
         return NativeData::read_collection_element(*control_->payload,instance,index,out,budget);
     }
 
+Status ConstBoundAccess::map_key_units(std::uint64_t instance,std::size_t index,Kind kind,
+                                       std::size_t& units,OperationBudget& budget) const noexcept {
+        if(!valid())return Status::Precondition;
+        const auto& payload=*control_->payload;
+        const auto* record=NativeData::record_at(payload,instance);
+        if(!record || !record->map)return Status::Unsupported;
+        const auto& fields=record->aggregate.fields;
+        if(index>=fields.size()/2)return Status::NotFound;
+        return field_measure_units(payload,fields[2*index],kind,units,budget);
+    }
+
 Status ConstBoundAccess::map_scalar_entry(std::uint64_t instance,std::size_t index,MapKey& key,ValueInput& out,
                             OperationBudget& budget) const noexcept {
         if(!valid()) return Status::Precondition;

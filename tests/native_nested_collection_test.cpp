@@ -717,7 +717,7 @@ int main(){
             for(unsigned i=0;i<4;++i)b->reserve_node();
             b->define_node(0,PrimitiveSpec{Kind::Int32});
             b->define_node(1,StringSpec{Kind::String8,b==&rb?2u:8u});
-            b->define_node(2,MapSpec{1,0,4});
+            b->define_node(2,MapSpec{1,0,b==&rb && policy==TryConstruct::Trim?1u:4u});
             b->define_node(3,StructSpec{"Dictionary",AggregateExt::Mutable,{},{
                 {1,"entries",2,false,false,false,false,policy}}});
         }
@@ -789,6 +789,36 @@ int main(){
             if(node==6)check(std::get<std::string>(value.scalar)=="ok");
             else check(std::get<std::int64_t>(value.scalar)==2);
         }
+    }
+
+    // Unknown optional MU requires a sample check even for an external value.
+    for(auto ext:{AggregateExt::Appendable,AggregateExt::Mutable}){
+        auto work=enough();
+        TypeArenaBuilder rb({{32,43},10000}),wb({{32,44},10000});
+        for(auto* b:{&rb,&wb}){
+            b->reserve_node();b->reserve_node();
+            b->define_node(0,PrimitiveSpec{Kind::Int32});
+        }
+        rb.define_node(1,StructSpec{"Envelope",ext,{},{{1,"n",0}}});
+        wb.define_node(1,StructSpec{"Envelope",ext,{},{{1,"n",0,false,false,false,true},
+            {2,"extra",0,false,true,true,true}}});
+        ValueLayout reader,writer;
+        check(ValueLayout::compile(TypeRef(rb.freeze(),1),work,reader)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(wb.freeze(),1),work,writer)==Status::Ok);
+        NativeData src,dst;
+        check(NativeData::create(writer,{},composite_limits,work,src)==Status::Ok);
+        check(NativeData::create(reader,{},composite_limits,work,dst)==Status::Ok);
+        NativeConversionPlan forward,reverse;
+        check(NativeConversionPlan::make(reader,writer,work,forward,RepresentationId::Xcdr2)==Status::Ok);
+        check(NativeConversionPlan::make(writer,reader,work,reverse,RepresentationId::Xcdr2)==Status::Ok);
+        check(src.write(member(1),{Kind::Int32,std::int64_t{7}},work)==Status::Ok);
+        check(NativeConversion::execute(forward,dst,src,work)==Status::Ok);
+        check(src.ensure_optional(member(2),work)==Status::Ok);
+        check(src.write(member(1),{Kind::Int32,std::int64_t{8}},work)==Status::Ok);
+        check(NativeConversion::execute(forward,dst,src,work)==Status::Unsupported);
+        check(dst.read(member(1),value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==7);
+        check(NativeConversion::execute(reverse,src,dst,work)==Status::Ok);
+        check(src.read(member(2),value,work)==Status::NotFound);
     }
 
     // DCR-596: reader-only compound 복원은 내부 enum과 고정 배열에까지 선언 default를 전파한다.

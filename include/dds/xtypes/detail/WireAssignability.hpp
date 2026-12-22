@@ -241,10 +241,9 @@ private:
         }
         if(reader.kind==Kind::Union || writer.kind==Kind::Union){
             if(reader.kind!=writer.kind){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-            // nested union은 writer delimited 및 discriminator non-key 조건의
-            // 강한 호환성만 허용한다. active-pair 경계는 그대로 유지한다.
+            // A nested keyed discriminator additionally needs the native domain proof.
             if(depth!=0 && (!allow_nested_aggregate || !delimited_aggregate(writer) ||
-                            reader.discriminator_key || writer.discriminator_key))return Status::Ok;
+                            (!native_pair_ && (reader.discriminator_key || writer.discriminator_key))))return Status::Ok;
             return final_union(reader,writer,depth,out);
         }
         const auto tc=collection(reader.kind),sc=collection(writer.kind);
@@ -631,7 +630,6 @@ private:
                 // §7.6.3.4: reader에만 있는 필수 필드의 widening을 금지한다.
                 if((options_.prevent_type_widening && !r.optional) ||
                    r.key || (r.must_understand && !r.optional))return reject();
-                if(r.must_understand)all_proven=false;
             }
         }
         for(const auto& w:writer.members){
@@ -642,7 +640,7 @@ private:
             }
             if(!matched){
                 if(w.key || (w.must_understand && !w.optional))return reject();
-                if(w.must_understand)all_proven=false;
+                if(w.must_understand && !native_pair_)all_proven=false;
                 continue;
             }
             common=true;const auto& r=*matched;
