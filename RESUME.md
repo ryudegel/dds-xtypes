@@ -1,3 +1,7 @@
+## 2026-12-22 · DCR-597~606 · B05~B10 추가 구현
+
+코드 HEAD 8493502cf44b63a7a0c7c5e3b86cc207b8e3e03b. [커밋별 변경과 종료 조건](design/r2_3/B05_B10_DCR597_FOLLOWUP.ko.md), [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv). B05 변경분 journal 및 enum 인덱스, B07 소유 external 키, B08/B09 중첩 복구와 재귀 경로, B10 대여 비교·승격·Union·Map 예약 반영. B06 sample wire는 DDSXTY15-5 관련 표현 근거 미확정으로 Unsupported. B05~10 PARTIAL, B11~27 OPEN, B28~33 HOLD. B27 전 실행 금지, AR-008 PARTIAL / 009b HOLD / NO-GO / 독립 32건 PENDING.
+
 ## 2026-12-22 · DCR-594~596 · B05~B10 잔여 구현
 
 원격 코드 HEAD 2745be4b25c9b44778c3a90f43c8ebe058bbbb6c. [구현·잔여 보고서](design/r2_3/B05_B10_IMPLEMENTATION_20261222.ko.md), [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv). B08/B09의 compound collection/union branch, enum collection 및 enum/text map USE_DEFAULT, reader-only compound 선언 default 전파를 보완했다. 기존 strong/delimitedㆍwriter exact decodeㆍ단일 checked stage commit 유지. B05~10 모두 PARTIAL, B11~27 OPEN, B28~33 HOLD. B27 전 실행 금지. AR-008 PARTIAL / 009b HOLD / NO-GO / 독립 32건 PENDING. 신규 fixture는 미실행.

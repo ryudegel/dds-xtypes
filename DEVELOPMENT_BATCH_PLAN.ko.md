@@ -48,7 +48,7 @@ B01~B04 직렬화 엔진 → B05~B10 DynamicData 및 타입 진화 → B11~B16 T
 
 - 번호 및 범위 임의 변경 금지. 변경 필요 시 사용자 승인과 이력 기록.
 - 상태는 [DEVELOPMENT_BATCH_STATUS.tsv](DEVELOPMENT_BATCH_STATUS.tsv)에서 관리한다. IMPLEMENTED는 구현 보고 상태이며 시험/독립 검증 완료가 아니다. OPEN은 잔여 작업으로 기존 코드가 없다는 뜻이 아니다.
-- DCR-586의 B05~B06 표기는 공식 B05로 재분류한다. DCR-587의 B07~B08 표기는 external=B07, bitfield=B06으로 재분류한다. 기존 커밋/체크포인트 이력 보존. B06 샘플 codec Unsupported, B07 owning leaf 한정, B05 journal/free chain 미완. B08~B10 잔여 구현 필요.
+- DCR-586의 B05~B06 표기는 공식 B05로 재분류한다. DCR-587의 B07~B08 표기는 external=B07, bitfield=B06으로 재분류한다. 기존 커밋/체크포인트 이력 보존. 당시 상태는 이력으로 보존한다. [DCR-597~606의 구현 및 잔여](design/r2_3/B05_B10_DCR597_FOLLOWUP.ko.md)와 상태 원장을 우선 참조한다.
 - 다음 작업은 B05~B10 잔여 구현. B01~B04의 기존 컴파일 API 및 Core probe 잔여는 B26 감사에서 재확인한다.
 - 각 배치에서 실제 변경 파일, DCR/커밋, 결함, 잔여 범위, 검증 상태를 갱신한다. AR-008 PARTIAL / 009b HOLD / NO-GO 유지. 기존 32건 독립 판정 PENDING.
 - B27 구현 완료 판정 전 configure/build/compile/link/install/test/CI/benchmark 금지. 성능 NOT MEASURED. main, DynamicType, pinned Core, canonical 계약 보호. [skip ci] 및 비강제 expected HEAD 갱신.
