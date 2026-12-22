@@ -23,6 +23,12 @@
 - [DCR-608](https://github.com/ryudegel/dds-xtypes/commit/5e4dc71ce41b1c8f84c453c8986a0399514e1472) B05/B09. ReceivePlan::decode_exact에서 writer scratch의 실제 allocator 요청은 자체 한도와 reader 총한도를 모두 적용한다. 기존 reader 값과 staged candidate, writer scratch 합계가 reader 한도를 초과하면 LimitExceeded로 실패한다. 기존과 같은 한도로 성공하던 호출이 실패할 수 있다. malformed 수신 후 원래 사용량 복원과 peak 기록을 검사하는 fixture를 추가했다.
 - DCR-609 B06. 사용자 결정에 따라 XTypes 1.3 기준 유지, XCDR1/2 Bitset 샘플 미지원, B06 HOLD. 원장의 commit_ref는 결정 당시 코드 HEAD다.
 
+## 2026-12-23 · DCR-619~620
+
+- [DCR-619](https://github.com/ryudegel/dds-xtypes/commit/2317205a9aa45c0bc62c9929374784841ca36e64) B10. Traditional과 Modern의 스칼라 및 vector에 long double 수치 변환을 추가했다. IEC 559 이진 표현이고 유효숫자가 113비트 이하인 환경에서 정확히 표현할 수 있는 값만 처리한다. NaN payload와 손실 가능 값은 Binary128 원형 접근자가 필요하다. long double 메모리 배치를 CDR 바이트로 사용하지 않는다.
+- [DCR-620](https://github.com/ryudegel/dds-xtypes/commit/79c575f9fc1080b01e4508afa750503799d75d7a) B05/B08. StagedWrite::journal_default에서 optional 스칼라의 부재·생성과 필수 스칼라 기본값을 slot 단위로 보존한다. 없는 필드의 Existing 쓰기 요청은 거절한다. 구조 변경 시 기존 materialize 경로를 유지한다.
+- 원격 본문과 커밋만 확인했다. B05, B07~B10 PARTIAL, B06 HOLD. 임의 구조 편집의 전체 복제, 원격 external 증거, 복합 key와 MU 조합, 암묵적 원소 설명자 및 플랫폼별 Float128 검증이 남았다. 이전 절의 항목은 각 DCR 시점의 이력이다.
+
 ## 2026-12-23 추가 변경 · DCR-617~618
 
 - [DCR-617](https://github.com/ryudegel/dds-xtypes/commit/eb1be4746a09029a09cb276334481322b3c714ec) B07. StructureTypeSupportConversion::map_field에서 1차원 고정 배열의 길이와 원소 종류를 대조한다. read_field와 write_field는 외부 배열의 부재와 존재를 각각 반영한다. 다차원 배열을 1차원으로 추정하지 않는다.
