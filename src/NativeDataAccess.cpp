@@ -2022,7 +2022,9 @@ Status NativeData::equal_payload(const StorageState& left,const StorageState& ri
                 if(status==Status::Ok) out=equal;return status;
             }
             using Pair=std::pair<std::uint64_t,std::uint64_t>;
-            std::vector<Pair,SampleStorageAllocator<Pair>> work{SampleStorageAllocator<Pair>(left.account)};
+            // Comparison scratch belongs to this operation, never either sample.
+            // enqueue precharges every growth before reserve, including relocation.
+            std::vector<Pair> work;
             const auto enqueue=[&](Pair item)->Status {
                 const auto debit=budget.charge(1,1,sizeof(Pair));if(debit!=Status::Ok) return debit;
                 if(work.size()==work.capacity()) {

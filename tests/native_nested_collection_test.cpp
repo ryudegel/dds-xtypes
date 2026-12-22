@@ -1034,7 +1034,17 @@ int main(){
         check(first.resize(seq,2,eq_budget)==Status::Ok);
         check(first.clone(eq_budget,second)==Status::Ok);
         bool equal_result=false;
+        DataStorageUsage before_compare{},after_compare{};
+        check(first.storage_usage(before_compare)==Status::Ok);
         check(first.equals(second,equal_result,eq_budget)==Status::Ok && equal_result);
+        check(first.storage_usage(after_compare)==Status::Ok &&
+              after_compare.charged_bytes==before_compare.charged_bytes &&
+              after_compare.peak_charged_bytes==before_compare.peak_charged_bytes);
+        OperationBudget no_queue({1000,1000,64,0});
+        check(first.equals(second,equal_result,no_queue)==Status::BudgetExceeded && equal_result);
+        {FailAllocation fail(0);
+            check(first.equals(second,equal_result,eq_budget)==Status::NoMemory && equal_result);
+        }
         check(second.write(element(seq,1),{Kind::Int32,std::int64_t{91}},eq_budget)==Status::Ok);
         check(first.equals(second,equal_result,eq_budget)==Status::Ok && !equal_result);
         check(first.write_complex_copy(member(2),independent,eq_budget)==Status::Ok);
