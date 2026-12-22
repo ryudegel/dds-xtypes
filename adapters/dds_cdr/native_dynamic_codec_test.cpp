@@ -904,6 +904,45 @@ int main(){
         check(to_cdr_buffer(*dyn,d,budget,empty)==Status::Ok && empty==std::vector<std::uint8_t>(4,0));
     }
     {
+        // B07: optional external array copies through one staged sample.
+        TypeArenaBuilder builder({{69,70},1000});
+        for(NodeId i=0;i<3;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int32});
+        builder.define_node(1,ArraySpec{0,{2}});
+        builder.define_node(2,StructSpec{"ArrayHolder",AggregateExt::Final,{},
+            {{3,"items",1,false,true,false,true}}});
+        auto budget=enough();
+        using Items=std::array<std::int32_t,2>;
+        using Holder=StaticExternal<Items,true>;
+        struct Record {Holder items;};
+        using Support=StaticTypeSupport<Record,StaticArrayField<3,&Record::items>>;
+        std::shared_ptr<const Support> stat;
+        check(Support::create("ArrayHolder",{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::LITTLE,64},
+            budget,stat)==Status::Ok);
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,64,8};
+        std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
+        check(DynamicExecutionTypeSupport::create("ArrayHolder",TypeRef(builder.freeze(),2),
+            {profile,profile,{8,4,0,65536},true},budget,dyn)==Status::Ok);
+        OwnedSample s,d;
+        SampleRef sw,dw;ConstSampleRef sr,dr;
+        check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
+            stat->borrow_data(s,sr)==Status::Ok && dyn->create_data(budget,d)==Status::Ok &&
+            dyn->borrow_data(d,dw)==Status::Ok && dyn->borrow_data(d,dr)==Status::Ok);
+        const Items values{{7,-9}};
+        check(stat->set_final(sw,Record{Holder{values}},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
+        check(stat->set_final(sw,Record{},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,budget)==Status::Ok);
+        Record actual{};
+        check(stat->get_final(sr,budget,actual)==Status::Ok &&
+              actual.items.has_value() && actual.items.get()==values);
+        check(stat->set_final(sw,Record{},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
+        check(stat->set_final(sw,actual,budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,budget)==Status::Ok);
+        check(stat->get_final(sr,budget,actual)==Status::Ok && !actual.items.has_value());
+    }
+    {
         // 검토한 static field 순서와 dynamic 선언 순서가 달라도 동일 MemberId만 교환한다.
         TypeArenaBuilder builder({{4,12},1000});
         for(NodeId i=0;i<4;++i)builder.reserve_node();

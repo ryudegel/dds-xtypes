@@ -437,7 +437,8 @@ private:
         using Traits=FieldTraits<T,F>;
         using V=typename Traits::Value;
         using Nested=StaticNestedCodec<V,F>;
-        constexpr auto kind=Nested::nested?Kind::Structure:ScalarValueTransfer::kind<V>();
+        constexpr auto kind=StaticFieldIsArray<F>::value?Kind::Array:
+            Nested::nested?Kind::Structure:ScalarValueTransfer::kind<V>();
         if(kind==Kind::None)return Status::Unsupported;
         LayoutAddress address{};
         LayoutMemberDeclaration declaration;
@@ -455,7 +456,19 @@ private:
         st=resolve_declared_node(layout,type,child,budget);if(st!=Status::Ok)return st;
         if((*layout.nodes())[child].kind!=kind)return Status::InvalidArgument;
         FieldMapping mapping{address,child,{}};
-        if constexpr(Nested::nested){
+        if constexpr(StaticFieldIsArray<F>::value){
+            const auto* array=std::get_if<ArraySpec>(&type.spec());
+            const auto& shape=(*layout.nodes())[child];
+            if(!array || !shape.element)return Status::Error;
+            if(array->dimensions.size()!=1 || array->dimensions.front()!=std::tuple_size<V>::value)
+                return Status::InvalidArgument;
+            auto element=type.related(array->element);
+            auto index=*shape.element;
+            st=resolve_declared_node(layout,element,index,budget);if(st!=Status::Ok)return st;
+            constexpr auto expected=ScalarValueTransfer::kind<typename V::value_type>();
+            if(expected==Kind::None)return Status::Unsupported;
+            if((*layout.nodes())[index].kind!=expected)return Status::InvalidArgument;
+        }else if constexpr(Nested::nested){
             st=map_nested<V>(layout,type,child,native_graph,budget,mapping.children,typename Nested::Fields{});
             if(st!=Status::Ok)return st;
         }
@@ -485,7 +498,40 @@ private:
         using V=typename Traits::Value;
         using Nested=StaticNestedCodec<V,F>;
         auto& field=candidate.*F::pointer;
-        if constexpr(Nested::nested){
+        if constexpr(StaticFieldIsArray<F>::value){
+            DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+            std::optional<ConstBoundAccess::ChildLocation> child;
+            auto st=access.resolve_child_location(root,mapping.address,child,budget);
+            if(st!=Status::Ok)return st;
+            if(!child){
+                if constexpr(Traits::optional){field.reset();return Status::Ok;}
+                return Status::Error;
+            }
+            if(child->node!=mapping.node)return Status::Error;
+            std::size_t count=0;
+            st=access.collection_count(child->instance,count,budget);if(st!=Status::Ok)return st;
+            if(count!=std::tuple_size<V>::value)return Status::Error;
+            const auto fill=[&](V& items){
+                for(std::size_t i=0;i<count;++i){
+                    ValueInput item{};
+                    auto result=access.collection_value(child->instance,i,item,budget);
+                    if(result!=Status::Ok)return result;
+                    result=ScalarValueTransfer::unpack(item,items[i]);
+                    if(result!=Status::Ok)return result;
+                }
+                return Status::Ok;
+            };
+            if constexpr(Traits::external){
+                st=budget.charge(1,1,sizeof(V));if(st!=Status::Ok)return st;
+                try{
+                    auto next=std::make_shared<V>();
+                    st=fill(*next);
+                    if(st==Status::Ok)field.value_=std::move(next);
+                    return st;
+                }catch(const std::bad_alloc&){return Status::NoMemory;}
+                 catch(...){return Status::Error;}
+            }else return fill(field);
+        }else if constexpr(Nested::nested){
             std::optional<ConstBoundAccess::ChildLocation> child;
             const auto st=access.resolve_child_location(root,mapping.address,child,budget);
             if(st!=Status::Ok)return st;
@@ -558,7 +604,26 @@ private:
         using V=typename Traits::Value;
         using Nested=StaticNestedCodec<V,F>;
         const auto& field=sample.*F::pointer;
-        if constexpr(Nested::nested){
+        if constexpr(StaticFieldIsArray<F>::value){
+            DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+            if constexpr(Traits::optional){
+                if(!field)return candidate.clear_optional(root,mapping.address,budget);
+            }
+            std::uint64_t child=0;
+            auto st=candidate.prepare_child(root,mapping.address,child,budget);
+            if(st!=Status::Ok)return st;
+            const V& items=[&]() -> const V& {
+                if constexpr(Traits::external)return field.get();
+                else return field;
+            }();
+            st=candidate.prepare_collection(child,items.size(),budget);
+            if(st!=Status::Ok)return st;
+            for(std::size_t i=0;i<items.size();++i){
+                st=candidate.write_collection_value(child,i,ScalarValueTransfer::pack(items[i]),budget);
+                if(st!=Status::Ok)return st;
+            }
+            return Status::Ok;
+        }else if constexpr(Nested::nested){
             // 부재는 subtree 제거로 처리한다. 존재는 같은 candidate의 실제 child에만 기록한다.
             if constexpr(Traits::optional){
                 if(!field)return candidate.clear_structure_child(root,mapping.address,mapping.node,budget);
