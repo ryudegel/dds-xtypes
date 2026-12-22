@@ -696,6 +696,39 @@ int main(){
         check(dst.read(ValueSelector{{MemberSelector{2},key2}},value,work)==Status::Ok &&
               std::get<std::int64_t>(value.scalar)==72);
     }
+    // DCR-616: a key mismatch fails the map, never an individual key.
+    for(const auto policy:{TryConstruct::UseDefault,TryConstruct::Discard,TryConstruct::Trim}){
+        auto work=enough();
+        TypeArenaBuilder rb({{65,66},10000}),wb({{65,67},10000});
+        for(auto* b:{&rb,&wb}){
+            for(unsigned i=0;i<4;++i)b->reserve_node();
+            b->define_node(0,PrimitiveSpec{Kind::Int32});
+            b->define_node(1,StringSpec{Kind::String8,b==&rb?2u:8u});
+            b->define_node(2,MapSpec{1,0,4});
+            b->define_node(3,StructSpec{"Dictionary",AggregateExt::Mutable,{},{
+                {1,"entries",2,false,false,false,false,policy}}});
+        }
+        ValueLayout reader,writer;
+        check(ValueLayout::compile(TypeRef(rb.freeze(),3),work,reader)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(wb.freeze(),3),work,writer)==Status::Ok);
+        NativeData src,dst;
+        check(NativeData::create(writer,{},composite_limits,work,src)==Status::Ok);
+        check(NativeData::create(reader,{},composite_limits,work,dst)==Status::Ok);
+        const MapKey good{Kind::String8,std::string("ab")},bad{Kind::String8,std::string("abc")};
+        check(src.insert_map(member(1),good,{Kind::Int32,std::int64_t{7}},work)==Status::Ok);
+        NativeConversionPlan plan;
+        check(NativeConversionPlan::make(reader,writer,work,plan,RepresentationId::Xcdr2)==Status::Ok);
+        check(NativeConversion::execute(plan,dst,src,work)==Status::Ok);
+        check(src.insert_map(member(1),bad,{Kind::Int32,std::int64_t{8}},work)==Status::Ok);
+        const auto result=NativeConversion::execute(plan,dst,src,work);
+        if(policy==TryConstruct::UseDefault){
+            check(result==Status::Ok && dst.item_count(member(1),count,work)==Status::Ok && count==0);
+        }else{
+            check(result==Status::LimitExceeded);
+            check(dst.read(ValueSelector{{MemberSelector{1},good}},value,work)==Status::Ok &&
+                  std::get<std::int64_t>(value.scalar)==7);
+        }
+    }
     // DCR-595: USE_DEFAULT는 collection extent/key를 유지하고 reader 선언의 기본값을 사용한다.
     {
         auto work=enough();

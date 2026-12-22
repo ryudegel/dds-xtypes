@@ -17,7 +17,7 @@ void trim_conversion_text(ValueInput& value,std::size_t count) {
     }
 
 // Only a proved reader domain or length mismatch may propagate to the enclosing
-// TryConstruct owner. Storage, writer, key and resource errors remain Status values.
+// TryConstruct owner. Malformed writer data, storage and resource errors remain Status values.
 struct ConstructionFailure {};
 
 Status apply_reader_policy(const NativeConversionPlan::Step& step,ValueInput& value,
@@ -114,6 +114,25 @@ Status copy_union(const Step& step,std::uint64_t from,std::uint64_t to,
     return defaulted?Status::Unsupported:Status::Error;
 }
 
+// Table 17: a valid writer key outside the reader domain invalidates
+// the whole map. Never trim or substitute a key (which could merge entries).
+Status check_map_key(const Step& key_step,const MapKey& key,OperationBudget& budget) {
+    if(key.kind!=key_step.kind)return Status::Error;
+    if(key_step.action==Action::Copy)return Status::Ok;
+    if(key_step.action!=Action::CheckStringLength || !key_step.target_bound)return Status::Unsupported;
+    const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok)return debit;
+    std::size_t count=0;
+    if(key.kind==Kind::String8){
+        const auto* s=std::get_if<std::string>(&key.value);if(!s)return Status::Error;
+        count=s->size();
+    }else if(key.kind==Kind::String16){
+        const auto* s=std::get_if<std::u16string>(&key.value);if(!s)return Status::Error;
+        count=s->size();
+    }else return Status::Error;
+    if(*key_step.target_bound && count>*key_step.target_bound)throw ConstructionFailure{};
+    return Status::Ok;
+}
+
 Status copy_collection(const Step& step,std::uint64_t from,std::uint64_t to,
                        std::size_t count,const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget,const Frame& frame) {
     const bool map=step.kind==Kind::Map;
@@ -126,7 +145,7 @@ Status copy_collection(const Step& step,std::uint64_t from,std::uint64_t to,
             std::uint64_t src=0,dst=0;
             st=map?read.map_entry(from,i,key,src,budget):read.collection_child(from,i,src,budget);
             if(st!=Status::Ok)return st;
-            if(map && key.kind!=step.children.front().kind)return Status::Error;
+            if(map){st=check_map_key(step.children.front(),key,budget);if(st!=Status::Ok)return st;}
             st=map?stage.prepare_map_entry(to,key,dst,budget):stage.collection_child(to,i,dst,budget);
             if(st!=Status::Ok)return st;
             st=execute_step(element,src,dst,read,stage,budget,&frame);if(st!=Status::Ok)return st;
@@ -135,7 +154,8 @@ Status copy_collection(const Step& step,std::uint64_t from,std::uint64_t to,
         ValueInput value{};
         st=map?read.map_scalar_entry(from,i,key,value,budget):read.collection_value(from,i,value,budget);
         if(st!=Status::Ok)return st;
-        if(value.kind!=element.kind || (map && key.kind!=step.children.front().kind))return Status::Error;
+        if(value.kind!=element.kind)return Status::Error;
+        if(map){st=check_map_key(step.children.front(),key,budget);if(st!=Status::Ok)return st;}
         bool reset=false;
         st=apply_reader_policy(element,value,budget,reset);if(st!=Status::Ok)return st;
         if(reset){
@@ -436,7 +456,7 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
     item.action=Action::Collection;item.children.reserve(count);
     if(r.kind==Kind::Map){
         if(!r.key || !w.key)return Status::Unsupported;
-        st=child_step(*r.key,*w.key,TryConstruct::Discard,true,false);if(st!=Status::Ok)return st;
+        st=child_step(*r.key,*w.key,TryConstruct::Discard,!writer_receive,false);if(st!=Status::Ok)return st;
     }
     auto a=*r.element,b=*w.element;
     st=resolve(to,a,budget);if(st!=Status::Ok)return st;
