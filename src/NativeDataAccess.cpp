@@ -1126,18 +1126,46 @@ Status StagedWrite::collection_child(std::uint64_t instance,std::size_t index,st
         return NativeData::lookup_collection_child(control_->edits?*control_->payload:*control_->staged_payload,instance,index,out,budget);
     }
 
+// Isolate one typed collection without cloning unrelated siblings. Promotion
+// transfers this block together with pending slot writes before structural edits.
+Status StagedWrite::edit_block(std::uint64_t instance,TypedBlock*& out,OperationBudget& budget) noexcept {
+        if(control_->edits){
+            if(control_->edited_block && control_->edited_instance==instance){
+                out=&*control_->edited_block;return Status::Ok;
+            }
+            auto* source=NativeData::block_at(*control_->payload,instance);
+            if(source && !control_->edited_block){
+                try {
+                    TypedBlock copy(source->declared_,source->resolved_,source->fixed_,source->limit_,control_->account);
+                    const auto status=copy.clone_from(*source,budget);
+                    if(status!=Status::Ok)return status;
+                    control_->edited_block.emplace(std::move(copy));
+                    control_->edited_instance=instance;
+                    out=&*control_->edited_block;return Status::Ok;
+                }catch(const std::bad_alloc&){return Status::NoMemory;}
+                 catch(const std::length_error&){return Status::LimitExceeded;}
+                 catch(...){return Status::Error;}
+            }
+            if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        }
+        out=NativeData::block_at(*control_->staged_payload,instance);
+        return Status::Ok;
+    }
+
 Status StagedWrite::write_collection_value(std::uint64_t instance,std::uint64_t index,const ValueInput& input,
                                   OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        TypedBlock* block=nullptr;
+        if(const auto ready=edit_block(instance,block,budget);ready!=Status::Ok)return ready;
+        if(block)return block->write(index,input.kind,input.scalar,budget);
         return NativeData::write_collection_element(*control_->staged_payload,instance,index,input,budget);
     }
 
 Status StagedWrite::write_collection_block(std::uint64_t instance,BulkRequest request,ByteView input,
                                   OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
-        auto* block=NativeData::block_at(*control_->staged_payload,instance);
+        TypedBlock* block=nullptr;
+        if(const auto ready=edit_block(instance,block,budget);ready!=Status::Ok)return ready;
         if(!block) return Status::NotFound;
         return block->write_block(request,input,budget);
     }
@@ -1177,7 +1205,20 @@ Status StagedWrite::publish_edits(NativeData::PayloadState& target,bool apply) n
                (!edit.replacement.value && !NativeData::record_slots(target,*record)[edit.slot].optional))
                 return Status::Error;
         }
+        const auto id=control_->edited_instance;
+        auto& block=control_->edited_block;
+        if(block){
+            const auto* old=NativeData::block_at(target,id);
+            if(!old || old->element_kind()!=block->element_kind() || old->size()!=block->size())
+                return Status::Error;
+        }
         if(!apply)return Status::Ok;
+        if(block){
+            static_assert(std::is_nothrow_move_constructible_v<TypedBlock>);
+            if(id==1)target.value.emplace<TypedBlock>(std::move(*block));
+            else NativeData::record_at(target,id)->block.emplace(std::move(*block));
+            block.reset();
+        }
         static_assert(std::is_nothrow_move_constructible_v<NativeData::FieldValue>);
         for(auto& edit:edits){
             auto* record=NativeData::record_at(target,edit.instance);
@@ -1245,6 +1286,7 @@ void StagedWrite::abort() noexcept {
                 control_->child_floor=control_->staged_payload->next_child;
             if(control_->payload && control_->payload->next_child<control_->child_floor)
                 control_->payload->next_child=control_->child_floor;
+            control_->edited_block.reset();
             control_->edits.reset();
             control_->staged_payload.reset();
             control_->active_stage_serial.reset();
@@ -1418,7 +1460,7 @@ Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& out,
     std::shared_ptr<PayloadState> candidate;
     bool fresh_collection=false;
     if(decode && conversion)return Status::InvalidArgument;
-    if(!decode && !conversion && !replacement_count && (state_->payload->kind==Kind::Structure || state_->payload->kind==Kind::Union)){
+    if(!decode && !conversion && !replacement_count){
         const auto charge=budget.charge(1,0,0);if(charge!=Status::Ok)return charge;
         state_->edits.emplace(SampleStorageAllocator<SlotChange>(state_->account));
     }else{

@@ -400,6 +400,8 @@ private:
         // stage handle은 control만 보유. revoke 시 후보도 즉시 회수한다.
         std::shared_ptr<PayloadState> staged_payload;
         std::optional<SlotJournal> edits;
+        std::optional<TypedBlock> edited_block;
+        std::uint64_t edited_instance=0;
         // stage에서 노출된 자식 ID는 abort 이후에도 재발급하지 않는다.
         std::uint64_t child_floor=2;
         bool stage_poisoned=false;
@@ -1494,6 +1496,7 @@ private:
     Status append_edit(NativeData::SlotChange&& change,OperationBudget& budget) noexcept;
     Status journal_default(std::uint64_t parent,std::size_t slot,bool ensure,OperationBudget& budget) noexcept;
     Status materialize(OperationBudget& budget) noexcept;
+    Status edit_block(std::uint64_t instance,TypedBlock*& out,OperationBudget& budget) noexcept;
     Status publish_edits(NativeData::PayloadState& target,bool apply) noexcept;
     bool authority() const noexcept;
     bool open() const noexcept;

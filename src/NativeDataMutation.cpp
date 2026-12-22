@@ -217,7 +217,7 @@ Status NativeData::select_union_instance(StorageState& control,std::uint64_t id,
         if(!record || !record->choice) return Status::Unsupported;
         if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
         // 같은 branch에서는 discriminator만 검증하고 교체한다. 활성 값과
-        // 하위 ID는 유지하며 다른 branch 전환에는 기존 전체 후보를 사용한다.
+        // 하위 ID는 유지한다.
         FixedScalarValue discriminator;
         auto status=prepare_node_scalar(*control.payload,record->choice->resolved,
                                                 input.kind,input.scalar,budget,discriminator);
@@ -247,14 +247,33 @@ Status NativeData::select_union_instance(StorageState& control,std::uint64_t id,
               catch(const std::bad_alloc&) {return Status::NoMemory;}
               catch(...) {return Status::Error;}
         }
-        // 이전 branch에 child가 없으면 새 subtree만 append하고 성공 시 link를 발행한다.
-        // compound→compound는 기존 live-instance 한도 의미가 바뀌지 않도록 보류한다.
         if(record->choice->selected && selected) {
             const auto previous=record->choice->active;
             if(previous && *previous>=record->aggregate.fields.size()) return Status::Error;
             const bool old_compound=previous && record->aggregate.fields[*previous].value &&
                 std::holds_alternative<ChildInstance>(*record->aggregate.fields[*previous].value);
-            if(!old_compound) {
+            {
+                // Only charge retiring descendants against the temporary instance ceiling.
+                // The allocator still accounts for both subtrees until publication.
+                auto limit=control.limits.max_live_instances;
+                if(old_compound){
+                    const auto retired=std::get<ChildInstance>(*record->aggregate.fields[*previous].value).id;
+                    const auto& source=*control.payload;
+                    const auto scan=budget.charge(source.children.size(),0,0);
+                    if(scan!=Status::Ok)return scan;
+                    for(const auto& entry:source.children){
+                        if(!entry.alive || entry.identity<retired)continue;
+                        auto cursor=entry.identity;
+                        while(cursor>retired){
+                            const auto work=budget.charge(1,0,0);
+                            if(work!=Status::Ok)return work;
+                            const auto* ancestor=record_at(source,cursor);
+                            if(!ancestor || ancestor->parent_id>=cursor)return Status::Error;
+                            cursor=ancestor->parent_id;
+                        }
+                        if(cursor==retired && limit<(std::numeric_limits<std::size_t>::max)())++limit;
+                    }
+                }
                 auto& payload=*control.payload;
                 const auto node=record->aggregate.fields[*selected].resolved_node;
                 const auto kind=payload.layout.state_->nodes[node].kind;
@@ -265,11 +284,11 @@ Status NativeData::select_union_instance(StorageState& control,std::uint64_t id,
                 AppendJournal journal(payload);
                 try {
                     std::uint64_t first=0;
-                    status=append_record(payload,node,depth+1,control.limits.max_live_instances,
+                    status=append_record(payload,node,depth+1,limit,
                                          control.account,budget,first,id);
                     if(status!=Status::Ok) return status;
                     for(auto child=first;child<payload.next_child;++child) {
-                        status=build_record(payload,child,control.limits.max_live_instances,control.account,budget);
+                        status=build_record(payload,child,limit,control.account,budget);
                         if(status!=Status::Ok) return status;
                     }
                     for(auto child=first;child<payload.next_child;++child) {

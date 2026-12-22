@@ -33,10 +33,16 @@ int main(){
     DataStorageUsage before{};check(root.storage_usage(before)==Status::Ok);
     StagedWrite stage;
     check(root.begin_write(scalar,stage,budget)==Status::InvalidArgument);
-    {FailAllocation fail(0);check(root.begin_write(layout,stage,budget)==Status::NoMemory);}
+    {FailAllocation fail(0);
+        check(root.begin_write(layout,stage,budget)==Status::Ok);
+        check(stage.write_collection_value(1,0,{Kind::Boolean,true},budget)==Status::NoMemory);
+        stage.abort();
+    }
     std::size_t count=0;check(bound.collection_count(1,count,budget)==Status::Ok && count==2);
     check(root.begin_write(layout,stage,budget)==Status::Ok);
-    DataStorageUsage during{};check(root.storage_usage(during)==Status::Ok && during.charged_bytes>before.charged_bytes);
+    DataStorageUsage during{};check(root.storage_usage(during)==Status::Ok && during.charged_bytes==before.charged_bytes);
+    check(stage.write_collection_value(1,0,{Kind::Boolean,true},budget)==Status::Ok);
+    check(root.storage_usage(during)==Status::Ok && during.charged_bytes>before.charged_bytes);
     check(root.resize({},3,budget)==Status::Precondition);
     check(bound.collection_count(1,count,budget)==Status::Precondition);
     check(stage.fill_collection_block(1,{0,2,Kind::Boolean},nullptr,invalid,budget)==Status::InvalidArgument);
@@ -134,11 +140,13 @@ int main(){
     check(NativeData::create(sequence,{},large_limits,work,root)==Status::Ok);
     check(root.resize({},65,work)==Status::Ok);
     check(root.begin_write(sequence,stage,work)==Status::Ok);
+    check(stage.prepare_collection(1,65,work)==Status::Ok);
     OperationBudget short_bitmap({10000,10000,64,8});
     check(stage.verify(short_bitmap)==Status::BudgetExceeded);
     check(stage.commit()==Status::Precondition);
     stage.abort();
     check(root.begin_write(sequence,stage,work)==Status::Ok);
+    check(stage.prepare_collection(1,65,work)==Status::Ok);
     OperationBudget exact_bitmap({10000,10000,64,9});
     check(stage.commit_checked(exact_bitmap)==Status::Ok);
     check(root.item_count({},count,work)==Status::Ok && count==65);
@@ -146,6 +154,7 @@ int main(){
     for(std::int64_t i=65;i>0;--i)
         check(root.insert_map({},MapKey{Kind::Int32,i},{Kind::Int32,i},work)==Status::Ok);
     check(root.begin_write(map,stage,work)==Status::Ok);
+    check(stage.write_map_scalar(1,MapKey{Kind::Int32,std::int64_t{1}},{Kind::Int32,std::int64_t{1}},work)==Status::Ok);
     OperationBudget map_bitmap({10000,10000,64,9});
     check(stage.commit_checked(map_bitmap)==Status::Ok);
     check(root.item_count({},count,work)==Status::Ok && count==65);

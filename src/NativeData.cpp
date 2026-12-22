@@ -1889,6 +1889,7 @@ void NativeData::revoke() noexcept {
         decltype(state_->reservations) no_reservations(state_->reservations.get_allocator());
         state_->reservations.swap(no_reservations);
         state_->active_stage_serial.reset();
+        state_->edited_block.reset();
         state_->edits.reset();
         state_->staged_payload.reset();
         state_->payload.reset();

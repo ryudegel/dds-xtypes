@@ -458,13 +458,26 @@ int main(){
     union_builder.define_node(3,UnionSpec{"Choice",AggregateExt::Mutable,0,{
         {1,"a",0,{{std::int64_t{0},std::int64_t{1}}}},
         {2,"b",1,{{std::int64_t{2}}}},
-        {3,"c",2,{{std::int64_t{3}}}}}});
+        {3,"c",2,{{std::int64_t{3}}}},
+        {4,"d",2,{{std::int64_t{4}}}}}});
     union_builder.define_node(4,StructSpec{"UnionRoot",AggregateExt::Final,{},{{9,"choice",3}}});
     const auto ua=union_builder.freeze();
     auto ub=enough();
     ValueLayout ul,ur;
     check(ValueLayout::compile(TypeRef(ua,3),ub,ul)==Status::Ok);
     check(ValueLayout::compile(TypeRef(ua,4),ub,ur)==Status::Ok);
+    {
+        auto tight=composite_limits;tight.max_live_instances=2;
+        NativeData switching;
+        check(NativeData::create(ul,{},tight,ub,switching)==Status::Ok);
+        for(std::int64_t i=0;i<12;++i){
+            const auto label=3+i%2;
+            check(switching.select_union({},{Kind::Int32,label},ub)==Status::Ok);
+            check(switching.storage_usage(usage)==Status::Ok && usage.live_instances==2);
+            check(switching.read(nested(static_cast<MemberId>(label),7),value,ub)==Status::Ok &&
+                  std::get<std::int64_t>(value.scalar)==0);
+        }
+    }
     const ValueSelector disc{{DiscriminatorSelector{}}};
     check(NativeData::create(ul,{},composite_limits,ub,root)==Status::Ok);
     check(root.item_count({},count,ub)==Status::Ok && count==2);
