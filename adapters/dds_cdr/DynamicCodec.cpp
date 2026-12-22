@@ -249,7 +249,7 @@ Status WirePlan::compile_schema(const SerializationIR& ir,BarePrimitiveProfile p
             }
         }else if(node.kind==Kind::Array || node.kind==Kind::Sequence || node.kind==Kind::Map){
             const auto known=[](const WireCollectionFlags& f){return f.external.has_value() && f.try_construct.has_value();};
-            const auto valid=[](const WireCollectionFlags& f){return f.external==false && f.try_construct==TryConstruct::Discard;};
+            const auto valid=[](const WireCollectionFlags& f){return f.try_construct==TryConstruct::Discard;};
             if(!known(node.element_flags) || (node.kind==Kind::Map && !known(node.key_flags)))
                 return Status::InsufficientInformation;
             if((!schema.has_native_graph_evidence() && !valid(node.element_flags)) ||
