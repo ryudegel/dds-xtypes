@@ -3563,7 +3563,7 @@ Status NativeData::apply_initial_values(PayloadState& payload,const InitialValue
 Status NativeData::init_structure(PayloadState& payload,const InitialValues* initial,
                                  const PayloadState* source,const SampleStorageAllocator<std::byte>& account,
                                  std::size_t limit,OperationBudget& budget,
-                                 bool decode_shape_only) {
+                                 bool decode_shape_only,bool overlay) {
         if(!limit) return Status::LimitExceeded;
         if(!budget.remaining().depth) return Status::BudgetExceeded;
         const auto root=payload.layout.state_->resolved_root;
@@ -3583,12 +3583,20 @@ Status NativeData::init_structure(PayloadState& payload,const InitialValues* ini
             if(count) payload.children.reserve(count);
             const auto status=clone_record(payload,*record_at(payload,1),*record_at(*source,1),budget);
             if(status!=Status::Ok) return status;
+            payload.overlay=overlay;
+            if(overlay){
+                const auto work=budget.charge(count,count,0);if(work!=Status::Ok)return work;
+            }
             for(const auto& old:source->children) {
                 if(!old.alive)continue;
                 payload.next_child=old.identity;
                 std::uint64_t id=0;
                 const auto added=append_record(payload,old.node,old.depth,limit,account,budget,id,old.parent_id);
                 if(added!=Status::Ok) return added;
+                if(overlay){
+                    payload.children.back().origin_slot=static_cast<std::size_t>(&old-source->children.data())+1;
+                    continue;
+                }
                 const auto copied=clone_record(payload,*record_at(payload,id),old,budget);
                 if(copied!=Status::Ok) return copied;
             }
@@ -3753,6 +3761,13 @@ Status NativeData::validate_candidate(const StorageState& control,OperationBudge
             for(std::size_t registry_index=0;registry_index<=total;++registry_index) {
                 const auto id=registry_index?p.children[registry_index-1].identity:std::uint64_t{1};
                 const auto* r=record_at(p,id);if(!r) continue;
+                if(r->origin_slot){
+                    if(!p.overlay || r->origin_slot>control.payload->children.size())return Status::Error;
+                    const auto& original=control.payload->children[r->origin_slot-1];
+                    if(!original.alive || original.identity!=id || original.parent_id!=r->parent_id ||
+                       original.node!=r->node || original.depth!=r->depth)return Status::Error;
+                    r=&original;
+                }
                 if(id!=1) {
                     ++live_count;
                     if(!marked(incoming,registry_index-1)) return Status::Error;
@@ -3878,7 +3893,7 @@ Status NativeData::prepare_payload_candidate(const StorageState& control,Operati
                                 std::optional<std::size_t> replacement_count,
                                 const ValueInput* replacement_leaf,
                                 bool exact_aggregate,
-                                bool* fresh_collection,bool conversion) noexcept {
+                                bool* fresh_collection,bool conversion,bool overlay) noexcept {
         const auto& source=*control.payload;
         const auto* old_block=std::get_if<TypedBlock>(&source.value);
         if(replacement_leaf && (replacement_count || old_block ||
@@ -3936,7 +3951,7 @@ Status NativeData::prepare_payload_candidate(const StorageState& control,Operati
             else if(source.kind==Kind::String16) status=init_text<char16_t>(*next,nullptr,&source,account,budget);
             else if(std::holds_alternative<InstanceRecord>(source.value))
                 status=init_structure(*next,nullptr,fresh_shape?nullptr:&source,account,
-                    control.limits.max_live_instances,budget,fresh_shape && !conversion);
+                    control.limits.max_live_instances,budget,fresh_shape && !conversion,overlay);
             else if(source.kind==Kind::Array || source.kind==Kind::Sequence)
                 status=init_block(*next,&source,account,budget);
             else {

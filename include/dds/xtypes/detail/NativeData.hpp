@@ -324,6 +324,8 @@ private:
         std::uint64_t parent_id=0;
         std::uint64_t identity=1;
         bool alive=true;
+        // Edit-stage only. One-based index into the immutable original registry.
+        std::size_t origin_slot=0;
         AggregateValueSlots aggregate;
         // collection record에는 aggregate 필드가 없으며 동일 owner typed block만 활성화한다.
         std::optional<TypedBlock> block;
@@ -366,6 +368,7 @@ private:
         MemberId next_map_id=0; // monotonic across erase, clear and payload replacement
         std::vector<InstanceRecord,SampleStorageAllocator<InstanceRecord>> children;
         std::size_t live_children=0;
+        bool overlay=false;
     };
     // control은 root 소멸 이후 남을 수 있지만 payload를 보유하지 않는다.
     // 대여/단계/콜백의 실행 경계는 이후에도 동일 authority를 사용한다.
@@ -1142,15 +1145,14 @@ private:
     static Status init_structure(PayloadState& payload,const InitialValues* initial,
                                  const PayloadState* source,const SampleStorageAllocator<std::byte>& account,
                                  std::size_t limit,OperationBudget& budget,
-                                 bool decode_shape_only=false);
+                                 bool decode_shape_only=false,bool overlay=false);
 
     static Status create_scalar(const ValueLayout& layout_value,const ValueInput* initial,
                                 DataAccessLimits limits,OperationBudget& budget,NativeData& out,
                                 const PayloadState* source=nullptr,const InitialValues* aggregate_initial=nullptr,
                                 const SampleStorageAllocator<std::byte>* scratch_owner=nullptr) noexcept;
     // 같은 owner에 비공개 후보를 복제한다. 공개 NativeData clone과 달리 새
-    // storage ID/control/allocator 장부를 만들지 않는다. 현재 전체 후보 방식은
-    // 정확성 우선의 첫 구현이며 affected-container journal 최적화는 후속.
+    // storage ID/control/allocator 장부를 만들지 않는다. Edit overlay는 변경 전까지 자식 저장소를 복제하지 않는다.
     // 발행 후보의 구조 불변조건을 별도 순회한다. 필수 값, union 활성 branch,
     // collection extent 및 child 단일 소유권을 검증한다. scalar 도메인은 write 경로가 검증한다.
     static Status validate_candidate(const StorageState& control,OperationBudget& budget) noexcept;
@@ -1165,7 +1167,7 @@ private:
                                 std::optional<std::size_t> replacement_count={},
                                 const ValueInput* replacement_leaf=nullptr,
                                 bool exact_aggregate=false,
-                                bool* fresh_collection=nullptr,bool conversion=false) noexcept;
+                                bool* fresh_collection=nullptr,bool conversion=false,bool overlay=false) noexcept;
     static Status reserve_root_release(const PayloadState& old,OperationBudget& budget) noexcept;
     /**
      * @brief 미발행 compound sequence 후보의 길이를 바꾼다.
@@ -1497,7 +1499,11 @@ private:
     enum class Phase {Open,Verified,Committed,Aborted};
     Status append_edit(NativeData::SlotChange&& change,OperationBudget& budget) noexcept;
     Status journal_default(std::uint64_t parent,std::size_t slot,bool ensure,OperationBudget& budget) noexcept;
-    Status materialize(OperationBudget& budget) noexcept;
+    const NativeData::PayloadState& view_payload(std::uint64_t instance) const noexcept;
+    Status isolate_tree(std::uint64_t root,OperationBudget& budget) noexcept;
+    Status isolate_path(std::uint64_t base,const ValueSelector& path,OperationBudget& budget,bool clear) noexcept;
+    Status isolate(NativeData::PayloadState& candidate,std::uint64_t instance,OperationBudget& budget) noexcept;
+    Status materialize(OperationBudget& budget,std::uint64_t instance=0) noexcept;
     Status edit_block(std::uint64_t instance,TypedBlock*& out,OperationBudget& budget) noexcept;
     Status publish_edits(NativeData::PayloadState& target,bool apply) noexcept;
     bool authority() const noexcept;

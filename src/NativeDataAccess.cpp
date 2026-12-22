@@ -750,14 +750,14 @@ StagedWrite::~StagedWrite() noexcept {abort();}
 Status StagedWrite::write_bitmask_flag(std::uint64_t instance,const ValueSelector& path,std::uint32_t position,
                               bool enabled,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=isolate_path(instance,path,budget,false);ready!=Status::Ok)return ready;
         return NativeData::set_mask_flag(*control_->staged_payload,instance,path,position,enabled,budget);
     }
 
 Status StagedWrite::write_bitfield(std::uint64_t instance,std::uint32_t position,const ValueInput& input,
                           OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
         return NativeData::write_bitfield_at(*control_->staged_payload,instance,position,input,budget);
     }
 
@@ -779,6 +779,10 @@ Status StagedWrite::root_instance(std::uint64_t& out) const noexcept {
 Status StagedWrite::write_slot(std::uint64_t instance,LayoutAddress address,const ValueInput& input,
                       OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
+        if(!control_->edits){
+            const auto ready=isolate(*control_->staged_payload,instance,budget);
+            if(ready!=Status::Ok)return ready;
+        }
         auto& p=control_->edits?*control_->payload:*control_->staged_payload;
         auto* record=NativeData::record_at(p,instance);
         if(!record) return Status::NotFound;
@@ -865,7 +869,7 @@ Status StagedWrite::apply(const WriteIntent& intent,const ValueInput& input,Oper
             }
             if(checked!=Status::Precondition || control_->edits->empty())return checked;
         }
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=isolate_path(1,intent.selector,budget,false);ready!=Status::Ok)return ready;
         const auto checked=NativeData::validate_intent(*control_,*control_->staged_payload,intent,budget,slot);
         if(checked!=Status::Ok) return checked;
         if(intent.kind==WriteIntentKind::UnionSelect)
@@ -876,7 +880,7 @@ Status StagedWrite::apply(const WriteIntent& intent,const ValueInput& input,Oper
 Status StagedWrite::write_union_branch(std::uint64_t instance,MemberId member,const ValueInput& discriminator,
                               const ValueInput& input,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
         const auto status=NativeData::write_union_candidate(*control_->staged_payload,instance,member,
             discriminator,input,control_->limits.max_live_instances,control_->account,budget);
         if(status!=Status::Ok) control_->stage_poisoned=true;
@@ -885,7 +889,7 @@ Status StagedWrite::write_union_branch(std::uint64_t instance,MemberId member,co
 
 Status StagedWrite::default_discriminator(std::uint64_t instance,ValueInput& out,OperationBudget& budget) const noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
-        const auto& p=control_->edits?*control_->payload:*control_->staged_payload;
+        const auto& p=view_payload(instance);
         const auto* record=NativeData::record_at(p,instance);
         if(!record || !record->choice)return Status::Unsupported;
         const auto& choice=*record->choice;
@@ -903,7 +907,7 @@ Status StagedWrite::default_discriminator(std::uint64_t instance,ValueInput& out
 Status StagedWrite::projected_union_member(std::uint64_t instance,const ValueInput& input,
                                   std::optional<MemberId>& out,OperationBudget& budget) const noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
-        const auto& p=control_->edits?*control_->payload:*control_->staged_payload;
+        const auto& p=view_payload(instance);
         const auto* record=NativeData::record_at(p,instance);
         if(!record || !record->choice)return Status::Unsupported;
         FixedScalarValue value;
@@ -920,7 +924,7 @@ Status StagedWrite::projected_union_member(std::uint64_t instance,const ValueInp
 
 Status StagedWrite::select_union(std::uint64_t instance,const ValueInput& input,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
         const auto status=NativeData::select_union_candidate(*control_->staged_payload,instance,&input,
             control_->limits.max_live_instances,control_->account,budget,false,true);
         if(status!=Status::Ok) control_->stage_poisoned=true;
@@ -930,7 +934,7 @@ Status StagedWrite::select_union(std::uint64_t instance,const ValueInput& input,
 Status StagedWrite::write_union_scalar(std::uint64_t instance,LayoutAddress address,const ValueInput& input,
                               OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        const auto* record=NativeData::record_at(control_->edits?*control_->payload:*control_->staged_payload,instance);
+        const auto* record=NativeData::record_at(view_payload(instance),instance);
         if(!record || !record->choice) return Status::Unsupported;
         return write_slot(instance,address,input,budget);
     }
@@ -938,7 +942,7 @@ Status StagedWrite::write_union_scalar(std::uint64_t instance,LayoutAddress addr
 Status StagedWrite::prepare_child(std::uint64_t parent,LayoutAddress address,std::uint64_t& out,
                          OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        auto& p=control_->edits?*control_->payload:*control_->staged_payload;
+        auto& p=view_payload(parent);
         auto* record=NativeData::record_at(p,parent);
         if(!record) return Status::NotFound;
         if(!NativeData::matches_slot(p,*record,address)) return Status::InvalidArgument;
@@ -947,7 +951,7 @@ Status StagedWrite::prepare_child(std::uint64_t parent,LayoutAddress address,std
         if(record->choice && record->choice->active!=address.slot) return Status::NotFound;
         auto& field=record->aggregate.fields[address.slot];
         if(!field.value) {
-            if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+            if(const auto ready=materialize(budget,parent);ready!=Status::Ok)return ready;
             const auto status=NativeData::create_optional_child(*control_->staged_payload,parent,address.slot,
                 control_->limits.max_live_instances,control_->account,budget,out);
             if(status!=Status::Ok) control_->stage_poisoned=true;
@@ -995,7 +999,7 @@ Status StagedWrite::ensure_optional(std::uint64_t parent,LayoutAddress address,O
             const auto st=journal_default(parent,address.slot,true,budget);
             if(st!=Status::Unsupported)return st;
         }
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,parent);ready!=Status::Ok)return ready;
         auto& payload=*control_->staged_payload;
         const auto* record=NativeData::record_at(payload,parent);
         if(!record) return Status::NotFound;
@@ -1008,7 +1012,7 @@ Status StagedWrite::ensure_optional(std::uint64_t parent,LayoutAddress address,O
 
 Status StagedWrite::clear(ClearMode mode,const ValueSelector& selector,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit) return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=isolate_path(1,selector,budget,true);ready!=Status::Ok)return ready;
         const auto status=NativeData::clear_candidate(*control_->staged_payload,1,mode,selector,
             control_->limits.max_live_instances,control_->account,budget);
         if(status!=Status::Ok) control_->stage_poisoned=true;
@@ -1029,7 +1033,7 @@ Status StagedWrite::clear_member_value(std::uint64_t parent,MemberId member,Oper
                 return st;
             }
         }
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,parent);ready!=Status::Ok)return ready;
         try {
             auto& payload=*control_->staged_payload;
             auto* record=NativeData::record_at(payload,parent);
@@ -1047,7 +1051,8 @@ Status StagedWrite::clear_member_value(std::uint64_t parent,MemberId member,Oper
                 const auto* next=NativeData::record_at(payload,child->id);
                 if(!next || child->id<=parent || next->parent_id!=parent || next->node!=field.resolved_node)
                     status=Status::Error;
-                else status=NativeData::clear_tree(payload,child->id,false,control_->limits.max_live_instances,
+                else if((status=isolate_tree(child->id,budget))==Status::Ok)
+                    status=NativeData::clear_tree(payload,child->id,false,control_->limits.max_live_instances,
                     control_->account,budget,true);
             }else status=NativeData::initialize_field_default(payload,*record,slot,budget);
             if(status!=Status::Ok)control_->stage_poisoned=true;
@@ -1069,7 +1074,7 @@ Status StagedWrite::clear_optional(std::uint64_t parent,LayoutAddress address,Op
             const auto st=journal_default(parent,address.slot,false,budget);
             if(st!=Status::Unsupported)return st;
         }
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,parent);ready!=Status::Ok)return ready;
         auto& p=*control_->staged_payload;
         auto* record=NativeData::record_at(p,parent);
         if(!record) return Status::NotFound;
@@ -1088,7 +1093,7 @@ Status StagedWrite::clear_structure_child(std::uint64_t parent,LayoutAddress add
 
 Status StagedWrite::prepare_collection(std::uint64_t instance,std::size_t count,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
         auto& payload=*control_->staged_payload;
         if(auto* block=NativeData::block_at(payload,instance)) {
             if(fresh_collection_) return block->prepare_decode_extent(count,budget);
@@ -1117,7 +1122,7 @@ Status StagedWrite::prepare_collection(std::uint64_t instance,std::size_t count,
 Status StagedWrite::prepare_map_entry(std::uint64_t instance,const MapKey& key,std::uint64_t& out,
                              OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
         const auto status=NativeData::prepare_map_child(*control_->staged_payload,instance,key,
             control_->limits.max_live_instances,control_->account,budget,out);
         if(status!=Status::Ok) control_->stage_poisoned=true;
@@ -1127,14 +1132,14 @@ Status StagedWrite::prepare_map_entry(std::uint64_t instance,const MapKey& key,s
 Status StagedWrite::write_map_scalar(std::uint64_t instance,const MapKey& key,const ValueInput& input,
                             OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
         return NativeData::write_map_value(*control_->staged_payload,instance,key,input,budget,true);
     }
 
 Status StagedWrite::collection_child(std::uint64_t instance,std::size_t index,std::uint64_t& out,
                             OperationBudget& budget) const noexcept {
         if(!open()) return Status::Precondition;
-        return NativeData::lookup_collection_child(control_->edits?*control_->payload:*control_->staged_payload,instance,index,out,budget);
+        return NativeData::lookup_collection_child(view_payload(instance),instance,index,out,budget);
     }
 
 // Isolate one typed collection without cloning unrelated siblings. Promotion
@@ -1157,8 +1162,9 @@ Status StagedWrite::edit_block(std::uint64_t instance,TypedBlock*& out,Operation
                  catch(const std::length_error&){return Status::LimitExceeded;}
                  catch(...){return Status::Error;}
             }
-            if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+            if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
         }
+        if(const auto ready=isolate(*control_->staged_payload,instance,budget);ready!=Status::Ok)return ready;
         out=NativeData::block_at(*control_->staged_payload,instance);
         return Status::Ok;
     }
@@ -1184,7 +1190,7 @@ Status StagedWrite::write_collection_block(std::uint64_t instance,BulkRequest re
 Status StagedWrite::fill_collection_block(std::uint64_t instance,BulkRequest request,void* context,
                                  FillBlockFn fill,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
         if(!fill) return Status::InvalidArgument;
         auto control=control_;
         auto candidate=control->staged_payload;
@@ -1241,12 +1247,118 @@ Status StagedWrite::publish_edits(NativeData::PayloadState& target,bool apply) n
         return Status::Ok;
     }
 
-Status StagedWrite::materialize(OperationBudget& budget) noexcept {
-        if(!control_->edits)return Status::Ok;
+const NativeData::PayloadState& StagedWrite::view_payload(std::uint64_t instance) const noexcept {
+        if(control_->edits)return *control_->payload;
+        const auto& next=*control_->staged_payload;
+        const auto* record=NativeData::record_at(next,instance);
+        return record && record->origin_slot?*control_->payload:next;
+    }
+
+// The source registry is immutable while the stage owns write authority.
+// A failed clone leaves the placeholder intact and can be retried or aborted.
+Status StagedWrite::isolate(NativeData::PayloadState& next,std::uint64_t instance,OperationBudget& budget) noexcept {
+        if(!next.overlay)return Status::Ok;
+        using Record=NativeData::InstanceRecord;
+        const auto copy=[&](Record& slot)->Status {
+            if(!slot.alive || !slot.origin_slot)return Status::Ok;
+            const auto& source=control_->payload->children;
+            if(slot.origin_slot>source.size())return Status::Error;
+            const auto& old=source[slot.origin_slot-1];
+            if(!old.alive || old.identity!=slot.identity || old.parent_id!=slot.parent_id ||
+               old.depth!=slot.depth || old.node!=slot.node)return Status::Error;
+            Record replacement(control_->account,old.node,old.depth);
+            replacement.parent_id=old.parent_id;replacement.identity=old.identity;
+            const auto st=NativeData::clone_record(next,replacement,old,budget);
+            if(st!=Status::Ok)return st;
+            static_assert(std::is_nothrow_move_constructible_v<Record>);
+            slot.~Record();
+            ::new(static_cast<void*>(&slot)) Record(std::move(replacement));
+            return Status::Ok;
+        };
+        try {
+            if(instance){
+                auto* slot=NativeData::record_at(next,instance);
+                return slot?copy(*slot):Status::Ok;
+            }
+            const auto work=budget.charge(next.children.size(),0,0);if(work!=Status::Ok)return work;
+            for(auto& slot:next.children){
+                const auto st=copy(slot);if(st!=Status::Ok)return st;
+            }
+            next.overlay=false;
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
+    }
+
+Status StagedWrite::isolate_tree(std::uint64_t root,OperationBudget& budget) noexcept {
+        auto& next=*control_->staged_payload;
+        if(!next.overlay)return Status::Ok;
+        if(root==1)return isolate(next,0,budget);
+        auto st=budget.charge(next.children.size(),0,0);if(st!=Status::Ok)return st;
+        for(const auto& slot:next.children){
+            if(!slot.alive || !slot.origin_slot || slot.identity<root)continue;
+            auto cursor=slot.identity;
+            while(cursor>root){
+                st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                const auto* current=NativeData::record_at(next,cursor);
+                if(!current || !current->parent_id || current->parent_id>=cursor)return Status::Error;
+                cursor=current->parent_id;
+            }
+            if(cursor==root){
+                st=isolate(next,slot.identity,budget);if(st!=Status::Ok)return st;
+            }
+        }
+        return Status::Ok;
+    }
+
+Status StagedWrite::isolate_path(std::uint64_t base,const ValueSelector& path,OperationBudget& budget,bool clear) noexcept {
+        auto st=materialize(budget,base);if(st!=Status::Ok)return st;
+        auto& next=*control_->staged_payload;
+        if(!next.overlay)return Status::Ok;
+        if(path.path.empty())return clear?isolate_tree(base,budget):Status::Ok;
+        if(path.path.size()>budget.remaining().depth)return Status::BudgetExceeded;
+        auto id=base;
+        for(std::size_t i=1;i<path.path.size();++i){
+            std::uint32_t declared=0;
+            std::uint64_t child=0;
+            st=NativeData::follow_child(next,id,path.path[i-1],child,declared,budget);
+            id=child;
+            if(st!=Status::Ok)return st;
+            st=isolate(next,id,budget);if(st!=Status::Ok)return st;
+        }
+        if(!clear)return Status::Ok;
+        const auto* record=NativeData::record_at(next,id);
+        if(!record)return Status::Ok;
+        const auto& last=path.path.back();
+        if(const auto* member=std::get_if<MemberSelector>(&last)){
+            if(record->map || record->elements || record->bits || record->text || record->block)return Status::Ok;
+            std::size_t slot=0;
+            st=NativeData::find_slot(next,*record,member->id,slot,budget);if(st!=Status::Ok)return st;
+            if(NativeData::record_slots(next,*record)[slot].optional)return Status::Ok;
+            const auto& field=record->aggregate.fields[slot];
+            if(field.value)if(const auto* child=std::get_if<NativeData::ChildInstance>(&*field.value))
+                return isolate_tree(child->id,budget);
+        }else if(const auto* index=std::get_if<IndexSelector>(&last)){
+            if(record->elements && binding_kind(NativeData::node_spec(next,record->node))==Kind::Array &&
+               index->index<record->elements->size())return isolate_tree((*record->elements)[index->index],budget);
+        }
+        return Status::Ok;
+    }
+
+Status StagedWrite::materialize(OperationBudget& budget,std::uint64_t instance) noexcept {
+        if(!control_->edits)return isolate(*control_->staged_payload,instance,budget);
         auto status=budget.charge(control_->edits->size(),0,0);if(status!=Status::Ok)return status;
         std::shared_ptr<NativeData::PayloadState> next;
-        status=NativeData::prepare_payload_candidate(*control_,budget,next);
+        status=NativeData::prepare_payload_candidate(*control_,budget,next,{},nullptr,false,nullptr,false,instance!=0);
         if(status!=Status::Ok)return status;
+        for(const auto& edit:*control_->edits){
+            status=isolate(*next,edit.instance,budget);if(status!=Status::Ok)return status;
+        }
+        if(control_->edited_block){
+            status=isolate(*next,control_->edited_instance,budget);if(status!=Status::Ok)return status;
+        }
+        status=isolate(*next,instance,budget);if(status!=Status::Ok)return status;
         status=publish_edits(*next,true);if(status!=Status::Ok)return status;
         control_->staged_payload=std::move(next);
         return Status::Ok;
@@ -1279,6 +1391,27 @@ Status StagedWrite::commit() noexcept {
             control_->stage_poisoned=true;
             return Status::Error;
         }
+        auto& next=*control_->staged_payload;
+        if(next.overlay){
+            auto& old=control_->payload->children;
+            for(const auto& slot:next.children){
+                if(!slot.alive || !slot.origin_slot)continue;
+                if(slot.origin_slot>old.size() || !old[slot.origin_slot-1].alive ||
+                   old[slot.origin_slot-1].identity!=slot.identity){
+                    control_->stage_poisoned=true;return Status::Error;
+                }
+            }
+            // All fallible work precedes ownership transfer. No allocations or callbacks.
+            using Record=NativeData::InstanceRecord;
+            static_assert(std::is_nothrow_move_constructible_v<Record>);
+            for(auto& slot:next.children){
+                if(!slot.alive || !slot.origin_slot)continue;
+                auto& source=old[slot.origin_slot-1];
+                slot.~Record();
+                ::new(static_cast<void*>(&slot)) Record(std::move(source));
+            }
+            next.overlay=false;
+        }
         control_->child_floor=control_->staged_payload->next_child;
         control_->payload.swap(control_->staged_payload);
         ++control_->revision;
@@ -1309,7 +1442,8 @@ void StagedWrite::abort() noexcept {
 
 Status StagedWrite::reset_subtree_for_conversion(std::uint64_t instance,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
+        if(const auto ready=isolate_tree(instance,budget);ready!=Status::Ok)return ready;
         Status status=Status::Error;
         try {
             status=NativeData::clear_tree(*control_->staged_payload,instance,false,
@@ -1323,7 +1457,7 @@ Status StagedWrite::reset_subtree_for_conversion(std::uint64_t instance,Operatio
 
 Status StagedWrite::reset_map_for_conversion(std::uint64_t instance,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
         const auto status=NativeData::clear_map(*control_->staged_payload,instance,budget);
         if(status!=Status::Ok)control_->stage_poisoned=true;
         return status;
@@ -1331,7 +1465,7 @@ Status StagedWrite::reset_map_for_conversion(std::uint64_t instance,OperationBud
 
 Status StagedWrite::reset_text_element(std::uint64_t instance,std::size_t index,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
         auto& payload=*control_->staged_payload;
         auto* record=NativeData::record_at(payload,instance);
         if(!record || !record->text)return Status::InvalidArgument;
@@ -1344,7 +1478,7 @@ Status StagedWrite::reset_text_element(std::uint64_t instance,std::size_t index,
 Status StagedWrite::reset_collection_element_for_conversion(std::uint64_t instance,std::size_t index,
                               OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
         auto& payload=*control_->staged_payload;
         auto* block=NativeData::block_at(payload,instance);
         Status status=Status::Ok;
@@ -1363,7 +1497,7 @@ Status StagedWrite::reset_collection_element_for_conversion(std::uint64_t instan
 Status StagedWrite::insert_default_map_value_for_conversion(std::uint64_t instance,const MapKey& key,
                               OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
-        if(const auto ready=materialize(budget);ready!=Status::Ok)return ready;
+        if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
         const auto status=NativeData::write_map_scalar_candidate(*control_->staged_payload,instance,key,
             nullptr,budget,true,true);
         if(status!=Status::Ok)control_->stage_poisoned=true;
@@ -1410,7 +1544,7 @@ Status StagedWrite::inspect_structure_child(std::uint64_t parent,LayoutAddress a
                                    bool require_optional,OperationBudget& budget,
                                    std::optional<std::uint64_t>& out) noexcept {
         if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
-        const auto& payload=control_->edits?*control_->payload:*control_->staged_payload;
+        const auto& payload=view_payload(parent);
         const auto* record=NativeData::record_at(payload,parent);
         if(!record)return Status::NotFound;
         if(!NativeData::matches_slot(payload,*record,address) ||

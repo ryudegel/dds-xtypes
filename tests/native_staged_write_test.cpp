@@ -81,6 +81,36 @@ int main(){
     check(stage.commit()==Status::Precondition);
     stage.abort();
     check(root.read({},value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==21);
+    // A structural edit must not duplicate a large untouched sibling.
+    {
+        TypeArenaBuilder graph({{3,5},10000});
+        for(int i=0;i<3;++i)graph.reserve_node();
+        graph.define_node(0,PrimitiveSpec{Kind::Int32});
+        graph.define_node(1,SequenceSpec{0,0});
+        graph.define_node(2,StructSpec{"Pair",AggregateExt::Final,{},{{1,"large",1},{2,"small",1}}});
+        auto work=enough();
+        ValueLayout pair;NativeData data;
+        check(ValueLayout::compile(TypeRef(graph.freeze(),2),work,pair)==Status::Ok);
+        check(NativeData::create(pair,{},DataAccessLimits{3,0,0,1024*1024},work,data)==Status::Ok);
+        const ValueSelector large_path{{MemberSelector{1}}},small_path{{MemberSelector{2}}};
+        const ValueSelector first{{MemberSelector{1},IndexSelector{0}}};
+        check(data.resize(large_path,16384,work)==Status::Ok);
+        check(data.write(first,{Kind::Int32,std::int64_t{17}},work)==Status::Ok);
+        LayoutAddress address{};check(pair.resolve_declared(2,address)==Status::Ok);
+        for(bool publish:{false,true}){
+            OperationBudget edit({10000,10000,64,32768});
+            check(data.begin_write(pair,stage,edit)==Status::Ok);
+            std::uint64_t child=0;
+            check(stage.prepare_child(1,address,child,edit)==Status::Ok);
+            check(stage.prepare_collection(child,2,edit)==Status::Ok);
+            check(stage.write_collection_value(child,1,{Kind::Int32,std::int64_t{5}},edit)==Status::Ok);
+            check(stage.verify(edit)==Status::Ok);
+            if(publish){FailAllocation fail(0);check(stage.commit()==Status::Ok);}
+            else stage.abort();
+            check(data.item_count(small_path,count,work)==Status::Ok && count==(publish?2u:0u));
+            check(data.read(first,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==17);
+        }
+    }
     // 65개 compound incoming edge / map ordinal은 각각 9 bytes로 검증한다.
     TypeArenaBuilder large({{4,8},10000});
     for(NodeId i=0;i<4;++i) large.reserve_node();
