@@ -635,15 +635,18 @@ int main() {
             auto attempt=enough();
             StagedWrite candidate;
             Status status;
-            { FailAllocation fail(index); status=sample.begin_write(sequence_layout,candidate,attempt); }
-            if(status==Status::Ok) candidate.abort();
-            else check(status==Status::NoMemory);
+            check(sample.begin_write(sequence_layout,candidate,attempt)==Status::Ok);
+            { FailAllocation fail(index);
+              status=candidate.write_collection_value(1,0,{Kind::Int32,std::int64_t{23}},attempt); }
+            candidate.abort();
+            check(status==Status::Ok || status==Status::NoMemory);
             unchanged();
             return status==Status::NoMemory;
         });
         check(stage_failures>0);
         StagedWrite candidate;
         check(sample.begin_write(sequence_layout,candidate,sb)==Status::Ok);
+        check(candidate.write_collection_value(1,0,{Kind::Int32,std::int64_t{23}},sb)==Status::Ok);
         DataStorageUsage during{};
         check(sample.storage_usage(during)==Status::Ok &&
             during.charged_bytes>stable_usage.charged_bytes &&

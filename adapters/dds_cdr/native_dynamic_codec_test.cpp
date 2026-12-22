@@ -19,6 +19,43 @@ constexpr DataAccessLimits cap{1,0,0,4*1024*1024};
 ValueSelector at(std::uint64_t i){return ValueSelector{{IndexSelector{i}}};}
 }
 int main(){
+    // The writer layout owns the tail. Reader policy applies only after
+    // successful exact decoding, including validation of the omitted field.
+    for(auto ext:{AggregateExt::Appendable,AggregateExt::Mutable}){
+        auto work=enough();
+        TypeArenaBuilder wb({{3,4},10000}),rb({{2,4},10000});
+        for(unsigned i=0;i<3;++i)wb.reserve_node();
+        for(unsigned i=0;i<2;++i)rb.reserve_node();
+        wb.define_node(0,StringSpec{Kind::String8,16});
+        wb.define_node(1,PrimitiveSpec{Kind::Int32});
+        wb.define_node(2,StructSpec{"Packet",ext,{},{
+            {1,"text",0,false,false,false,true},{2,"tail",1}}});
+        rb.define_node(0,StringSpec{Kind::String8,3});
+        rb.define_node(1,StructSpec{"Packet",ext,{},{
+            {1,"text",0,false,false,false,false,TryConstruct::Trim}}});
+        ValueLayout writer,reader;
+        check(ValueLayout::compile(TypeRef(wb.freeze(),2),work,writer)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(rb.freeze(),1),work,reader)==Status::Ok);
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,1024,32,dds::cdr::CdrVersion::XCDR2};
+        const DynamicSupportOptions options{profile,profile,cap,true};
+        DynamicTypeSupport tx;
+        check(DynamicTypeSupport::create(writer,options,work,tx)==Status::Ok);
+        DynamicTypeSupport::ReceivePlan rx;
+        check(DynamicTypeSupport::ReceivePlan::bind(writer,reader,options,work,rx)==Status::Ok);
+        NativeData src,dst;
+        check(tx.create_sample(work,src)==Status::Ok);
+        check(NativeData::create(reader,{},cap,work,dst)==Status::Ok);
+        const ValueSelector text_path{{MemberSelector{1}}};
+        check(src.write(text_path,{Kind::String8,std::string("abcdef")},work)==Status::Ok);
+        check(dst.write(text_path,{Kind::String8,std::string("old")},work)==Status::Ok);
+        std::vector<std::uint8_t> bytes;
+        check(tx.serialize(src,work,bytes)==Status::Ok && !bytes.empty());
+        ValueInput value{};
+        check(rx.decode_exact({bytes.data(),bytes.size()-1},dst,work)!=Status::Ok);
+        check(dst.read(text_path,value,work)==Status::Ok && std::get<std::string>(value.scalar)=="old");
+        check(rx.decode_exact({bytes.data(),bytes.size()},dst,work)==Status::Ok);
+        check(dst.read(text_path,value,work)==Status::Ok && std::get<std::string>(value.scalar)=="abc");
+    }
     {
         auto budget=enough();
         const StaticScalarProfile profile{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::LITTLE,64};

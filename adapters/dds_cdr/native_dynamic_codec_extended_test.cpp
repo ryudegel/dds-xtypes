@@ -145,12 +145,12 @@ int main(){
                   semantic.ir().same_snapshot(saved));
         }
     }
-    // Array extent는 native/schema에서 동일한 선언 count로 조회한다.
-    {
+    // Array extent and wire plan are independent of known storage flags.
+    for(bool external:{false,true}){
         auto work=enough();
         std::vector<WireSchemaNode> nodes(2);
         nodes[0].kind=Kind::Array;nodes[0].element=1;nodes[0].dimensions={2,3};
-        nodes[0].element_flags={false,TryConstruct::Discard};nodes[1].kind=Kind::Int32;
+        nodes[0].element_flags={external,TryConstruct::Discard};nodes[1].kind=Kind::Int32;
         WireSchema schema;SerializationIR ir;WirePlan semantic;
         check(WireSchema::validate_graph(nodes,0,work,schema)==Status::Ok);
         check(SerializationIR::lower_full_sample(schema,work,ir)==Status::Ok);
