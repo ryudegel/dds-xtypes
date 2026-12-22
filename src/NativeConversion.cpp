@@ -47,8 +47,14 @@ Status apply_reader_policy(const NativeConversionPlan::Step& step,ValueInput& va
 using Step=NativeConversionPlan::Step;
 using Action=NativeConversionPlan::Action;
 
+bool compound_action(Action action) noexcept {
+    return action==Action::Structure || action==Action::Collection ||
+           action==Action::Union || action==Action::Bitset;
+}
+
 Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
-                    const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget);
+                    const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget,
+                    bool union_branch=false);
 
 Status copy_union(const Step& step,std::uint64_t from,std::uint64_t to,
                   const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget) {
@@ -60,7 +66,11 @@ Status copy_union(const Step& step,std::uint64_t from,std::uint64_t to,
     for(const auto& branch:step.children){
         st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
         if(branch.member!=active)continue;
-        if(!branch.source)return Status::Error;
+        if(!branch.source || !branch.target)return Status::Error;
+        if(compound_action(branch.action)){
+            st=stage.select_union(to,disc,budget);if(st!=Status::Ok)return st;
+            return execute_step(branch,from,to,read,stage,budget,true);
+        }
         ValueInput value{};
         st=read.read_union_scalar(from,*branch.source,value,budget);if(st!=Status::Ok)return st;
         if(value.kind!=branch.kind)return Status::Error;
@@ -83,7 +93,7 @@ Status copy_collection(const Step& step,std::uint64_t from,std::uint64_t to,
     const auto& element=step.children.back();
     for(std::size_t i=0;i<count;++i){
         MapKey key{};
-        if(element.action==Action::Structure){
+        if(compound_action(element.action)){
             std::uint64_t src=0,dst=0;
             st=map?read.map_entry(from,i,key,src,budget):read.collection_child(from,i,src,budget);
             if(st!=Status::Ok)return st;
@@ -109,9 +119,18 @@ Status copy_collection(const Step& step,std::uint64_t from,std::uint64_t to,
 }
 
 Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
-                    const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget) {
+                    const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget,
+                    bool union_branch) {
     auto restore=[&]()->Status {
-        if(!step.member || step.key)return Status::Unsupported;
+        if(step.key)return Status::Unsupported;
+        if(!step.member){
+            // 중첩 collection 원소의 USE_DEFAULT는 원소를 삭제하는 PSM clear가 아니다.
+            // reader의 sequence/map 인스턴스를 유지하며 빈 선언 기본값으로 되돌린다.
+            if(step.target)return Status::Error;
+            if(step.kind==Kind::Sequence)return stage.prepare_collection(to,0,budget);
+            if(step.kind==Kind::Map)return stage.reset_map_for_conversion(to,budget);
+            return Status::Unsupported;
+        }
         if(step.optional && step.target)return stage.clear_optional(to,*step.target,budget);
         return stage.clear_member_value(to,*step.member,budget);
     };
@@ -160,7 +179,7 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
         }
     }
     if(step.target){
-        st=step.action==Action::Structure?
+        st=step.action==Action::Structure && !union_branch?
             stage.prepare_structure_child(to,*step.target,step.target_node,dst,budget,step.optional):
             stage.prepare_child(to,*step.target,dst,budget);
         if(st!=Status::Ok)return st;
@@ -263,12 +282,22 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
         }
         return Status::Ok;
     }
-    const auto leaf=[&](std::uint32_t a,std::uint32_t b,TryConstruct policy,bool fit)->Status {
+    const auto child_step=[&](std::uint32_t a,std::uint32_t b,TryConstruct policy,
+                                  bool fit,bool allow_compound)->Status {
         auto st=resolve(to,a,budget);if(st!=Status::Ok)return st;
         st=resolve(from,b,budget);if(st!=Status::Ok)return st;
         const auto& x=(*to.nodes())[a];const auto& y=(*from.nodes())[b];
         auto next=step(x,{},std::nullopt,std::nullopt,policy,false);
-        st=leaf_step(x,y,next,budget,fit);if(st!=Status::Ok)return st;
+        if(x.kind!=y.kind)return Status::Unsupported;
+        if(!wire_leaf_kind(x.kind) && x.kind!=Kind::Enum && x.kind!=Kind::Bitmask){
+            if(!allow_compound)return Status::Unsupported;
+            next.target_node=a;next.source_node=b;
+            if(x.kind==Kind::Structure){
+                next.action=Action::Structure;
+                st=structure_steps(target,source,to,from,a,b,level+1,writer_receive,budget,next.children);
+            }else st=compound_step(target,source,to,from,next,level+1,writer_receive,budget);
+        }else st=leaf_step(x,y,next,budget,fit);
+        if(st!=Status::Ok)return st;
         item.children.push_back(std::move(next));return Status::Ok;
     };
     if(r.kind==Kind::Union){
@@ -296,9 +325,10 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
             st=budget.charge(x.labels.size(),0,0);if(st!=Status::Ok)return st;
             if(x.labels!=y.labels || x.default_branch!=y.default_branch || x.reachable!=y.reachable)
                 return Status::Unsupported;
-            st=leaf(x.child,y.child,x.try_construct,false);if(st!=Status::Ok)return st;
+            st=child_step(x.child,y.child,x.try_construct,false,true);if(st!=Status::Ok)return st;
             auto& branch=item.children.back();branch.member=x.id;
             branch.source=LayoutAddress{source.identity(),item.source_node,static_cast<std::uint32_t>(j)};
+            branch.target=LayoutAddress{target.identity(),item.target_node,static_cast<std::uint32_t>(i)};
         }
         return Status::Ok;
     }
@@ -309,21 +339,15 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
     item.action=Action::Collection;item.children.reserve(count);
     if(r.kind==Kind::Map){
         if(!r.key || !w.key)return Status::Unsupported;
-        st=leaf(*r.key,*w.key,TryConstruct::Discard,true);if(st!=Status::Ok)return st;
+        st=child_step(*r.key,*w.key,TryConstruct::Discard,true,false);if(st!=Status::Ok)return st;
     }
     auto a=*r.element,b=*w.element;
     st=resolve(to,a,budget);if(st!=Status::Ok)return st;
     st=resolve(from,b,budget);if(st!=Status::Ok)return st;
     const auto& x=(*to.nodes())[a];const auto& y=(*from.nodes())[b];
-    if(x.kind==Kind::Structure && y.kind==Kind::Structure){
-        auto child=step(x,{},std::nullopt,std::nullopt,*r.element_flags.try_construct,false);
-        child.action=Action::Structure;child.target_node=a;child.source_node=b;
-        st=structure_steps(target,source,to,from,a,b,level+1,writer_receive,budget,child.children);
-        if(st!=Status::Ok)return st;
-        item.children.push_back(std::move(child));return Status::Ok;
-    }
-    return leaf(a,b,*r.element_flags.try_construct,
-                (r.kind==Kind::Map || x.kind==Kind::Enum) && *r.element_flags.try_construct==TryConstruct::UseDefault);
+    if(x.kind!=y.kind)return Status::Unsupported;
+    return child_step(a,b,*r.element_flags.try_construct,
+                (r.kind==Kind::Map || x.kind==Kind::Enum) && *r.element_flags.try_construct==TryConstruct::UseDefault,true);
 }
 
 Status NativeConversionPlan::structure_steps(const ValueLayout& target,const ValueLayout& source,

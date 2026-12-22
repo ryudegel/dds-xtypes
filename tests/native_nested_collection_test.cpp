@@ -1,4 +1,5 @@
 #include <dds/xtypes/detail/NativeData.hpp>
+#include <dds/xtypes/detail/NativeConversion.hpp>
 #include "allocation_failure_fixture.hpp"
 #include <array>
 #include <cstring>
@@ -509,6 +510,49 @@ int main(){
     check(NativeData::create(ul,{{disc,{Kind::Int32,std::int64_t{2}}},
         {member(1),{Kind::Int32,std::int64_t{7}}}},composite_limits,ub,root)==Status::NotFound);
     check(root.read(nested_branch,value,ub)==Status::Ok && std::get<std::int64_t>(value.scalar)==77);
+
+    // B08/B09: sequence -> mutable union -> sequence, 별도 layout, branch 전환 및 원자적 발행.
+    {
+        auto work=enough();
+        TypeArenaBuilder b({{11,12},10000});
+        for(unsigned i=0;i<4;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,SequenceSpec{0,4});
+        b.define_node(2,UnionSpec{"Payload",AggregateExt::Mutable,0,{
+            {1,"number",0,{{std::int64_t{0}}}},
+            {2,"values",1,{{std::int64_t{1}}}}}});
+        b.define_node(3,SequenceSpec{2,4});
+        const auto arena=b.freeze();
+        ValueLayout writer,reader;
+        check(ValueLayout::compile(TypeRef(arena,3),work,writer)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(arena,3),work,reader)==Status::Ok);
+        NativeData from,to;
+        check(NativeData::create(writer,{},composite_limits,work,from)==Status::Ok);
+        check(NativeData::create(reader,{},composite_limits,work,to)==Status::Ok);
+        const ValueSelector u0{{IndexSelector{0}}},u1{{IndexSelector{1}}};
+        const ValueSelector values{{IndexSelector{0},MemberSelector{2}}};
+        const ValueSelector first_value{{IndexSelector{0},MemberSelector{2},IndexSelector{0}}};
+        check(from.resize({},2,work)==Status::Ok);
+        check(from.select_union(u0,{Kind::Int32,std::int64_t{1}},work)==Status::Ok);
+        check(from.resize(values,2,work)==Status::Ok);
+        check(from.write(first_value,{Kind::Int32,std::int64_t{42}},work)==Status::Ok);
+        check(from.select_union(u1,{Kind::Int32,std::int64_t{8}},work)==Status::Ok);
+        check(to.resize({},1,work)==Status::Ok);
+        NativeConversionPlan plan;
+        check(NativeConversionPlan::make(reader,writer,work,plan)==Status::Ok);
+        check(NativeConversion::execute(plan,to,from,work)==Status::Ok);
+        check(to.item_count({},count,work)==Status::Ok && count==2);
+        check(to.item_count(values,count,work)==Status::Ok && count==2);
+        check(to.read(first_value,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==42);
+        check(to.item_count(u1,count,work)==Status::Ok && count==1);
+        ConstBoundAccess prior;
+        check(to.bind_read(reader,prior)==Status::Ok);
+        check(from.write(first_value,{Kind::Int32,std::int64_t{88}},work)==Status::Ok);
+        auto trial=enough();
+        {FailAllocation fail(0);check(NativeConversion::execute(plan,to,from,trial)==Status::NoMemory);}
+        check(prior.collection_count(1,count,work)==Status::Ok && count==2);
+        check(to.read(first_value,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==42);
+    }
 
     // Bitset native 위치 접근: 상속 gap, signed width, 64-bit 경계와 원자성.
     TypeArenaBuilder bit_builder({{4,8},10000});

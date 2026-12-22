@@ -87,8 +87,8 @@ Status ConstBoundAccess::resolve_child_location(std::uint64_t parent,LayoutAddre
         const auto* child=std::get_if<NativeData::ChildInstance>(&*field.value);
         if(!child)return Status::Error;
         const auto* child_record=NativeData::record_at(payload,child->id);
-        if(!child_record || (kind==Kind::Structure &&
-           (child->id<=parent || child_record->parent_id!=parent || child_record->node!=field.resolved_node)))
+        if(!child_record || child->id<=parent || child_record->parent_id!=parent ||
+           child_record->node!=field.resolved_node)
             return Status::Error;
         out=ChildLocation{child->id,child_record->node};
         return Status::Ok;
@@ -828,6 +828,12 @@ Status StagedWrite::prepare_child(std::uint64_t parent,LayoutAddress address,std
         }
         const auto* child=std::get_if<NativeData::ChildInstance>(&*field.value);
         if(!child) return Status::Unsupported;
+        const auto* child_record=NativeData::record_at(p,child->id);
+        if(!child_record || child->id<=parent || child_record->parent_id!=parent ||
+           child_record->node!=field.resolved_node){
+            control_->stage_poisoned=true;
+            return Status::Error;
+        }
         out=child->id;return Status::Ok;
     }
 
