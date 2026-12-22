@@ -137,10 +137,13 @@ int main(){
     auto builder=factory->create_type(&descriptor);
     tr::MemberDescriptor member;member.type=classic_sequence;member.name="numbers";member.id=6;
     check(builder->add_member(&member)==tr::RETCODE_OK);
-    tr::DynamicDataRef classic_record;
-    check(tr::DynamicData::create(builder->build(),classic_record)==tr::RETCODE_OK);
+    const auto* data_factory=tr::DynamicDataFactory::get_instance();
+    auto classic_record=data_factory->create_data(builder->build());
+    check(bool(classic_record));
     check(classic_record->set_int32_values(6,{8,9})==tr::RETCODE_OK);
     auto classic_loan=classic_record->loan_value(6);
+    check(data_factory->delete_data(classic_record)==tr::RETCODE_PRECONDITION_NOT_MET);
+    check(data_factory->delete_data(classic_loan)==tr::RETCODE_PRECONDITION_NOT_MET);
     tr::MemberDescriptor element_info;
     check(classic_loan->get_descriptor(element_info,1)==tr::RETCODE_OK &&
           element_info.id==1 && element_info.index==1 && element_info.type);
@@ -153,6 +156,10 @@ int main(){
     check(ClassicAccess::deserialize_framed_exact(rx_support,{frame.data(),frame.size()},classic_loan,budget)==n::Status::Precondition);
     check(classic_loan->get_int32_value(value,0)==tr::RETCODE_OK && value==8);
     check(classic_record->return_loaned_value(classic_loan)==tr::RETCODE_OK);
+    auto retained_record=classic_record;
+    check(data_factory->delete_data(classic_record)==tr::RETCODE_OK && !classic_record);
+    check(data_factory->delete_data(classic_record)==tr::RETCODE_BAD_PARAMETER);
+    check(retained_record->get_type()!=nullptr);
     check(framed_common==saved_support &&
         n::to_cdr_buffer(*framed_common,framed_owned,budget,wire)==n::Status::Ok && wire==saved_wire);
 }

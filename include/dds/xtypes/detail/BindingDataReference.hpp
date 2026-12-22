@@ -90,6 +90,10 @@ public:
         return spec.id_policy==UnionIdPolicy::ReserveZero?0:separate_discriminator_id;
     }
     explicit operator bool() const noexcept {return !std::holds_alternative<std::monostate>(owner_);}
+    bool releasable_root() const noexcept {
+        const auto* root=std::get_if<Root>(&owner_);
+        return root && *root && NativeData::available((*root)->state_);
+    }
     static Status make_root(NativeData&& root,OperationBudget& budget,BindingDataReference& out) noexcept {
         if(!root) return Status::InvalidArgument;
         const auto debit=budget.charge(1,1,sizeof(NativeData));

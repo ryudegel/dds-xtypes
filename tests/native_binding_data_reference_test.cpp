@@ -94,6 +94,8 @@ static void map_bits_union(){
     check(binding_read(pending,kept,number,budget)==Status::Ok && number==41);
     check(BindingDataReference::create(TypeRef(arena,2),quota,budget,bits)==Status::Ok);
     check(bits.member_by_name("part",id,budget)==Status::Ok && id==6);
+    check(bits.describe_element(id,info,budget)==Status::Ok && info.index==6 &&
+          binding_kind(info.type.spec())==Kind::UInt16);
     check(binding_write(bits,id,std::uint16_t{19},budget)==Status::Ok);
     std::uint16_t part=0;
     check(binding_read(bits,id,part,budget)==Status::Ok && part==19);
@@ -101,6 +103,8 @@ static void map_bits_union(){
     check(binding_read(bits,id,part,budget)==Status::Ok && part==0);
     check(BindingDataReference::create(TypeRef(arena,3),quota,budget,mask)==Status::Ok);
     check(mask.member_by_name("ready",id,budget)==Status::Ok && id==3);
+    check(mask.describe_element(id,info,budget)==Status::Ok && info.index==3 &&
+          binding_kind(info.type.spec())==Kind::Boolean);
     check(binding_write(mask,id,true,budget)==Status::Ok);
     check(mask.item_count(count,budget)==Status::Ok && count==1);
     check(mask.clear(ClearMode::Value,id,budget)==Status::Ok);
@@ -181,6 +185,10 @@ int main(){
         std::size_t units=0;MemberId index=99;char c=0;
         check(ref.item_count(units,work)==Status::Ok && units==3);
         check(ref.member_by_index(0,index,work)==Status::Ok && index==0);
+        BindingDataReference::ElementDescriptor unit{};
+        check(ref.describe_element(index,unit,work)==Status::Ok && unit.index==0 &&
+              binding_kind(unit.type.spec())==Kind::Char8);
+        check(ref.describe_element(3,unit,work)==Status::NotFound && unit.index==0);
         check(binding_read(ref,index,c,work)==Status::Ok && c=='a');
         check(binding_write(ref,index,'b',work)==Status::Ok);
         check(ref.clear(ClearMode::Value,1,work)==Status::InvalidArgument);

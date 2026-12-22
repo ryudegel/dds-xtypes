@@ -10,7 +10,7 @@ namespace preview_detail { struct DataCodecAccess; }
 /**
  * @brief Annex C 명칭의 독립 Traditional 데이터 preview.
  * @note 기존 shared_ptr preview의 ABI만 사용. 최종 DDS _ptr/_var 및 allocator
- *       매핑, promotion, factory singleton은 아직 확정되지 않았다.
+ *       매핑은 별도 바인딩 단계에서 확정한다.
  */
 class DynamicData final {
 public:
@@ -120,6 +120,18 @@ public:
         }
         if(status!=native::Status::Ok) return code(status);
         return preview_detail::boundary([&]{
+            if(!view->get_id()){
+                // Separate discriminator selectors are local to a sample. Keep
+                // the declaration ID unset even if branch ID zero is in use.
+                const auto descriptor=view->get_descriptor();
+                const auto& disc=std::get<native::DiscriminatorDescriptor>(descriptor.definition);
+                MemberDescriptor next;
+                next.name=view->get_name();
+                next.type=preview_detail::Access::wrap_model(view->get_type());
+                next.is_key=disc.effective_key;
+                next.try_construct_kind=preview_detail::action(disc.try_construct);
+                out=std::move(next);return bc::Status::Ok;
+            }
             return preview_detail::project_member_descriptor(bc::DynamicTypeMember(*view),out);
         });
     }
@@ -209,6 +221,7 @@ public:
         native::OperationBudget budget(options_.work);return code(ref_.resize(count,budget));
     }
 private:
+    friend class DynamicDataFactory;
     friend struct preview_detail::DataCodecAccess;
     explicit DynamicData(native::DataBindingOptions options,native::BindingDataReference candidate={})
         :options_(options),ref_(std::move(candidate)) {}
@@ -228,5 +241,28 @@ private:
     static void require(native::Status s){if(s!=native::Status::Ok) throw preview_detail::StatusError(code(s));}
     native::DataBindingOptions options_;
     native::BindingDataReference ref_;
+};
+
+// The preview factory has no registry. Releasing a shared handle never
+// invalidates other owners, and a loan must be returned to its parent.
+class DynamicDataFactory final {
+    DynamicDataFactory()=default;
+public:
+    static const DynamicDataFactory* get_instance() noexcept {
+        static const DynamicDataFactory factory;
+        return &factory;
+    }
+    static ReturnCode_t delete_instance() noexcept {return RETCODE_OK;}
+    static DynamicDataRef create_data(const DynamicTypeRef& type,native::DataBindingOptions options={}) noexcept {
+        DynamicDataRef out;
+        (void)DynamicData::create(type,out,options);
+        return out;
+    }
+    static ReturnCode_t delete_data(DynamicDataRef& data) noexcept {
+        if(!data)return RETCODE_BAD_PARAMETER;
+        if(!data->ref_.releasable_root())return RETCODE_PRECONDITION_NOT_MET;
+        data.reset();
+        return RETCODE_OK;
+    }
 };
 } // namespace dds::xtypes::traditional

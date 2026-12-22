@@ -239,12 +239,62 @@ Status BindingDataReference::member_by_name(std::string_view name,MemberId& out,
         return status;
     }
 
+namespace {
+// Implicit primitive types have no node in the containing declaration.
+// Intern one immutable one-node snapshot per holder, independent of samples.
+template<Kind K> TypeRef implicit_holder() {
+    static const TypeRef type=[]{
+        TypeArenaBuilder builder({{1,1},1000});
+        builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{K});
+        return TypeRef(builder.freeze(),0);
+    }();
+    return type;
+}
+
+TypeRef implicit_holder(Kind kind) {
+    switch(kind){
+    case Kind::Boolean:return implicit_holder<Kind::Boolean>();
+    case Kind::Char8:return implicit_holder<Kind::Char8>();
+    case Kind::Char16:return implicit_holder<Kind::Char16>();
+    case Kind::Byte:return implicit_holder<Kind::Byte>();
+    case Kind::Int8:return implicit_holder<Kind::Int8>();
+    case Kind::UInt8:return implicit_holder<Kind::UInt8>();
+    case Kind::Int16:return implicit_holder<Kind::Int16>();
+    case Kind::UInt16:return implicit_holder<Kind::UInt16>();
+    case Kind::Int32:return implicit_holder<Kind::Int32>();
+    case Kind::UInt32:return implicit_holder<Kind::UInt32>();
+    case Kind::Int64:return implicit_holder<Kind::Int64>();
+    case Kind::UInt64:return implicit_holder<Kind::UInt64>();
+    default:return {};
+    }
+}
+}
+
 Status BindingDataReference::describe_element(MemberId id,ElementDescriptor& out,
                                                OperationBudget& budget) const noexcept {
     View view{};
     auto st=inspect(view);if(st!=Status::Ok)return st;
-    if(view.kind!=Kind::Array && view.kind!=Kind::Sequence && view.kind!=Kind::Map)
-        return Status::Unsupported;
+    if(view.kind!=Kind::Array && view.kind!=Kind::Sequence && view.kind!=Kind::Map){
+        if(id==self_id && (is_primitive(view.kind) || view.kind==Kind::Enum ||
+           view.kind==Kind::Bitmask || view.kind==Kind::String8 || view.kind==Kind::String16)){
+            TypeRef type;
+            st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
+            st=view_type(type);if(st!=Status::Ok)return st;
+            out={std::move(type),0,{}};return Status::Ok;
+        }
+        if(view.kind!=Kind::String8 && view.kind!=Kind::String16 &&
+           view.kind!=Kind::Bitmask && view.kind!=Kind::Bitset)return Status::Unsupported;
+        ValueInput unit{};
+        st=read(id,unit,budget);if(st!=Status::Ok)return st;
+        st=budget.charge(1,1,sizeof(TypeRef));if(st!=Status::Ok)return st;
+        try{
+            auto type=implicit_holder(unit.kind);
+            if(!type)return Status::Unsupported;
+            out={std::move(type),id,{}};return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
+    }
     // Map lookup converts the local ID copy to the current insertion index.
     st=validate_scalar_id(view,id,budget);if(st!=Status::Ok)return st;
     try{
