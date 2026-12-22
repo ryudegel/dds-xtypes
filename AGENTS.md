@@ -1,3 +1,7 @@
+## 2026-12-22 · DCR-594~596 · B05~B10 잔여 구현
+
+원격 코드 HEAD 2745be4b25c9b44778c3a90f43c8ebe058bbbb6c. [구현·잔여 보고서](design/r2_3/B05_B10_IMPLEMENTATION_20261222.ko.md), [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv). B08/B09의 compound collection/union branch, enum collection 및 enum/text map USE_DEFAULT, reader-only compound 선언 default 전파를 보완했다. 기존 strong/delimitedㆍwriter exact decodeㆍ단일 checked stage commit 유지. B05~10 모두 PARTIAL, B11~27 OPEN, B28~33 HOLD. B27 전 실행 금지. AR-008 PARTIAL / 009b HOLD / NO-GO / 독립 32건 PENDING. 신규 fixture는 미실행.
+
 ## 2026-12-20 · DCR-588~593 · 공식 B05~B10 재개
 
 원격 코드 HEAD 15b01b38d88f6f83d606beafaa1951799aafec66. [배치별 실제 변경 및 잔여](design/r2_3/B05_B10_IMPLEMENTATION_20261220.ko.md), [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv). B05~B10 모두 PARTIAL에서 계속 관리한다. 구현 소스 커밋 6개, 신규/보완 fixture 미실행. 일반 journal, Bitset sample wire, 외부 수명 및 일반 복합 진화, PSM 격차 남음. B27 구현 완료 전 빌드·시험·CI 금지. AR-008 PARTIAL / 009b HOLD / NO-GO, 독립 32건 PENDING.
