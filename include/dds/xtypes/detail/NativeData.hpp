@@ -622,6 +622,8 @@ private:
     static Status write_map_value(PayloadState& payload,std::uint64_t id,const MapKey& key,
                                   const ValueInput& input,OperationBudget& budget,
                                   bool insert,bool unique=false) noexcept;
+    static Status write_map_scalar_candidate(PayloadState& payload,std::uint64_t id,const MapKey& key,
+                                  const ValueInput* input,OperationBudget& budget,bool insert,bool unique) noexcept;
     /**
      * @brief 미발행 후보에 compound Map value subtree를 준비한다.
      * @note 기존 키는 같은 child ID, 새 키는 append-only registry ID를 사용한다.
@@ -726,6 +728,9 @@ private:
     static const StringSpec& text_spec(const PayloadState& payload,const TextCollection& text) noexcept;
     template<class Char>
     static Status text_default(const PayloadState& payload,const TextCollection& text,
+                               std::basic_string_view<Char>& out,OperationBudget& budget);
+    template<class Char>
+    static Status declared_text_default(const PayloadState& payload,std::uint32_t declared,
                                std::basic_string_view<Char>& out,OperationBudget& budget);
     static Status check_text_extent(const PayloadState& payload,const InstanceRecord& record,
                                     std::uint64_t count) noexcept;
@@ -1406,6 +1411,9 @@ public:
 
     Status reset_map_for_conversion(std::uint64_t instance,OperationBudget& budget) noexcept;
     Status reset_text_element(std::uint64_t instance,std::size_t index,OperationBudget& budget) noexcept;
+    // TryConstruct의 선언 기본값은 PSM clear의 enum 첫 literal/sequence 원소 삭제와 다르다.
+    Status reset_collection_element_for_conversion(std::uint64_t instance,std::size_t index,OperationBudget& budget) noexcept;
+    Status insert_default_map_value_for_conversion(std::uint64_t instance,const MapKey& key,OperationBudget& budget) noexcept;
     Status prepare_collection(std::uint64_t instance,std::size_t count,OperationBudget& budget) noexcept;
     // 미발행 compound map entry를 준비한다. 실패한 stage는 발행 금지.
     Status prepare_map_entry(std::uint64_t instance,const MapKey& key,std::uint64_t& out,

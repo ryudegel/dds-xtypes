@@ -110,8 +110,8 @@ Status copy_collection(const Step& step,std::uint64_t from,std::uint64_t to,
         bool reset=false;
         st=apply_reader_policy(element,value,budget,reset);if(st!=Status::Ok)return st;
         if(reset){
-            if(map)return Status::Unsupported;
-            st=stage.reset_text_element(to,i,budget);
+            st=map?stage.insert_default_map_value_for_conversion(to,key,budget):
+                stage.reset_collection_element_for_conversion(to,i,budget);
         }else st=map?stage.write_map_scalar(to,key,value,budget):stage.write_collection_value(to,i,value,budget);
         if(st!=Status::Ok)return st;
     }
@@ -346,8 +346,7 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
     st=resolve(from,b,budget);if(st!=Status::Ok)return st;
     const auto& x=(*to.nodes())[a];const auto& y=(*from.nodes())[b];
     if(x.kind!=y.kind)return Status::Unsupported;
-    return child_step(a,b,*r.element_flags.try_construct,
-                (r.kind==Kind::Map || x.kind==Kind::Enum) && *r.element_flags.try_construct==TryConstruct::UseDefault,true);
+    return child_step(a,b,*r.element_flags.try_construct,false,true);
 }
 
 Status NativeConversionPlan::structure_steps(const ValueLayout& target,const ValueLayout& source,

@@ -1073,6 +1073,33 @@ Status StagedWrite::reset_text_element(std::uint64_t instance,std::size_t index,
         catch(...){return Status::Error;}
     }
 
+Status StagedWrite::reset_collection_element_for_conversion(std::uint64_t instance,std::size_t index,
+                              OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        auto& payload=*control_->staged_payload;
+        auto* block=NativeData::block_at(payload,instance);
+        Status status=Status::Ok;
+        if(block){
+            if(block->kind_!=Kind::Enum)return Status::Unsupported;
+            if(index>=block->size())return Status::NotFound;
+            FixedScalarValue initial;
+            status=FixedScalarStorage::default_value(block->declared_,block->resolved_.spec(),budget,initial);
+            if(status==Status::Ok)
+                status=block->write(index,Kind::Enum,FixedScalarStorage::export_value(initial),budget);
+        }else status=reset_text_element(instance,index,budget);
+        if(status!=Status::Ok)control_->stage_poisoned=true;
+        return status;
+    }
+
+Status StagedWrite::insert_default_map_value_for_conversion(std::uint64_t instance,const MapKey& key,
+                              OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        const auto status=NativeData::write_map_scalar_candidate(*control_->staged_payload,instance,key,
+            nullptr,budget,true,true);
+        if(status!=Status::Ok)control_->stage_poisoned=true;
+        return status;
+    }
+
 Status StagedWrite::reset_map_for_decode(std::uint64_t instance,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Decode) return Status::Precondition;
         const auto status=NativeData::clear_map(*control_->staged_payload,instance,budget);

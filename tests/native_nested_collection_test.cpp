@@ -554,6 +554,55 @@ int main(){
         check(to.read(first_value,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==42);
     }
 
+    // DCR-595: USE_DEFAULT는 collection extent/key를 유지하고 reader 선언의 기본값을 사용한다.
+    {
+        auto work=enough();
+        TypeArenaBuilder rb({{21,22},10000}),wb({{21,23},10000});
+        const CollectionFlags use_default{TryConstruct::UseDefault,false};
+        for(auto* b:{&rb,&wb})for(unsigned i=0;i<7;++i)b->reserve_node();
+        rb.define_node(0,EnumSpec{"State",8,Extensibility::Appendable,{{"A",1},{"B",2,true}}});
+        wb.define_node(0,EnumSpec{"State",8,Extensibility::Appendable,{{"A",1},{"B",2,true},{"C",3}}});
+        for(auto* b:{&rb,&wb}){
+            b->define_node(1,PrimitiveSpec{Kind::Int32});
+            b->define_node(2,SequenceSpec{0,4,use_default});
+            b->define_node(3,MapSpec{1,0,4,{},use_default});
+        }
+        rb.define_node(4,StringSpec{Kind::String8,2});
+        wb.define_node(4,StringSpec{Kind::String8,8});
+        for(auto* b:{&rb,&wb}){
+            b->define_node(5,AliasSpec{"Label",4});
+            b->define_node(6,MapSpec{1,5,4,{},use_default});
+        }
+        const auto ra=rb.freeze(),wa=wb.freeze();
+        MemberDefaultBuilder defaults(ra);
+        defaults.add_alias(5,AnnotationValue{std::string("ok")});
+        DeclarationMetadataParts parts;parts.defaults=defaults.freeze();
+        const auto metadata=std::make_shared<const DeclarationMetadata>(ra,parts);
+        const MapKey key{Kind::Int32,std::int64_t{7}};
+        const ValueSelector map_value{{key}},at0{{IndexSelector{0}}};
+        for(NodeId node:{2u,3u,6u}){
+            ValueLayout reader,writer;
+            check(ValueLayout::compile(TypeRef(ra,node,metadata),work,reader)==Status::Ok);
+            check(ValueLayout::compile(TypeRef(wa,node),work,writer)==Status::Ok);
+            NativeData src,dst;
+            check(NativeData::create(writer,{},composite_limits,work,src)==Status::Ok);
+            check(NativeData::create(reader,{},composite_limits,work,dst)==Status::Ok);
+            const ValueInput invalid_for_reader=node==6?ValueInput{Kind::String8,std::string("writer")}:
+                ValueInput{Kind::Enum,std::int64_t{3}};
+            if(node==2){
+                check(src.resize({},1,work)==Status::Ok);
+                check(src.write(at0,invalid_for_reader,work)==Status::Ok);
+            }else check(src.insert_map({},key,invalid_for_reader,work)==Status::Ok);
+            NativeConversionPlan plan;
+            check(NativeConversionPlan::make(reader,writer,work,plan)==Status::Ok);
+            check(NativeConversion::execute(plan,dst,src,work)==Status::Ok);
+            check(dst.item_count({},count,work)==Status::Ok && count==1);
+            check(dst.read(node==2?at0:map_value,value,work)==Status::Ok);
+            if(node==6)check(std::get<std::string>(value.scalar)=="ok");
+            else check(std::get<std::int64_t>(value.scalar)==2);
+        }
+    }
+
     // Bitset native 위치 접근: 상속 gap, signed width, 64-bit 경계와 원자성.
     TypeArenaBuilder bit_builder({{4,8},10000});
     for(unsigned i=0;i<4;++i) bit_builder.reserve_node();

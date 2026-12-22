@@ -235,10 +235,16 @@ Status NativeData::read_text(const typename StringSampleStorage<Char>::Storage& 
 template<class Char>
 Status NativeData::text_default(const PayloadState& payload,const TextCollection& text,
                                std::basic_string_view<Char>& out,OperationBudget& budget) {
+        return declared_text_default(payload,text.declared,out,budget);
+    }
+
+template<class Char>
+Status NativeData::declared_text_default(const PayloadState& payload,std::uint32_t declared,
+                                std::basic_string_view<Char>& out,OperationBudget& budget) {
         const auto before=budget.remaining().steps;auto left=before;
         std::optional<std::basic_string_view<Char>> selected;
         try {
-            selected=StringSampleStorage<Char>::default_for(declared_type(payload,text.declared),left);
+            selected=StringSampleStorage<Char>::default_for(declared_type(payload,declared),left);
         } catch(const std::length_error&) {
             const auto debit=budget.charge(before-left,0,0);
             return debit==Status::Ok?Status::BudgetExceeded:debit;
@@ -1622,9 +1628,17 @@ Status NativeData::reserve_map_pair(PayloadState& payload,InstanceRecord& record
 Status NativeData::write_map_value(PayloadState& payload,std::uint64_t id,const MapKey& key,
                                   const ValueInput& input,OperationBudget& budget,
                                   bool insert,bool unique) noexcept {
+        return write_map_scalar_candidate(payload,id,key,&input,budget,insert,unique);
+    }
+
+Status NativeData::write_map_scalar_candidate(PayloadState& payload,std::uint64_t id,const MapKey& key,
+                                  const ValueInput* input,OperationBudget& budget,
+                                  bool insert,bool unique) noexcept {
         auto* record=record_at(payload,id);
         if(!record) return Status::NotFound;
         if(!record->map) return Status::Unsupported;
+        // nullptr은 conversion 전용 신규 값이다. 기존 key 수정이나 key 재해석은 금지한다.
+        if(!input && (!insert || !unique))return Status::InvalidArgument;
         auto& fields=record->aggregate.fields;
         const auto owner=fields.get_allocator();
         std::size_t index=0,position=0;
@@ -1632,7 +1646,7 @@ Status NativeData::write_map_value(PayloadState& payload,std::uint64_t id,const 
         const auto found=find_map_entry(payload,*record,key,index,budget,&position,&prepared);
         if(found==Status::Ok) {
             if(unique) return Status::InvalidArgument;
-            return write_field_value(payload,fields[2*index+1],owner,input.kind,input.scalar,budget);
+            return write_field_value(payload,fields[2*index+1],owner,input->kind,input->scalar,budget);
         }
         if(found!=Status::NotFound || !insert) return found;
         const auto& node=payload.layout.state_->nodes[record->node];
@@ -1643,7 +1657,25 @@ Status NativeData::write_map_value(PayloadState& payload,std::uint64_t id,const 
             Field k{record->map->key,std::nullopt},v{record->map->value,std::nullopt};
             auto status=store_validated_map_key(payload,k,key,prepared,owner,budget);
             if(status!=Status::Ok) return status;
-            status=write_field_value(payload,v,owner,input.kind,input.scalar,budget);
+            if(input)status=write_field_value(payload,v,owner,input->kind,input->scalar,budget);
+            else{
+                if(!node.element)return Status::Error;
+                const auto& spec=field_spec(payload,v);
+                const auto kind=binding_kind(spec);
+                if(kind==Kind::String8){
+                    std::string_view view;
+                    status=declared_text_default(payload,*node.element,view,budget);
+                    if(status==Status::Ok)status=write_field_text<char>(v,view,std::get<StringSpec>(spec),owner,budget);
+                }else if(kind==Kind::String16){
+                    std::u16string_view view;
+                    status=declared_text_default(payload,*node.element,view,budget);
+                    if(status==Status::Ok)status=write_field_text<char16_t>(v,view,std::get<StringSpec>(spec),owner,budget);
+                }else if(kind==Kind::Enum){
+                    FixedScalarValue initial;
+                    status=FixedScalarStorage::default_value(declared_type(payload,*node.element),spec,budget,initial);
+                    if(status==Status::Ok)v.value.emplace(std::in_place_type<FixedScalarValue>,initial);
+                }else return Status::Unsupported;
+            }
             if(status!=Status::Ok) return status;
             status=reserve_map_pair(payload,*record,budget,position);
             if(status!=Status::Ok) return status;
