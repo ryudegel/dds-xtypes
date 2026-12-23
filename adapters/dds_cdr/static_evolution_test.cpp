@@ -50,15 +50,23 @@ int main(){
         check(Short::decode_exact({bytes.data(),bytes.size()},p,reader,work,mut)==Status::Malformed && reader.mode==Mode::Off);
         check(Short::encode_atomic({Mode::On},p,work,bytes,mut)==Status::Ok);
         check(Long::decode_exact({bytes.data(),bytes.size()},p,value,work,mut)==Status::Ok && !value.number);
+        const auto framing=version==CdrVersion::XCDR2?StaticAggregateFraming::DelimitedExact:
+            StaticAggregateFraming::PlainAppendableExact;
+        check(Short::encode_atomic({Mode::On},p,work,bytes,framing)==Status::Ok);
+        value.number=7;
+        check(StaticAppendableReader<Long,Short>::decode_exact({bytes.data(),bytes.size()},p,value,work)==Status::Ok &&
+              value.mode==Mode::On && !value.number);
         if(version==CdrVersion::XCDR2){
             const auto exact=StaticAggregateFraming::DelimitedExact;
             check(Long::encode_atomic({Mode::On,31},p,work,bytes,exact)==Status::Ok);
             check(Short::decode_exact({bytes.data(),bytes.size()},p,reader,work,exact)==Status::Malformed);
-            check(Short::decode_exact({bytes.data(),bytes.size()},p,reader,work,
-                StaticAggregateFraming::AppendableReader)==Status::Ok && reader.mode==Mode::On);
+            check(StaticAppendableReader<Short,Long>::decode_exact({bytes.data(),bytes.size()},p,reader,work)==Status::Ok && reader.mode==Mode::On);
+            check(StaticAppendableReader<Short,Required>::decode_exact({bytes.data(),bytes.size()},p,reader,work)==Status::Unsupported);
+            const auto flag=bytes[5];bytes[5]=2;
+            check(StaticAppendableReader<Short,Long>::decode_exact({bytes.data(),bytes.size()},p,reader,work)==Status::Malformed);
+            bytes[5]=flag;
             bytes.pop_back();
-            check(Short::decode_exact({bytes.data(),bytes.size()},p,reader,work,
-                StaticAggregateFraming::AppendableReader)==Status::Malformed);
+            check(StaticAppendableReader<Short,Long>::decode_exact({bytes.data(),bytes.size()},p,reader,work)==Status::Malformed);
         }
     }
 }

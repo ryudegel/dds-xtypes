@@ -11,6 +11,7 @@
 #include <optional>
 #include <memory>
 #include <utility>
+#include <tuple>
 
 namespace dds::xtypes::detail {
 
@@ -28,7 +29,7 @@ Status with_static_candidate(const T& source,Apply&& apply) {
 }
 
 // Prefix evolution requires a separately reviewed writer/reader contract.
-enum class StaticAggregateFraming {Bare, DelimitedExact, PlainAppendableExact, AppendableReader, Mutable};
+enum class StaticAggregateFraming {Bare, DelimitedExact, PlainAppendableExact, Mutable};
 
 // 선언 순서와 member ID는 사용자가 검토한 구체 타입의 descriptor에서 공급한다.
 template<std::uint32_t MemberId, auto Pointer>
@@ -295,8 +296,7 @@ public:
         else{
             const auto profile=validate_framing(p,framing);
             if(profile!=Status::Ok)return profile;
-            const bool delimited=framing==StaticAggregateFraming::DelimitedExact ||
-                (framing==StaticAggregateFraming::AppendableReader && p.version==cdr::CdrVersion::XCDR2);
+            const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
             if(framing==StaticAggregateFraming::Mutable)return mutable_size(&sample,p,budget,out);
             cdr::CdrSizeCalculator s(p.version,p.max_bytes);
             // DHEADER와 필드를 동일한 CDR 정렬 원점에서 센다.
@@ -319,8 +319,7 @@ public:
         else{
             const auto profile=validate_framing(p,framing);
             if(profile!=Status::Ok)return profile;
-            const bool delimited=framing==StaticAggregateFraming::DelimitedExact ||
-                (framing==StaticAggregateFraming::AppendableReader && p.version==cdr::CdrVersion::XCDR2);
+            const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
             if(framing==StaticAggregateFraming::Mutable)return mutable_size(nullptr,p,budget,out);
             cdr::CdrSizeCalculator maximum(p.version,(std::numeric_limits<std::size_t>::max)());
             if(delimited && !maximum.dheader())return Status::LimitExceeded;
@@ -379,8 +378,7 @@ public:
                                 StaticAggregateFraming framing=StaticAggregateFraming::Bare) noexcept {
         if constexpr(!supported)return Status::Unsupported;
         else{
-            const bool delimited=framing==StaticAggregateFraming::DelimitedExact ||
-                (framing==StaticAggregateFraming::AppendableReader && p.version==cdr::CdrVersion::XCDR2);
+            const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
             std::size_t measured=0;auto st=size(sample,p,budget,measured,framing);if(st!=Status::Ok)return st;
             st=budget.charge(0,0,measured);if(st!=Status::Ok)return st;
             try{
@@ -427,8 +425,7 @@ public:
         else{
             const auto profile=validate_framing(p,framing);
             if(profile!=Status::Ok)return profile;
-            const bool delimited=framing==StaticAggregateFraming::DelimitedExact ||
-                (framing==StaticAggregateFraming::AppendableReader && p.version==cdr::CdrVersion::XCDR2);
+            const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
             if(input.size>p.max_bytes)return Status::LimitExceeded;
             if(!input.data)return Status::Malformed;
             // budget 차감 자체도 입력을 손상시킬 수 있으므로 세 범위의 비중첩을 확인한다.
@@ -437,8 +434,7 @@ public:
                overlaps(input.data,input.size,&budget,sizeof(budget)))return Status::InvalidArgument;
             Status st=Status::Ok;
             const bool mut=framing==StaticAggregateFraming::Mutable;
-            const bool evolving=framing==StaticAggregateFraming::AppendableReader;
-            if(!mut && !evolving){
+            if(!mut){
             if constexpr(optional){
                 // 모든 optional이 absent인 경우가 최소 크기다. 그보다 짧은 frame은
                 // Core 후보 할당 이전에 거부하고 현재 target의 presence에 의존하지 않는다.
@@ -467,8 +463,7 @@ public:
                     return Status::Malformed;
                 // 기존 대상의 비직렬화 상태를 보존하며 독립 typed 후보에만 읽는다.
                 return with_static_candidate(target,[&](T& candidate){
-                    st=mut?read_parameters(b,candidate,budget):evolving?read_prefix(b,candidate,budget):
-                        read_body(b,candidate,budget);
+                    st=mut?read_parameters(b,candidate,budget):read_body(b,candidate,budget);
                     if(st!=Status::Ok)return st;
                     if(b.remaining())return Status::Malformed;
                     target=candidate;return Status::Ok;
@@ -484,6 +479,7 @@ private:
     template<class,class...> friend class StaticFinalStructCodec;
     template<class,auto,class,class...> friend class StaticUnionCodec;
     template<class,class...> friend struct StaticKeyRecord;
+    template<class,class> friend struct StaticAppendableReader;
 
     static Status size_body(cdr::CdrSizeCalculator& size,const T& sample,OperationBudget& budget) {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
@@ -691,28 +687,12 @@ private:
             return r.status==Status::Ok?Status::Malformed:r.status;
         return Status::Ok;
     }
-    template<class F> static Status read_prefix_field(cdr::CdrBuffer& b,T& sample,OperationBudget& budget) {
-        if(b.remaining())return read_member<F>(b,sample,budget);
-        // Missing writer suffix starts only at a field boundary.
-        if constexpr(StaticFieldIsKey<F>::value || F::must_understand)return Status::Malformed;
-        else if constexpr(std::is_nothrow_default_constructible_v<Field<F>>){
-            sample.*F::pointer=Field<F>{};return Status::Ok;
-        }else return Status::Unsupported;
-    }
-    static Status read_prefix(cdr::CdrBuffer& b,T& sample,OperationBudget& budget) {
-        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
-        auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);if(st!=Status::Ok)return st;
-        if(!((st=read_prefix_field<Fields>(b,sample,budget),st==Status::Ok) && ...))return st;
-        return b.seek(b.input_size())?Status::Ok:Status::Malformed;
-    }
-
     // DDS-XTypes 1.3 §7.4.3.1 Table 35. APPENDABLE XCDR1은 PLAIN_CDR이다.
     // 현재 검토된 XCDR1 profile에 optional member가 있으면 기존과 같이 거부한다.
     static Status validate_framing(StaticScalarProfile p,StaticAggregateFraming framing) noexcept {
         if(!valid(p))return Status::InvalidArgument;
         switch(framing){
         case StaticAggregateFraming::Mutable:return Status::Ok;
-        case StaticAggregateFraming::AppendableReader:
         case StaticAggregateFraming::Bare:
             return optional && p.version!=cdr::CdrVersion::XCDR2?Status::Unsupported:Status::Ok;
         case StaticAggregateFraming::DelimitedExact:
@@ -868,4 +848,68 @@ private:
     }
 };
 
+// Writer schema is mandatory. Decode its complete frame before publishing
+// the compatible prefix, including validation of any unconsumed writer fields.
+template<class Reader,class Writer> struct StaticAppendableReader;
+template<class R,class... RF,class W,class... WF>
+struct StaticAppendableReader<StaticFinalStructCodec<R,RF...>,StaticFinalStructCodec<W,WF...>> {
+    using Reader=StaticFinalStructCodec<R,RF...>;
+    using Writer=StaticFinalStructCodec<W,WF...>;
+    template<std::size_t I> using Dest=std::tuple_element_t<I,std::tuple<RF...>>;
+    template<std::size_t I> using Source=std::tuple_element_t<I,std::tuple<WF...>>;
+    static constexpr auto common=sizeof...(RF)<sizeof...(WF)?sizeof...(RF):sizeof...(WF);
+    template<class A,class B> static constexpr bool compatible_nested(){
+        using X=typename Reader::template Nested<A>;using Y=typename Writer::template Nested<B>;
+        if constexpr(X::nested && Y::nested)return std::is_same_v<typename X::Codec,typename Y::Codec>;
+        else return !X::nested && !Y::nested;
+    }
+    template<std::size_t I> static constexpr bool compatible_field(){
+        if constexpr(I>=sizeof...(RF))return !Source<I>::must_understand && !StaticFieldIsKey<Source<I>>::value;
+        else if constexpr(I>=sizeof...(WF))return !StaticFieldIsKey<Dest<I>>::value;
+        else {
+            using A=Dest<I>;using B=Source<I>;
+            using X=typename Reader::template Field<A>;using Y=typename Writer::template Field<B>;
+            return A::id==B::id && StaticFieldIsKey<A>::value==StaticFieldIsKey<B>::value &&
+                std::is_same_v<X,Y> && std::is_nothrow_copy_assignable_v<X> &&
+                compatible_nested<A,B>();
+        }
+    }
+    template<std::size_t... I> static constexpr bool compatible(std::index_sequence<I...>){
+        return (compatible_field<I>() && ...);
+    }
+    template<std::size_t... I> static void copy(R& r,const W& w,std::index_sequence<I...>) noexcept {
+        ((r.*Dest<I>::pointer=w.*Source<I>::pointer),...);
+    }
+    static Status decode_exact(ByteView bytes,StaticScalarProfile p,R& target,OperationBudget& budget) noexcept {
+        constexpr auto count=sizeof...(RF)>sizeof...(WF)?sizeof...(RF):sizeof...(WF);
+        if constexpr(!Reader::reviewed || !Writer::reviewed || !std::is_nothrow_default_constructible_v<W> ||
+                     !std::is_nothrow_default_constructible_v<R> ||
+                     !(std::is_nothrow_copy_assignable_v<typename Reader::template Field<RF>> && ...) || !compatible(std::make_index_sequence<count>{}))
+            return Status::Unsupported;
+        else {
+            if(!Reader::valid(p))return Status::InvalidArgument;
+            if(!bytes.data || !bytes.size)return Status::Malformed;
+            if(bytes.size>p.max_bytes)return Status::LimitExceeded;
+            if(Reader::overlaps(&target,sizeof(R),bytes.data,bytes.size) ||
+               Reader::overlaps(&target,sizeof(R),&budget,sizeof(budget)) ||
+               Reader::overlaps(bytes.data,bytes.size,&budget,sizeof(budget)))return Status::InvalidArgument;
+            const auto framing=p.version==cdr::CdrVersion::XCDR2?StaticAggregateFraming::DelimitedExact:
+                StaticAggregateFraming::PlainAppendableExact;
+            auto st=budget.charge(count,count,sizeof(W)+sizeof(R));if(st!=Status::Ok)return st;
+            try{
+                auto source=std::make_unique<W>();
+                st=Writer::decode_exact(bytes,p,*source,budget,framing);
+                if(st!=Status::Ok)return st;
+                // Generated defaults apply to the missing suffix only.
+                if constexpr(sizeof...(RF)>common){
+                    auto next=std::make_unique<R>();
+                    copy(*next,*source,std::make_index_sequence<common>{});
+                    ((target.*RF::pointer=(*next).*RF::pointer),...);
+                }else copy(target,*source,std::make_index_sequence<common>{});
+                return Status::Ok;
+            }catch(const std::bad_alloc&){return Status::NoMemory;}
+             catch(...){return Status::Error;}
+        }
+    }
+};
 } // namespace dds::xtypes::detail

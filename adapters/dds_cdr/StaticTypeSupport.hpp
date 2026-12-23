@@ -87,13 +87,6 @@ public:
                                  std::shared_ptr<const StaticTypeSupport>& out) noexcept {
         return create_profile(name,profile,StaticAggregateFraming::Mutable,budget,out);
     }
-    // Caller has established APPENDABLE prefix compatibility and passes one
-    // complete writer sample. The exact profile below remains strict.
-    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
-    static Status create_appendable_reader(std::string_view name,Profile profile,OperationBudget& budget,
-                                          std::shared_ptr<const StaticTypeSupport>& out) noexcept {
-        return create_profile(name,profile,StaticAggregateFraming::AppendableReader,budget,out);
-    }
     // 내부 exact XCDR2 APPENDABLE profile. caller가 동일 검토 schema를 선택해야 한다.
     template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
     static Status create_delimited_exact(std::string_view name,Profile profile,OperationBudget& budget,
@@ -350,6 +343,15 @@ public:
         else if constexpr(sequence || array)return print_collection(*value,max_chars,budget,out);
         else if constexpr(final_struct)return FinalCodec::print_data(*value,max_chars,budget,out);
         else return StaticScalarCodec<T>::print_data(*value,max_chars,budget,out);
+    }
+    template<class WriterCodec,class U=T,std::enable_if_t<std::is_same_v<U,T> && final_struct,int> =0>
+    Status deserialize_appendable_from(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept {
+        if(state_->framing!=StaticAggregateFraming::DelimitedExact &&
+           state_->framing!=StaticAggregateFraming::PlainAppendableExact)return Status::Precondition;
+        const auto pin=lock_sample(sample);
+        auto* value=static_cast<T*>(pin.get());
+        if(!value)return Status::Precondition;
+        return StaticAppendableReader<FinalCodec,WriterCodec>::decode_exact(bytes,state_->profile,*value,budget);
     }
     Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override {
         const auto pin=lock_sample(sample);
