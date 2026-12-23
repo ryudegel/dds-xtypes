@@ -5,7 +5,7 @@ add_library(xtypes_type_object_xcdr2 INTERFACE)
 add_library(dds::xtypes_type_object_xcdr2 ALIAS xtypes_type_object_xcdr2)
 # Explicit installed product wire inventory, independent of isolated leaf allowlists.
 set(xtypes_product_wire_headers
-  BooleanArrayXcdr2.hpp BooleanSequenceXcdr2.hpp BuiltinExecutionTypeSupport.hpp CanonicalKeyProjection.hpp CollectionTypeSupportConversion.hpp CompleteXcdr2.hpp CompleteXcdr2Wire.hpp DynamicCodec.hpp DynamicExecutionTypeSupport.hpp DynamicTypeSupport.hpp FixedScalarKeyWriter.hpp Int32ArrayXcdr2.hpp Int32SequenceXcdr2.hpp MinimalXcdr2.hpp MinimalXcdr2Wire.hpp OrdinaryLeafIdentifierMapping.hpp OrdinaryTypeInformation.hpp OrdinaryWireEvidence.hpp PrimitiveArrayXcdr2.hpp PrimitiveSequenceXcdr2.hpp ModernDynamicCodec.hpp TraditionalDynamicCodec.hpp PsmDynamicCodec.hpp ScalarPrint.hpp ScalarTypeSupportConversion.hpp StaticFinalStructCodec.hpp StaticScalarCodec.hpp StaticTextCodec.hpp StaticTypeSupport.hpp StructureTypeSupportConversion.hpp TextTypeSupportConversion.hpp TypeDiscoveryXcdr2.hpp TypeIdentifierWireExtent.hpp
+  AggregateSize.hpp StaticUnionCodec.hpp BooleanArrayXcdr2.hpp BooleanSequenceXcdr2.hpp BuiltinExecutionTypeSupport.hpp CanonicalKeyProjection.hpp CollectionTypeSupportConversion.hpp CompleteXcdr2.hpp CompleteXcdr2Wire.hpp DynamicCodec.hpp DynamicExecutionTypeSupport.hpp DynamicTypeSupport.hpp FixedScalarKeyWriter.hpp Int32ArrayXcdr2.hpp Int32SequenceXcdr2.hpp MinimalXcdr2.hpp MinimalXcdr2Wire.hpp OrdinaryLeafIdentifierMapping.hpp OrdinaryTypeInformation.hpp OrdinaryWireEvidence.hpp PrimitiveArrayXcdr2.hpp PrimitiveSequenceXcdr2.hpp ModernDynamicCodec.hpp TraditionalDynamicCodec.hpp PsmDynamicCodec.hpp ScalarPrint.hpp ScalarTypeSupportConversion.hpp StaticFinalStructCodec.hpp StaticScalarCodec.hpp StaticTextCodec.hpp StaticTypeSupport.hpp StructureTypeSupportConversion.hpp TextTypeSupportConversion.hpp TypeDiscoveryXcdr2.hpp TypeIdentifierWireExtent.hpp
   PARENT_SCOPE)
 # Package the pinned Core object files once; no new CDR implementation or shared ABI.
 add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> DynamicCodec.cpp DynamicDecode.cpp DynamicTypeSupport.cpp
@@ -82,7 +82,7 @@ target_link_libraries(xtypes_type_object_wire INTERFACE "$<LINK_ONLY:xtypes_wire
 
 # Initial typed primitive codec boundaries. These targets are build-only.
 set(static_leaf_root "${CMAKE_CURRENT_BINARY_DIR}/primitive_xcdr2_static/include")
-set(static_leaf_headers ScalarPrint.hpp StaticTypeSupport.hpp StaticScalarCodec.hpp StaticTextCodec.hpp StaticFinalStructCodec.hpp FixedScalarKeyWriter.hpp PrimitiveSequenceXcdr2.hpp PrimitiveArrayXcdr2.hpp
+set(static_leaf_headers AggregateSize.hpp StaticUnionCodec.hpp ScalarPrint.hpp StaticTypeSupport.hpp StaticScalarCodec.hpp StaticTextCodec.hpp StaticFinalStructCodec.hpp FixedScalarKeyWriter.hpp PrimitiveSequenceXcdr2.hpp PrimitiveArrayXcdr2.hpp
   Int32SequenceXcdr2.hpp BooleanSequenceXcdr2.hpp Int32ArrayXcdr2.hpp BooleanArrayXcdr2.hpp)
 set(static_leaf_detail_headers OperationBudget.hpp ByteView.hpp TypeSupport.hpp CanonicalBoolean.hpp KeyHash.hpp MemberId.hpp NameValidation.hpp
   Representation.hpp ScopeDefaults.hpp)
@@ -102,6 +102,10 @@ if(XTYPES_BUILD_TESTS AND "type_support_contract" IN_LIST selected_modules)
   set_target_properties(xtypes_static_support_isolated PROPERTIES UNITY_BUILD OFF)
   target_link_libraries(xtypes_static_support_isolated PRIVATE dds::xtypes_static_primitive_xcdr2)
   xtypes_strict(xtypes_static_support_isolated)
+  add_executable(static_evolution_test static_evolution_test.cpp)
+  target_link_libraries(static_evolution_test PRIVATE dds::xtypes_static_primitive_xcdr2)
+  xtypes_strict(static_evolution_test)
+  add_test(NAME static_evolution_test COMMAND static_evolution_test)
 endif()
 
 add_library(xtypes_dynamic_primitive_xcdr2 INTERFACE)

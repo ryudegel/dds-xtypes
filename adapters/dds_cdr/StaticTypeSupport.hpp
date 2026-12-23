@@ -2,7 +2,7 @@
 #include "StaticTextCodec.hpp"
 #include "PrimitiveSequenceXcdr2.hpp"
 #include "PrimitiveArrayXcdr2.hpp"
-#include "StaticFinalStructCodec.hpp"
+#include "StaticUnionCodec.hpp"
 #include <array>
 #include <dds/xtypes/detail/TypeSupport.hpp>
 
@@ -42,7 +42,7 @@ template<class T> struct StaticCollectionShape {
 };
 template<class E> struct StaticCollectionShape<std::vector<E>> {
     using Element=E;
-    static constexpr bool sequence=(ReviewedStaticScalar<E>::supported && !std::is_same_v<E,bool>) ||
+    static constexpr bool sequence=(ReviewedStaticScalar<E>::supported && !std::is_same_v<E,bool> && !std::is_enum_v<E>) ||
                                     std::is_same_v<E,std::byte>;
     static constexpr std::size_t extent=0;
 };
@@ -81,6 +81,18 @@ public:
         return create_profile(name,profile,StaticAggregateFraming::Bare,budget,out);
     }
 
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
+    static Status create_mutable(std::string_view name,Profile profile,OperationBudget& budget,
+                                 std::shared_ptr<const StaticTypeSupport>& out) noexcept {
+        return create_profile(name,profile,StaticAggregateFraming::Mutable,budget,out);
+    }
+    // Caller has established APPENDABLE prefix compatibility and passes one
+    // complete writer sample. The exact profile below remains strict.
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
+    static Status create_appendable_reader(std::string_view name,Profile profile,OperationBudget& budget,
+                                          std::shared_ptr<const StaticTypeSupport>& out) noexcept {
+        return create_profile(name,profile,StaticAggregateFraming::AppendableReader,budget,out);
+    }
     // 내부 exact XCDR2 APPENDABLE profile. caller가 동일 검토 schema를 선택해야 한다.
     template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
     static Status create_delimited_exact(std::string_view name,Profile profile,OperationBudget& budget,

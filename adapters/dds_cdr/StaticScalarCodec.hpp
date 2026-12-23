@@ -19,7 +19,18 @@ struct StaticScalarProfile {
     cdr::Endianness endian;
     std::size_t max_bytes;
 };
-template<class T> struct ReviewedStaticScalar {
+// Generated enum bindings specialize StaticEnumTraits<E> by deriving from
+// StaticEnumValues<E,bit_bound,...>. Native enum size is never a wire width.
+template<class E> struct StaticEnumTraits {static constexpr bool enabled=false;};
+template<class E,unsigned Bits,E... Values>
+struct StaticEnumValues {
+    static_assert(std::is_enum_v<E> && Bits && Bits<=32 && sizeof...(Values)>0);
+    static_assert(sizeof(std::underlying_type_t<E>)<=4);
+    static constexpr bool enabled=true;
+    static constexpr unsigned bound=Bits;
+    static constexpr bool accepts(E value) noexcept {return ((value==Values) || ...);}
+};
+template<class T,class Enable=void> struct ReviewedStaticScalar {
     // 고정 폭 정수와 IEEE binary32/64만 direct Core scalar로 처리한다.
     // char/wchar, long double, 임의 enum·객체를 native 크기만으로 허용하지 않는다.
     static constexpr bool supported=
@@ -32,6 +43,21 @@ template<class T> struct ReviewedStaticScalar {
     static constexpr std::size_t width=sizeof(T);
     static bool write(cdr::CdrBuffer& buffer,const T& value){return buffer.write_scalar(&value,width);}
     static bool read(cdr::CdrBuffer& buffer,T& value){return buffer.read_scalar(&value,width);}
+};
+template<class E> struct ReviewedStaticScalar<E,std::enable_if_t<StaticEnumTraits<E>::enabled>> {
+    using Domain=StaticEnumTraits<E>;
+    static constexpr bool supported=true;
+    static constexpr std::size_t width=Domain::bound<=8?1:Domain::bound<=16?2:4;
+    static bool write(cdr::CdrBuffer& b,E value){
+        return Domain::accepts(value) && cdr::ValueCodec::write_enum(b,static_cast<std::int32_t>(value),Domain::bound);
+    }
+    static bool read(cdr::CdrBuffer& b,E& value){
+        std::int32_t raw=0;
+        if(!cdr::ValueCodec::read_enum(b,raw,Domain::bound))return false;
+        const auto next=static_cast<E>(raw);
+        if(static_cast<std::int32_t>(next)!=raw || !Domain::accepts(next))return false;
+        value=next;return true;
+    }
 };
 template<> struct ReviewedStaticScalar<bool> {
     static constexpr bool supported=true;
@@ -74,7 +100,9 @@ public:
     }
     static Status print_data(const T& value,std::size_t max_chars,OperationBudget& budget,
                              std::string& out) noexcept {
-        if constexpr(Traits::supported)
+        if constexpr(StaticEnumTraits<T>::enabled)
+            return print_scalar_token(static_cast<std::int32_t>(value),max_chars,budget,out);
+        else if constexpr(Traits::supported)
             return print_scalar_token(value,max_chars,budget,out);
         else return Status::Unsupported;
     }

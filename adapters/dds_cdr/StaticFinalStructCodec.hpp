@@ -1,6 +1,7 @@
 #pragma once
 
 #include "StaticScalarCodec.hpp"
+#include "AggregateSize.hpp"
 #include <dds/cdr/Xcdr2Codec.h>
 #include <dds/xtypes/detail/MemberId.hpp>
 #include <dds/xtypes/detail/KeyHash.hpp>
@@ -26,8 +27,8 @@ Status with_static_candidate(const T& source,Apply&& apply) {
     }
 }
 
-// 현재 두 profile은 동일한 검토 field pack의 정확한 frame만 사용한다.
-enum class StaticAggregateFraming {Bare, DelimitedExact, PlainAppendableExact};
+// Prefix evolution requires a separately reviewed writer/reader contract.
+enum class StaticAggregateFraming {Bare, DelimitedExact, PlainAppendableExact, AppendableReader, Mutable};
 
 // 선언 순서와 member ID는 사용자가 검토한 구체 타입의 descriptor에서 공급한다.
 template<std::uint32_t MemberId, auto Pointer>
@@ -35,6 +36,7 @@ struct StaticField {
     static_assert(std::is_member_object_pointer_v<decltype(Pointer)>);
     static constexpr auto id=MemberId;
     static constexpr auto pointer=Pointer;
+    static constexpr bool must_understand=false;
 };
 
 // 검토된 정적 키 선언을 값 변환과 canonical projection에 전달한다.
@@ -42,6 +44,10 @@ struct StaticField {
 template<std::uint32_t MemberId, auto Pointer>
 struct StaticKeyField : StaticField<MemberId,Pointer> {};
 
+template<std::uint32_t Id,auto Pointer>
+struct StaticMustUnderstandField : StaticField<Id,Pointer> {
+    static constexpr bool must_understand=true;
+};
 template<class F> struct StaticFieldIsKey : std::false_type {};
 template<std::uint32_t MemberId, auto Pointer>
 struct StaticFieldIsKey<StaticKeyField<MemberId,Pointer>> : std::true_type {};
@@ -128,7 +134,7 @@ template<class E,std::size_t N> struct StaticFixedArray<std::array<E,N>> {
     static Status write(cdr::CdrBuffer& buffer,const std::array<E,N>& field,OperationBudget& budget) {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
         const auto st=budget.charge(N,N,0);if(st!=Status::Ok)return st;
-        if constexpr(!std::is_same_v<E,bool>)
+        if constexpr(!std::is_same_v<E,bool> && !std::is_enum_v<E>)
             return cdr::ValueCodec::write_primitive_array(buffer,field.data(),N,sizeof(E))?Status::Ok:Status::Error;
         for(const auto& element:field)
             if(!Scalar::write(buffer,element))return Status::Error;
@@ -138,7 +144,7 @@ template<class E,std::size_t N> struct StaticFixedArray<std::array<E,N>> {
     static Status read(cdr::CdrBuffer& buffer,std::array<E,N>& field,OperationBudget& budget) {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
         const auto st=budget.charge(N,N,0);if(st!=Status::Ok)return st;
-        if constexpr(!std::is_same_v<E,bool>)
+        if constexpr(!std::is_same_v<E,bool> && !std::is_enum_v<E>)
             return cdr::ValueCodec::read_primitive_array(buffer,field.data(),N,sizeof(E))?Status::Ok:Status::Malformed;
         for(auto& element:field)
             if(!Scalar::read(buffer,element))return Status::Malformed;
@@ -205,7 +211,7 @@ class StaticFinalStructCodec final {
     template<class F> static constexpr bool field_printable() noexcept {
         if constexpr(StaticFieldIsArray<F>::value)return StaticFixedArray<Value<F>>::supported;
         else if constexpr(Nested<F>::nested)return Nested<F>::Codec::diagnostic_supported;
-        else return std::is_integral_v<Value<F>> || std::is_same_v<Value<F>,float> ||
+        else return StaticEnumTraits<Value<F>>::enabled || std::is_integral_v<Value<F>> || std::is_same_v<Value<F>,float> ||
                     std::is_same_v<Value<F>,double>;
     }
     static constexpr std::size_t key_count=(std::size_t{0}+...+
@@ -289,7 +295,9 @@ public:
         else{
             const auto profile=validate_framing(p,framing);
             if(profile!=Status::Ok)return profile;
-            const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
+            const bool delimited=framing==StaticAggregateFraming::DelimitedExact ||
+                (framing==StaticAggregateFraming::AppendableReader && p.version==cdr::CdrVersion::XCDR2);
+            if(framing==StaticAggregateFraming::Mutable)return mutable_size(&sample,p,budget,out);
             cdr::CdrSizeCalculator s(p.version,p.max_bytes);
             // DHEADER와 필드를 동일한 CDR 정렬 원점에서 센다.
             if(delimited && !s.dheader())return Status::LimitExceeded;
@@ -311,7 +319,9 @@ public:
         else{
             const auto profile=validate_framing(p,framing);
             if(profile!=Status::Ok)return profile;
-            const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
+            const bool delimited=framing==StaticAggregateFraming::DelimitedExact ||
+                (framing==StaticAggregateFraming::AppendableReader && p.version==cdr::CdrVersion::XCDR2);
+            if(framing==StaticAggregateFraming::Mutable)return mutable_size(nullptr,p,budget,out);
             cdr::CdrSizeCalculator maximum(p.version,(std::numeric_limits<std::size_t>::max)());
             if(delimited && !maximum.dheader())return Status::LimitExceeded;
             const auto st=layout_body(maximum,true,budget);if(st!=Status::Ok)return st;
@@ -369,7 +379,8 @@ public:
                                 StaticAggregateFraming framing=StaticAggregateFraming::Bare) noexcept {
         if constexpr(!supported)return Status::Unsupported;
         else{
-            const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
+            const bool delimited=framing==StaticAggregateFraming::DelimitedExact ||
+                (framing==StaticAggregateFraming::AppendableReader && p.version==cdr::CdrVersion::XCDR2);
             std::size_t measured=0;auto st=size(sample,p,budget,measured,framing);if(st!=Status::Ok)return st;
             st=budget.charge(0,0,measured);if(st!=Status::Ok)return st;
             try{
@@ -377,7 +388,13 @@ public:
                 std::size_t marker=0;
                 if(!b.reserve_output(measured) ||
                    (delimited && !cdr::Xcdr2Codec::begin_delimited(b,marker)))return Status::Error;
-                st=write_body(b,sample,budget);if(st!=Status::Ok)return st;
+                if(framing==StaticAggregateFraming::Mutable){
+                    Writer writer{sample,budget};
+                    if(!cdr::AggregateCodec::write(b,cdr::Extensibility::MUTABLE,send_parameters,&writer))
+                        return writer.status==Status::Ok?Status::Error:writer.status;
+                }else{
+                    st=write_body(b,sample,budget);if(st!=Status::Ok)return st;
+                }
                 if((delimited && !cdr::Xcdr2Codec::end_delimited(b,marker)) ||
                    b.input_size()!=measured)return Status::Error;
                 std::vector<std::uint8_t> next;if(!b.exchange_output(next))return Status::Error;
@@ -410,7 +427,8 @@ public:
         else{
             const auto profile=validate_framing(p,framing);
             if(profile!=Status::Ok)return profile;
-            const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
+            const bool delimited=framing==StaticAggregateFraming::DelimitedExact ||
+                (framing==StaticAggregateFraming::AppendableReader && p.version==cdr::CdrVersion::XCDR2);
             if(input.size>p.max_bytes)return Status::LimitExceeded;
             if(!input.data)return Status::Malformed;
             // budget 차감 자체도 입력을 손상시킬 수 있으므로 세 범위의 비중첩을 확인한다.
@@ -418,6 +436,9 @@ public:
                overlaps(&target,sizeof(T),&budget,sizeof(budget)) ||
                overlaps(input.data,input.size,&budget,sizeof(budget)))return Status::InvalidArgument;
             Status st=Status::Ok;
+            const bool mut=framing==StaticAggregateFraming::Mutable;
+            const bool evolving=framing==StaticAggregateFraming::AppendableReader;
+            if(!mut && !evolving){
             if constexpr(optional){
                 // 모든 optional이 absent인 경우가 최소 크기다. 그보다 짧은 frame은
                 // Core 후보 할당 이전에 거부하고 현재 target의 presence에 의존하지 않는다.
@@ -429,13 +450,15 @@ public:
                 std::size_t measured=0;st=size(target,p,budget,measured,framing);if(st!=Status::Ok)return st;
                 if(input.size!=measured)return Status::Malformed;
             }
-            st=reserve_core_decode(budget,{0,input.size,8},input.size);if(st!=Status::Ok)return st;
+            }
+            const std::size_t callbacks=mut?input.size/4+1:0;
+            st=reserve_core_decode(budget,{callbacks,input.size,8},input.size);if(st!=Status::Ok)return st;
             // 후보 생성/최종 복사 비용을 선예약하고 큰 aggregate의 stack 후보를 피한다.
             st=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));if(st!=Status::Ok)return st;
             st=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));if(st!=Status::Ok)return st;
             try{
                 cdr::CdrBuffer b(p.version,p.endian,p.max_bytes);
-                if(!b.configure_decode_budgets(0,input.size,8) ||
+                if(!b.configure_decode_budgets(callbacks,input.size,8) ||
                    !b.borrow_input(input.data,input.size))return Status::Error;
                 // 같은 schema exact 경로는 DHEADER가 입력 전체를 정확히 감쌀 때만 진행한다.
                 // suffix 생략/skip 및 version evolution은 별도 계약이 필요하다.
@@ -444,7 +467,9 @@ public:
                     return Status::Malformed;
                 // 기존 대상의 비직렬화 상태를 보존하며 독립 typed 후보에만 읽는다.
                 return with_static_candidate(target,[&](T& candidate){
-                    st=read_body(b,candidate,budget);if(st!=Status::Ok)return st;
+                    st=mut?read_parameters(b,candidate,budget):evolving?read_prefix(b,candidate,budget):
+                        read_body(b,candidate,budget);
+                    if(st!=Status::Ok)return st;
                     if(b.remaining())return Status::Malformed;
                     target=candidate;return Status::Ok;
                 });
@@ -457,6 +482,7 @@ private:
     // body helper는 새 CDR origin을 만들지 않으며 framing을 처리하지 않는다.
     // 모든 하위 처리 단계는 호출자의 누적 예산 및 활성 중첩 깊이를 공유한다.
     template<class,class...> friend class StaticFinalStructCodec;
+    template<class,auto,class,class...> friend class StaticUnionCodec;
 
     static Status size_body(cdr::CdrSizeCalculator& size,const T& sample,OperationBudget& budget) {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
@@ -489,11 +515,11 @@ private:
 
     // 하위 FINAL은 부모 calculator/buffer를 사용한다. 별도 encapsulation/DHEADER는 없다.
     template<class F>
-    static Status size_member(cdr::CdrSizeCalculator& size,const T& sample,OperationBudget& budget) {
+    static Status size_member(cdr::CdrSizeCalculator& size,const T& sample,OperationBudget& budget,bool parameter=false) {
         if constexpr(external<F>){
             const auto& field=sample.*F::pointer;
             if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
-                if(!size.optional_xcdr2())return Status::LimitExceeded;
+                if(!parameter && !size.optional_xcdr2())return Status::LimitExceeded;
                 if(!field.has_value())return Status::Ok;
             }
             if constexpr(StaticFieldIsArray<F>::value)return StaticFixedArray<Value<F>>::layout(size,budget);
@@ -504,34 +530,36 @@ private:
         else if constexpr(Nested<F>::nested){
             const auto& field=sample.*F::pointer;
             if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
-                if(!size.optional_xcdr2())return Status::LimitExceeded;
+                if(!parameter && !size.optional_xcdr2())return Status::LimitExceeded;
                 if(!field)return Status::Ok;
                 return Nested<F>::Codec::size_body(size,*field,budget);
             }else return Nested<F>::Codec::size_body(size,field,budget);
-        }else return size_field(size,sample.*F::pointer)?Status::Ok:Status::LimitExceeded;
+        }else if(parameter)return size.scalar(Traits<Field<F>>::width)?Status::Ok:Status::LimitExceeded;
+        else return size_field(size,sample.*F::pointer)?Status::Ok:Status::LimitExceeded;
     }
     template<class F>
-    static Status layout_member(cdr::CdrSizeCalculator& size,bool present,OperationBudget& budget) {
+    static Status layout_member(cdr::CdrSizeCalculator& size,bool present,OperationBudget& budget,bool parameter=false) {
         if constexpr(StaticFieldIsArray<F>::value){
             if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
-                if(!size.optional_xcdr2())return Status::LimitExceeded;
+                if(!parameter && !size.optional_xcdr2())return Status::LimitExceeded;
                 if(!present)return Status::Ok;
             }
             return StaticFixedArray<Value<F>>::layout(size,budget);
         }else if constexpr(Nested<F>::nested){
             if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
-                if(!size.optional_xcdr2())return Status::LimitExceeded;
+                if(!parameter && !size.optional_xcdr2())return Status::LimitExceeded;
                 if(!present)return Status::Ok;
             }
             return Nested<F>::Codec::layout_body(size,present,budget);
-        }else return size_field_layout<Field<F>>(size,present)?Status::Ok:Status::LimitExceeded;
+        }else if(parameter)return size.scalar(Traits<Field<F>>::width)?Status::Ok:Status::LimitExceeded;
+        else return size_field_layout<Field<F>>(size,present)?Status::Ok:Status::LimitExceeded;
     }
     template<class F>
-    static Status write_member(cdr::CdrBuffer& buffer,const T& sample,OperationBudget& budget) {
+    static Status write_member(cdr::CdrBuffer& buffer,const T& sample,OperationBudget& budget,bool parameter=false) {
         if constexpr(external<F>){
             const auto& field=sample.*F::pointer;
             if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
-                if(!cdr::ValueCodec::write_bool(buffer,field.has_value()))return Status::Error;
+                if(!parameter && !cdr::ValueCodec::write_bool(buffer,field.has_value()))return Status::Error;
                 if(!field.has_value())return Status::Ok;
             }
             if constexpr(StaticFieldIsArray<F>::value)return StaticFixedArray<Value<F>>::write(buffer,field.get(),budget);
@@ -542,19 +570,23 @@ private:
         else if constexpr(Nested<F>::nested){
             const auto& field=sample.*F::pointer;
             if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
-                if(!cdr::ValueCodec::write_bool(buffer,field.has_value()))return Status::Error;
+                if(!parameter && !cdr::ValueCodec::write_bool(buffer,field.has_value()))return Status::Error;
                 if(!field)return Status::Ok;
                 return Nested<F>::Codec::write_body(buffer,*field,budget);
             }else return Nested<F>::Codec::write_body(buffer,field,budget);
-        }else return write_field(buffer,sample.*F::pointer)?Status::Ok:Status::Error;
+         }else{
+            if constexpr(StaticFinalFieldTraits<Field<F>>::optional)
+                if(parameter)return Traits<Field<F>>::write(buffer,*(sample.*F::pointer))?Status::Ok:Status::Error;
+            return write_field(buffer,sample.*F::pointer)?Status::Ok:Status::Error;
+        }
     }
     template<class F>
-    static Status read_member(cdr::CdrBuffer& buffer,T& sample,OperationBudget& budget) {
+    static Status read_member(cdr::CdrBuffer& buffer,T& sample,OperationBudget& budget,bool parameter=false) {
         if constexpr(external<F>){
             auto& field=sample.*F::pointer;
             if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
-                bool present=false;
-                if(!cdr::ValueCodec::read_bool(buffer,present))return Status::Malformed;
+                bool present=parameter;
+                if(!parameter && !cdr::ValueCodec::read_bool(buffer,present))return Status::Malformed;
                 if(!present){field.value_.reset();return Status::Ok;}
             }
             auto st=budget.charge(1,1,sizeof(Value<F>));if(st!=Status::Ok)return st;
@@ -569,14 +601,108 @@ private:
         else if constexpr(Nested<F>::nested){
             auto& field=sample.*F::pointer;
             if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
-                bool present=false;
-                if(!cdr::ValueCodec::read_bool(buffer,present))return Status::Malformed;
+                bool present=parameter;
+                if(!parameter && !cdr::ValueCodec::read_bool(buffer,present))return Status::Malformed;
                 // target이 아닌 상위 typed candidate 내부에서만 생성/제거한다.
                 if(!present){field.reset();return Status::Ok;}
                 if(!field)field.emplace();
                 return Nested<F>::Codec::read_body(buffer,*field,budget);
             }else return Nested<F>::Codec::read_body(buffer,field,budget);
-        }else return read_field(buffer,sample.*F::pointer)?Status::Ok:Status::Malformed;
+         }else{
+            if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
+                if(parameter){
+                    Value<F> value{};
+                    if(!Traits<Field<F>>::read(buffer,value))return Status::Malformed;
+                    sample.*F::pointer=value;return Status::Ok;
+                }
+            }
+            return read_field(buffer,sample.*F::pointer)?Status::Ok:Status::Malformed;
+        }
+    }
+
+    template<class F> static constexpr bool is_optional=StaticFinalFieldTraits<Field<F>>::optional;
+    template<class F> static constexpr bool compound=Nested<F>::nested || StaticFieldIsArray<F>::value;
+    template<class F> static bool parameter_present(const T& sample) {
+        if constexpr(is_optional<F>)return (sample.*F::pointer).has_value();
+        else return true;
+    }
+    template<class F> static Status parameter_size(cdr::CdrSizeCalculator& size,cdr::CdrVersion version,
+                                                    const T* sample,OperationBudget& budget) {
+        if(sample && !parameter_present<F>(*sample))return Status::Ok;
+        return size_parameter(size,version,true,F::id,Traits<Field<F>>::width,
+            compound<F>?MutableForm::Sized:MutableForm::Compact,[&](auto& cursor){
+                return sample?size_member<F>(cursor,*sample,budget,true):layout_member<F>(cursor,true,budget,true);
+            });
+    }
+    static Status mutable_size(const T* sample,StaticScalarProfile p,OperationBudget& budget,std::size_t& out) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);if(st!=Status::Ok)return st;
+        cdr::CdrSizeCalculator size(p.version,sample?p.max_bytes:(std::numeric_limits<std::size_t>::max)());
+        AggregateFrame frame(p.version,cdr::Extensibility::MUTABLE);
+        if(!frame.begin(size))return Status::LimitExceeded;
+        if(!((st=parameter_size<Fields>(size,p.version,sample,budget),st==Status::Ok) && ...))return st;
+        st=frame.finish(size);
+        if(st==Status::Ok)out=size.size();
+        return st;
+    }
+    struct Writer {const T& sample;OperationBudget& budget;Status status=Status::Ok;};
+    template<class F> static bool parameter_body(cdr::CdrBuffer& b,void* opaque) {
+        auto& w=*static_cast<Writer*>(opaque);
+        w.status=write_member<F>(b,w.sample,w.budget,true);
+        return w.status==Status::Ok;
+    }
+    template<class F> static bool send_parameter(cdr::CdrBuffer& b,Writer& w) {
+        if(!parameter_present<F>(w.sample))return true;
+        constexpr bool mu=F::must_understand || StaticFieldIsKey<F>::value;
+        if constexpr(compound<F>)
+            return cdr::AggregateCodec::write_mutable_member_sized(b,F::id,mu,parameter_body<F>,&w);
+        else return cdr::AggregateCodec::write_mutable_member_compact(b,F::id,mu,
+            static_cast<std::uint32_t>(Traits<Field<F>>::width),parameter_body<F>,&w);
+    }
+    static bool send_parameters(cdr::CdrBuffer& b,void* opaque) {
+        auto& w=*static_cast<Writer*>(opaque);
+        DepthGuard depth(w.budget);w.status=depth.status();
+        if(w.status!=Status::Ok)return false;
+        w.status=w.budget.charge(sizeof...(Fields),sizeof...(Fields),0);
+        if(w.status!=Status::Ok || !(send_parameter<Fields>(b,w) && ...))return false;
+        return b.version()!=cdr::CdrVersion::XCDR1 || cdr::Xcdr1Codec::write_sentinel(b);
+    }
+    struct Reader {T& sample;OperationBudget& budget;Status status=Status::Ok;};
+    static cdr::MemberResult receive_parameter(cdr::CdrBuffer& b,std::uint32_t id,void* opaque) {
+        auto& r=*static_cast<Reader*>(opaque);
+        r.status=r.budget.charge(sizeof...(Fields),1,0);
+        if(r.status!=Status::Ok)return cdr::MemberResult::ERROR;
+        if(!((id==Fields::id && (r.status=read_member<Fields>(b,r.sample,r.budget,true),true)) || ...))
+            return cdr::MemberResult::UNKNOWN;
+        return r.status==Status::Ok?cdr::MemberResult::HANDLED:cdr::MemberResult::ERROR;
+    }
+    template<class F> static void prepare_parameter(T& sample,std::uint32_t* required,std::size_t& count) {
+        if constexpr(is_optional<F>)(sample.*F::pointer).reset();
+        else required[count++]=F::id;
+    }
+    static Status read_parameters(cdr::CdrBuffer& b,T& sample,OperationBudget& budget) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        std::array<std::uint32_t,sizeof...(Fields)> required{};
+        std::size_t count=0;
+        (prepare_parameter<Fields>(sample,required.data(),count),...);
+        Reader r{sample,budget};
+        if(!cdr::AggregateCodec::read_mutable(b,receive_parameter,&r,required.data(),count))
+            return r.status==Status::Ok?Status::Malformed:r.status;
+        return Status::Ok;
+    }
+    template<class F> static Status read_prefix_field(cdr::CdrBuffer& b,T& sample,OperationBudget& budget) {
+        if(b.remaining())return read_member<F>(b,sample,budget);
+        // Missing writer suffix starts only at a field boundary.
+        if constexpr(StaticFieldIsKey<F>::value || F::must_understand)return Status::Malformed;
+        else if constexpr(std::is_nothrow_default_constructible_v<Field<F>>){
+            sample.*F::pointer=Field<F>{};return Status::Ok;
+        }else return Status::Unsupported;
+    }
+    static Status read_prefix(cdr::CdrBuffer& b,T& sample,OperationBudget& budget) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);if(st!=Status::Ok)return st;
+        if(!((st=read_prefix_field<Fields>(b,sample,budget),st==Status::Ok) && ...))return st;
+        return b.seek(b.input_size())?Status::Ok:Status::Malformed;
     }
 
     // DDS-XTypes 1.3 §7.4.3.1 Table 35. APPENDABLE XCDR1은 PLAIN_CDR이다.
@@ -584,6 +710,8 @@ private:
     static Status validate_framing(StaticScalarProfile p,StaticAggregateFraming framing) noexcept {
         if(!valid(p))return Status::InvalidArgument;
         switch(framing){
+        case StaticAggregateFraming::Mutable:return Status::Ok;
+        case StaticAggregateFraming::AppendableReader:
         case StaticAggregateFraming::Bare:
             return optional && p.version!=cdr::CdrVersion::XCDR2?Status::Unsupported:Status::Ok;
         case StaticAggregateFraming::DelimitedExact:

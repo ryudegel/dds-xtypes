@@ -15,8 +15,9 @@ namespace dds::xtypes::detail {
 template<class T>
 Status scalar_token_view(T value,char (&chars)[32],std::string_view& token) noexcept {
     static_assert((std::is_integral_v<T> && sizeof(T)<=sizeof(std::uint64_t)) ||
-                  std::is_same_v<T,float> || std::is_same_v<T,double>);
-    if constexpr(std::is_same_v<T,bool>)token=value?"true":"false";
+                  std::is_same_v<T,float> || std::is_same_v<T,double> || std::is_enum_v<T>);
+    if constexpr(std::is_enum_v<T>)return scalar_token_view(static_cast<std::underlying_type_t<T>>(value),chars,token);
+    else if constexpr(std::is_same_v<T,bool>)token=value?"true":"false";
     else{
         const auto result=std::to_chars(chars,chars+sizeof(chars),value);
         if(result.ec!=std::errc{})return Status::Error;
