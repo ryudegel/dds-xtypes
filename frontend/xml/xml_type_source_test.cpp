@@ -1,4 +1,6 @@
 #include <dds/xtypes/frontend/XmlTypeSource.hpp>
+#include <dds/xtypes/detail/IdlTypeParser.hpp>
+#include <dds/xtypes/detail/TypeEquality.hpp>
 #include <dds/core/xtypes/TypeProvider.hpp>
 #include <dds/xtypes/extensions/BindingInterop.hpp>
 #include <chrono>
@@ -166,8 +168,23 @@ int main(){
             <struct name="Row"><annotate name="Rank"><member name="value" value="7"/></annotate>
             <member name="n" type="int32"><annotate name="Rank"><member name="value" value="9"/></annotate></member>
             </struct></module></types>)",{},limits);
-        check(types.size()==2 && types[0].same_snapshot(types[1]));
+        check(types.size()==2 && types[0].arena()==types[1].arena() &&
+              types[0].metadata() && types[0].metadata()==types[1].metadata());
         const auto& row=types[1];
+        struct NoIncludes final : model::TypeSourceResolver {
+            model::Status resolve(const model::ParserSourceRequest&,model::OperationBudget&,
+                                  model::ParserSourceText&) noexcept override {return model::Status::NotFound;}
+        };
+        model::TypeParser idl(std::make_shared<NoIncludes>(),std::make_shared<model::IdlTypeParser>(),nullptr);
+        model::TypeParseOptions options{model::TypeSyntax::Idl,{}, {4096,128,2,16,4,65536}};
+        options.memory=model::ParserMemoryPolicy::SourceBoundedDom;
+        model::OperationBudget work({1000000,1000000,64,8*1024*1024});
+        model::TypeRef paired;
+        check(idl.load_named_document({"app:meta",R"(module Meta {
+            @annotation Rank { long value; };
+            @Rank(value=7) struct Row { @Rank(value=9) long n; };
+        };)"},"Meta::Row",options,work,paired)==model::Status::Ok);
+        check(model::same_binding_schema(row,paired));
         const auto& attrs=row.custom_annotations({row.node(),model::AnnotationSiteKind::Type,0});
         const auto& fields=row.custom_annotations({row.node(),model::AnnotationSiteKind::StructMember,0});
         check(attrs.size()==1 && fields.size()==1 && attrs.front().declaration==fields.front().declaration);
