@@ -1,3 +1,7 @@
+## 2026-12-24 · DDS-CDR Adapter 책임 재설계 · DCR-672~673
+
+소스 HEAD 7cfe5e05666ec18ee04aa8f7180e7ca0de561200. [설계·이관·링크 영향](design/r2_3/CDR_ADAPTER_DCR673.ko.md) · [원장](design/r2_3/B27_PRODUCT_INVENTORY.tsv). 기존 wire 헤더 37개를 11개 책임 그룹으로 관리한다. 키 투영·표본 변환·조회 서비스 구현 분리. 기존 공개 경로 유지. TypeLookupService 사용자는 기존 wire 라이브러리에 링크한다. 제품 153단위(183파일). B27 PARTIAL, 다음 COMMON·DYN·SIZE·SUP_COMMON 및 LOOK·REGISTRY 잔여 계약. 기존 HOLD 유지. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 검토 PENDING.
+
 ## 2026-12-24 · B27 정합성 및 결함 감사 · DCR-669~671
 
 소스 HEAD 86403a842a3c979cc07d79d83fc4e671ae3871f0. [B27 판정](design/r2_3/B27_DCR671.ko.md) · [32건 근거](design/r2_3/B27_AR008.tsv) · [계약 대조](design/r2_3/B27_METHOD_TRACE.tsv) · [제품 원장](design/r2_3/B27_PRODUCT_INVENTORY.tsv). TypeLookupService 설치 목록 누락 정정으로 153단위(180파일). 루트 키·표본 크기 공통 질의와 LOOK clock 접근 보완. 기존 OPEN 162건 중 18건 대응 후보, 잔여 144건. B27 PARTIAL, 독립 판정 0/32. 다음은 COMMON·DYN·SIZE·SUP_COMMON과 LOOK·REGISTRY 계약 차이 보완. B06, H13-1~3, H15-1, H18-1 유지. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO.

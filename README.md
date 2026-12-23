@@ -3,6 +3,8 @@ General-purpose, vendor-neutral standards-first C++17 implementation; namespace 
 
 ## R2.3 status
 
+The [CDR component design](design/r2_3/CDR_ADAPTER_DCR673.ko.md) assigns the existing 37 wire headers to 11 groups. TypeLookupService now requires the wire library. The public header paths remain available.
+
 B27 tracks 42 contracts across 153 product units. A header and its separately compiled implementations count once. See the [inventory](design/r2_3/B27_PRODUCT_INVENTORY.tsv), [declaration trace](design/r2_3/B27_METHOD_TRACE.tsv) and [audit limits](design/r2_3/B27_DCR671.ko.md). Candidate matches do not establish conformance.
 
 B27 remains partial. Independent review is pending. No configure, build, compile, link, install, tests, CI or benchmarks before that decision. AR-008 PARTIAL / 009b HOLD / product NO-GO.
