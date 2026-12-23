@@ -1,3 +1,7 @@
+## 2026-12-23 · DCR-628~638 · B11~B16 TypeObject 및 Discovery
+
+코드 HEAD 752dbf0dc9c5e0a4fe172dd6d0fcf00dca48cda0. [구현 근거와 세부 HOLD](design/r2_3/B11_B16_DCR638.ko.md) 및 [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv)을 우선한다. B11~B16은 명시된 지원 범위에서 IMPLEMENTED. H13-1~3 및 H15-1 제외. B06 Bitset 샘플 전송 HOLD 유지. 다음 B17 IDL Parser. B27 구현 판정 전 빌드·시험·CI 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 32건 PENDING.
+
 ## 2026-12-23 · DCR-621~627 · B05 및 B07~B10 구현 보고
 
 코드 HEAD 10b01b1720f46a6bb901a216eb4ed01cef3b23d7. [구현 근거 및 한계](design/r2_3/B05_B10_DCR627.ko.md)와 [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv)을 기준으로 재개한다. B01~B05 및 B07~B10 IMPLEMENTED, B06 HOLD. XTypes 1.3 Bitset 샘플 전송 Unsupported 유지. 다음은 B11 TypeObject 송신 Projection이다. B27 구현 판정 전 빌드·시험·CI 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 32건 PENDING.
