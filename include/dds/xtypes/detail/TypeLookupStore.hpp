@@ -12,6 +12,8 @@ namespace dds::xtypes::detail {
 // SCC sequence는 개별 TypeObject reply로 변환하지 않는다.
 class TypeLookupStore final {
 public:
+    TypeLookupStore(const TypeLookupStore&)=delete;
+    TypeLookupStore& operator=(const TypeLookupStore&)=delete;
     TypeLookupStore(std::size_t max_records,std::size_t max_bytes,std::size_t max_query_items) noexcept
         :TypeLookupStore(max_records,max_bytes,max_query_items,0,{}) {}
     TypeLookupStore(std::size_t max_records,std::size_t max_bytes,std::size_t max_query_items,
@@ -210,7 +212,7 @@ public:
         return now<deadline.at_?Status::Ok:Status::Precondition;
     }
 
-private:
+    // Same monotonic clock and rollback check as deadline_after and check_deadline.
     Status current_tick(std::uint64_t& out) const noexcept {
         if(!incarnation_ || !clock_.read_ticks) return Status::Precondition;
         try {
@@ -222,6 +224,7 @@ private:
             return Status::Ok;
         } catch(...) {return Status::Error;}
     }
+private:
     static std::optional<Key> ordinary_key(const TypeIdentifier& id) noexcept {
         if(const auto* hash=std::get_if<type_object_preview::CompleteHash>(&id.value))
             return Key{Domain::Complete,hash->bytes,0};

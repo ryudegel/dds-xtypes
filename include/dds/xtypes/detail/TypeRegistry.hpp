@@ -51,6 +51,8 @@ struct EndpointSupportLease {
 class DynamicTypeSupport;
 class TypeRegistry final {
 public:
+    TypeRegistry(const TypeRegistry&)=delete;
+    TypeRegistry& operator=(const TypeRegistry&)=delete;
     TypeRegistry(std::uint64_t participant,std::uint64_t generation,std::size_t name_limit,
                  std::size_t name_byte_limit) noexcept
         :participant_(participant),generation_(generation),name_limit_(name_limit),name_byte_limit_(name_byte_limit) {}

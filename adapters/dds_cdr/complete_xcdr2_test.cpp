@@ -245,6 +245,19 @@ int main() {
         TypeLookupStore store(1,wire_alias.size(),2,1,{clock,[](const void* context) noexcept {
             return static_cast<const ClockState*>(context)->now++;
         }});
+        {
+            const auto ticks=std::make_shared<ClockState>(ClockState{12});
+            const TypeLookupStore observed(1,128,1,2,{ticks,[](const void* context) noexcept {
+                return static_cast<const ClockState*>(context)->now;
+            }});
+            std::uint64_t tick=0;
+            check(observed.current_tick(tick)==Status::Ok && tick==12);
+            ticks->now=11;
+            tick=99;
+            check(observed.current_tick(tick)==Status::Precondition && tick==99);
+            ticks->now=12;
+            check(observed.current_tick(tick)==Status::Ok && tick==12);
+        }
         OperationBudget budget({16,16,8,4096});
         check(store.insert(proof,budget)==Status::Ok && store.insert(proof,budget)==Status::Ok);
         TypeObjectReply reply;
