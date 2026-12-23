@@ -414,11 +414,6 @@ class IdlTypeParser::Session {
             return result;
         }
 
-        IntegerValue constant_value() {
-            const bool absolute=accept("::");
-            return lookup_constant(scoped_identifier(name(),absolute));
-        }
-
         IntegerValue lookup_constant(std::string_view token,std::size_t& remaining) {
             debit_validation_steps(remaining,token.size());
             debit_validation_steps(remaining,1);
@@ -1455,12 +1450,8 @@ class IdlTypeParser::Session {
             if(kind==Kind::Boolean)return std::uint64_t{boolean_constant_value()};
             if(kind==Kind::Char8 || kind==Kind::Char16)
                 return std::get<std::uint64_t>(character_constant(kind));
-            // signed/unsigned 리터럴의 폭을 유지하고 실제 discriminator 도메인은 UnionCases가 검사한다.
-            const bool negative=accept("-");
-            if(!negative)(void)accept("+");
-            const bool named=token_.kind==IdlTokenKind::Identifier || token_.lexeme=="::";
-            auto literal=named?constant_value():IntegerValue{unsigned_literal(),false};
-            if(negative && literal.magnitude)literal.negative=!literal.negative;
+            // Leave ':' for the common case/default loop. Preserve the discriminator width.
+            const auto literal=integer_expression(kind,":",false,nullptr,nullptr,true);
             const auto value=literal.magnitude;
             if(!literal.negative)return value;
             constexpr auto lo=(std::numeric_limits<std::int64_t>::min)();
@@ -1776,6 +1767,18 @@ class IdlTypeParser::Session {
 
         std::uint32_t positive_bound(std::string_view end=">") {
             // Keep the closing token for the enclosing declarator, including bitfield<N,T>.
+            // Keep single positive literals allocation-free, including nested sequence<T,N>>.
+            if(token_.kind==IdlTokenKind::Number){
+                auto probe=lexer_;
+                IdlToken next;
+                idl_check(probe.next(budget_,next));
+                if(next.lexeme==end || (end==">" && next.lexeme==",")){
+                    const auto single=unsigned_literal();
+                    if(single>(std::numeric_limits<std::uint32_t>::max)())throw IdlParseFailure{Status::LimitExceeded};
+                    idl_require(single!=0);
+                    return static_cast<std::uint32_t>(single);
+                }
+            }
             const auto value=integer_expression(Kind::UInt32,end,false,nullptr,nullptr,true).magnitude;
             if(value>(std::numeric_limits<std::uint32_t>::max)())throw IdlParseFailure{Status::LimitExceeded};
             idl_require(value!=0);return static_cast<std::uint32_t>(value);

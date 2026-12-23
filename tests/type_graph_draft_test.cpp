@@ -713,7 +713,13 @@ int main() {
         check(idl.load_document({"local:bounds.idl",
             "const long N=2; typedef sequence<string<N+1>,(N<<1)> Rows[N*3];"},
             options,budget,output)==Status::Ok && output.roots.size()==1);
+        check(idl.load_document({"local:labels.idl",
+            "const long K=2; union U switch(short) { case K*2: long n; default: long v; };"},
+            options,budget,output)==Status::Ok && output.roots.size()==1);
         const auto saved_rows=output.roots.front();
+        check(idl.load_document({"local:labels.idl",
+            "union U switch(short) { case 1+1: long n; case 2: long v; };"},
+            options,budget,output)==Status::Malformed && output.roots.front().same_snapshot(saved_rows));
         check(idl.load_document({"local:bounds.idl","typedef long Bad[2-2];"},
             options,budget,output)==Status::Malformed && output.roots.front().same_snapshot(saved_rows));
         struct Includes final : TypeSourceResolver {
