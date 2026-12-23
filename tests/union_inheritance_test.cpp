@@ -8,19 +8,6 @@ DiscriminatorValue s(std::int64_t v) { return v; }
 DiscriminatorValue u(std::uint64_t v) { return v; }
 int main() {
     constexpr auto ext=AggregateExt::Mutable;
-    {
-        ArenaLimits limits{{3,8},200};
-        limits.allow_legacy_union_base=false;
-        TypeArenaBuilder strict(limits);
-        for(int i=0;i<3;++i)strict.reserve_node();
-        strict.define_node(0,PrimitiveSpec{Kind::Int32});
-        strict.define_node(1,UnionSpec{"Base",ext,0,{{1,"a",0,{{s(1)}}}}});
-        rejects<std::invalid_argument>([&]{
-            strict.define_node(2,UnionSpec{"Derived",ext,0,{{2,"b",0,{{s(2)}}}},false,false,
-                AutoId::Sequential,TryConstruct::Discard,1});
-            (void)strict.freeze();
-        });
-    }
     // Forward references, aliases, same primitive kind at different nodes,
     // inherited key, base-first index and exact branch descriptor ownership.
     {

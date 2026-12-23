@@ -195,9 +195,6 @@ struct ArenaLimits {
     std::size_t name_bytes = 64u * 1024u * 1024u;
     MemberIdRange member_id_range = MemberIdRange::StrictV13;
     std::uint32_t bitset_bits = 65536;
-    // Native legacy drafts can still reopen old graphs. Standard binding
-    // factories disable this extension for the entire imported closure.
-    bool allow_legacy_union_base = true;
 };
 
 struct UnionBranchRef { NodeId owner; std::size_t index; };
@@ -584,9 +581,9 @@ private:
             d.push_back({m.type, (m.optional || m.external) ? DependencyKind::Indirect : DependencyKind::Inline});
         }
     }
+    // DDS-XTypes 1.3 §7.2.2.4.5 permits inheritance. Check local constraints
+    // here and validate the effective discriminator and cases across the chain at freeze.
     void validate_local(const UnionSpec& s, Dependencies& d) const {
-        if(s.base && !limits_.allow_legacy_union_base)
-            throw std::invalid_argument("union inheritance is a native legacy extension");
         if (!valid_complete_name(s.name) || s.branches.empty() ||
             (s.ext != AggregateExt::Final && s.ext != AggregateExt::Appendable &&
              s.ext != AggregateExt::Mutable)) throw std::invalid_argument("union descriptor");
