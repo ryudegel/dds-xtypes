@@ -3,9 +3,9 @@ General-purpose, vendor-neutral standards-first C++17 implementation; namespace 
 
 ## R2.3 status
 
-B26 tracks 42 contracts across 152 product units. A header and its separately compiled implementations count once. See the [inventory](design/r2_3/B26_PRODUCT_INVENTORY.tsv), [declaration trace](design/r2_3/B26_METHOD_TRACE.tsv) and [audit limits](design/r2_3/B26_DCR668.ko.md). Candidate matches do not establish conformance.
+B27 tracks 42 contracts across 153 product units. A header and its separately compiled implementations count once. See the [inventory](design/r2_3/B27_PRODUCT_INVENTORY.tsv), [declaration trace](design/r2_3/B27_METHOD_TRACE.tsv) and [audit limits](design/r2_3/B27_DCR671.ko.md). Candidate matches do not establish conformance.
 
-B27 implementation review is pending. No configure, build, compile, link, install, tests, CI or benchmarks before that decision. AR-008 PARTIAL / 009b HOLD / product NO-GO.
+B27 remains partial. Independent review is pending. No configure, build, compile, link, install, tests, CI or benchmarks before that decision. AR-008 PARTIAL / 009b HOLD / product NO-GO.
 
 ## Local verification commands for the post-implementation phase
 
@@ -28,6 +28,6 @@ See [module definitions](cmake/XTypesModules.cmake) and [dependency review](desi
 
 ## Current architecture and implementation status
 
-The next audit covers the 32 AR-008 findings. The latest scope and remaining work are recorded in [CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) and [the design change review](design/r2_3/DESIGN_CHANGE_REVIEW.ko.md). The [review disposition](design/r2_3/REVIEW_DISPOSITION_R23.tsv) tracks independent decisions.
+See the [source review of 32 AR-008 findings](design/r2_3/B27_AR008.tsv). The latest scope and remaining work are recorded in [CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) and [the design change review](design/r2_3/DESIGN_CHANGE_REVIEW.ko.md). The [review disposition](design/r2_3/REVIEW_DISPOSITION_R23.tsv) tracks independent decisions.
 
 The adapter can project supported ordinary native types through OrdinaryTypeInformation::from_native. Closed recursive groups have a separate candidate body API, project_native_closed_group. Registration and endpoint advertisement remain separate. The stage is awaiting implementation completion before execution and independent review.

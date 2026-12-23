@@ -72,3 +72,7 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 ## 2026-12-24 · B26 계약 추적 · DCR-667~668
 
 소스 HEAD ff16cabb51e8e97c0a0ec78a34758c39979b4cc8. [B26 감사](design/r2_3/B26_DCR668.ko.md) · [메서드별 대조](design/r2_3/B26_METHOD_TRACE.tsv) · [제품 원장](design/r2_3/B26_PRODUCT_INVENTORY.tsv). 앞으로 규모는 같은 기능의 헤더와 분리된 구현을 한 단위로 집계한다. 제품 152단위(물리 파일 179개). 계약 42개에서 선언 539건과 경계 4건 추적. OPEN 162건은 삭제 선언을 포함한 미대응 후보이며 B27에서 정합성을 재검토한다. APPENDABLE 상한 질의의 MUTABLE 오인 수정. 기존 B06, H13-1~3, H15-1, H18-1 유지. 다음 B27 AR-008 32건 감사. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 검토 PENDING.
+
+## 2026-12-24 · B27 정합성 및 결함 감사 · DCR-669~671
+
+소스 HEAD 86403a842a3c979cc07d79d83fc4e671ae3871f0. [B27 판정](design/r2_3/B27_DCR671.ko.md) · [32건 근거](design/r2_3/B27_AR008.tsv) · [계약 대조](design/r2_3/B27_METHOD_TRACE.tsv) · [제품 원장](design/r2_3/B27_PRODUCT_INVENTORY.tsv). TypeLookupService 설치 목록 누락 정정으로 153단위(180파일). 루트 키·표본 크기 공통 질의와 LOOK clock 접근 보완. 기존 OPEN 162건 중 18건 대응 후보, 잔여 144건. B27 PARTIAL, 독립 판정 0/32. 다음은 COMMON·DYN·SIZE·SUP_COMMON과 LOOK·REGISTRY 계약 차이 보완. B06, H13-1~3, H15-1, H18-1 유지. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO.

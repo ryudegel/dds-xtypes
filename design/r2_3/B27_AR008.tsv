@@ -1,0 +1,33 @@
+issue	source_assessment	dcr	source_anchor	finding	next_check	independent_review	verification
+AR-P0-01	PARTIAL	629,630,669,670	adapters/dds_cdr/TypeLookupService.hpp:290;include/dds/xtypes/detail/TypeRegistry.hpp:168;include/dds/xtypes/detail/TypeLookupStore.hpp:216;include/dds/xtypes/detail/TypeSupport.hpp:63	조회 조립과 등록은 별도 계층. 공통 키·크기 조회 추가	profile·decode policy·size proof 및 조립 사용량/삭제의 계약 차이 해소	PENDING	NOT RUN
+AR-P0-02	PARTIAL	609,622,623	src/NativeConversion.cpp:34;adapters/dds_cdr/DynamicDecode.cpp:76	writer schema 기반 변환과 exact 수신 분리	B06 유지. 다단계 TRIM·USE_DEFAULT·MU 조합과 external 수명 재검토	PENDING	NOT RUN
+AR-P0-03	PARTIAL	628,635,638	adapters/dds_cdr/OrdinaryTypeInformation.cpp:515	project_objects 송신 경로 존재	H13-1~3 및 H15-1의 자기참조·선언 근거·SCC 의존·광고 크기	PENDING	NOT RUN
+AR-P0-04	SOURCE	639,647	src/IdlTypeParser.cpp:1846;src/IdlTypeParser.cpp:1182;src/IdlTypeParser.cpp:1234	명시 정수 8종과 내장 주석 site 처리	적용 위치별 중복·범위·음수 경계 대조	PENDING	NOT RUN
+AR-P0-05	SOURCE	621,625	src/NativeData.cpp:2276;src/NativeData.cpp:2575;src/NativeDataMutation.cpp:70	삭제 꼬리 제거와 append 전 중간 구멍 압축. 논리 ID 유지	장기 반복·활성 loan·allocator 최대치 측정 필요	PENDING	NOT RUN
+AR-P1-01	SOURCE	634,638	include/dds/xtypes/detail/MinimalTypeObject.hpp:792;include/dds/xtypes/detail/WireAssignability.hpp:29	Minimal 경로에 공통 비교 엔진 사용	native와 원격 동일 정책에서 verdict 및 path 대조	PENDING	NOT RUN
+AR-P1-02	PARTIAL	584,585	adapters/dds_cdr/DynamicCodec.hpp:703;adapters/dds_cdr/DynamicTypeSupport.cpp:686	단일 variant 보유. 세 계획의 전문 실행 경로 유지	동일 schema에서 세 경로의 실패·정렬·예산 일치 확인	PENDING	NOT RUN
+AR-P1-03	PARTIAL	597,604,621,625	src/NativeDataMutation.cpp:70;src/NativeData.cpp:2575	편집 journal 및 변경 컨테이너 격리	전체 복제 fallback의 진입 조건과 할당량 측정	PENDING	NOT RUN
+AR-P1-04	PARTIAL	641,654,661	include/dds/xtypes/detail/TypeGraphDraft.hpp:964;src/TypeGraphDraft.cpp:1	MemberEdit 복구와 읽기 뷰 재사용	임의 callback의 전체 복구 사본 유지 비용 확인	PENDING	NOT RUN
+AR-P1-05	SOURCE	664,666,669	cmake/XTypesModules.cmake:3;CMakeLists.txt:377	schema·full 의존 분리. 누락된 lookup service 설치 목록 보완	설치 소비자와 최소 모듈 조합 검증	PENDING	NOT RUN
+AR-P1-06	PARTIAL	592,601,624,642,643	include/dds/xtypes/detail/BindingDataReference.hpp:90;include/dds/xtypes/detail/BindingDataReference.hpp:334	판별자·loan·복합 복사 경로	양 PSM union 선택과 map·bit·clear 오류 코드 대조	PENDING	NOT RUN
+AR-P1-07	PARTIAL	649,656	include/dds/xtypes/detail/BindingMapping.hpp:7;tests/binding_mapping_test.cpp:1	내부 호출 경계 분리. 후보 wrapper 시험 참조 존재	외부 소비자 확인 후 legacy wrapper 축소 판정	PENDING	NOT RUN
+AR-P1-08	PARTIAL	659,663,669	adapters/dds_cdr/DynamicCodec.cpp:531;adapters/dds_cdr/StaticFinalStructCodec.hpp:288	선언 key와 중첩 기여 분리. graph projection 사용	배열·상속·union·무제한과 정적/동적 결과 대조	PENDING	NOT RUN
+AR-P1-09	PARTIAL	656	include/dds/xtypes/detail/ExternalTypeSource.hpp:86;src/TypeParser.cpp:65	mutex 기반 호환 슬롯과 명시 parser 병존	동시 교체·provider 수명과 호환 슬롯 폐기 조건	PENDING	NOT RUN
+AR-P1-10	SOURCE	643,656	adapters/dds_cdr/PsmDynamicCodec.hpp:3;CMakeLists.txt:383	명시적 교차 어댑터에서만 두 codec 결합	두 단독 구성과 동시 구성 include 검사	PENDING	NOT RUN
+AR-P1-11	PARTIAL	644,658,662,667	adapters/dds_cdr/StaticTypeSupport.hpp:38;adapters/dds_cdr/StaticScalarCodec.hpp:45	std::byte와 Boolean 호환 도메인 분리. framing 제한	생성 field pack 완전성 및 octet 0xff 왕복	PENDING	NOT RUN
+AR-P1-12	PARTIAL	632,636,637,638	adapters/dds_cdr/OrdinaryTypeInformation.cpp:1046;adapters/dds_cdr/TypeLookupService.hpp:364	SCC와 ordinary 검증 후 게시	미해결 SCC 및 비검증 증거 차단 재검토	PENDING	NOT RUN
+AR-P1-13	SOURCE	591,599,627	src/NativeDataAccess.cpp:1998	다른 snapshot은 ResolvedTypeComparison을 거친다	교차 arena 동등·비동등과 예산 실패 출력 확인	PENDING	NOT RUN
+AR-P2-01	PARTIAL	655,661	include/dds/xtypes/detail/DescriptorComparison.hpp:1;src/DescriptorModel.cpp:1	표준 비교와 출처 진단 분리	비교 불가 경로에서 Unsupported 전파 범위	PENDING	NOT RUN
+AR-P2-02	SOURCE	655	include/dds/core/xtypes/UnionType.hpp:109	assign_union_branch_ids 호출 확인	비연속 명시 ID와 자동 배정 충돌 사례	PENDING	NOT RUN
+AR-P2-03	DECISION	657	include/dds/xtypes/detail/TypeArena.hpp:666	조건부 union 상속 유지 결정 보존	표준 공개 범위와 확장 경계 독립 검토	PENDING	NOT RUN
+AR-P2-04	PARTIAL	628,637	adapters/dds_cdr/OrdinaryTypeInformation.cpp:1046;adapters/dds_cdr/TypeLookupService.hpp:377	검증 snapshot 재사용	동일 객체 중복 해석 횟수 계측	PENDING	NOT RUN
+AR-P2-05	PARTIAL	665	include/dds/xtypes/detail/NativeData.hpp:75;include/dds/xtypes/detail/TypeGraphDraft.hpp:964;adapters/dds_cdr/TypeDiscoveryXcdr2.cpp:153	구현 일부 분리. 대형 비템플릿 본문 잔존	ABI와 독립 소비자 확인 후 추가 이동 판정	PENDING	NOT RUN
+AR-P2-06	DECISION	665,668,669	include/dds/xtypes/detail/FixedScalarKeyLayout.hpp:1;include/dds/xtypes/detail/BindingMapping.hpp:7	호환 헤더와 독립 소비 경계 유지	단순 파일 길이 외 외부 사용 근거 확인	PENDING	NOT RUN
+AR-P2-07	PARTIAL	640,653,660	frontend/xml/XmlTypeSource.cpp:296;frontend/xml/XmlTypeSource.cpp:614	주석 선언·적용 및 문자 label 처리	H18-1 기존 재개 조건 유지	PENDING	NOT RUN
+AR-P2-08	PARTIAL	646,651	adapters/dds_cdr/PrimitiveArrayXcdr2.hpp:97;adapters/dds_cdr/StructureTypeSupportConversion.hpp:1	작은 배열은 local. 큰 배열은 vector 유지	크기별 stack·heap·실패 원자성 측정	PENDING	NOT RUN
+AR-P2-09	SOURCE	602	src/TypedBlock.cpp:19;src/TypedBlock.cpp:29	enum 정렬 인덱스와 이진 탐색 비용 사용	도메인 경계와 예산 소진 대조	PENDING	NOT RUN
+AR-P2-10	PARTIAL	644,645,663	adapters/dds_cdr/StaticScalarCodec.hpp:45;adapters/dds_cdr/StaticFinalStructCodec.hpp:222	IEEE float·double 및 key field 조건	NaN·음의 0·무한대 출력 및 key 정책 확인	PENDING	NOT RUN
+AR-P2-11	PARTIAL	652,665	adapters/dds_cdr/TypeDiscoveryXcdr2.cpp:153;src/NativeSchema.cpp:134	annotation 검색과 구현 분리	비정렬 입력 fallback 및 schema 반복 비용 측정	PENDING	NOT RUN
+AR-P2-12	DECISION	598,609	include/dds/xtypes/detail/BitsetLayout.hpp:32;src/NativeSchema.cpp:143	native Boolean 1비트와 wire holder 구분	사용자 B06 유지. 비표준 치환 금지	PENDING	NOT RUN
+AR-P3-02	SOURCE	668,669,671	README.md:4	계약 추적 갱신 및 누락 헤더 교정	OPEN 및 후보 의미의 독립 대조	PENDING	NOT RUN
+AR-P3-03	PARTIAL	666	include/dds/xtypes/detail/NameValidation.hpp:1;src/DescriptorModel.cpp:1	이름 길이 한도 공통화	서로 다른 도메인의 한도 및 경계값 검토	PENDING	NOT RUN
