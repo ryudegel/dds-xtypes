@@ -1,7 +1,7 @@
 #pragma once
 
 #include "DynamicTypeSupport.hpp"
-#include "StaticTypeSupport.hpp"
+#include "ScalarTypeSupportConversion.hpp"
 
 #include <array>
 #include <cstddef>
@@ -125,8 +125,14 @@ public:
 private:
     template<class Element>
     static constexpr Kind collection_kind() noexcept {
-        static_assert(std::is_same_v<Element,std::int32_t> || std::is_same_v<Element,std::uint8_t>);
-        return std::is_same_v<Element,std::int32_t>?Kind::Int32:Kind::Boolean;
+        static_assert(StaticCollectionShape<std::vector<Element>>::sequence);
+        if constexpr(std::is_same_v<Element,std::uint8_t>)return Kind::Boolean;
+        else if constexpr(std::is_same_v<Element,std::byte>)return Kind::Byte;
+        else {
+            constexpr auto mapped=ScalarValueTransfer::kind<Element>();
+            static_assert(mapped!=Kind::None);
+            return mapped;
+        }
     }
 
     static Status check_collection(const ValueLayout& layout,Kind shape,Kind kind,std::size_t extent,

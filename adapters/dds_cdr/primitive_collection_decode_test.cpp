@@ -1,4 +1,4 @@
-#include "StaticTypeSupport.hpp"
+#include "CollectionTypeSupportConversion.hpp"
 #include "DynamicCodec.hpp"
 #include "../../tests/allocation_failure_fixture.hpp"
 #include <cstdint>
@@ -287,6 +287,22 @@ int main(){
         using Support=StaticTypeSupport<std::vector<std::byte>>;
         std::shared_ptr<const Support> support;
         check(Support::create("Octets",{Endianness::BIG,4,32,version},work,support)==Status::Ok);
+        const BarePrimitiveProfile wire{Endianness::BIG,32,4,version};
+        std::shared_ptr<const DynamicTypeSupport> dynamic;
+        check(DynamicTypeSupport::create("Bytes",collection_type(Kind::Byte,true),
+              DynamicSupportOptions{wire,wire,cap},work,dynamic)==Status::Ok);
+        OwnedSample fixed,native;
+        check(support->create_data(work,fixed)==Status::Ok && dynamic->create_data(work,native)==Status::Ok);
+        SampleRef dst,src;
+        ConstSampleRef fixed_read,native_read;
+        check(support->borrow_data(fixed,src)==Status::Ok && support->borrow_data(fixed,fixed_read)==Status::Ok);
+        check(dynamic->borrow_data(native,dst)==Status::Ok && dynamic->borrow_data(native,native_read)==Status::Ok);
+        check(support->set_sequence(src,raw,work)==Status::Ok);
+        check(CollectionTypeSupportConversion::to_dynamic(*support,fixed_read,*dynamic,dst,work)==Status::Ok);
+        check(support->set_sequence(src,{},work)==Status::Ok);
+        check(CollectionTypeSupportConversion::from_dynamic(*dynamic,native_read,*support,src,work)==Status::Ok);
+        std::vector<std::byte> roundtrip;
+        check(support->get_sequence(fixed_read,work,roundtrip)==Status::Ok && roundtrip==raw);
     }
     for(const auto kind:{Kind::Boolean,Kind::Int32})
         for(const bool sequence:{false,true})
