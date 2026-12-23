@@ -1,3 +1,7 @@
+## 2026-12-23 · 추가 구현 6건 · DCR-653~663
+
+소스 HEAD 1718cb515a5d0963264930d63956e5ff2cbb6fc0. [함수별 근거와 범위](design/r2_3/B18_B23_DCR663.ko.md) 및 [배치 원장](DEVELOPMENT_BATCH_STATUS.tsv)을 우선한다. H18-2, H19-1, H19-2, H21-1, H22-1, H23-1의 소스와 회귀 사례를 반영했다. DCR-657로 조건부 union 상속 유지, DCR-662로 APPENDABLE 송신 스키마 필수화. B18은 H18-1로 PARTIAL, B19·B21·B22·B23은 보고 범위 IMPLEMENTED. B06, H13-1~3, H15-1 유지. 다음 B25 의존성 감사. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 검토 PENDING.
+
 ## 2026-12-23 · B17~B24 · DCR-639~652
 
 소스 HEAD fa2939ec0ac8ed95d4b2ee58b344a94bc38e038e. [함수별 변경·세부 HOLD·재개 조건](design/r2_3/B17_B24_DCR652.ko.md)과 [원장](DEVELOPMENT_BATCH_STATUS.tsv)을 우선한다. B17·B20·B24는 보고 범위 IMPLEMENTED, B18·B19·B21·B22·B23은 PARTIAL이다. 다음 B25 의존성 감사에서 미완 범위를 함께 추적한다. B06, H13-1~3, H15-1 유지. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 32건 PENDING.

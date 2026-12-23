@@ -60,3 +60,8 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 ## 2026-12-23 · B17~B24 변경
 
 [구현 보고와 세부 HOLD](design/r2_3/B17_B24_DCR652.ko.md)를 우선한다. PARTIAL은 코드가 반영됐지만 배치 완료 기준 중 미해결 사항이 있음을 뜻한다. 원장은 배치별 최신 소스 커밋을 표시한다. 다음 B25 감사에서 새 의존성과 잔여 항목을 함께 추적한다.
+
+## 2026-12-23 · 추가 구현 6건 · DCR-653~663
+
+소스 HEAD 1718cb515a5d0963264930d63956e5ff2cbb6fc0. [함수별 근거와 범위](design/r2_3/B18_B23_DCR663.ko.md) 및 [배치 원장](DEVELOPMENT_BATCH_STATUS.tsv)을 우선한다. H18-2, H19-1, H19-2, H21-1, H22-1, H23-1의 소스와 회귀 사례를 반영했다. DCR-657로 조건부 union 상속 유지, DCR-662로 APPENDABLE 송신 스키마 필수화. B18은 H18-1로 PARTIAL, B19·B21·B22·B23은 보고 범위 IMPLEMENTED. B06, H13-1~3, H15-1 유지. 다음 B25 의존성 감사. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 검토 PENDING.
+
