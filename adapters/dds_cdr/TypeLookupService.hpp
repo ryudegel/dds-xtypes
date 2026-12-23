@@ -36,7 +36,14 @@ class TypeLookupService final {
     using Deadline=detail::LookupDeadline;
     using Entry=detail::TypeIdentifierWithSize;
     using Continuation=detail::WireContinuation;
-    using Key=std::pair<bool,EquivalenceHash>;
+    struct Key {
+        bool first;
+        EquivalenceHash second;
+        std::int32_t length=0;
+        bool operator==(const Key& other) const noexcept {
+            return first==other.first && second==other.second && length==other.length;
+        }
+    };
     struct Cursor {
         Peer peer;
         Deadline deadline;
@@ -67,10 +74,20 @@ class TypeLookupService final {
     static bool key(const TypeIdentifier& id,Key& out) noexcept {
         if(auto* c=std::get_if<CompleteHash>(&id.value))out={true,c->bytes};
         else if(auto* m=std::get_if<MinimalHash>(&id.value))out={false,m->bytes};
-        else return false;
+        else if(auto* cg=std::get_if<CompleteComponentMemberId>(&id.value)){
+            if(cg->length<2 || cg->index!=0)return false;
+            out={true,cg->component.bytes,cg->length};
+        }else if(auto* mg=std::get_if<MinimalComponentMemberId>(&id.value)){
+            if(mg->length<2 || mg->index!=0)return false;
+            out={false,mg->component.bytes,mg->length};
+        }else return false;
         return out.second!=EquivalenceHash{};
     }
     static TypeIdentifier identifier(const Key& k){
+        if(k.length){
+            if(k.first)return {CompleteComponentMemberId{{k.second},k.length,0}};
+            return {MinimalComponentMemberId{{k.second},k.length,0}};
+        }
         if(k.first)return {CompleteHash{k.second}};
         return {MinimalHash{k.second}};
     }
@@ -161,6 +178,13 @@ public:
         if(query.roots.size()>limits_.reply_items)return Status::LimitExceeded;
         return store_->get_types_before(query,deadline,budget,out);
     }
+    // Local group sequences are not individual getTypes TypeObject bodies.
+    Status get_snapshot(const detail::TypeObjectQuery& query,Deadline deadline,Budget& budget,
+                        detail::MixedLookupReply& out) const noexcept {
+        if(!store_)return Status::Precondition;
+        if(query.roots.size()>limits_.reply_items)return Status::LimitExceeded;
+        return store_->get_mixed_before(query,deadline,budget,out);
+    }
     Status get_dependencies(const Peer& peer,const LookupAdvertisementLease& lease,
             const detail::DependencyQuery& q,Budget& budget,detail::DependencyPage& out) noexcept {
         return page(peer,&lease,1,q,budget,out);
@@ -185,6 +209,7 @@ private:
             fresh.leases.reserve(size);
             for(std::size_t i=0;i<size;++i){
                 if(!leases[i] || leases[i].store_!=store_)return Status::Precondition;
+                if(roots[i].length)return Status::Unsupported;
                 if(roots[i].first!=roots.front().first)return Status::InvalidArgument;
                 fresh.leases.emplace_back(leases[i].publication_);
             }
@@ -285,21 +310,29 @@ public:
     }
     Status stage_reply(AssemblyTicket t,const Peer& peer,const AssemblyRequest& r,
                        const detail::TypeObjectReply& reply,Budget& b) noexcept {
+        if(!reply.mappings.empty())return Status::Unsupported;
+        return stage(t,peer,r,reply.objects,false,b);
+    }
+    Status stage_snapshot(AssemblyTicket t,const Peer& peer,const AssemblyRequest& r,
+                          const detail::MixedLookupReply& reply,Budget& b) noexcept {
+        return stage(t,peer,r,reply.records,true,b);
+    }
+private:
+    Status stage(AssemblyTicket t,const Peer& peer,const AssemblyRequest& r,
+                 const std::vector<Record>& objects,bool groups,Budget& b) noexcept {
         return locked([&]()->Status{
             Assembly* a=nullptr;auto st=find(t,peer,a);if(st!=Status::Ok)return st;
             if(a->pending.empty() || a->request!=r.serial)return Status::Precondition;
             std::vector<Key> requested;
             st=keys(r.query.roots,limits_.reply_items,b,requested);if(st!=Status::Ok)return st;
             if(requested!=a->pending)return Status::Precondition;
-            // Mapping hints do not confer identity. This path requests exact-domain bodies.
-            if(!reply.mappings.empty())return Status::Unsupported;
-            if(reply.objects.empty() || reply.objects.size()>requested.size())return Status::Malformed;
+            if(objects.empty() || objects.size()>requested.size())return Status::Malformed;
             std::size_t bytes=0;
-            st=b.charge(reply.objects.size(),reply.objects.size(),reply.objects.size()*sizeof(Record));
+            st=b.charge(objects.size(),objects.size(),objects.size()*sizeof(Record));
             if(st!=Status::Ok)return st;
-            std::vector<Record> staged;staged.reserve(reply.objects.size());
-            for(const auto& obj:reply.objects){
-                Key k;if(!key(obj.id,k) || obj.body.empty())return Status::Malformed;
+            std::vector<Record> staged;staged.reserve(objects.size());
+            for(const auto& obj:objects){
+                Key k;if(!key(obj.id,k) || (!groups && k.length) || obj.body.empty())return Status::Malformed;
                 st=b.charge(requested.size(),1,obj.body.size());if(st!=Status::Ok)return st;
                 auto pos=std::find(requested.begin(),requested.end(),k);
                 if(pos==requested.end())return Status::Malformed;
@@ -314,6 +347,7 @@ public:
             return Status::Ok;
         });
     }
+public:
     Status progress(AssemblyTicket t,const Peer& peer,Budget& b,AssemblyProgress& out) noexcept {
         return locked([&]()->Status{
             Assembly* a=nullptr;auto st=find(t,peer,a);if(st!=Status::Ok)return st;
@@ -336,6 +370,32 @@ public:
                 return Status::InsufficientInformation;
             st=OrdinarySnapshotVerifier::verify_ordinary_lookup_snapshot(*store_,a->deadline,ad,mapping,
                 bytes,steps,budget,out,{}, {},&a->reply,store_.get());
+            if(st==Status::Ok){retained_-=a->bytes;assemblies_.erase(t.serial);}
+            return st;
+        });
+    }
+    Status publish_snapshot(AssemblyTicket t,const Peer& peer,const Entry& complete,const Entry& minimal,
+            const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,std::size_t bytes,
+            std::size_t steps,Budget& b) noexcept {
+        return locked([&]()->Status{
+            Assembly* a=nullptr;auto st=find(t,peer,a);if(st!=Status::Ok)return st;
+            if(!a->pending.empty() || a->reply.records.size()!=a->expected.size())
+                return Status::InsufficientInformation;
+            Key c,m;
+            if(!key(complete.id,c) || !key(minimal.id,m) || !c.first || m.first || c.length!=m.length ||
+               !contains(a->expected,c) || !contains(a->expected,m))return Status::InvalidArgument;
+            for(const auto& item:a->reply.records){
+                st=b.charge(1,1,sizeof(Record));if(st!=Status::Ok)return st;
+                st=b.charge(item.body.size(),0,item.body.size());if(st!=Status::Ok)return st;
+                Key id;if(!key(item.id,id))return Status::Malformed;
+                if(!c.length && ((id==c && complete.serialized_body_size!=item.body.size()) ||
+                                 (id==m && minimal.serialized_body_size!=item.body.size())))return Status::Malformed;
+            }
+            auto snapshot=a->reply;
+            if(c.length)st=MixedSccLookupAdmission::insert(*store_,std::move(snapshot),complete,minimal,
+                mapping,limits,bytes,steps,b,&a->deadline);
+            else st=MixedSccLookupAdmission::insert_ordinary(*store_,std::move(snapshot),CompleteHash{c.second},
+                MinimalHash{m.second},mapping,limits,bytes,steps,b,&a->deadline);
             if(st==Status::Ok){retained_-=a->bytes;assemblies_.erase(t.serial);}
             return st;
         });

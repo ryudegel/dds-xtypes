@@ -186,37 +186,55 @@ inline detail::Status verify_mixed_ordinary_snapshot(const detail::MixedLookupRe
 
 class MixedSccLookupAdmission final {
 public:
+    // Reuse the sealed group path for a locally projected component.
+    static detail::Status publish_native(detail::TypeLookupStore& store,const detail::TypeRef& root,
+            detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,
+            CompleteComponentMemberId& complete,MinimalComponentMemberId& minimal) noexcept {
+        using detail::Status;
+        NativeComponentPublication next{};
+        auto st=project_native_component(root,bytes,steps,budget,next);
+        if(st!=Status::Ok)return st;
+        const auto& records=next.snapshot.records;
+        if(records.size()<2)return Status::Error;
+        if(records[0].body.size()>UINT32_MAX || records[1].body.size()>UINT32_MAX)return Status::LimitExceeded;
+        auto c=next.complete;auto m=next.minimal;c.index=m.index=0;
+        const detail::TypeIdentifierWithSize ca{{c},static_cast<std::uint32_t>(records[0].body.size())};
+        const detail::TypeIdentifierWithSize ma{{m},static_cast<std::uint32_t>(records[1].body.size())};
+        st=insert(store,std::move(next.snapshot),ca,ma,next.mapping,limits,bytes,steps,budget);
+        if(st==Status::Ok){complete=next.complete;minimal=next.minimal;}
+        return st;
+    }
     // 후보 snapshot을 소유한 뒤 원본과 전체 폐쇄를 검증한다.
     // 같은 소유 벡터를 등록하며 실패해도 저장소는 유지한다.
     static detail::Status insert(detail::TypeLookupStore& store,detail::MixedLookupReply&& received,
             const detail::TypeIdentifierWithSize& complete,const detail::TypeIdentifierWithSize& minimal,
             const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,
-            detail::OperationBudget& budget) noexcept {
+            detail::OperationBudget& budget,const detail::LookupDeadline* deadline=nullptr) noexcept {
         using detail::Status;
         auto snapshot=std::move(received);
         std::optional<ClosedSccPairEvidence> proof;
         const auto st=verify_mixed_scc_snapshot(snapshot,complete,minimal,mapping,limits,bytes,steps,budget,proof);
         if(st!=Status::Ok)return st;
         if(!proof || !proof->all_received())return Status::InsufficientInformation;
-        return publish(store,std::move(snapshot),budget);
+        return publish(store,std::move(snapshot),budget,deadline);
     }
 
     // ordinary root의 양쪽 SCC 의존성도 같은 실제 폐쇄에서 한 번에 등록한다.
     static detail::Status insert_ordinary(detail::TypeLookupStore& store,detail::MixedLookupReply&& received,
             CompleteHash complete,MinimalHash minimal,const CompleteToMinimalIds& mapping,
-            detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget) noexcept {
+            detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,const detail::LookupDeadline* deadline=nullptr) noexcept {
         using detail::Status;
         auto snapshot=std::move(received);
         std::optional<OrdinarySccPairEvidence> proof;
         const auto st=verify_mixed_ordinary_snapshot(snapshot,complete,minimal,mapping,limits,bytes,steps,budget,proof);
         if(st!=Status::Ok)return st;
         if(!proof || !proof->all_received())return Status::InsufficientInformation;
-        return publish(store,std::move(snapshot),budget);
+        return publish(store,std::move(snapshot),budget,deadline);
     }
 
 private:
     static detail::Status publish(detail::TypeLookupStore& store,detail::MixedLookupReply&& snapshot,
-            detail::OperationBudget& budget) noexcept {
+            detail::OperationBudget& budget,const detail::LookupDeadline* deadline) noexcept {
         using detail::Status;
         try {
             const auto count=snapshot.records.size();
@@ -230,7 +248,7 @@ private:
             // 함께 밀봉한다. root만 등록해 의존 레코드가 빠지는 상태를 피한다.
             for(auto& record:snapshot.records)
                 records.push_back(detail::VerifiedLookupObject(std::move(record.id),std::move(record.body)));
-            return store.insert_verified_snapshot(records,budget);
+            return deadline?store.insert_before(records,*deadline,budget):store.insert_verified_snapshot(records,budget);
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(...){return Status::Error;}

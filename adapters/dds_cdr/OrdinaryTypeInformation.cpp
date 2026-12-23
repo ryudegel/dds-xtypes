@@ -28,6 +28,7 @@ class NativeOrdinaryProjection final {
     std::set<Node> visiting;
     std::map<Node,std::int32_t> component_index;
     CompleteHash component_hash{};
+    bool allow_external=false;
     CompleteDependencies complete;
     MinimalDependencies minimal;
     CompleteToMinimalIds ids;
@@ -75,8 +76,11 @@ class NativeOrdinaryProjection final {
         }
         if(!component_index.empty()){
             const auto member=component_index.find(node);
-            if(member==component_index.end())throw Status::Unsupported;
-            return {CompleteComponentMemberId{component_hash,static_cast<std::int32_t>(component_index.size()),member->second}};
+            if(member!=component_index.end())
+                return {CompleteComponentMemberId{component_hash,static_cast<std::int32_t>(component_index.size()),member->second}};
+            if(!allow_external)throw Status::Unsupported;
+            // A node outside the root SCC cannot have a path back into it.
+            // Use the ordinary memoized projection for its dependency DAG.
         }
         const auto known=done.find(node);
         if(known!=done.end())return {known->second};
@@ -270,6 +274,30 @@ public:
                              std::size_t limit,std::size_t work)
         :root(source),budget(account),bytes(limit),steps(work){}
     CompleteToMinimalIds take_mapping() noexcept {return std::move(ids);}
+    Status component(NativeComponentPublication& out){
+        allow_external=true;
+        NativeClosedGroup root_group{};
+        auto st=closed(root_group);if(st!=Status::Ok)return st;
+        NativeComponentPublication next{root_group.complete,root_group.minimal,std::move(ids),{}};
+        auto& records=next.snapshot.records;
+        if(records.max_size()<2 || complete.size()>records.max_size()-2 ||
+           minimal.size()>records.max_size()-2-complete.size())return Status::LimitExceeded;
+        const auto count=complete.size()+minimal.size()+2;
+        check(budget.charge(count,count,count*sizeof(detail::ObjectRecord)));
+        records.reserve(count);
+        root_group.complete.index=root_group.minimal.index=0;
+        records.push_back({{root_group.complete},std::move(root_group.complete_body)});
+        records.push_back({{root_group.minimal},std::move(root_group.minimal_body)});
+        for(const auto& item:complete){
+            reserve();
+            records.push_back({{CompleteHash{item.first}},CompleteXcdr2Wire::encode_wire_object(item.second,bytes,steps)});
+        }
+        for(const auto& item:minimal){
+            reserve();
+            records.push_back({{MinimalHash{item.first}},MinimalXcdr2Wire::encode_object(item.second,minimal,bytes,steps)});
+        }
+        out=std::move(next);return Status::Ok;
+    }
     Status closed(NativeClosedGroup& out){
         const auto& graph=root.arena()->graph();
         const auto count=graph.size();
@@ -352,17 +380,17 @@ public:
         };
         build();
         reserve();
-        c.component.bytes=digest(CompleteXcdr2Wire::encode_closed_component_for_hash(c,objects,bytes,steps));
+        c.component.bytes=digest(CompleteXcdr2Wire::encode_component_with_ordinary(c,objects,complete,true,bytes,steps));
         reserve();
-        m.component.bytes=digest(MinimalXcdr2Wire::encode_ordered_component_for_hash(m,{},catalog,bytes,steps));
+        m.component.bytes=digest(MinimalXcdr2Wire::encode_ordered_component_for_hash(m,minimal,catalog,bytes,steps));
         build();
         reserve();
-        auto cb=CompleteXcdr2Wire::encode_closed_component(c,objects,bytes,steps);
+        auto cb=CompleteXcdr2Wire::encode_component_with_ordinary(c,objects,complete,false,bytes,steps);
         reserve();
-        auto mb=MinimalXcdr2Wire::encode_ordered_component_resolved(m,{},catalog,bytes,steps);
+        auto mb=MinimalXcdr2Wire::encode_ordered_component_resolved(m,minimal,catalog,bytes,steps);
         reserve();
-        (void)CompleteXcdr2Wire::decode_closed_component(c,
-            {reinterpret_cast<const char*>(cb.data()),cb.size()},bytes,steps);
+        (void)CompleteXcdr2Wire::decode_component_with_ordinary(c,
+            {reinterpret_cast<const char*>(cb.data()),cb.size()},complete,bytes,steps);
         c.index=component_index.at(root.node());m.index=c.index;
         out=NativeClosedGroup{c,m,std::move(cb),std::move(mb)};
         return Status::Ok;
@@ -406,6 +434,20 @@ public:
         return Status::Ok;
     }
 };
+
+detail::Status project_native_component(const detail::TypeRef& type,std::size_t suboperation_bytes,
+        std::size_t suboperation_steps,detail::OperationBudget& budget,NativeComponentPublication& out) noexcept {
+    using detail::Status;
+    if(!type || !suboperation_bytes || !suboperation_steps)return Status::InvalidArgument;
+    try{
+        NativeOrdinaryProjection session(type,budget,suboperation_bytes,suboperation_steps);
+        return session.component(out);
+    }catch(Status failure){return failure;}
+     catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(const std::invalid_argument&){return Status::Unsupported;}
+     catch(...){return Status::Error;}
+}
 
 detail::Status project_native_closed_group(const detail::TypeRef& type,std::size_t suboperation_bytes,
         std::size_t suboperation_steps,detail::OperationBudget& budget,NativeClosedGroup& out) noexcept {

@@ -33,6 +33,17 @@ struct NativeClosedGroup {
     MinimalComponentMemberId minimal;
     std::vector<std::uint8_t> complete_body,minimal_body;
 };
+// Local SCC group sequences and their exact ordinary dependencies.
+// The member IDs select the application root. Records use group index zero.
+struct NativeComponentPublication {
+    CompleteComponentMemberId complete;
+    MinimalComponentMemberId minimal;
+    CompleteToMinimalIds mapping;
+    detail::MixedLookupReply snapshot;
+};
+detail::Status project_native_component(const detail::TypeRef&,std::size_t,std::size_t,
+        detail::OperationBudget&,NativeComponentPublication&) noexcept;
+
 detail::Status project_native_closed_group(const detail::TypeRef& root,std::size_t suboperation_bytes,
         std::size_t suboperation_steps,detail::OperationBudget& budget,NativeClosedGroup& out) noexcept;
 

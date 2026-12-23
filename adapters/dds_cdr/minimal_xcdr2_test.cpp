@@ -1,6 +1,7 @@
 #include "OrdinaryTypeInformation.hpp"
 #include "MinimalXcdr2.hpp"
 #include "TypeDiscoveryXcdr2.hpp"
+#include "TypeLookupService.hpp"
 
 #include <cstdlib>
 #include <iostream>
@@ -784,6 +785,25 @@ int main() {
             witness_limits,4096,10000,parent_budget)==Status::Malformed);
         SccGroupReply absent;
         check(roundtrip.get_components_before({{parent_ca.id}},roundtrip_deadline,parent_budget,absent)==Status::NotFound);
+        {
+            namespace d=dds::xtypes::detail;
+            auto cache=std::make_shared<d::TypeLookupStore>(4,65536,4,101,
+                d::LookupClock{{},[](const void*) noexcept -> std::uint64_t{return 1;}});
+            w::TypeLookupService service(cache,{2,2,1,4,4,65536,10});
+            d::OperationBudget work({5000000,100000,64,16000000});
+            const d::LookupPeer origin{{},7};
+            const w::AssemblyRequest request{1,{{parent_ca.id,ca.id,parent_ma.id,ma.id}}};
+            w::AssemblyTicket ticket;
+            check(service.begin_assembly(origin,request.query.roots,request,work,ticket)==Status::Ok);
+            check(service.stage_snapshot(ticket,origin,request,snapshot,work)==Status::Ok);
+            d::LookupDeadline until;
+            check(cache->deadline_after(10,until)==Status::Ok);
+            d::MixedLookupReply reply;
+            check(service.get_snapshot(request.query,until,work,reply)==Status::NotFound);
+            check(service.publish_snapshot(ticket,origin,parent_ca,parent_ma,parent_ids,
+                witness_limits,4096,10000,work)==Status::Ok);
+            check(service.get_snapshot(request.query,until,work,reply)==Status::Ok && reply.records.size()==4);
+        }
         auto for_store=snapshot;
         check(w::MixedSccLookupAdmission::insert(roundtrip,std::move(for_store),parent_ca,parent_ma,parent_ids,
             witness_limits,4096,10000,parent_budget)==Status::Ok);
