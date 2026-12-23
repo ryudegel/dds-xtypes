@@ -710,6 +710,12 @@ int main() {
         const auto& items=std::get<AliasSpec>(output.roots[1].spec());
         check(std::get<StringSpec>(output.roots[0].arena()->at(label.base)).bound==6 &&
             std::get<SequenceSpec>(output.roots[1].arena()->at(items.base)).bound==4);
+        check(idl.load_document({"local:bounds.idl",
+            "const long N=2; typedef sequence<string<N+1>,(N<<1)> Rows[N*3];"},
+            options,budget,output)==Status::Ok && output.roots.size()==1);
+        const auto saved_rows=output.roots.front();
+        check(idl.load_document({"local:bounds.idl","typedef long Bad[2-2];"},
+            options,budget,output)==Status::Malformed && output.roots.front().same_snapshot(saved_rows));
         struct Includes final : TypeSourceResolver {
             unsigned calls=0;
             Status resolve(const ParserSourceRequest& request,OperationBudget&,ParserSourceText& out) noexcept override {

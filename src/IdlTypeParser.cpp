@@ -435,7 +435,8 @@ class IdlTypeParser::Session {
 
         IntegerValue integer_expression(Kind kind,std::string_view delimiter,bool allow_named_value=false,
                                         bool* more_arguments=nullptr,
-                                        std::optional<std::string_view>* descriptor_value=nullptr) {
+                                        std::optional<std::string_view>* descriptor_value=nullptr,
+                                        bool leave_terminator=false) {
             const auto width=integer_expression_width(kind);
             std::string expression;
             IdlToken previous;
@@ -452,7 +453,7 @@ class IdlTypeParser::Session {
             const auto first_ordinal=tokens_;
             const bool starts_expression=expression.empty();
             std::size_t parentheses=0;
-            while((token_.lexeme!=delimiter && !(more_arguments && token_.lexeme==",")) || parentheses){
+            while((token_.lexeme!=delimiter && !((more_arguments || (leave_terminator && delimiter==">")) && token_.lexeme==",")) || parentheses){
                 idl_require(token_.kind!=IdlTokenKind::End);
                 const auto text=token_.lexeme;
                 // annotation의 닫는 괄호와 표현식 안쪽 괄호를 구분한다.
@@ -478,7 +479,7 @@ class IdlTypeParser::Session {
             }
             // 다중 named 인자의 쉼표는 괄호 밖에서만 종료자로 인정한다.
             if(more_arguments)*more_arguments=accept(",");
-            if(!more_arguments || !*more_arguments)expect(delimiter);
+            if(!leave_terminator && (!more_arguments || !*more_arguments))expect(delimiter);
             // One live step counter for arithmetic and nested name lookups.
             // No overlapping debit from the enclosing OperationBudget.
             ParserSemanticWork work(budget_);
@@ -1451,10 +1452,7 @@ class IdlTypeParser::Session {
         }
         DiscriminatorValue case_value(Kind kind,NodeId discriminator) {
             if(kind==Kind::Enum)return enum_constant(discriminator);
-            if(kind==Kind::Boolean){
-                if(accept("TRUE"))return std::uint64_t{1};
-                expect("FALSE");return std::uint64_t{0};
-            }
+            if(kind==Kind::Boolean)return std::uint64_t{boolean_constant_value()};
             if(kind==Kind::Char8 || kind==Kind::Char16){
                 idl_require(token_.kind==IdlTokenKind::CharacterLiteral);
                 const bool wide=kind==Kind::Char16;
@@ -1783,11 +1781,9 @@ class IdlTypeParser::Session {
             advance();return value;
         }
 
-        std::uint32_t positive_bound() {
-            const bool named=token_.kind==IdlTokenKind::Identifier || token_.lexeme=="::";
-            const auto literal=named?constant_value():IntegerValue{unsigned_literal(),false};
-            idl_require(!literal.negative);
-            const auto value=literal.magnitude;
+        std::uint32_t positive_bound(std::string_view end=">") {
+            // Keep the closing token for the enclosing declarator, including bitfield<N,T>.
+            const auto value=integer_expression(Kind::UInt32,end,false,nullptr,nullptr,true).magnitude;
             if(value>(std::numeric_limits<std::uint32_t>::max)())throw IdlParseFailure{Status::LimitExceeded};
             idl_require(value!=0);return static_cast<std::uint32_t>(value);
         }
@@ -1797,7 +1793,7 @@ class IdlTypeParser::Session {
             std::vector<std::uint32_t> bounds;
             while(accept("[")){
                 if(bounds.size()>=32)throw IdlParseFailure{Status::LimitExceeded};
-                const auto count=positive_bound();expect("]");
+                const auto count=positive_bound("]");expect("]");
                 idl_check(budget_.charge(1,1,sizeof(count)));
                 bounds.push_back(count);
             }
