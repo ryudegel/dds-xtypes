@@ -28,6 +28,35 @@ struct DynamicSupportOptions {
     cdr::Xcdr2MapProfile rx_map=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
     std::optional<SampleFraming> tx_frame={},rx_frame={};
 };
+// Construct nonempty profiles only from successfully bound plans.
+class ValidatedProfile final {
+    friend class DynamicTypeSupport;
+    ValueLayout layout_;
+    BarePrimitiveProfile body_{cdr::Endianness::LITTLE,0,0};
+    std::optional<SampleFraming> frame_;
+    cdr::Encoding encoding_=cdr::Encoding::PLAIN;
+    std::optional<cdr::Xcdr2MapProfile> map_;
+public:
+    explicit operator bool() const noexcept {return bool(layout_);}
+    ValueLayout layout() const noexcept {return layout_;}
+    BarePrimitiveProfile body() const noexcept {return body_;}
+    std::optional<SampleFraming> framing() const noexcept {return frame_;}
+    cdr::Encoding encoding() const noexcept {return encoding_;}
+    std::optional<cdr::Xcdr2MapProfile> map_profile() const noexcept {return map_;}
+};
+
+class SizeProof final {
+    friend class DynamicTypeSupport;
+    SerializationIR ir_;
+    ValidatedProfile profile_;
+    SampleSizeBound maximum_;
+public:
+    explicit operator bool() const noexcept {return bool(ir_) && bool(profile_);}
+    SerializationIR ir() const noexcept {return ir_;}
+    ValidatedProfile profile() const noexcept {return profile_;}
+    SampleSizeBound maximum() const noexcept {return maximum_;}
+};
+
 class DynamicTypeSupport final : public TypeSupport {
     struct State;
 public:
@@ -177,6 +206,12 @@ public:
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override;
     // 실제 송신 profile과 같은 framing을 선택하고 기존 graph proof의 Exact/Unknown/Unbounded를 보존한다.
     // 불완전한 profile이나 실패 예산은 caller result에 발행하지 않는다.
+    Status get_profile(ValidatedProfile& out) const noexcept;
+    Status get_receive_profile(ValidatedProfile& out) const noexcept;
+    Status prove_size(OperationBudget& budget,SizeProof& out) const noexcept;
+    Status get_serialized_sample_max_size(OperationBudget& budget,SampleSizeBound& out) const noexcept override {
+        return maximum_serialized_size(budget,out);
+    }
     Status maximum_serialized_size(OperationBudget& budget,GraphSizeBound& out) const noexcept;
     // KeyHolder의 immutable projection은 한 번 준비하고 여러 표본에서 재사용한다.
     // DDS-XTypes 1.3 §7.6.8 canonical PLAIN_CDR2 BE 규칙은 TX/RX profile과 별개다.
@@ -206,6 +241,7 @@ private:
     friend class CollectionTypeSupportConversion;
     friend class ScalarTypeSupportConversion;
     friend class StructureTypeSupportConversion;
+    Status bound_profile(bool receive,ValidatedProfile& out) const noexcept;
     bool graph_enabled() const noexcept;
     // PSM owner는 호출 내내 안정되어야 한다. root만 빌리고 loan 승격/추가 refcount는 없다.
     static const std::shared_ptr<NativeData>* owning_root(const BindingDataReference& ref) noexcept;

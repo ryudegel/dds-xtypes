@@ -560,6 +560,42 @@ Status DynamicTypeSupport::serialized_size(const ConstSampleRef& sample,Operatio
                                        :size(*native,budget,out);
     }
 
+Status DynamicTypeSupport::bound_profile(bool receive,ValidatedProfile& out) const noexcept {
+    if(!state_)return Status::Precondition;
+    const auto& options=state_->options_;
+    if(receive && !options.rx)return Status::Unsupported;
+    ValidatedProfile next;
+    next.layout_=state_->layout_;
+    next.body_=receive?*options.rx:options.tx;
+    next.frame_=receive?options.rx_frame:options.tx_frame;
+    next.encoding_=receive?state_->rx_encoding_:state_->tx_encoding_;
+    if(options.graph && next.body_.version==cdr::CdrVersion::XCDR2)
+        next.map_=receive?options.rx_map:options.tx_map;
+    out=std::move(next);
+    return Status::Ok;
+}
+
+Status DynamicTypeSupport::get_profile(ValidatedProfile& out) const noexcept {
+    return bound_profile(false,out);
+}
+
+Status DynamicTypeSupport::get_receive_profile(ValidatedProfile& out) const noexcept {
+    return bound_profile(true,out);
+}
+
+Status DynamicTypeSupport::prove_size(OperationBudget& budget,SizeProof& out) const noexcept {
+    SizeProof next;
+    auto st=get_profile(next.profile_);
+    if(st!=Status::Ok)return st;
+    next.ir_=semantic_ir();
+    if(!next.ir_)return Status::Unsupported;
+    if(next.ir_.layout().identity()!=next.profile_.layout().identity())return Status::Precondition;
+    st=maximum_serialized_size(budget,next.maximum_);
+    if(st!=Status::Ok)return st;
+    out=std::move(next);
+    return Status::Ok;
+}
+
 Status DynamicTypeSupport::maximum_serialized_size(OperationBudget& budget,GraphSizeBound& out) const noexcept {
         if(!state_)return Status::Precondition;
         return state_->options_.tx_frame?framed_maximum_size(budget,out)

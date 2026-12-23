@@ -278,6 +278,15 @@ int main(){
         check(unbounded->maximum_serialized_size(budget,bound)==Status::Ok &&
             bound.knowledge==GraphSizeBound::Knowledge::Unknown && bound.bytes==0);
 
+        SizeProof proof;
+        check(!proof && framed->prove_size(budget,proof)==Status::Ok && proof);
+        check(proof.ir().same_snapshot(framed->semantic_ir()) &&
+              proof.profile().framing()==SampleFraming::CoreTable60 && proof.maximum().bytes==8);
+        check(bare->prove_size(denied,proof)==Status::BudgetExceeded && proof.maximum().bytes==8);
+        check(legacy->prove_size(budget,proof)==Status::Unsupported && proof.maximum().bytes==8);
+        const TypeSupport& bounded_base=*bounded;
+        check(bounded_base.get_serialized_sample_max_size(budget,bound)==Status::Ok &&
+              bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==37);
         // 같은 실행 옵션 소유자에서 TX framing과 RX framing을 독립적으로 선택한다.
         // 호출자가 options를 재사용/변경해도 기존 immutable support의 admission은 바뀌지 않는다.
         std::shared_ptr<const DynamicExecutionTypeSupport> receive_framed,receive_disabled;
@@ -286,6 +295,11 @@ int main(){
         check(DynamicExecutionTypeSupport::create("ReceiveFramed",TypeRef(arena,0),options,budget,receive_framed)==Status::Ok);
         options.rx_frame.reset();options.rx.reset();
         check(DynamicExecutionTypeSupport::create("ReceiveDisabled",TypeRef(arena,0),options,budget,receive_disabled)==Status::Ok);
+        ValidatedProfile rx_profile;
+        check(receive_framed->get_receive_profile(rx_profile)==Status::Ok &&
+              rx_profile.framing()==SampleFraming::CoreTable60);
+        check(receive_disabled->get_receive_profile(rx_profile)==Status::Unsupported &&
+              rx_profile.layout().identity()==receive_framed->layout().identity());
         OwnedSample received;
         check(from_cdr_buffer(*receive_framed,{frame.data(),frame.size()},budget,received)==Status::Ok);
         std::vector<std::uint8_t> actual;
@@ -709,6 +723,11 @@ int main(){
         check(flags->maximum_serialized_size(no_work,maximum)==Status::BudgetExceeded && maximum==99);
         check(flags->maximum_serialized_size(budget,maximum)==Status::Ok && maximum==2);
         check(seq->maximum_serialized_size(budget,maximum)==Status::Unsupported && maximum==2);
+        SampleSizeBound typed_bound{};
+        check(flags->get_serialized_sample_max_size(budget,typed_bound)==Status::Ok &&
+              typed_bound.knowledge==SampleSizeBound::Knowledge::Exact && typed_bound.bytes==2);
+        check(seq->get_serialized_sample_max_size(budget,typed_bound)==Status::Ok &&
+              typed_bound.knowledge==SampleSizeBound::Knowledge::Unknown && typed_bound.bytes==0);
         // 같은 진입점에서 동적 typed array와 정적 array의 결과 및 cap 실패를 대조한다.
         TypeArenaBuilder diagnostic_builder({{2,2},1000});
         diagnostic_builder.reserve_node();diagnostic_builder.reserve_node();

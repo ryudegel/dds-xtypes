@@ -2,6 +2,7 @@
 #include "StaticScalarCodec.hpp"
 #include <dds/xtypes/detail/NativeData.hpp>
 #include <dds/xtypes/detail/SerializationIR.hpp>
+#include <dds/xtypes/detail/TypeSupport.hpp>
 #include <dds/cdr/CdrSizeCalculator.h>
 #include <dds/cdr/ValueCodec.h>
 #include <dds/cdr/AggregateCodec.h>
@@ -622,11 +623,7 @@ struct PrimitiveBlockCodec final {
 // 사용한다. XCDR1 member-local origin과 XCDR2 framing을 독립적으로 유지한다.
 // 유한 최대와 구조적 비유한성을 각각 증명한다. 실행 cap, wire 필드의 표현
 // 한계, proof budget은 선언 bound와 구분하며 불충분한 경우 Unknown을 유지한다.
-struct GraphSizeBound {
-    enum class Knowledge {Unknown,Exact,Unbounded};
-    Knowledge knowledge=Knowledge::Unknown;
-    std::size_t bytes=0;
-};
+// GraphSizeBound is also the common TypeSupport maximum-size result.
 // Common recursion ceiling for the C++ graph walkers. Each operation also
 // observes the caller's remaining depth. This does not change the wire format.
 inline constexpr std::size_t graph_stack_limit=32;

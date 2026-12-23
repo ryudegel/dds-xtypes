@@ -285,6 +285,17 @@ public:
         return FinalCodec::max_size(state_->profile,budget,out,state_->framing);
     }
     // 타입의 정확한 선언 최대가 있는 profile만 질의한다. 문자열/sequence의 실행 cap은 증거가 아니다.
+    Status get_serialized_sample_max_size(OperationBudget& budget,SampleSizeBound& out) const noexcept override {
+        if(!state_)return Status::Precondition;
+        SampleSizeBound next;
+        if constexpr(!text && !sequence){
+            const auto st=maximum_serialized_size(budget,next.bytes);
+            if(st!=Status::Ok)return st;
+            next.knowledge=SampleSizeBound::Knowledge::Exact;
+        }
+        out=next;
+        return Status::Ok;
+    }
     Status maximum_serialized_size(OperationBudget& budget,std::size_t& out) const noexcept {
         if constexpr(text || sequence)return Status::Unsupported;
         else if constexpr(final_struct)return FinalCodec::max_size(state_->profile,budget,out,state_->framing);

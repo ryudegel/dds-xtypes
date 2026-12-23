@@ -10,6 +10,15 @@
 
 namespace dds::xtypes::detail {
 
+// Runtime limits are not declaration bounds.
+struct GraphSizeBound {
+    enum class Knowledge {Unknown,Exact,Unbounded};
+    Knowledge knowledge=Knowledge::Unknown;
+    std::size_t bytes=0;
+};
+
+using SampleSizeBound=GraphSizeBound;
+
 class TypeSupport;
 
 class ConstSampleRef final {
@@ -60,6 +69,9 @@ public:
     virtual Status copy_data(const ConstSampleRef&,const SampleRef&,OperationBudget&) const noexcept=0;
     virtual Status serialized_size(const ConstSampleRef&,OperationBudget&,std::size_t&) const noexcept=0;
     // Preserve existing support subclasses that cannot report key metadata.
+    virtual Status get_serialized_sample_max_size(OperationBudget&,SampleSizeBound&) const noexcept {
+        return Status::Unsupported;
+    }
     virtual Status is_keyed(bool&) const noexcept { return Status::Unsupported; }
     virtual Status get_serialized_sample_size(const ConstSampleRef& sample,OperationBudget& budget,
                                               std::size_t& out) const noexcept {
