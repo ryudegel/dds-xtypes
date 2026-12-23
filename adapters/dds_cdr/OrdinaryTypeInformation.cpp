@@ -269,6 +269,7 @@ public:
     NativeOrdinaryProjection(const detail::TypeRef& source,detail::OperationBudget& account,
                              std::size_t limit,std::size_t work)
         :root(source),budget(account),bytes(limit),steps(work){}
+    CompleteToMinimalIds take_mapping() noexcept {return std::move(ids);}
     Status closed(NativeClosedGroup& out){
         const auto& graph=root.arena()->graph();
         const auto count=graph.size();
@@ -420,6 +421,31 @@ detail::Status project_native_closed_group(const detail::TypeRef& type,std::size
      catch(...){return Status::Error;}
 }
 
+detail::Status publish_native_closed_group(const detail::TypeRef& root,detail::TypeLookupStore& store,
+        detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,
+        NativeClosedGroup& out) noexcept {
+    using detail::Status;
+    NativeClosedGroup next{};
+    auto st=project_native_closed_group(root,bytes,steps,budget,next);
+    if(st!=Status::Ok)return st;
+    const auto max=(std::numeric_limits<std::uint32_t>::max)();
+    if(next.complete_body.size()>max || next.minimal_body.size()>max)return Status::LimitExceeded;
+    auto c=next.complete;auto m=next.minimal;
+    c.index=0;m.index=0;
+    const auto view=[](const auto& v){return std::string_view(
+        reinterpret_cast<const char*>(v.data()),v.size());};
+    std::optional<ClosedSccPairEvidence::LookupPair> pair;
+    // These are local group extents. Do not advertise them as individual member sizes.
+    st=ClosedSccPairEvidence::verify_lookup_objects(
+        {{c},static_cast<std::uint32_t>(next.complete_body.size())},view(next.complete_body),
+        {{m},static_cast<std::uint32_t>(next.minimal_body.size())},view(next.minimal_body),
+        limits,bytes,steps,budget,pair);
+    if(st!=Status::Ok)return st;
+    st=store.insert_component_pair(pair->first,pair->second,budget);
+    if(st==Status::Ok)out=std::move(next);
+    return st;
+}
+
 detail::Status OrdinaryTypeInformation::from_native(const detail::TypeRef& type,std::size_t suboperation_bytes,
         std::size_t suboperation_steps,detail::OperationBudget& budget,
         std::optional<OrdinaryTypeInformation>& out) noexcept {
@@ -438,6 +464,15 @@ detail::Status OrdinaryTypeInformation::from_native(const detail::TypeRef& type,
 detail::Status prepare_native_ordinary_advertisement(const detail::TypeRef& type,
         detail::TypeLookupStore& store,cdr::Endianness endian,std::size_t suboperation_bytes,
         std::size_t suboperation_steps,detail::OperationBudget& budget,std::vector<std::uint8_t>& out) noexcept {
+    NativePublication result;
+    const auto st=project_objects(type,store,endian,{},suboperation_bytes,suboperation_steps,budget,result);
+    if(st==detail::Status::Ok)out.swap(result.body);
+    return st;
+}
+
+detail::Status project_objects(const detail::TypeRef& type,detail::TypeLookupStore& store,
+        cdr::Endianness endian,AdvertisementLimits limits,std::size_t suboperation_bytes,
+        std::size_t suboperation_steps,detail::OperationBudget& budget,NativePublication& out) noexcept {
     using detail::Status;
     if(!type || !suboperation_bytes || !suboperation_steps ||
        (endian!=cdr::Endianness::LITTLE && endian!=cdr::Endianness::BIG))return Status::InvalidArgument;
@@ -447,10 +482,13 @@ detail::Status prepare_native_ordinary_advertisement(const detail::TypeRef& type
         std::vector<detail::VerifiedLookupObject> records;
         auto st=session.describe(information,&records);if(st!=Status::Ok)return st;
         st=budget.charge(suboperation_steps,0,suboperation_bytes);if(st!=Status::Ok)return st;
-        auto body=TypeInformationWire::encode(*information,suboperation_bytes,suboperation_steps,endian);
+        auto body=TypeInformationWire::encode_partial(*information,limits.minimal,limits.complete,
+            limits.hide_minimal_total,limits.hide_complete_total,suboperation_bytes,suboperation_steps,endian);
+        NativePublication next{std::move(information),session.take_mapping(),std::move(body)};
+        static_assert(std::is_nothrow_move_assignable_v<NativePublication>);
         // 마지막 실패 가능 단계에서 두 폐쇄를 동시에 저장한다. 본문 교체는 실패하지 않는다.
         st=store.insert_verified_snapshot(records,budget);if(st!=Status::Ok)return st;
-        out.swap(body);
+        out=std::move(next);
         return Status::Ok;
     }catch(Status failure){return failure;}
      catch(const std::bad_alloc&){return Status::NoMemory;}

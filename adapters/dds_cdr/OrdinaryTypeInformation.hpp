@@ -100,6 +100,7 @@ public:
 
 private:
     friend class NativeOrdinaryProjection;
+    friend class VerifiedTypeEvidence;
 
     // 증거를 발급한 변경 불가능한 동일 카탈로그와 함께 들어온 경우만 사용한다.
     static detail::Status describe_verified_closure(
@@ -181,6 +182,24 @@ private:
 
 // 수신 광고는 canonical identity/폐쇄 증거와 구분한다. decode 결과를
 // OrdinaryTypeInformation 또는 등록 권한으로 직접 변환할 수 없다.
+// A single projection supplies the full dependency index even when only a
+// prefix is advertised. The mapping excludes the two root identifiers.
+struct NativePublication {
+    std::optional<OrdinaryTypeInformation> information;
+    CompleteToMinimalIds mapping;
+    std::vector<std::uint8_t> body;
+};
+struct AdvertisementLimits {
+    std::size_t minimal=(std::numeric_limits<std::size_t>::max)();
+    std::size_t complete=(std::numeric_limits<std::size_t>::max)();
+    bool hide_minimal_total=false,hide_complete_total=false;
+};
+detail::Status project_objects(const detail::TypeRef&,detail::TypeLookupStore&,cdr::Endianness,
+        AdvertisementLimits,std::size_t,std::size_t,detail::OperationBudget&,NativePublication&) noexcept;
+
+detail::Status publish_native_closed_group(const detail::TypeRef&,detail::TypeLookupStore&,
+        detail::ArenaLimits,std::size_t,std::size_t,detail::OperationBudget&,NativeClosedGroup&) noexcept;
+
 struct TypeInformationAdvertisement {
     struct Domain {
         detail::TypeIdentifierWithSize root{};

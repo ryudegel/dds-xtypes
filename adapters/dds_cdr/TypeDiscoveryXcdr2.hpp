@@ -341,7 +341,11 @@ struct VerifiedOrdinaryLookupSnapshot {
     CompleteDependencies catalog;
 };
 
-inline detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupStore& store,
+// Only this verifier can bind freshly decoded roots to their exact catalogs.
+// Callers supplying independently obtained catalogs still go through describe_closure.
+class VerifiedTypeEvidence final {
+public:
+static detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupStore& store,
         detail::LookupDeadline deadline,const TypeInformationAdvertisement& advertisement,
         const CompleteToMinimalIds& candidates,std::size_t suboperation_bytes,
         std::size_t suboperation_steps,detail::OperationBudget& budget,
@@ -421,20 +425,17 @@ inline detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupSt
         const auto m=MinimalXcdr2Wire::decode_ordinary_evidence(*minimal,body(reply.objects[1].body),
             md,suboperation_bytes,suboperation_steps);
         std::optional<OrdinaryTypeInformation> candidate;
+        if(c.dependencies().size()!=cd.size() || m.dependencies().size()!=md.size())
+            return Status::InsufficientInformation;
+        st=OrdinaryTypeInformation::describe_verified_closure(c,m,cd,md,candidates,
+            suboperation_bytes,suboperation_steps,budget,candidate,annotation_limits?&*annotation_limits:nullptr);
+        if(st!=Status::Ok)return st;
         if(annotation_limits){
-            if(c.dependencies().size()!=cd.size())return Status::InsufficientInformation;
-            st=OrdinaryTypeInformation::describe_closure_with_annotations(c,m,cd,md,candidates,
-                *annotation_limits,suboperation_bytes,suboperation_steps,budget,candidate);
-            if(st!=Status::Ok)return st;
             if(candidate->annotation_only_dependencies().size()!=annotation_ids.size())return Status::InsufficientInformation;
             for(const auto& id:candidate->annotation_only_dependencies()){
                 st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
                 if(!annotation_ids.count(id.bytes))return Status::InsufficientInformation;
             }
-        }else{
-            st=OrdinaryTypeInformation::describe_closure(c,m,cd,md,candidates,suboperation_bytes,
-                suboperation_steps,budget,candidate);
-            if(st!=Status::Ok)return st;
         }
         st=TypeInformationWire::check_ordinary_advertisement(advertisement,*candidate,budget);
         if(st!=Status::Ok)return st;
@@ -446,6 +447,18 @@ inline detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupSt
     catch(const std::bad_alloc&){return Status::LimitExceeded;}
     catch(const std::invalid_argument&){return Status::InsufficientInformation;}
     catch(...){return Status::Malformed;}
+}
+
+};
+
+inline detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupStore& store,
+        detail::LookupDeadline deadline,const TypeInformationAdvertisement& advertisement,
+        const CompleteToMinimalIds& candidates,std::size_t bytes,std::size_t steps,
+        detail::OperationBudget& budget,std::optional<VerifiedOrdinaryLookupSnapshot>& out,
+        const std::vector<CompleteHash>& annotations={},
+        const std::optional<detail::ArenaLimits>& limits={}) noexcept {
+    return VerifiedTypeEvidence::verify_ordinary_lookup_snapshot(store,deadline,advertisement,
+        candidates,bytes,steps,budget,out,annotations,limits);
 }
 
 inline detail::Status resolve_ordinary_information(const detail::TypeLookupStore& store,
@@ -1123,7 +1136,9 @@ private:
                         st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;k=*nodes_[k].related;
                     }
                     const auto kind=nodes_[k].kind;
-                    if(!detail::is_primitive(kind) && kind!=Kind::String8 && kind!=Kind::String16)
+                    if(!detail::is_primitive(kind) && kind!=Kind::String8 && kind!=Kind::String16 &&
+                       kind!=Kind::Enum && kind!=Kind::Bitmask && kind!=Kind::Structure &&
+                       kind!=Kind::Union && kind!=Kind::Sequence && kind!=Kind::Array)
                         return Status::Unsupported;
                 }
                 st=budget_.charge(1,1,sizeof(detail::WireAggregateMember));if(st!=Status::Ok)return st;
