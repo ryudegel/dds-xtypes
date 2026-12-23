@@ -15,7 +15,7 @@ class StaticUnionCodec final {
             return Discriminator!=F::pointer;
         return true;
     }
-    static_assert(Pack::reviewed && !Pack::has_optional_fields && !Pack::has_key_fields);
+    static_assert(Pack::reviewed && !Pack::has_optional_fields && (!StaticFieldIsKey<Branches>::value && ...));
     static_assert(Pack::direct_member(Discriminator) && (independent<Branches>() && ...));
     static_assert(Disc::supported && (std::is_integral_v<D> || std::is_enum_v<D>));
     static_assert(noexcept(Selector::select(std::declval<D>())));
@@ -55,6 +55,45 @@ class StaticUnionCodec final {
             (static_cast<Context*>(opaque)->source || !b.remaining());
     }
 public:
+    // StaticKeyRecord may select a union as a nested key. In this context
+    // an unkeyed union retains its selected payload. Only branches with a
+    // discriminator witness may contribute to the declared maximum.
+    static constexpr bool primitive=false,unbounded=false;
+    static Status measure(cdr::CdrSizeCalculator& cursor,const T* value,OperationBudget& budget){
+        auto st=budget.charge(sizeof...(Branches)+1,1,0);if(st!=Status::Ok)return st;
+        if(!cursor.scalar(Disc::width))return Status::LimitExceeded;
+        if constexpr(!Selector::discriminator_key){
+            if(value){
+                const auto active=Selector::select(value->*Discriminator);
+                if(!active)return Status::Ok;
+                if(!(((*active==Branches::id) && (st=Pack::template key_layout_member<Branches>(cursor,budget),true)) || ...))
+                    return Status::InvalidArgument;
+            }else{
+                auto largest=cursor;
+                const auto consider=[&](auto field){
+                    using F=decltype(field);
+                    if(st!=Status::Ok || !Selector::reachable(F::id))return;
+                    auto candidate=cursor;
+                    st=Pack::template key_layout_member<F>(candidate,budget);
+                    if(st==Status::Ok && candidate.size()>largest.size())largest=candidate;
+                };
+                (consider(Branches{}),...);
+                if(st==Status::Ok)cursor=largest;
+            }
+        }
+        return st;
+    }
+    static Status write(cdr::CdrBuffer& b,const T& value,OperationBudget& budget){
+        auto st=budget.charge(sizeof...(Branches)+1,1,0);if(st!=Status::Ok)return st;
+        if(!Disc::write(b,value.*Discriminator))return Status::InvalidArgument;
+        if constexpr(!Selector::discriminator_key){
+            const auto active=Selector::select(value.*Discriminator);
+            if(active && !(((*active==Branches::id) &&
+                (st=Pack::template key_write_member<Branches>(b,value,budget),true)) || ...))
+                return Status::InvalidArgument;
+        }
+        return st;
+    }
     static Status calculate_key_hash(const T& value,std::size_t limit,OperationBudget& budget,KeyHash& out) noexcept {
         if constexpr(!Selector::discriminator_key)return Status::Precondition;
         else return StaticFinalStructCodec<T,StaticKeyField<0,Discriminator>>::calculate_key_hash(value,limit,budget,out);

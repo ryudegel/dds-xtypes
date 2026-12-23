@@ -20,6 +20,11 @@ struct CommandCases {
         return std::nullopt;
     }
 };
+struct PayloadCases : CommandCases {
+    static constexpr bool discriminator_key=false;
+    static constexpr bool reachable(std::uint32_t id) noexcept {return id==1;}
+};
+struct Envelope {Command command;};
 struct Row {std::int32_t id,ignored;};
 struct Rows {std::vector<Row> rows;};
 struct Text {std::string name;};
@@ -32,6 +37,10 @@ int main(){
         const auto scalar=add(types,PrimitiveSpec{Kind::Int32});
         const auto command=add(types,UnionSpec{"Command",AggregateExt::Appendable,scalar,
             {{1,"value",scalar,{{DiscriminatorValue{std::int64_t{7}}}}}},true});
+        const auto choice=add(types,UnionSpec{"Choice",AggregateExt::Final,scalar,
+            {{1,"value",scalar,{{DiscriminatorValue{std::int64_t{7}}}}}},false});
+        const auto envelope=add(types,StructSpec{"Envelope",AggregateExt::Final,{},{
+            {2,"command",choice,true,false,true}}});
         const auto item=add(types,StructSpec{"Row",AggregateExt::Mutable,{},{
             {8,"ignored",scalar},{3,"id",scalar,true,false,true}}});
         const auto sequence=add(types,SequenceSpec{item,1});
@@ -52,6 +61,8 @@ int main(){
             NativeData sample;
             check(NativeData::create(layout,initial,cap,work,sample)==Status::Ok);
             if(root==command)check(sample.write_union_branch({},1,integer(7),integer(91),work)==Status::Ok);
+            if(root==envelope)check(sample.write_union_branch(member(2),1,integer(7),integer(91),work)==Status::Ok);
+            check(binding.declared_maximum().has_value()!=infinite);
             KeyHash actual{};
             check(binding.calculate(sample,work,actual)==Status::Ok && actual==expected);
         };
@@ -59,6 +70,11 @@ int main(){
         KeyHash hash{};
         check(U::calculate_key_hash({7,33},16,work,hash)==Status::Ok && (hash==KeyHash{0,0,0,7}));
         compare(command,{},hash,false);
+        using Choice=StaticUnionCodec<Command,&Command::tag,PayloadCases,StaticField<1,&Command::value>>;
+        using Nested=StaticKeyRecord<Envelope,StaticKeyPart<2,&Envelope::command,Choice>>;
+        check(Choice::calculate_key_hash({7,91},16,work,hash)==Status::Precondition);
+        check(Nested::calculate_key_hash({{7,91}},16,work,hash)==Status::Ok && (hash==KeyHash{0,0,0,7,0,0,0,91}));
+        compare(envelope,{},hash,false);
         using Item=StaticKeyRecord<Row,StaticKeyPart<3,&Row::id,StaticKeyScalar<std::int32_t>>>;
         using List=StaticKeyRecord<Rows,StaticKeyPart<4,&Rows::rows,StaticKeyCollection<std::vector<Row>,Item,1>>>;
         check(List::calculate_key_hash(Rows{{{42,99}}},16,work,hash)==Status::Ok);

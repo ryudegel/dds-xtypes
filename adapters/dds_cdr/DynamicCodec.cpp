@@ -807,7 +807,7 @@ Status BoundKeyHash::calculate(const NativeData& sample,OperationBudget& budget,
             const auto* bytes=reinterpret_cast<const char*>(buffer.input_data());
             // 모드는 schema 최대, digest/padding의 입력은 이 표본의 실제 bytes다.
             const auto next=finish_key_hash(std::string_view(bytes,actual),
-                p.unbounded?std::nullopt:std::optional<std::size_t>{p.maximum},p.byte_limit);
+                declared_maximum(),p.byte_limit);
             out=next;return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}

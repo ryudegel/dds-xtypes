@@ -51,7 +51,12 @@ public:
     explicit operator bool()const noexcept{return bool(projection_);}
     std::size_t maximum_size()const noexcept{return projection_.maximum_size();}
     bool unbounded()const noexcept{return projection_.unbounded();}
-    bool uses_md5()const noexcept{return projection_ && (unbounded() || key_hash_uses_md5(maximum_size()));}
+    // A valid binding never contains an unknown proof. The legacy numeric
+    // accessor returns zero for an unbounded declaration, never a byte cap.
+    std::optional<std::size_t> declared_maximum()const noexcept {
+        return unbounded()?std::nullopt:std::optional<std::size_t>{maximum_size()};
+    }
+    bool uses_md5()const noexcept{return projection_ && key_hash_uses_md5(declared_maximum());}
     // 원래 불변 layout과 같은 실행 binding인지 확인한다. 타입 이름/hash만으로 대체하지 않는다.
     bool matches_layout(const ValueLayout& layout)const noexcept {
         return projection_ && layout && projection_.layout().identity()==layout.identity();

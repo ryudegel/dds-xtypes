@@ -26,6 +26,10 @@ template<class E,unsigned Bits,E... Values>
 struct StaticEnumValues {
     static_assert(std::is_enum_v<E> && Bits && Bits<=32 && sizeof...(Values)>0);
     static_assert(sizeof(std::underlying_type_t<E>)<=4);
+    static constexpr std::int64_t high=Bits<=8?127:Bits<=16?32767:2147483647;
+    static_assert(((static_cast<std::int64_t>(Values)>=-high-1 &&
+                    static_cast<std::int64_t>(Values)<=high) && ...),
+                  "enumerator exceeds the signed Core storage width");
     static constexpr bool enabled=true;
     static constexpr unsigned bound=Bits;
     static constexpr bool accepts(E value) noexcept {return ((value==Values) || ...);}
