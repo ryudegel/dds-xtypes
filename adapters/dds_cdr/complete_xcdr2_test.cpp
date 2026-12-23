@@ -705,11 +705,16 @@ int main() {
             const w::AssemblyRequest first{1,{{{paired_id},{min_id}}}},last{2,{{{aid},{min_aid}}}};
             const std::vector<w::TypeIdentifier> all{{paired_id},{min_id},{aid},{min_aid}};
             check(service.begin_assembly(peer,all,first,work,ticket)==Status::Ok);
+            w::LookupUsage usage{};
+            check(service.usage(usage)==Status::Ok && usage.records==0 &&
+                  usage.assemblies==1 && usage.retained_bytes>0);
+            const auto reserved=usage.retained_bytes;
             TypeObjectReply part;
             check(store.get_types(first.query,work,part)==Status::Ok);
             check(service.stage_reply(ticket,other,first,part,work)==Status::Precondition);
             check(service.stage_reply(ticket,peer,first,part,work)==Status::Ok);
             check(service.stage_reply(ticket,peer,first,part,work)==Status::Precondition);
+            check(service.usage(usage)==Status::Ok && usage.retained_bytes>reserved);
             w::AssemblyProgress progress;
             check(service.progress(ticket,peer,work,progress)==Status::Ok && progress.missing.size()==2);
             std::optional<w::VerifiedOrdinaryLookupSnapshot> verified;
@@ -725,17 +730,24 @@ int main() {
             check(service.cancel(ticket)==Status::Precondition);
             check(service.begin_assembly(peer,all,first,work,ticket)==Status::Ok);
             check(service.cancel_peer(peer,work)==Status::Ok && service.cancel(ticket)==Status::Precondition);
+            check(service.usage(usage)==Status::Ok && usage.assemblies==0 && usage.records==4);
             w::LookupAdvertisementLease lease,overflow;
             check(service.pin_advertisement(paired_native->native(),dds::cdr::Endianness::LITTLE,
                   {0,0,false,false},4096,4096,work,lease)==Status::Ok);
             check(service.pin_advertisement(paired_native->native(),dds::cdr::Endianness::LITTLE,
                   {},4096,4096,work,overflow)==Status::LimitExceeded && !overflow);
+            check(service.usage(usage)==Status::Ok && usage.pinned_snapshots==1);
             DependencyPage page;
             check(service.get_dependencies(peer,lease,DependencyQuery{{{paired_id}},{}},work,page)==Status::Ok &&
                   page.ids.size()==1 && std::get<w::CompleteHash>(page.ids[0].id.value).bytes==aid.bytes);
             const std::vector<w::LookupAdvertisementLease> leases{lease,lease};
             check(service.get_dependencies(peer,leases,DependencyQuery{{{paired_id},{min_id}},{}},work,page)==
                   Status::InvalidArgument && page.ids.size()==1);
+            check(service.usage(usage)==Status::Ok && usage.records==4);
+            const auto before_erase=usage.retained_bytes;
+            check(target->erase(all.front(),work)==Status::Ok);
+            check(target->erase(all.front(),work)==Status::NotFound);
+            check(service.usage(usage)==Status::Ok && usage.records==3 && usage.retained_bytes<before_erase);
         }
         {
             const w::CompleteAliasType outer{{"M::Outer"},{paired_id}};

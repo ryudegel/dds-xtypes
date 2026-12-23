@@ -19,6 +19,9 @@ struct LookupLimits {
     std::uint64_t ttl;
     std::size_t pinned_snapshots=64;
 };
+struct LookupUsage {
+    std::size_t records=0,retained_bytes=0,pinned_snapshots=0,sessions=0,assemblies=0;
+};
 struct AssemblyTicket {std::uint64_t incarnation=0,serial=0;};
 struct AssemblyRequest {std::uint64_t serial=0;detail::TypeObjectQuery query;};
 struct AssemblyProgress {
@@ -69,7 +72,7 @@ class TypeLookupService final {
     };
     std::shared_ptr<detail::TypeLookupStore> store_;
     LookupLimits limits_;
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     std::vector<std::weak_ptr<const NativePublication>> pins_;
     std::map<std::uint64_t,Cursor> sessions_;
     std::map<std::uint64_t,Assembly> assemblies_;
@@ -101,6 +104,7 @@ class TypeLookupService final {
 public:
     TypeLookupService(std::shared_ptr<detail::TypeLookupStore> store,LookupLimits limits)
         :store_(std::move(store)),limits_(limits){}
+    Status usage(LookupUsage& out) const noexcept;
     Status pin_advertisement(const detail::TypeRef& type,cdr::Endianness endian,AdvertisementLimits policy,
             std::size_t bytes,std::size_t steps,Budget& budget,LookupAdvertisementLease& out) noexcept;
     Status get_types(const detail::TypeObjectQuery& query,Deadline deadline,Budget& budget,

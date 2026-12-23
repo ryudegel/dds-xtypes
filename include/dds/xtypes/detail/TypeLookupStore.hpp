@@ -33,6 +33,34 @@ public:
 
     std::uint64_t incarnation() const noexcept {return incarnation_;}
 
+    // Store usage counts retained object bodies, excluding map node overhead.
+    Status usage(std::size_t& records,std::size_t& bytes) const noexcept {
+        if(&records==&bytes)return Status::InvalidArgument;
+        try {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            records=records_.size();
+            bytes=body_bytes_;
+            return Status::Ok;
+        }catch(...){return Status::Error;}
+    }
+
+    // Component records use the group identifier. Never erase a member by index.
+    Status erase(const TypeIdentifier& id,OperationBudget& budget) noexcept {
+        auto key=ordinary_key(id);
+        if(!key)key=component_key(id);
+        if(!key)return Status::Unsupported;
+        const auto st=budget.charge(1,1,0);
+        if(st!=Status::Ok)return st;
+        try {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            const auto found=records_.find(*key);
+            if(found==records_.end())return Status::NotFound;
+            body_bytes_-=found->second.size();
+            records_.erase(found);
+            return Status::Ok;
+        }catch(...){return Status::Error;}
+    }
+
     Status insert_before(const std::vector<VerifiedLookupObject>& verified,LookupDeadline deadline,
                          OperationBudget& budget) noexcept {
         if(verified.empty())return Status::InvalidArgument;

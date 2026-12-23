@@ -87,6 +87,26 @@ detail::Status TypeLookupService::token(std::uint64_t serial,std::optional<Conti
     return Continuation::from_wire({bytes.data(),bytes.size()},out);
 }
 
+detail::Status TypeLookupService::usage(LookupUsage& out) const noexcept {
+    if(!store_)return Status::Precondition;
+    try{
+        // Service -> store matches publication. Staging reservations are charged
+        // at admission and released together with the session or assembly.
+        const std::lock_guard<std::mutex> lock(mutex_);
+        LookupUsage next;
+        const auto st=store_->usage(next.records,next.retained_bytes);
+        if(st!=Status::Ok)return st;
+        if(retained_>(std::numeric_limits<std::size_t>::max)()-next.retained_bytes)
+            return Status::LimitExceeded;
+        next.retained_bytes+=retained_;
+        next.sessions=sessions_.size();
+        next.assemblies=assemblies_.size();
+        for(const auto& pin:pins_)if(!pin.expired())++next.pinned_snapshots;
+        out=next;
+        return Status::Ok;
+    }catch(...){return Status::Error;}
+}
+
 detail::Status TypeLookupService::pin_advertisement(const detail::TypeRef& type,cdr::Endianness endian,AdvertisementLimits policy,
         std::size_t bytes,std::size_t steps,Budget& budget,LookupAdvertisementLease& out) noexcept {
     if(!store_)return Status::Precondition;
