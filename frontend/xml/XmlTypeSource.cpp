@@ -1,3 +1,4 @@
+#include <dds/xtypes/detail/AnnotationLiteral.hpp>
 #include <dds/xtypes/frontend/XmlTypeSource.hpp>
 #include <dds/xtypes/detail/AggregateResolver.hpp>
 #include <dds/xtypes/detail/EnumeratedResolver.hpp>
@@ -139,8 +140,10 @@ class Session {
     xml_detail::ScopedIntegerConstants constants_{scope_};
     std::vector<NodeId> declarations_;
     std::vector<fs::path> include_dirs_;
-    std::set<fs::path> active_,loaded_;
-    std::set<std::string> active_sources_,loaded_sources_;
+    std::set<fs::path> active_;
+    std::set<std::pair<ScopeSymbolId,fs::path>> loaded_;
+    std::set<std::string> active_sources_;
+    std::set<std::pair<ScopeSymbolId,std::string>> loaded_sources_;
     const TypeParseOptions* options_=nullptr;
     TypeSourceResolver* resolver_=nullptr;
     OperationBudget* budget_=nullptr;
@@ -357,6 +360,12 @@ class Session {
         if(!p)invalid("invalid XML discriminator type");
         // 공통 TypeArena가 판별자 범위와 중복 레이블을 검사한다.
         switch(p->kind) {
+        case Kind::Char8:case Kind::Char16: {
+            // XML attributes contain decoded text. Keep whitespace significant.
+            if(budget_)require_ok(budget_->charge(text.size()+1,0,0));
+            std::size_t steps=text.size()+16;
+            return std::get<std::uint64_t>(AnnotationLiteral::parse_character_content(p->kind,text,steps));
+        }
         case Kind::Boolean:
             if(trim(text)=="TRUE")return std::uint64_t{1};
             if(trim(text)=="FALSE")return std::uint64_t{0};
@@ -458,12 +467,10 @@ class Session {
                 declarations(child,module,directory,depth+1,uri,include_depth);}
             else if(t=="include"||t=="include2") {attrs(child,{"file"});leaf(child);
                 if(++include_calls_>limits_.include_count)throw std::length_error("XML include count");
-                // Includes are supported only at document scope; including a
-                // whole types library inside a module needs source-scope semantics.
-                if(owner)invalid("module-scoped include unsupported");
+                // Deduplicate within a module, but detect recursive includes across all modules.
                 const auto ref=required(child,"file");
-                if(resolver_)include_source(uri,ref,include_depth+1);
-                else file(find_include(ref,directory),depth+1);}
+                if(resolver_)include_source(uri,ref,include_depth+1,owner);
+                else file(find_include(ref,directory),depth+1,owner);}
             else if(t=="const")constant(child,owner);
             else if(t=="struct")structure(child,owner);
             else if(t=="union")union_type(child,owner);
@@ -475,7 +482,7 @@ class Session {
             else if(t=="bitmask")bitmask(child,owner);
             else invalid("unsupported XML declaration");});});
     }
-    void include_source(std::string_view uri,std::string_view ref,std::size_t depth) {
+    void include_source(std::string_view uri,std::string_view ref,std::size_t depth,ScopeSymbolId owner) {
         if(depth>64 || depth>options_->limits.include_depth || ref.size()>limits_.path_bytes || !bytes_)
             throw std::length_error("XML include limit");
         if(ref.empty() || !valid_utf8_no_nul(ref))invalid("invalid XML include reference");
@@ -485,10 +492,10 @@ class Session {
         require_ok(resolve_parser_source(*resolver_,{SourceRequestKind::XmlInclude,uri,ref,
             options_->include_roots,parser_source_allowance(limits_.source_bytes,bytes_)},
             limits_.path_bytes,bytes_,*budget_,source));
-        resolved_document(source,depth);
+        resolved_document(source,depth,owner);
     }
 
-    void parse(std::string_view text,const fs::path& directory,std::size_t depth,std::string_view uri={}) {
+    void parse(std::string_view text,const fs::path& directory,std::size_t depth,std::string_view uri={},ScopeSymbolId owner=0) {
         if(depth>64)throw std::length_error("XML include depth");
         if(text.empty()||!valid_utf8_no_nul(text)||text.find("<!DOCTYPE")!=std::string_view::npos)invalid("invalid UTF-8 or prohibited XML DTD");
         if(text.size()>static_cast<std::size_t>((std::numeric_limits<int>::max)()))throw std::length_error("XML document size");
@@ -496,7 +503,7 @@ class Session {
         Doc doc(xmlReadMemory(text.data(),static_cast<int>(text.size()),nullptr,"UTF-8",XML_PARSE_NONET|XML_PARSE_NOERROR|XML_PARSE_NOWARNING),xmlFreeDoc);
         if(!doc||doc->intSubset||doc->extSubset)invalid("malformed XML or prohibited DTD");
         const auto root=xmlDocGetRootElement(doc.get());if(!root||tag(root)!="types"||(ns(root)!=dds_ns&&!ns(root).empty()))invalid("expected DDS types root");
-        attrs(root,{});declarations(root,0,directory,uri.empty()?depth:0,uri,depth);
+        attrs(root,{});declarations(root,owner,directory,uri.empty()?depth:0,uri,depth);
     }
 public:
     Session(const ExternalTypeLimits& limits,AggregateExt fallback,const std::vector<std::string>& includes)
@@ -514,7 +521,7 @@ public:
          constants_(scope_,budget.remaining().steps,budget,options.limits.syntax_depth),
          options_(&options),resolver_(&resolver),budget_(&budget),failure_(failure) {}
 
-    void resolved_document(const ParserSourceText& source,std::size_t depth=0) {
+    void resolved_document(const ParserSourceText& source,std::size_t depth=0,ScopeSymbolId owner=0) {
         with_source_diagnostic(source.uri,nullptr,[&]{
         require_ok(parser_source_extent(source,limits_.path_bytes,limits_.source_bytes,bytes_));
         require_ok(budget_->charge(source.uri.size()+source.text.size(),1,0));
@@ -523,21 +530,21 @@ public:
         require_ok(budget_->charge(binary_lookup_steps(active_sources_.size()),0,0));
         if(active_sources_.count(source.uri))invalid("cyclic resolved XML include");
         require_ok(budget_->charge(binary_lookup_steps(loaded_sources_.size()),0,0));
-        if(loaded_sources_.count(source.uri))return;
+        if(loaded_sources_.count({owner,source.uri}))return;
         require_ok(budget_->charge(binary_lookup_steps(active_sources_.size()),1,sizeof(std::string)));
         require_ok(budget_->charge(0,0,source.uri.size()));
         const auto active=active_sources_.insert(source.uri).first;
-        parse(source.text,{},depth,source.uri);
+        parse(source.text,{},depth,source.uri,owner);
         require_ok(budget_->charge(binary_lookup_steps(loaded_sources_.size()),0,0));
-        // Transfer the already allocated node; recursive inserts preserve iterators.
-        loaded_sources_.insert(active_sources_.extract(active));
+        require_ok(budget_->charge(0,1,sizeof(ScopeSymbolId)+sizeof(std::string)));
+        loaded_sources_.emplace(owner,std::move(active_sources_.extract(active).value()));
         });
     }
-    void file(const fs::path& path,std::size_t depth=0) {
+    void file(const fs::path& path,std::size_t depth=0,ScopeSymbolId owner=0) {
         if(depth>64)throw std::length_error("XML include depth");
         const auto p=fs::canonical(path);if(!fs::is_regular_file(p))invalid("XML source is not regular file");
         if(active_.count(p))invalid("cyclic XML include");
-        if(loaded_.count(p))return;
+        if(loaded_.count({owner,p}))return;
         if(!depth)include_dirs_.insert(include_dirs_.begin(),p.parent_path());
         active_.insert(p);
         std::ifstream stream(p,std::ios::binary);if(!stream)invalid("cannot open XML source");
@@ -546,7 +553,7 @@ public:
             if(count>bytes_)throw std::length_error("XML cumulative source byte limit");
             bytes_-=count;text.append(chunk.data(),count);}
         if(!stream.eof()||stream.bad())invalid("XML source read failure");
-        parse(text,p.parent_path(),depth);active_.erase(p);loaded_.insert(p);
+        parse(text,p.parent_path(),depth,{},owner);active_.erase(p);loaded_.emplace(owner,p);
     }
     void document(std::string_view text) {if(text.size()>bytes_)throw std::length_error("XML source byte limit");bytes_-=text.size();parse(text,{},0);}
     std::vector<TypeRef> finish() {

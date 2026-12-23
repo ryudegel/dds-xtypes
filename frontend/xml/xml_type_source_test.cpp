@@ -257,6 +257,14 @@ int main(){
     const auto from_file=source.load_uri(uri(path),{},limits);check(from_file.size()==2&&model::binding_name(from_file[1].spec())=="Batch");
     fs::rename(temp.path/"items.xml",include/"items.xml");
     Guard guard(std::make_shared<const Source>());
+    const auto scoped=source.load_document(R"(<types>
+        <module name="Left"><include file="items.xml"/><include file="items.xml"/></module>
+        <module name="Right"><include file="items.xml"/></module>
+        <union name="Letter"><discriminator type="char8"/><case><caseDiscriminator value="A"/>
+        <member name="payload" type="int32"/></case></union></types>)",{uri(include)},limits);
+    check(scoped.size()==3 && model::binding_name(scoped[0].spec())=="Left::Item" &&
+        model::binding_name(scoped[1].spec())=="Right::Item");
+    check(std::get<std::uint64_t>(std::get<model::UnionSpec>(scoped[2].spec()).branches[0].cases.labels[0])==65);
     const auto builder=classic::DynamicTypeBuilderFactory::create_type_w_uri(uri(path),"Batch",{uri(include)});
     check(builder&&builder->build()->get_name()=="Batch");
     check(!classic::DynamicTypeBuilderFactory::create_type_w_uri(uri(path),"Batch",{}));

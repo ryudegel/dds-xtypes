@@ -1453,15 +1453,8 @@ class IdlTypeParser::Session {
         DiscriminatorValue case_value(Kind kind,NodeId discriminator) {
             if(kind==Kind::Enum)return enum_constant(discriminator);
             if(kind==Kind::Boolean)return std::uint64_t{boolean_constant_value()};
-            if(kind==Kind::Char8 || kind==Kind::Char16){
-                idl_require(token_.kind==IdlTokenKind::CharacterLiteral);
-                const bool wide=kind==Kind::Char16;
-                const auto token=token_.lexeme;
-                idl_require(token.size()==(wide?4u:3u) && (!wide || token.front()=='L'));
-                const auto value=static_cast<unsigned char>(token[wide?2:1]);
-                idl_require(value>0 && value<128);
-                advance();return std::uint64_t{value};
-            }
+            if(kind==Kind::Char8 || kind==Kind::Char16)
+                return std::get<std::uint64_t>(character_constant(kind));
             // signed/unsigned 리터럴의 폭을 유지하고 실제 discriminator 도메인은 UnionCases가 검사한다.
             const bool negative=accept("-");
             if(!negative)(void)accept("+");
