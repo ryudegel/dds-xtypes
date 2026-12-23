@@ -813,6 +813,9 @@ detail::Status ClosedSccPairEvidence::verify_received(const detail::TypeIdentifi
             const auto st=verify(complete,complete_received,minimal,catalog,limits,suboperation_bytes,
                 suboperation_steps,budget,candidate);
             if(st!=Status::Ok)return st;
+            candidate->closed_minimal_=std::make_shared<const MinimalComponents>(std::move(catalog));
+            candidate->complete_sequence_=complete_received.size();
+            candidate->minimal_sequence_=minimal_received.size();
             candidate->all_received_=true;
             out=std::move(candidate);return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
@@ -820,6 +823,51 @@ detail::Status ClosedSccPairEvidence::verify_received(const detail::TypeIdentifi
          catch(const std::invalid_argument&){return Status::Malformed;}
          catch(...){return Status::Error;}
     }
+
+detail::Status ClosedSccPairEvidence::closed_identity(std::int32_t member,std::size_t bytes,std::size_t steps,
+        detail::OperationBudget& budget,detail::VerifiedTypeEvidence& out) const noexcept {
+    using detail::Status;
+    using Evidence=detail::VerifiedTypeEvidence;
+    if(!all_received_ || !groups_ || !closed_minimal_)return Status::InsufficientInformation;
+    if(member<1 || member>complete_.length || !bytes || !steps)return Status::InvalidArgument;
+    try{
+        const auto& cs=groups_->at(complete_.component.bytes);
+        const auto& ms=closed_minimal_->at(minimal_.component.bytes);
+        if(cs.size()!=ms.size() || cs.size()!=static_cast<std::size_t>(complete_.length))return Status::Malformed;
+        const auto unit=sizeof(detail::TypeObjectRecord)+sizeof(detail::OrdinaryRecordExtent);
+        if(cs.size()>(std::numeric_limits<std::size_t>::max)()/2/unit)return Status::LimitExceeded;
+        const auto count=cs.size()*2;
+        auto st=budget.charge(count,count,count*unit);if(st!=Status::Ok)return st;
+        auto next=std::make_shared<Evidence::State>();
+        next->scope.selection=detail::EquivalenceSelection::Both;
+        next->scope.ordering=detail::OrderingEvidence::VerifiedSourceNames;
+        next->scope.profile.idl_edition=detail::TypeObjectIdlEdition::PdfAnnexB13;
+        auto c=complete_;auto m=minimal_;c.index=m.index=member;
+        next->graph.roots={{c},{m}};
+        next->graph.records.reserve(count);
+        // Zeroing the fixed-width internal hash changes no alignment or
+        // sequence length. Never substitute the advertised size here.
+        next->components={{{complete_},{},complete_sequence_,complete_sequence_},
+                          {{minimal_},{},minimal_sequence_,minimal_sequence_}};
+        for(auto& group:next->components)group.resolved_members.reserve(cs.size());
+        for(std::size_t i=0;i<cs.size();++i){
+            c.index=m.index=static_cast<std::int32_t>(i+1);
+            st=budget.charge(steps,1,bytes);if(st!=Status::Ok)return st;
+            auto cb=CompleteXcdr2Wire::encode_object_with_components(cs[i],{},*groups_,bytes,steps);
+            st=budget.charge(steps,1,bytes);if(st!=Status::Ok)return st;
+            auto mb=MinimalXcdr2Wire::encode_object_with_components(ms[i],{},*closed_minimal_,bytes,steps);
+            const auto index=static_cast<std::uint32_t>(next->graph.records.size());
+            next->components[0].resolved_members.push_back({index,cb.size()});
+            next->components[1].resolved_members.push_back({index+1,mb.size()});
+            next->graph.records.push_back({{c},cs[i],std::move(cb)});
+            next->graph.records.push_back({{m},ms[i],std::move(mb)});
+        }
+        out.state_=std::move(next);return Status::Ok;
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(const std::invalid_argument&){return Status::Malformed;}
+     catch(...){return Status::Error;}
+}
 
 detail::Status ClosedSccPairEvidence::verify_lookup_objects(const detail::TypeIdentifierWithSize& complete,
             std::string_view complete_received,const detail::TypeIdentifierWithSize& minimal,

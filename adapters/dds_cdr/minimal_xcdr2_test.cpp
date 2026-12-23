@@ -592,6 +592,19 @@ int main() {
         check(w::resolve_closed_scc_pair(store,deadline,advertisement,witness_limits,4096,4096,
             lookup_budget,resolved)==Status::Ok && resolved && resolved->all_received() &&
             resolved->minimal_group().component.bytes==witness_hash.bytes);
+        {
+            OperationBudget work({1000000,10000,64,10000000});
+            VerifiedTypeEvidence paired;
+            check(resolved->closed_identity(1,4096,4096,work,paired)==Status::Ok);
+            check(paired.scope().selection==EquivalenceSelection::Both && paired.graph()->records.size()==4);
+            SccExtentEvidence extent;
+            check(paired.scc_extents(ca.id,work,extent)==Status::Ok &&
+                  extent.resolved_members.size()==2 && extent.resolved_sequence_size==received.size());
+            check(paired.scc_extents(ma.id,work,extent)==Status::Ok &&
+                  extent.resolved_sequence_size==witness_resolved.size());
+            const auto* prior=paired.graph();
+            check(resolved->closed_identity(0,4096,4096,work,paired)==Status::InvalidArgument && paired.graph()==prior);
+        }
         WireSchema from_lookup;
         const w::CompleteComponentMemberId selected{digest,2,2};
         check(w::OrdinaryRemoteSchema::resolve_closed_component(store,deadline,advertisement,selected,

@@ -6,6 +6,7 @@
 #include <variant>
 #include <vector>
 
+namespace dds::xtypes::type_object_preview { class ClosedSccPairEvidence; }
 namespace dds::xtypes::detail {
 
 // R2 TYPEID candidate. The decoded record variants remain the existing
@@ -47,7 +48,8 @@ struct SccExtentEvidence {
     std::size_t zero_hash_sequence_size=0,resolved_sequence_size=0;
 };
 
-// Only verify_closure can mint a nonempty handle. First supported scope:
+// verify_closure admits ordinary graphs. Paired closed groups can also
+// be imported from ClosedSccPairEvidence after both sequences were received.
 // one or more distinct ordinary roots in one equivalence domain, exact union of reachable
 // records and canonical received bodies, explicit PDF Annex B 1.3 profile.
 // ordinary_closure returns only records reachable from its selected root.
@@ -66,11 +68,13 @@ public:
 private:
     static Status verify_minimal(const ParsedTypeObjectSet&,const IdentityPolicy&,
         OperationBudget&,VerifiedTypeEvidence&) noexcept;
+    friend class type_object_preview::ClosedSccPairEvidence;
     struct State {
         ObjectGraph graph;
         EvidenceScope scope;
         std::vector<OrdinaryReferenceEdge> edges;
         std::vector<OrdinaryRecordExtent> extents;
+        std::vector<SccExtentEvidence> components;
     };
     std::shared_ptr<const State> state_;
     friend Status verify_closure(const ParsedTypeObjectSet&,const IdentityPolicy&,

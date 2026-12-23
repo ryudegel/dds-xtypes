@@ -4,6 +4,7 @@
 #include "CompleteXcdr2Wire.hpp"
 #include "MinimalXcdr2Wire.hpp"
 #include <dds/xtypes/detail/TypeLookupDto.hpp>
+#include <dds/xtypes/detail/TypeIdentityEvidence.hpp>
 #include <dds/cdr/Xcdr2Codec.h>
 
 #include <algorithm>
@@ -493,6 +494,9 @@ public:
             std::size_t suboperation_bytes,std::size_t suboperation_steps,detail::OperationBudget& budget,
             std::optional<ClosedSccPairEvidence>& out) noexcept;
 
+    detail::Status closed_identity(std::int32_t member,std::size_t bytes,std::size_t steps,
+        detail::OperationBudget&,detail::VerifiedTypeEvidence&) const noexcept;
+
     using LookupPair=std::pair<detail::VerifiedLookupObject,detail::VerifiedLookupObject>;
     // 검증 직후 같은 원본을 소유하는 두 sealed group body를 생성한다.
     // 별도 호출에서 proof에 임의의 bytes를 다시 붙일 수 없다.
@@ -567,6 +571,8 @@ public:
 private:
     friend class OrdinaryRemoteSchema;
     std::shared_ptr<const CompleteComponents> groups_;
+    std::shared_ptr<const MinimalComponents> closed_minimal_;
+    std::size_t complete_sequence_=0,minimal_sequence_=0;
     std::shared_ptr<const CompleteDependencies> ordinary_;
     ClosedSccPairEvidence(CompleteComponentMemberId c,MinimalComponentMemberId m,
             std::uint32_t cs,std::uint32_t ms,CompleteComponents&& groups,

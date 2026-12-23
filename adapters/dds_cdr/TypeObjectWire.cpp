@@ -535,7 +535,14 @@ bool supported_identity_profile(const IdentityPolicy& policy) noexcept {
         p.idl_edition==TypeObjectIdlEdition::PdfAnnexB13 &&
         p.singleton==SccSingletonPolicy::RejectAmbiguousSelfCycle;
 }
-bool same_ordinary_root(const TypeIdentifier& a,const TypeIdentifier& b) noexcept {
+bool same_evidence_id(const TypeIdentifier& a,const TypeIdentifier& b) noexcept {
+    const auto member=[](const auto& l,const auto& r){
+        return r && l.component.bytes==r->component.bytes && l.length==r->length && l.index==r->index;
+    };
+    if(const auto* c=std::get_if<wire::CompleteComponentMemberId>(&a.value))
+        return member(*c,std::get_if<wire::CompleteComponentMemberId>(&b.value));
+    if(const auto* m=std::get_if<wire::MinimalComponentMemberId>(&a.value))
+        return member(*m,std::get_if<wire::MinimalComponentMemberId>(&b.value));
     if(const auto* m=std::get_if<wire::MinimalHash>(&a.value)){
         const auto* peer=std::get_if<wire::MinimalHash>(&b.value);
         return peer && m->bytes==peer->bytes;
@@ -550,7 +557,7 @@ EvidenceScope VerifiedTypeEvidence::scope() const noexcept {return state_?state_
 Status VerifiedTypeEvidence::contains_root(const TypeIdentifier& id,bool& out) const noexcept {
     if(!state_)return Status::Precondition;
     out=std::any_of(state_->graph.roots.begin(),state_->graph.roots.end(),
-        [&](const TypeIdentifier& root){return same_ordinary_root(root,id);});
+        [&](const TypeIdentifier& root){return same_evidence_id(root,id);});
     return Status::Ok;
 }
 Status VerifiedTypeEvidence::ordinary_closure(const TypeIdentifier& id,OperationBudget& budget,
@@ -562,6 +569,7 @@ Status VerifiedTypeEvidence::ordinary_closure(const TypeIdentifier& id,Operation
     status=contains_root(id,found);
     if(status!=Status::Ok)return identity_failure(status,budget);
     if(!found)return identity_failure(Status::NotFound,budget);
+    if(!state_->components.empty())return identity_failure(Status::Unsupported,budget);
     const auto n=state_->extents.size(),m=state_->edges.size();
     const auto max=(std::numeric_limits<std::size_t>::max)();
     if(n>max/sizeof(OrdinaryRecordExtent)||m>max/sizeof(OrdinaryReferenceEdge))
@@ -584,7 +592,7 @@ Status VerifiedTypeEvidence::ordinary_closure(const TypeIdentifier& id,Operation
         const auto& records=state_->graph.records;
         std::size_t root_index=0;
         for(;root_index<n;++root_index)
-            if(same_ordinary_root(records[root_index].id,id))break;
+            if(same_evidence_id(records[root_index].id,id))break;
         if(root_index==n)return fail(Status::Error); // sealed graph invariant
         std::vector<bool> reached(n,false);
         std::vector<std::uint32_t> pending;
@@ -621,8 +629,20 @@ Status VerifiedTypeEvidence::ordinary_closure(const TypeIdentifier& id,Operation
      catch(const std::length_error&){return identity_failure(Status::LimitExceeded,budget);}
      catch(...){return identity_failure(Status::Error,budget);}
 }
-Status VerifiedTypeEvidence::scc_extents(const TypeIdentifier&,OperationBudget& budget,SccExtentEvidence&) const noexcept {
-    return identity_failure(state_?Status::Unsupported:Status::Precondition,budget);
+Status VerifiedTypeEvidence::scc_extents(const TypeIdentifier& id,OperationBudget& budget,SccExtentEvidence& out) const noexcept {
+    if(!state_ || state_->components.empty())return identity_failure(state_?Status::Unsupported:Status::Precondition,budget);
+    try{
+        for(const auto& item:state_->components){
+            auto st=budget.charge(1,0,0);if(st!=Status::Ok)return identity_failure(st,budget);
+            if(!same_evidence_id(item.group,id))continue;
+            const auto n=item.resolved_members.size();
+            st=budget.charge(n,n,n*sizeof(OrdinaryRecordExtent));
+            if(st!=Status::Ok)return identity_failure(st,budget);
+            auto copy=item;out=std::move(copy);return Status::Ok;
+        }
+        return identity_failure(Status::NotFound,budget);
+    }catch(const std::bad_alloc&){return identity_failure(Status::NoMemory,budget);}
+     catch(...){return identity_failure(Status::Error,budget);}
 }
 
 Status VerifiedTypeEvidence::verify_minimal(const ParsedTypeObjectSet& input,const IdentityPolicy& policy,
