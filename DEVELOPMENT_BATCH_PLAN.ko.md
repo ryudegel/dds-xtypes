@@ -56,3 +56,7 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 - [B11~B16 구현 및 세부 보류 항목](design/r2_3/B11_B16_DCR638.ko.md)을 확인한 후 B17 IDL Parser부터 진행한다. 세부 HOLD는 구현 완료에 포함하지 않는다. B06은 보류 상태로 유지한다. B01~B04의 기존 컴파일 API 및 Core probe 잔여는 B26 감사에서 재확인한다.
 - 각 배치에서 실제 변경 파일, DCR/커밋, 결함, 잔여 범위, 검증 상태를 갱신한다. AR-008 PARTIAL / 009b HOLD / NO-GO 유지. 기존 32건 독립 판정 PENDING.
 - B27 구현 완료 판정 전 configure/build/compile/link/install/test/CI/benchmark 금지. 성능 NOT MEASURED. main, DynamicType, pinned Core, canonical 계약 보호. [skip ci] 및 비강제 expected HEAD 갱신.
+
+## 2026-12-23 · B17~B24 변경
+
+[구현 보고와 세부 HOLD](design/r2_3/B17_B24_DCR652.ko.md)를 우선한다. PARTIAL은 코드가 반영됐지만 배치 완료 기준 중 미해결 사항이 있음을 뜻한다. 원장은 배치별 최신 소스 커밋을 표시한다. 다음 B25 감사에서 새 의존성과 잔여 항목을 함께 추적한다.

@@ -1,3 +1,7 @@
+## 2026-12-23 · B17~B24 · DCR-639~652
+
+소스 HEAD fa2939ec0ac8ed95d4b2ee58b344a94bc38e038e. [함수별 변경·세부 HOLD·재개 조건](design/r2_3/B17_B24_DCR652.ko.md)과 [원장](DEVELOPMENT_BATCH_STATUS.tsv)을 우선한다. B17·B20·B24는 보고 범위 IMPLEMENTED, B18·B19·B21·B22·B23은 PARTIAL이다. 다음 B25 의존성 감사에서 미완 범위를 함께 추적한다. B06, H13-1~3, H15-1 유지. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 32건 PENDING.
+
 ## 2026-12-23 · DCR-628~638 · B11~B16 TypeObject 및 Discovery
 
 코드 HEAD 752dbf0dc9c5e0a4fe172dd6d0fcf00dca48cda0. [구현 근거와 세부 HOLD](design/r2_3/B11_B16_DCR638.ko.md) 및 [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv)을 우선한다. B11~B16은 명시된 지원 범위에서 IMPLEMENTED. H13-1~3 및 H15-1 제외. B06 Bitset 샘플 전송 HOLD 유지. 다음 B17 IDL Parser. B27 구현 판정 전 빌드·시험·CI 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 32건 PENDING.
