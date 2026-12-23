@@ -265,6 +265,14 @@ public:
         return FinalCodec::calculate_key_hash(*value,byte_limit,budget,out);
     }
 
+    Status get_key_hash(const ConstSampleRef& sample,OperationBudget& budget,KeyHash& out) const noexcept override {
+        if constexpr(final_struct && FinalCodec::root_keyed){
+            const auto cap=budget.remaining().bytes;
+            if(!cap)return Status::BudgetExceeded;
+            return calculate_key_hash(sample,cap,budget,out);
+        }else return Status::Precondition;
+    }
+
     // FINAL에서는 이전과 동일하게 bare body 타입 상한을 반환한다.
     template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
     Status max_final_serialized_size(OperationBudget& budget,std::size_t& out) const noexcept {

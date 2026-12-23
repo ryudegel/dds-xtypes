@@ -27,6 +27,8 @@ struct DynamicSupportOptions {
     cdr::Xcdr2MapProfile tx_map=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
     cdr::Xcdr2MapProfile rx_map=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
     std::optional<SampleFraming> tx_frame={},rx_frame={};
+    // Optional canonical scratch cap, independent of the sample TX profile.
+    std::size_t key_hash_byte_limit=0;
 };
 // Construct nonempty profiles only from successfully bound plans.
 class ValidatedProfile final {
@@ -216,6 +218,7 @@ public:
     // KeyHolder의 immutable projection은 한 번 준비하고 여러 표본에서 재사용한다.
     // DDS-XTypes 1.3 §7.6.8 canonical PLAIN_CDR2 BE 규칙은 TX/RX profile과 별개다.
     // byte_limit은 실행 scratch cap이지 선언 schema maximum을 제한하는 값이 아니다.
+    Status get_key_hash(const ConstSampleRef&,OperationBudget&,KeyHash&) const noexcept override;
     Status bind_key_hash(std::size_t byte_limit,OperationBudget& budget,BoundKeyHash& out) const noexcept;
 
     // 같은 support의 소유 표본 및 같은 layout에 prebind된 key만 실행한다.

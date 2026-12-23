@@ -105,6 +105,7 @@ struct DynamicTypeSupport::State {
     ValueLayout layout_;
     DynamicSupportOptions options_{{cdr::Endianness::LITTLE,0,0},{},{0,0,0,0}};
     DynamicEncoder encoder_;
+    BoundKeyHash key_;
     DynamicDecoder decoder_;
 };
 
@@ -602,15 +603,37 @@ Status DynamicTypeSupport::maximum_serialized_size(OperationBudget& budget,Graph
                                        :maximum_size(budget,out);
     }
 
+namespace {
+Status prepare_key_binding(const ValueLayout& layout,const SerializationIR& ir,std::size_t cap,
+                           OperationBudget& budget,BoundKeyHash& out) noexcept {
+    CanonicalKeyProjection projection;
+    const auto st=ir?CanonicalKeyProjection::lower(ir,cap,budget,projection):
+                     CanonicalKeyProjection::lower(layout,cap,budget,projection);
+    if(st!=Status::Ok)return st;
+    return BoundKeyHash::bind(projection,layout,budget,out);
+}
+}
+
+Status DynamicTypeSupport::get_key_hash(const ConstSampleRef& sample,OperationBudget& budget,KeyHash& out) const noexcept {
+    if(!state_ || !state_->layout_.root_keyed())return Status::Precondition;
+    const auto pin=lock_sample(sample);
+    const auto* native=static_cast<const NativeData*>(pin.get());
+    if(!native)return Status::Precondition;
+    if(state_->key_)return state_->key_.calculate(*native,budget,out);
+    const auto cap=budget.remaining().bytes;
+    if(!cap)return Status::BudgetExceeded;
+    BoundKeyHash once;
+    const auto st=prepare_key_binding(state_->layout_,semantic_ir(),cap,budget,once);
+    return st==Status::Ok?once.calculate(*native,budget,out):st;
+}
+
 Status DynamicTypeSupport::bind_key_hash(std::size_t byte_limit,OperationBudget& budget,BoundKeyHash& out) const noexcept {
         if(!binding_identity())return Status::Precondition;
-        const auto native_layout=layout();
-        CanonicalKeyProjection projection;
-        const auto ir=semantic_ir();
-        auto st=ir?CanonicalKeyProjection::lower(ir,byte_limit,budget,projection):
-            CanonicalKeyProjection::lower(native_layout,byte_limit,budget,projection);
-        if(st!=Status::Ok)return st;
-        return BoundKeyHash::bind(projection,native_layout,budget,out);
+        if(state_->key_ && byte_limit==state_->options_.key_hash_byte_limit){
+            out=state_->key_;
+            return Status::Ok;
+        }
+        return prepare_key_binding(layout(),semantic_ir(),byte_limit,budget,out);
     }
 
 Status DynamicTypeSupport::calculate_key_hash(const BoundKeyHash& binding,const ConstSampleRef& sample,
@@ -774,6 +797,10 @@ Status DynamicTypeSupport::make_state(std::string_view name,const ValueLayout& l
                              OperationBudget& budget,std::shared_ptr<const State>& out) noexcept {
         State next;
         auto st=prepare(layout,options,budget,next);if(st!=Status::Ok)return st;
+        if(options.key_hash_byte_limit && layout.root_keyed()){
+            st=prepare_key_binding(layout,next.encoder_.semantic_ir(),options.key_hash_byte_limit,budget,next.key_);
+            if(st!=Status::Ok)return st;
+        }
         // named 경로는 기존 name debit 유지. bare 경로의 새 shared State는 별도 debit.
         st=budget.charge(1,1,name.empty()?sizeof(State):name.size());if(st!=Status::Ok)return st;
         try {

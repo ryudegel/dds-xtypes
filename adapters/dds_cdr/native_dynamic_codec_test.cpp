@@ -1519,8 +1519,10 @@ int main(){
         check(Support::create("Keyed",sp,budget,stat)==Status::Ok &&
             Support::create("Keyed",sp,budget,foreign)==Status::Ok &&
             Keyless::create("Keyless",sp,budget,keyless)==Status::Ok);
+        DynamicSupportOptions key_options{dp,dp,{4,0,0,65536},true};
+        key_options.key_hash_byte_limit=128;
         check(DynamicExecutionTypeSupport::create("Keyed",TypeRef(key_builder.freeze(),2),
-            {dp,dp,{4,0,0,65536},true},budget,dyn)==Status::Ok);
+            key_options,budget,dyn)==Status::Ok);
         OwnedSample s,d,k;
         SampleRef sw,dw;ConstSampleRef sr,dr,kr;
         check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
@@ -1536,6 +1538,11 @@ int main(){
         std::string canonical(17,'\0');canonical[7]=1;canonical[15]=2;canonical[16]=1;
         const auto expected=finish_key_hash(canonical,17);
         KeyHash stat_hash{},dyn_hash{};
+        const TypeSupport& key_writer=*stat;
+        const TypeSupport& key_reader=*dyn;
+        check(key_writer.get_key_hash(sr,budget,stat_hash)==Status::Ok && stat_hash==expected);
+        check(key_reader.get_key_hash(dr,budget,dyn_hash)==Status::Ok && dyn_hash==expected);
+        check(key_reader.get_key_hash(sr,budget,dyn_hash)==Status::Precondition && dyn_hash==expected);
         check(stat->calculate_key_hash(sr,128,budget,stat_hash)==Status::Ok && stat_hash==expected);
         check(dyn->calculate_key_hash(binding,dr,budget,dyn_hash)==Status::Ok && dyn_hash==expected);
         check(stat->set_final(sw,{2,1,true,-42},budget)==Status::Ok);

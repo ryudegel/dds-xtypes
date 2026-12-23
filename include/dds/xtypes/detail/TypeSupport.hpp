@@ -1,5 +1,6 @@
 #pragma once
 #include "ByteView.hpp"
+#include "KeyHash.hpp"
 #include "OperationBudget.hpp"
 #include <cstring>
 #include <memory>
@@ -70,6 +71,9 @@ public:
     virtual Status serialized_size(const ConstSampleRef&,OperationBudget&,std::size_t&) const noexcept=0;
     // Preserve existing support subclasses that cannot report key metadata.
     virtual Status get_serialized_sample_max_size(OperationBudget&,SampleSizeBound&) const noexcept {
+        return Status::Unsupported;
+    }
+    virtual Status get_key_hash(const ConstSampleRef&,OperationBudget&,KeyHash&) const noexcept {
         return Status::Unsupported;
     }
     virtual Status is_keyed(bool&) const noexcept { return Status::Unsupported; }
