@@ -139,6 +139,11 @@ public:
 
     // 값 복사본이므로 호출자는 실제 잔여량을 수정할 수 없다.
     Limits remaining() const noexcept { return remaining_; }
+    Status admit_print_list(std::size_t count,bool depth_entered) const noexcept {
+        if(!print_list_cap_)return Status::Ok;
+        if(!depth_entered && !remaining_.depth)return Status::BudgetExceeded;
+        return count>*print_list_cap_?Status::LimitExceeded:Status::Ok;
+    }
 
     /**
      * @brief 최종 실패의 최초 원인만 고정 진단 저장소에 기록한다.
@@ -162,6 +167,7 @@ public:
     }
 
 private:
+    friend class TypeSupport;
     friend class FullBindingContext;
     friend class ParserSemanticWork;
     // Temporarily withhold allowance beyond an admitted factory's per-call
@@ -176,7 +182,14 @@ private:
             r.steps-=withheld_.steps;r.items-=withheld_.items;
             r.depth-=withheld_.depth;r.bytes-=withheld_.bytes;
         }
+        LimitScope(OperationBudget& owner,Limits cap,std::size_t list_cap) noexcept
+            :LimitScope(owner,cap) {
+            prior_=owner.print_list_cap_;
+            list_cap_=prior_ && *prior_<list_cap?*prior_:list_cap;
+            owner.print_list_cap_=&list_cap_;
+        }
         ~LimitScope() noexcept {
+            if(owner_.print_list_cap_==&list_cap_)owner_.print_list_cap_=prior_;
             auto& r=owner_.remaining_;
             r.steps+=withheld_.steps;r.items+=withheld_.items;
             r.depth+=withheld_.depth;r.bytes+=withheld_.bytes;
@@ -189,7 +202,10 @@ private:
         }
         OperationBudget& owner_;
         Limits withheld_{};
+        std::size_t list_cap_=0;
+        const std::size_t* prior_=nullptr;
     };
+    const std::size_t* print_list_cap_=nullptr;
     Limits remaining_;
     DiagnosticSink diagnostic_;
     bool failure_recorded_=false;

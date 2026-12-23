@@ -714,6 +714,18 @@ int main(){
         check(seq->set_sequence(nw,Seq{1,-2},budget)==Status::Ok);
         check(flags->set_array(fw,Flags{{1,0}},budget)==Status::Ok);
         std::string output="saved";
+        struct Capture final : PrintSink {
+            unsigned calls=0;
+            Status write(std::string_view text) noexcept override {
+                ++calls;
+                return text=="[1, -2]"?Status::Ok:Status::Error;
+            }
+        } sink;
+        const auto original_depth=budget.remaining().depth;
+        check(seq->print_data(nr,{7,1,1},sink,budget)==Status::LimitExceeded && !sink.calls);
+        check(seq->print_data(nr,{7,2,0},sink,budget)==Status::BudgetExceeded && !sink.calls);
+        check(seq->print_data(nr,{7,2,1},sink,budget)==Status::Ok && sink.calls==1);
+        check(budget.remaining().depth==original_depth);
         check(seq->data_to_string(nr,7,budget,output)==Status::Ok && output=="[1, -2]");
         check(seq->data_to_string(nr,6,budget,output)==Status::LimitExceeded && output=="[1, -2]");
         check(flags->data_to_string(fr,13,budget,output)==Status::Ok && output=="[true, false]");
@@ -874,6 +886,12 @@ int main(){
             support->borrow_data(sample,read)==Status::Ok);
         check(support->set(write,{{MemberSelector{9},IndexSelector{0}}},ValueInput{Kind::Boolean,true},budget)==Status::Ok);
         std::string out;
+        struct FailingSink final : PrintSink {
+            unsigned calls=0;
+            Status write(std::string_view) noexcept override {++calls;return Status::Error;}
+        } sink;
+        check(support->print_data(read,{48,2,1},sink,budget)==Status::BudgetExceeded && !sink.calls);
+        check(support->print_data(read,{48,2,2},sink,budget)==Status::Error && sink.calls==1);
         check(support->data_to_string(read,48,budget,out)==Status::Ok && out=="{9: [true, false], 3: [], 5: null}");
         check(support->data_to_string(read,12,budget,out)==Status::LimitExceeded &&
             out=="{9: [true, false], 3: [], 5: null}");

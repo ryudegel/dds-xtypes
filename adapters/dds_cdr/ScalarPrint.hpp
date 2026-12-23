@@ -59,8 +59,10 @@ inline Status append_member_label(std::string& candidate,std::uint32_t id,bool f
 // 정적 값 또는 bound DAT 원소를 기존 후보의 일부로 출력한다.
 template<class Append>
 Status append_list_tokens(std::size_t count,std::size_t max_chars,OperationBudget& budget,
-                          std::string& candidate,Append append) noexcept {
-    auto st=append_diagnostic_text(candidate,"[",max_chars,budget);
+                          std::string& candidate,Append append,bool depth_entered=false) noexcept {
+    auto st=budget.admit_print_list(count,depth_entered);
+    if(st!=Status::Ok)return st;
+    st=append_diagnostic_text(candidate,"[",max_chars,budget);
     if(st!=Status::Ok)return st;
     for(std::size_t i=0;i<count;++i){
         if(i){

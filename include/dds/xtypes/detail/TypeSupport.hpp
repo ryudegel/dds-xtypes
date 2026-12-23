@@ -20,6 +20,17 @@ struct GraphSizeBound {
 
 using SampleSizeBound=GraphSizeBound;
 
+struct PrintOptions { std::size_t max_output_bytes,max_collection_elements,max_depth; };
+class PrintSink {
+public:
+    virtual ~PrintSink() noexcept=default;
+    virtual Status write(std::string_view) noexcept=0;
+protected:
+    PrintSink() noexcept=default;
+    PrintSink(const PrintSink&)=delete;
+    PrintSink& operator=(const PrintSink&)=delete;
+};
+
 class TypeSupport;
 
 class ConstSampleRef final {
@@ -85,6 +96,21 @@ public:
     virtual Status deserialize(ByteView,const SampleRef&,OperationBudget&) const noexcept=0;
     // 진단 문자열만 생성한다. codec과 동일 표본 소유 확인 및 실패 출력 보존을 사용한다.
     virtual Status data_to_string(const ConstSampleRef&,std::size_t max_chars,OperationBudget&,std::string&) const noexcept=0;
+
+    Status print_data(const ConstSampleRef& sample,const PrintOptions& options,
+                      PrintSink& sink,OperationBudget& budget) const noexcept {
+        std::string rendered;
+        {
+            auto cap=budget.remaining();
+            cap.depth=options.max_depth;
+            OperationBudget::LimitScope scope(budget,cap,options.max_collection_elements);
+            const auto st=data_to_string(sample,options.max_output_bytes,budget,rendered);
+            if(st!=Status::Ok)return st;
+            if(rendered.size()>options.max_output_bytes)return Status::LimitExceeded;
+        }
+        // No sample pin or temporary budget limit survives across user I/O.
+        return sink.write(rendered);
+    }
 
     Status serialize_into(const ConstSampleRef& sample,MutableByteView output,OperationBudget& budget,
                           std::size_t& written) const noexcept {

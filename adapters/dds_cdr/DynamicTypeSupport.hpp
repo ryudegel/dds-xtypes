@@ -102,6 +102,7 @@ public:
     Status maximum_size(OperationBudget& budget,GraphSizeBound& out) const noexcept;
     Status size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept;
     // root 스칼라·문자열 및 검토된 typed collection을 CDR 인코딩 없이 진단한다.
+    using TypeSupport::print_data;
     Status print_data(const NativeData& data,std::size_t max_chars,OperationBudget& budget,
                       std::string& out) const noexcept;
 private:
@@ -136,7 +137,8 @@ private:
                                    OperationBudget& budget,std::string& out) noexcept;
 
     static Status append_collection(const ConstBoundAccess& access,std::uint64_t instance,Kind kind,
-                                    std::size_t max_chars,OperationBudget& budget,std::string& candidate) noexcept;
+                                    std::size_t max_chars,OperationBudget& budget,std::string& candidate,
+                                    bool depth_entered=false) noexcept;
 
 public:
     Status serialize(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept;

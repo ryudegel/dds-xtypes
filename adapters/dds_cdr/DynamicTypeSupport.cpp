@@ -271,7 +271,7 @@ Status DynamicTypeSupport::append_structure(const ConstBoundAccess& access,std::
                     if(depth>=32)return Status::BudgetExceeded;
                     DepthGuard nested(budget);
                     if(nested.status()!=Status::Ok)return nested.status();
-                    st=append_collection(access,child_instance->instance,collection_kind,max_chars,budget,candidate);
+                    st=append_collection(access,child_instance->instance,collection_kind,max_chars,budget,candidate,true);
                 }else{
                     if(child_instance->node!=child)return Status::Error;
                     st=append_structure(access,child_instance->instance,child_instance->node,depth+1,max_chars,budget,candidate);
@@ -359,7 +359,8 @@ Status DynamicTypeSupport::print_collection(const ConstBoundAccess& access,Kind 
     }
 
 Status DynamicTypeSupport::append_collection(const ConstBoundAccess& access,std::uint64_t instance,Kind kind,
-                                    std::size_t max_chars,OperationBudget& budget,std::string& candidate) noexcept {
+                                    std::size_t max_chars,OperationBudget& budget,std::string& candidate,
+                                    bool depth_entered) noexcept {
         std::size_t count=0;
         auto st=access.collection_count(instance,count,budget);if(st!=Status::Ok)return st;
         // 현재 child instance에 결속된 원소 단위로 읽고 새 collection snapshot은 만들지 않는다.
@@ -369,7 +370,7 @@ Status DynamicTypeSupport::append_collection(const ConstBoundAccess& access,std:
                 const auto read=access.collection_value(instance,i,value,budget);
                 if(read!=Status::Ok)return read;
                 return append_checked_element(value,kind,output,max_chars,budget);
-            });
+            },depth_entered);
     }
 
 Status DynamicTypeSupport::serialize(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept {
