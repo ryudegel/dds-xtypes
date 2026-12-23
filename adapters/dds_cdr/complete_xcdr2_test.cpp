@@ -685,7 +685,7 @@ int main() {
         {
             auto target=std::make_shared<TypeLookupStore>(4,65536,4,77,
                 LookupClock{clock,[](const void* p) noexcept {return static_cast<const Clock*>(p)->now;}});
-            w::TypeLookupService service(target,{2,2,1,2,4,65536,5});
+            w::TypeLookupService service(target,{2,2,1,2,4,65536,5,1});
             OperationBudget work({1000000,10000,64,4000000});
             const LookupPeer peer{{},3},other{{},4};
             w::AssemblyTicket ticket{};
@@ -712,6 +712,17 @@ int main() {
             check(service.cancel(ticket)==Status::Precondition);
             check(service.begin_assembly(peer,all,first,work,ticket)==Status::Ok);
             check(service.cancel_peer(peer,work)==Status::Ok && service.cancel(ticket)==Status::Precondition);
+            w::LookupAdvertisementLease lease,overflow;
+            check(service.pin_advertisement(paired_native->native(),dds::cdr::Endianness::LITTLE,
+                  {0,0,false,false},4096,4096,work,lease)==Status::Ok);
+            check(service.pin_advertisement(paired_native->native(),dds::cdr::Endianness::LITTLE,
+                  {},4096,4096,work,overflow)==Status::LimitExceeded && !overflow);
+            DependencyPage page;
+            check(service.get_dependencies(peer,lease,DependencyQuery{{{paired_id}},{}},work,page)==Status::Ok &&
+                  page.ids.size()==1 && std::get<w::CompleteHash>(page.ids[0].id.value).bytes==aid.bytes);
+            const std::vector<w::LookupAdvertisementLease> leases{lease,lease};
+            check(service.get_dependencies(peer,leases,DependencyQuery{{{paired_id},{min_id}},{}},work,page)==
+                  Status::InvalidArgument && page.ids.size()==1);
         }
         TypeRegistry paired_registry(11,12,2,64);
         RegistrationToken paired_token{},paired_again{};

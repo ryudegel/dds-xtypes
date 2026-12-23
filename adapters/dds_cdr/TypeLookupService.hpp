@@ -10,6 +10,7 @@ namespace dds::xtypes::type_object_preview {
 struct LookupLimits {
     std::size_t sessions,assemblies,per_peer,reply_items,assembly_items,retained_bytes;
     std::uint64_t ttl;
+    std::size_t pinned_snapshots=64;
 };
 struct AssemblyTicket {std::uint64_t incarnation=0,serial=0;};
 struct AssemblyRequest {std::uint64_t serial=0;detail::TypeObjectQuery query;};
@@ -39,7 +40,7 @@ class TypeLookupService final {
     struct Cursor {
         Peer peer;
         Deadline deadline;
-        std::weak_ptr<const NativePublication> lease;
+        std::vector<std::weak_ptr<const NativePublication>> leases;
         std::vector<Key> roots;
         std::vector<Entry> entries;
         std::size_t offset,bytes;
@@ -55,6 +56,7 @@ class TypeLookupService final {
     std::shared_ptr<detail::TypeLookupStore> store_;
     LookupLimits limits_;
     std::mutex mutex_;
+    std::vector<std::weak_ptr<const NativePublication>> pins_;
     std::map<std::uint64_t,Cursor> sessions_;
     std::map<std::uint64_t,Assembly> assemblies_;
     std::uint64_t next_=1;
@@ -140,13 +142,18 @@ public:
             std::size_t bytes,std::size_t steps,Budget& budget,LookupAdvertisementLease& out) noexcept {
         if(!store_)return Status::Precondition;
         auto st=budget.charge(1,1,sizeof(NativePublication));if(st!=Status::Ok)return st;
-        try{
+        return locked([&]()->Status{
+            st=budget.charge(pins_.size(),1,sizeof(std::weak_ptr<const NativePublication>));
+            if(st!=Status::Ok)return st;
+            pins_.erase(std::remove_if(pins_.begin(),pins_.end(),[](const auto& p){return p.expired();}),pins_.end());
+            if(pins_.size()>=limits_.pinned_snapshots || pins_.size()==pins_.max_size())return Status::LimitExceeded;
+            pins_.reserve(pins_.size()+1);
             auto next=std::make_shared<NativePublication>();
             st=project_objects(type,*store_,endian,policy,bytes,steps,budget,*next);
             if(st!=Status::Ok)return st;
+            pins_.push_back(next);
             out.store_=store_;out.publication_=std::move(next);return Status::Ok;
-        }catch(const std::bad_alloc&){return Status::NoMemory;}
-         catch(...){return Status::Error;}
+        });
     }
     Status get_types(const detail::TypeObjectQuery& query,Deadline deadline,Budget& budget,
                      detail::TypeObjectReply& out) const noexcept {
@@ -156,12 +163,31 @@ public:
     }
     Status get_dependencies(const Peer& peer,const LookupAdvertisementLease& lease,
             const detail::DependencyQuery& q,Budget& budget,detail::DependencyPage& out) noexcept {
+        return page(peer,&lease,1,q,budget,out);
+    }
+    Status get_dependencies(const Peer& peer,const std::vector<LookupAdvertisementLease>& leases,
+            const detail::DependencyQuery& q,Budget& budget,detail::DependencyPage& out) noexcept {
+        return page(peer,leases.data(),leases.size(),q,budget,out);
+    }
+private:
+    Status page(const Peer& peer,const LookupAdvertisementLease* leases,std::size_t size,
+            const detail::DependencyQuery& q,Budget& budget,detail::DependencyPage& out) noexcept {
         return locked([&]()->Status{
-            if(!lease || lease.store_!=store_ || !peer.incarnation || !limits_.reply_items)return Status::Precondition;
+            if(!store_ || !peer.incarnation || !limits_.reply_items)return Status::Precondition;
+            if(size!=q.roots.size())return Status::InvalidArgument;
             std::vector<Key> roots;
             auto st=keys(q.roots,limits_.assembly_items,budget,roots);if(st!=Status::Ok)return st;
             std::uint64_t serial=0;
-            Cursor fresh{peer,{},lease.publication_,{}, {},0,0};
+            Cursor fresh{peer,{},{},{},{},0,0};
+            if(size>fresh.leases.max_size())return Status::LimitExceeded;
+            st=budget.charge(size,size,size*sizeof(std::weak_ptr<const NativePublication>));
+            if(st!=Status::Ok)return st;
+            fresh.leases.reserve(size);
+            for(std::size_t i=0;i<size;++i){
+                if(!leases[i] || leases[i].store_!=store_)return Status::Precondition;
+                if(roots[i].first!=roots.front().first)return Status::InvalidArgument;
+                fresh.leases.emplace_back(leases[i].publication_);
+            }
             Cursor* cursor=&fresh;
             if(q.continuation){
                 const auto input=q.continuation->wire_bytes();if(input.size()!=16)return Status::Malformed;
@@ -171,28 +197,39 @@ public:
                 auto it=sessions_.find(serial);
                 if(expected->wire_bytes()!=input || it==sessions_.end())return Status::Precondition;
                 cursor=&it->second;
-                if(!same(peer,cursor->peer) || cursor->roots!=roots ||
-                   cursor->lease.lock().get()!=lease.get())return Status::Precondition;
+                if(!same(peer,cursor->peer) || cursor->roots!=roots || cursor->leases.size()!=size)
+                    return Status::Precondition;
+                for(std::size_t i=0;i<size;++i)
+                    if(cursor->leases[i].lock().get()!=leases[i].get())return Status::Precondition;
                 st=store_->check_deadline(cursor->deadline);if(st!=Status::Ok)return st;
             }else{
                 st=store_->deadline_after(limits_.ttl,fresh.deadline);if(st!=Status::Ok)return st;
-                const auto& info=*lease.get()->information;
-                if(roots.size()!=1)return Status::Unsupported;
+                std::map<EquivalenceHash,std::uint32_t> unique;
+                for(std::size_t i=0;i<size;++i){
+                    const auto& info=*leases[i].get()->information;
+                    const auto collect=[&](const auto& domain,const auto& deps)->Status{
+                        if(roots[i].second!=domain.id.bytes)return Status::NotFound;
+                        for(const auto& d:deps){
+                            auto debit=budget.charge(detail::binary_lookup_steps(unique.size())+size,1,
+                                sizeof(std::pair<const EquivalenceHash,std::uint32_t>));
+                            if(debit!=Status::Ok)return debit;
+                            if(contains(roots,{roots[i].first,d.id.bytes}))continue;
+                            auto added=unique.emplace(d.id.bytes,d.serialized_body_size);
+                            if(!added.second && added.first->second!=d.serialized_body_size)return Status::Malformed;
+                            if(unique.size()>limits_.assembly_items)return Status::LimitExceeded;
+                        }
+                        return Status::Ok;
+                    };
+                    st=roots[i].first?collect(info.complete(),info.complete_dependencies()):
+                                      collect(info.minimal(),info.minimal_dependencies());
+                    if(st!=Status::Ok)return st;
+                }
+                if(unique.size()>fresh.entries.max_size())return Status::LimitExceeded;
+                st=budget.charge(unique.size(),unique.size(),unique.size()*sizeof(Entry));if(st!=Status::Ok)return st;
+                fresh.entries.reserve(unique.size());
+                for(const auto& item:unique)
+                    fresh.entries.push_back({identifier({roots.front().first,item.first}),item.second});
                 fresh.roots=std::move(roots);
-                const auto& root=fresh.roots.front();
-                const auto collect=[&](const auto& domain,const auto& deps)->Status{
-                    if(root.second!=domain.id.bytes)return Status::NotFound;
-                    if(deps.size()>limits_.assembly_items || deps.size()>fresh.entries.max_size())
-                        return Status::LimitExceeded;
-                    const auto debit=budget.charge(deps.size(),deps.size(),deps.size()*sizeof(Entry));
-                    if(debit!=Status::Ok)return debit;
-                    fresh.entries.reserve(deps.size());
-                    for(const auto& d:deps)fresh.entries.push_back({{d.id},d.serialized_body_size});
-                    return Status::Ok;
-                };
-                st=root.first?collect(info.complete(),info.complete_dependencies()):
-                              collect(info.minimal(),info.minimal_dependencies());
-                if(st!=Status::Ok)return st;
             }
             const auto count=(std::min)(limits_.reply_items,cursor->entries.size()-cursor->offset);
             st=budget.charge(count,count,count*sizeof(Entry));if(st!=Status::Ok)return st;
@@ -208,6 +245,9 @@ public:
                     st=admit(sessions_,peer,limits_.sessions,budget);if(st!=Status::Ok)return st;
                     fresh.bytes=fresh.entries.size()*sizeof(Entry);
                     if(fresh.bytes>limits_.retained_bytes-retained_)return Status::LimitExceeded;
+                    const auto per_root=sizeof(Key)+sizeof(std::weak_ptr<const NativePublication>);
+                    if(size>(limits_.retained_bytes-retained_-fresh.bytes)/per_root)return Status::LimitExceeded;
+                    fresh.bytes+=size*per_root;
                     fresh.offset=offset;
                     const auto added=sessions_.emplace(next_,std::move(fresh));
                     retained_+=added.first->second.bytes;
@@ -220,6 +260,7 @@ public:
             out=std::move(candidate);return Status::Ok;
         });
     }
+public:
     // expected is the deduplicated union of the roots and all dependency pages.
     Status begin_assembly(const Peer& peer,const std::vector<TypeIdentifier>& expected,
             const AssemblyRequest& first,Budget& budget,AssemblyTicket& out) noexcept {
