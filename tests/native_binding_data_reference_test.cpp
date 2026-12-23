@@ -1,6 +1,9 @@
 #include <dds/xtypes/detail/BindingDataReference.hpp>
 #include "allocation_failure_fixture.hpp"
 #include <cstdlib>
+
+static_assert(dds::xtypes::detail::binding_candidate::common_status(
+    dds::xtypes::detail::Status::Malformed)==dds::xtypes::detail::binding_candidate::Status::BadParameter);
 using namespace dds::xtypes::detail;
 static void independent_values(){
     OperationBudget budget({100000,100000,64,1024*1024});

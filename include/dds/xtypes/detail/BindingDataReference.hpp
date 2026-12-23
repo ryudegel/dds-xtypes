@@ -1,6 +1,7 @@
 #pragma once
 #include "NativeData.hpp"
-#include "BindingMapping.hpp"
+#include "BindingStatus.hpp"
+#include "TypeView.hpp"
 
 namespace dds::xtypes::detail {
 

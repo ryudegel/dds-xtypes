@@ -1,4 +1,5 @@
 #pragma once
+#include "BindingStatus.hpp"
 #include "DescriptorConstruction.hpp"
 #include "AnnotationStringDescriptor.hpp"
 #include "DescriptorComparison.hpp"
@@ -16,13 +17,6 @@
 namespace dds::xtypes::detail::binding_candidate {
 // Integration candidate only. No installed DDS/IDL PSM ABI, no invented
 // normative equals/is_consistent. Both call styles share these same objects.
-enum class Status { Ok, BadParameter, Precondition, Unsupported, OutOfResources, Error, NoData };
-// Called only from an active catch handler; the success path stays inline.
-Status classify_active_exception() noexcept;
-template<class F> Status boundary(F&& f) noexcept {
-    try {return f();}
-    catch (...) {return classify_active_exception();}
-}
 // Convert only a supported equality decision. On unsupported projection,
 // the caller's output remains unchanged, rather than reporting false or true.
 inline Status publish_equality(EqualityDecision decision,bool& out) noexcept {
