@@ -90,6 +90,13 @@ template<class F> struct StaticFieldIsArray : std::false_type {};
 template<std::uint32_t Id,auto Pointer>
 struct StaticFieldIsArray<StaticArrayField<Id,Pointer>> : std::true_type {};
 
+template<std::uint32_t Id,auto Pointer>
+struct StaticKeyArrayField : StaticArrayField<Id,Pointer> {};
+template<std::uint32_t Id,auto Pointer>
+struct StaticFieldIsArray<StaticKeyArrayField<Id,Pointer>> : std::true_type {};
+template<std::uint32_t Id,auto Pointer>
+struct StaticFieldIsKey<StaticKeyArrayField<Id,Pointer>> : std::true_type {};
+
 template<class V> struct StaticFixedArray {
     static constexpr bool supported=false;
 };
@@ -188,11 +195,12 @@ class StaticFinalStructCodec final {
     static constexpr std::size_t key_count=(std::size_t{0}+...+
         (StaticFieldIsKey<Fields>::value?std::size_t{1}:std::size_t{0}));
      // 선택된 child에 명시 key가 없는 경우 전체 field가 effective key다.
-    // 이 좁은 projection에서는 optional 및 고정 정수/Boolean 이외 leaf는 거부한다.
+    // Arrays use the same Core alignment and element codec as sample fields.
     template<class F> static constexpr bool key_field_supported() noexcept {
-        if constexpr(StaticFinalFieldTraits<Field<F>>::optional || StaticFieldIsArray<F>::value)return false;
+        if constexpr(StaticFinalFieldTraits<Field<F>>::optional)return false;
+        else if constexpr(StaticFieldIsArray<F>::value)return StaticFixedArray<Value<F>>::supported;
         else if constexpr(Nested<F>::nested)return Nested<F>::Codec::canonical_nested_key_supported;
-        else return Traits<Field<F>>::supported && std::is_integral_v<Value<F>>;
+        else return Traits<Field<F>>::supported && field_printable<F>();
     }
     template<bool All> static constexpr bool key_projection_supported() noexcept {
         return (((!All && !StaticFieldIsKey<Fields>::value) || key_field_supported<Fields>()) && ...);
@@ -312,7 +320,7 @@ public:
         }
     }
 
-    // 고정 정수/Boolean key의 canonical bytes를 기존 Core에 직접 기록한다.
+    // 고정 scalar/array key의 canonical bytes를 기존 Core에 직접 기록한다.
     // 현재 표본의 wire profile이나 길이로 hash 모드를 결정하지 않는다.
     static Status calculate_key_hash(const T& sample,std::size_t byte_limit,OperationBudget& budget,
                                      KeyHash& out) noexcept {
@@ -593,6 +601,7 @@ private:
     template<class F>
     static Status key_layout_member(cdr::CdrSizeCalculator& size,OperationBudget& budget) {
         if constexpr(!key_field_supported<F>())return Status::Unsupported;
+        else if constexpr(StaticFieldIsArray<F>::value)return StaticFixedArray<Value<F>>::layout(size,budget);
         else if constexpr(Nested<F>::nested)return Nested<F>::Codec::nested_key_layout(size,budget);
         else return size.scalar(Traits<Field<F>>::width)?Status::Ok:Status::LimitExceeded;
     }
@@ -617,6 +626,7 @@ private:
     template<class F>
     static Status key_write_member(cdr::CdrBuffer& buffer,const T& sample,OperationBudget& budget) {
         if constexpr(!key_field_supported<F>())return Status::Unsupported;
+        else if constexpr(StaticFieldIsArray<F>::value)return StaticFixedArray<Value<F>>::write(buffer,required_value<F>(sample),budget);
         else if constexpr(Nested<F>::nested)
             return Nested<F>::Codec::nested_key_write(buffer,required_value<F>(sample),budget);
         else return Traits<Field<F>>::write(buffer,required_value<F>(sample))?Status::Ok:Status::Error;

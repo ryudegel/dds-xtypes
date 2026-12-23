@@ -1,3 +1,4 @@
+#include "StaticFinalStructCodec.hpp"
 #include "CanonicalKeyProjection.hpp"
 #include <cstdlib>
 
@@ -13,6 +14,29 @@ OperationBudget enough(){return OperationBudget({100000,100000,64,1024*1024});}
 constexpr DataAccessLimits cap{4,0,1,65536};
 }
 int main(){
+    {
+        struct Pair {std::array<std::uint16_t,2> words;};
+        using Codec=StaticFinalStructCodec<Pair,StaticKeyArrayField<1,&Pair::words>>;
+        auto work=enough();
+        KeyHash hash{};
+        check(Codec::calculate_key_hash(Pair{{0x1234,0xabcd}},16,work,hash)==Status::Ok);
+        check((hash==KeyHash{0x12,0x34,0xab,0xcd}));
+        TypeArenaBuilder types({{16,64},10000});
+        const auto mode=add(types,EnumSpec{"Mode",8,Extensibility::Final,{{"Off",0,true},{"On",1}}});
+        const auto mask=add(types,BitmaskSpec{"Mask",8,Extensibility::Final,{{"Ready",7}}});
+        const auto keyed=add(types,StructSpec{"Keyed",AggregateExt::Final,{},{
+            {2,"flags",mask,true,false,true},{1,"mode",mode,true,false,true}}});
+        ValueLayout model;
+        check(ValueLayout::compile(TypeRef(types.freeze(),keyed),work,model)==Status::Ok);
+        CanonicalKeyProjection keys;
+        check(CanonicalKeyProjection::lower(model,16,work,keys)==Status::Ok && keys.maximum_size()==2);
+        BoundKeyHash bound;
+        check(BoundKeyHash::bind(keys,model,work,bound)==Status::Ok);
+        NativeData data;
+        check(NativeData::create(model,{{member(1),{Kind::Enum,std::int64_t{1}}},
+              {member(2),{Kind::Bitmask,std::uint64_t{128}}}},cap,work,data)==Status::Ok);
+        check(bound.calculate(data,work,hash)==Status::Ok && (hash==KeyHash{1,128}));
+    }
     TypeArenaBuilder b({{16,64},10000});
     const auto p=add(b,PrimitiveSpec{Kind::Int32});
     const auto f=add(b,PrimitiveSpec{Kind::Boolean});

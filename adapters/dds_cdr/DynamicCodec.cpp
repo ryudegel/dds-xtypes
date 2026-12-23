@@ -646,10 +646,16 @@ Status CanonicalKeyProjection::append_structure(const SerializationIR& ir,std::u
                         return Status::Unsupported;
                     max_units=static_cast<std::size_t>(bound);
                     state.variable=true;
-                }else if(!is_primitive(kind))return Status::Unsupported;
+                }else if(kind==Kind::Array || kind==Kind::Sequence){
+                    const auto bound=l.nodes[child].bound;
+                    if(!bound || bound>(std::numeric_limits<std::uint32_t>::max)())return Status::Unsupported;
+                    max_units=static_cast<std::size_t>(bound);
+                    if(kind==Kind::Sequence)state.variable=true;
+                }else if(kind!=Kind::Enum && kind!=Kind::Bitmask && !is_primitive(kind))return Status::Unsupported;
                 const BarePrimitiveProfile profile{cdr::Endianness::BIG,
                     (std::numeric_limits<std::size_t>::max)(),max_units,cdr::CdrVersion::XCDR2};
                 st=PrimitiveWirePlan::compile_node(state.layout,child,profile,budget,leaf);if(st!=Status::Ok)return st;
+                if(leaf.collection() && !is_primitive(leaf.element()))return Status::Unsupported;
             }
             st=budget.charge(1,0,sizeof(Entry));if(st!=Status::Ok)return st;
             state.entries.push_back({m.id,{state.layout.identity(),node,slot.slot},std::move(leaf),depth,max_units,child});
@@ -681,10 +687,20 @@ Status BoundKeyHash::visit(const CanonicalKeyProjection::State& projection,const
                 if(child->node!=e.child_node)return Status::Error;
                 parent[e.depth+1]=child->instance;
                 available_depth=e.depth+1;
+            }else if(e.leaf.collection()){
+                std::optional<ConstBoundAccess::ChildLocation> child;
+                auto st=access.resolve_child_location(parent[e.depth],e.address,child,budget);
+                if(st!=Status::Ok)return st;
+                if(!child)return Status::NotFound;
+                if(child->node!=e.child_node)return Status::Error;
+                std::size_t count=0;
+                st=access.collection_count(child->instance,count,budget);if(st!=Status::Ok)return st;
+                if(count>e.max_units || (!e.leaf.sequence() && count!=e.leaf.extent()))return Status::Error;
+                st=visitor(e,ValueInput{},child->instance,count);if(st!=Status::Ok)return st;
             }else{
                 ValueInput value{};
                 auto st=access.read_slot(parent[e.depth],e.address,value,budget);if(st!=Status::Ok)return st;
-                st=visitor(e,value);if(st!=Status::Ok)return st;
+                st=visitor(e,value,0,0);if(st!=Status::Ok)return st;
             }
         }
         return Status::Ok;
@@ -700,7 +716,8 @@ Status BoundKeyHash::calculate(const NativeData& sample,OperationBudget& budget,
                 // 같은 immutable read binding의 실제 길이를 먼저 잰 뒤 정확한
                 // scratch만 예약한다. 작은 값은 큰 schema에서도 cap 안에 들어갈 수 있다.
                 cdr::CdrSizeCalculator size(cdr::CdrVersion::XCDR2,p.byte_limit);
-                st=visit(p,access,budget,[&](const auto& e,const ValueInput& value){
+                st=visit(p,access,budget,[&](const auto& e,const ValueInput& value,std::uint64_t,std::size_t count){
+                    if(e.leaf.collection())return e.leaf.advance_size(size,count);
                     const auto units=!e.leaf.text()?std::size_t{1}:
                         e.leaf.element()==Kind::String8?std::get<std::string>(value.scalar).size():
                                                        std::get<std::u16string>(value.scalar).size();
@@ -714,7 +731,10 @@ Status BoundKeyHash::calculate(const NativeData& sample,OperationBudget& budget,
             st=budget.charge(1,0,measured);if(st!=Status::Ok)return st;
             cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,cdr::Endianness::BIG,measured);
             if(!buffer.reserve_output(measured))return Status::LimitExceeded;
-            st=visit(p,access,budget,[&](const auto& e,const ValueInput& value){
+            st=visit(p,access,budget,[&](const auto& e,const ValueInput& value,std::uint64_t instance,std::size_t count){
+                if(e.leaf.collection())
+                    return PrimitiveBlockCodec::write_collection(buffer,access,instance,count,e.leaf,
+                                                                  e.leaf.limit(),e.leaf.sequence(),budget);
                 return PrimitiveScalarCodec::write(buffer,e.leaf,value)?Status::Ok:Status::Error;
             });
             if(st!=Status::Ok)return st;
