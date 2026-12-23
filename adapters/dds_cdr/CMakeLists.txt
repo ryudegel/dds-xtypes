@@ -14,7 +14,7 @@ add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> DynamicCodec.cpp D
 # static/wire leaf 소비자의 staged header allowlist에는 DAT/model을 노출하지 않는다.
 target_include_directories(xtypes_wire_core PRIVATE "${PROJECT_SOURCE_DIR}/include")
 if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
-  target_sources(xtypes_wire_core PRIVATE $<TARGET_OBJECTS:xtypes_dat_objects> ${xtypes_binding_objects})
+  target_sources(xtypes_wire_core PRIVATE $<TARGET_OBJECTS:xtypes_dat_objects> ${xtypes_module_objects})
   add_library(dds::xtypes ALIAS xtypes_wire_core)
   set_target_properties(xtypes_wire_core PROPERTIES OUTPUT_NAME dds_xtypes EXPORT_NAME xtypes)
   target_include_directories(xtypes_wire_core PUBLIC
@@ -31,7 +31,7 @@ target_include_directories(xtypes_wire_core PUBLIC
 target_include_directories(xtypes_type_object_xcdr2 INTERFACE
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>" "$<INSTALL_INTERFACE:include/dds/xtypes/wire>")
 target_link_libraries(xtypes_type_object_xcdr2 INTERFACE
-  "$<BUILD_INTERFACE:dds::xtypes_type_object>" xtypes_wire_core)
+  "$<BUILD_INTERFACE:dds::xtypes_type_object>" xtypes_wire_core "$<BUILD_INTERFACE:dds::xtypes_native_schema>")
 # Use one staging rule for independently consumable adapter header sets.
 # Do not link both copies and original project headers into the same consumer.
 function(xtypes_stage_cdr_headers root adapter_headers detail_headers)
@@ -71,7 +71,8 @@ set(wire_leaf_headers CompleteXcdr2Wire.hpp MinimalXcdr2Wire.hpp OrdinaryWireEvi
   OrdinaryLeafIdentifierMapping.hpp OrdinaryTypeInformation.hpp TypeIdentifierWireExtent.hpp)
 set(wire_leaf_detail_headers AnnotationValue.hpp BitsetLayout.hpp CompleteAggregateValidation.hpp MemberId.hpp
   MinimalTypeObject.hpp NameValidation.hpp OperationBudget.hpp Representation.hpp ScopeDefaults.hpp
-  TypeLookupDto.hpp TypeMetadata.hpp TypeObjectDto.hpp TypeIdentityEvidence.hpp UnionCases.hpp WireLeafAssignment.hpp)
+  TypeLookupDto.hpp TypeMetadata.hpp TypeObjectDto.hpp TypeIdentityEvidence.hpp UnionCases.hpp UnionMemberIds.hpp
+  WireSchema.hpp WireAssignability.hpp WireLeafAssignment.hpp)
 xtypes_stage_cdr_headers("${wire_leaf_root}" "${wire_leaf_headers}" "${wire_leaf_detail_headers}")
 add_library(xtypes_type_object_wire INTERFACE)
 add_library(dds::xtypes_type_object_wire ALIAS xtypes_type_object_wire)
@@ -221,7 +222,7 @@ if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW)
   target_include_directories(xtypes_complete_binding_preview INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
   target_link_libraries(xtypes_complete_binding_preview INTERFACE
-    "$<BUILD_INTERFACE:xtypes_type_object_xcdr2>"
+    "$<BUILD_INTERFACE:xtypes_type_object_xcdr2>" "$<BUILD_INTERFACE:dds::xtypes_binding_full>"
     "$<BUILD_INTERFACE:dds::xtypes_traditional_preview>" "$<BUILD_INTERFACE:dds::xtypes_psm2012_preview>"
     "$<INSTALL_INTERFACE:${xtypes_dat_runtime_import}>")
   target_include_directories(xtypes_complete_binding_preview INTERFACE "$<INSTALL_INTERFACE:include/dds/xtypes/wire>")
@@ -241,7 +242,7 @@ if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW)
     foreach(header TypeKind.hpp DynamicType.hpp PrimitiveTypes.hpp CollectionTypes.hpp Annotations.hpp MemberType.hpp StructType.hpp UnionCase.hpp UnionType.hpp TypeProvider.hpp)
       install(FILES "${root}/dds/core/xtypes/${header}" DESTINATION include/dds/core/xtypes COMPONENT ${component})
     endforeach()
-    xtypes_install_detail_closure(${component} type_object psm2012_bridge)
+    xtypes_install_detail_closure(${component} type_object psm2012_bridge binding_full)
     install(DIRECTORY "${XTYPES_DDS_CDR_SOURCE_DIR}/include/dds/cdr" DESTINATION include/dds
       COMPONENT ${component} FILES_MATCHING PATTERN "*.h")
     install(TARGETS xtypes_complete_binding_preview xtypes_type_object_xcdr2 xtypes_wire_core

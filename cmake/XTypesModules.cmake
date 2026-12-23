@@ -1,7 +1,7 @@
 # One explicit module graph for CMake targets and source dependency audits.
 # Lower layers precede consumers. No product, parser, runtime or CDR dependency.
-set(xtypes_modules foundation graph scope arena scope_binding annotations model_ref declaration_model type_view type_builder annotation_literals type_parser binding_model key_layout dynamic_data dynamic_type psm2012_bridge type_object_dto type_object type_lookup type_support_contract type_discovery)
-set(xtypes_headers_foundation ByteView.hpp ScalarValue.hpp OperationBudget.hpp NameValidation.hpp TypeMetadata.hpp MemberId.hpp WireSchema.hpp WireLeafAssignment.hpp WireAssignability.hpp KeyHash.hpp CanonicalBoolean.hpp UnionCases.hpp UnionMemberIds.hpp BitsetLayout.hpp AnnotationValue.hpp ScopeDefaults.hpp Representation.hpp SourceUsage.hpp)
+set(xtypes_modules foundation wire_schema graph scope arena scope_binding annotations model_ref declaration_model type_view type_builder annotation_literals type_parser binding_model key_layout native_schema dynamic_data dynamic_type binding_full psm2012_bridge type_object_dto type_object type_lookup type_support_contract type_discovery)
+set(xtypes_headers_foundation ByteView.hpp ScalarValue.hpp OperationBudget.hpp NameValidation.hpp TypeMetadata.hpp MemberId.hpp KeyHash.hpp CanonicalBoolean.hpp UnionCases.hpp UnionMemberIds.hpp BitsetLayout.hpp AnnotationValue.hpp ScopeDefaults.hpp Representation.hpp SourceUsage.hpp)
 set(xtypes_headers_graph TypeGraph.hpp)
 set(xtypes_headers_scope ScopeRegistry.hpp ScopeSession.hpp)
 set(xtypes_headers_arena TypeArena.hpp TopicPolicy.hpp RelatedKeyView.hpp)
@@ -9,6 +9,9 @@ set(xtypes_headers_scope_binding ScopeArena.hpp SourceCompleteness.hpp SourceNam
 set(xtypes_headers_annotations Annotation.hpp AnnotationAttachments.hpp AnnotationOrder.hpp BuiltinDetails.hpp BuiltinCatalog.hpp BuiltinResolver.hpp AggregateResolver.hpp EnumeratedResolver.hpp MemberDefaults.hpp NumericRanges.hpp TypeUsage.hpp MetadataContracts.hpp DeclarationMetadata.hpp BuiltinSiteDetails.hpp CollectionDeclarationIdentity.hpp)
 set(xtypes_headers_declaration_model ScopedDeclarationModel.hpp ScopedAnnotationDeclarations.hpp ScopedModuleAnnotations.hpp ScopedAggregateResolver.hpp ScopedTypeUsage.hpp)
 set(xtypes_deps_foundation)
+# Wire semantics use no arena, sample storage, parser or Core.
+set(xtypes_headers_wire_schema WireSchema.hpp WireLeafAssignment.hpp WireAssignability.hpp)
+set(xtypes_deps_wire_schema foundation)
 set(xtypes_deps_graph)
 set(xtypes_deps_scope foundation graph)
 set(xtypes_deps_arena foundation graph)
@@ -55,11 +58,17 @@ set(xtypes_headers_key_layout FixedScalarKeyLayout.hpp)
 set(xtypes_deps_key_layout foundation arena model_ref type_view)
 set(xtypes_tests_key_layout fixed_scalar_key_layout_test)
 
+# Layout, projection and plan creation do not access a sample.
+set(xtypes_sources_native_schema src/ValueLayout.cpp src/NativeSchema.cpp src/NativeConversionPlan.cpp)
+set(xtypes_headers_native_schema ValueLayout.hpp NativeSchema.hpp SerializationIR.hpp NativeConversionPlan.hpp)
+set(xtypes_deps_native_schema foundation wire_schema model_ref type_view)
+set(xtypes_tests_native_schema value_layout_test)
+
 # DAT non-template implementation has one actual object owner.
-set(xtypes_sources_dynamic_data src/NativeData.cpp src/NativeDataAccess.cpp src/NativeDataMutation.cpp src/ValueLayout.cpp src/TypedBlock.cpp src/FixedScalarStorage.cpp src/SampleStorageAllocator.cpp src/NativeSchema.cpp src/NativeConversion.cpp)
-set(xtypes_headers_dynamic_data BulkAccess.hpp TypedBlock.hpp FixedScalarStorage.hpp NativeData.hpp ValueLayout.hpp NativeSchema.hpp SerializationIR.hpp NativeConversionPlan.hpp NativeConversion.hpp SampleStorageAllocator.hpp)
-set(xtypes_deps_dynamic_data foundation model_ref type_view)
-set(xtypes_tests_dynamic_data native_loan_lease_test native_optional_compound_test native_staged_write_test native_nested_collection_test native_nested_structure_test native_structure_text_test native_structure_test native_scoped_block_test native_block_bytes_test native_typed_block_extended_test native_typed_block_test native_text_test native_fixed_scalar_test native_data_test value_layout_test scalar_sample_test loan_clone_allocation_test sample_index_view_test)
+set(xtypes_sources_dynamic_data src/NativeData.cpp src/NativeDataAccess.cpp src/NativeDataMutation.cpp src/TypedBlock.cpp src/FixedScalarStorage.cpp src/SampleStorageAllocator.cpp src/NativeConversion.cpp)
+set(xtypes_headers_dynamic_data BulkAccess.hpp TypedBlock.hpp FixedScalarStorage.hpp NativeData.hpp NativeConversion.hpp SampleStorageAllocator.hpp)
+set(xtypes_deps_dynamic_data foundation model_ref type_view native_schema)
+set(xtypes_tests_dynamic_data native_loan_lease_test native_optional_compound_test native_staged_write_test native_nested_collection_test native_nested_structure_test native_structure_text_test native_structure_test native_scoped_block_test native_block_bytes_test native_typed_block_extended_test native_typed_block_test native_text_test native_fixed_scalar_test native_data_test scalar_sample_test loan_clone_allocation_test sample_index_view_test)
 
 # Type and descriptor binding does not need sample storage, grammar or CDR.
 set(xtypes_sources_binding_model src/BindingModel.cpp src/DescriptorModel.cpp)
@@ -67,21 +76,25 @@ set(xtypes_headers_binding_model BuiltinApplication.hpp DescriptorProperties.hpp
 set(xtypes_deps_binding_model foundation model_ref annotations type_view type_builder annotation_literals)
 set(xtypes_tests_binding_model type_builder_builtin_test builtin_application_test annotation_lexical_attachment_test descriptor_properties_test descriptor_context_test descriptor_construction_test binding_facade_test descriptor_comparison_test enumerated_binding_test annotation_type_ref_test builtin_occurrence_test binding_mapping_test factory_lifecycle_test)
 
-# Historical dynamic_type target retains its original closure and DAT path.
-set(xtypes_sources_dynamic_type src/BindingDataReference.cpp src/FullBindingContext.cpp)
-set(xtypes_headers_dynamic_type BindingDataReference.hpp FullBindingContext.hpp)
-set(xtypes_deps_dynamic_type foundation model_ref annotations type_view type_builder dynamic_data scope_binding declaration_model annotation_literals type_parser binding_model)
-set(xtypes_tests_dynamic_type native_binding_data_reference_test type_graph_draft_test full_binding_context_test)
+# Data references have no parser. Only the full context composes both.
+set(xtypes_sources_dynamic_type src/BindingDataReference.cpp)
+set(xtypes_headers_dynamic_type BindingDataReference.hpp)
+set(xtypes_deps_dynamic_type dynamic_data binding_model type_view)
+set(xtypes_tests_dynamic_type native_binding_data_reference_test)
+set(xtypes_sources_binding_full src/FullBindingContext.cpp)
+set(xtypes_headers_binding_full FullBindingContext.hpp)
+set(xtypes_deps_binding_full dynamic_type type_parser)
+set(xtypes_tests_binding_full type_graph_draft_test full_binding_context_test)
 
 set(xtypes_headers_psm2012_bridge Psm2012TypeKind.hpp Psm2012Reference.hpp Psm2012UnionAnnotation.hpp)
-set(xtypes_deps_psm2012_bridge model_ref type_builder binding_model dynamic_type)
+set(xtypes_deps_psm2012_bridge model_ref type_builder binding_model)
 set(xtypes_tests_psm2012_bridge psm2012_type_kind_test psm2012_reference_test psm2012_union_annotation_test)
 
 # Annex B DTO는 native model, DAT, parser, CDR 없이 독립 사용한다.
 set(xtypes_headers_type_object_dto TypeLookupDto.hpp TypeObjectDto.hpp TypeIdentityEvidence.hpp)
 set(xtypes_deps_type_object_dto foundation)
-set(xtypes_headers_type_object TypeObjectImport.hpp MinimalTypeObject.hpp CompleteAggregateValidation.hpp)
-set(xtypes_deps_type_object model_ref foundation type_object_dto)
+set(xtypes_headers_type_object NativeTypeObjectProjection.hpp TypeObjectImport.hpp MinimalTypeObject.hpp CompleteAggregateValidation.hpp)
+set(xtypes_deps_type_object model_ref foundation wire_schema type_object_dto)
 set(xtypes_tests_type_object type_object_import_test minimal_type_object_test)
 
 # 검증된 body 저장/조회는 DAT 및 native import에 의존하지 않는다.
@@ -92,4 +105,4 @@ set(xtypes_tests_type_lookup type_lookup_boundary_test)
 set(xtypes_headers_type_support_contract TypeSupport.hpp)
 set(xtypes_deps_type_support_contract foundation)
 set(xtypes_headers_type_discovery TypeConsistency.hpp EndpointMatch.hpp TypeRegistry.hpp)
-set(xtypes_deps_type_discovery foundation model_ref dynamic_data type_object type_object_dto type_lookup type_support_contract)
+set(xtypes_deps_type_discovery foundation model_ref wire_schema native_schema type_object_dto type_lookup type_support_contract)

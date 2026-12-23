@@ -6,6 +6,7 @@ if(XTYPES_ENABLE_PSM2012_PREVIEW)
   target_include_directories(xtypes_psm2012_preview INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
   target_link_libraries(xtypes_psm2012_preview INTERFACE "$<BUILD_INTERFACE:dds::xtypes_psm2012_bridge>"
+    "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>" "$<BUILD_INTERFACE:dds::xtypes_type_parser>"
     "$<INSTALL_INTERFACE:${xtypes_dat_runtime_import}>")
   set(psm_headers TypeKind.hpp DynamicType.hpp DynamicData.hpp PrimitiveTypes.hpp CollectionTypes.hpp Annotations.hpp MemberType.hpp StructType.hpp UnionCase.hpp UnionType.hpp TypeProvider.hpp)
   foreach(header IN LISTS psm_headers)
@@ -13,7 +14,7 @@ if(XTYPES_ENABLE_PSM2012_PREVIEW)
   endforeach()
   # Internal declarations and template bodies require the transitive header closure.
   # These files are installed dependencies, not supported public API.
-  xtypes_install_detail_closure(psm2012_preview psm2012_bridge)
+  xtypes_install_detail_closure(psm2012_preview psm2012_bridge dynamic_type type_parser)
   install(TARGETS xtypes_psm2012_preview EXPORT xtypes_psm2012_preview_export COMPONENT psm2012_preview)
   install(EXPORT xtypes_psm2012_preview_export NAMESPACE dds::
     FILE dds_xtypes_psm2012_previewTargets.cmake DESTINATION lib/cmake/dds_xtypes_psm2012_preview COMPONENT psm2012_preview)

@@ -6,10 +6,10 @@ if(XTYPES_ENABLE_TRADITIONAL_PREVIEW)
   target_include_directories(xtypes_traditional_preview INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
   target_link_libraries(xtypes_traditional_preview INTERFACE
-    "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>" "$<BUILD_INTERFACE:dds::xtypes_type_object>"
+    "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>" "$<BUILD_INTERFACE:dds::xtypes_type_parser>" "$<BUILD_INTERFACE:dds::xtypes_type_object>"
     "$<INSTALL_INTERFACE:${xtypes_dat_runtime_import}>")
   install(FILES include/dds/xtypes/traditional/DynamicType.hpp include/dds/xtypes/traditional/DynamicData.hpp DESTINATION include/dds/xtypes/traditional COMPONENT traditional_preview)
-  xtypes_install_detail_closure(traditional_preview dynamic_type type_object)
+  xtypes_install_detail_closure(traditional_preview dynamic_type type_parser type_object)
   install(TARGETS xtypes_traditional_preview EXPORT xtypes_traditional_preview_export COMPONENT traditional_preview)
   install(EXPORT xtypes_traditional_preview_export NAMESPACE dds:: FILE dds_xtypes_traditional_previewTargets.cmake
     DESTINATION lib/cmake/dds_xtypes_traditional_preview COMPONENT traditional_preview)
