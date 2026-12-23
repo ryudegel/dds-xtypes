@@ -11,7 +11,7 @@ namespace dds::xtypes::detail {
 // Retained order, explicit values and local policy are intentionally significant.
 class ResolvedTypeComparison final {
 public:
-    explicit ResolvedTypeComparison(std::size_t steps,OperationBudget* budget=nullptr):remaining_(steps),budget_(budget) {}
+    explicit ResolvedTypeComparison(std::size_t steps,OperationBudget* budget=nullptr,bool semantic=false):remaining_(steps),budget_(budget),semantic_(semantic) {}
     bool compare(const TypeRef& a,const TypeRef& b) {
         seen_.clear();work_.clear();
         if (!enqueue(a,b)) return false;
@@ -118,6 +118,8 @@ private:
                 }
             }
             for (std::size_t j=0;j<x[i].values.size();++j) if (!value(x[i].values[j],y[i].values[j])) return false;
+            // Parameter schemas and typed values have already been compared.
+            if(semantic_)continue;
             const auto& ox=x[i].decoded_origin;const auto& oy=y[i].decoded_origin;
             if (bool(ox)!=bool(oy)) return false;
             if (ox && ox!=oy) {
@@ -143,7 +145,7 @@ private:
         if (ax.size()!=bx.size()) return false;
         for (std::size_t i=0;i<ax.size();++i) {
             debit();const auto& l=*ax[i];const auto& r=*bx[i];
-            if (l.order!=r.order || !text(l.name,r.name) || bool(l.lexical)!=bool(r.lexical)) return false;
+            if ((!semantic_ && l.order!=r.order) || !text(l.name,r.name) || bool(l.lexical)!=bool(r.lexical)) return false;
             if (l.lexical) {
                 if (l.lexical->size()!=r.lexical->size()) return false;
                 auto it=r.lexical->begin();for (const auto& entry:*l.lexical) {
@@ -245,10 +247,14 @@ private:
     }
     std::size_t remaining_;
     OperationBudget* budget_;
+    bool semantic_;
     std::set<std::pair<Key,Key>> seen_;
     std::vector<std::pair<TypeRef,TypeRef>> work_;
     const TypeUsageMetadata empty_usage_{};
 };
+inline bool same_binding_schema(const TypeRef& a,const TypeRef& b,std::size_t steps=1000000) {
+    return ResolvedTypeComparison(steps,nullptr,true).compare(a,b);
+}
 inline bool same_resolved_declaration(const TypeRef& a,const TypeRef& b,std::size_t steps=1000000) {
     return ResolvedTypeComparison(steps).compare(a,b);
 }

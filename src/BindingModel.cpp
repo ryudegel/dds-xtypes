@@ -459,8 +459,27 @@ DescriptorComparisonResult DynamicType::compare_properties(const DynamicType& ot
         return DescriptorComparison(steps).types(model_type(),other.model_type());
     }
 
+namespace {
+// Preserve the evidence-sensitive diagnostic API. Public equality can also
+// compare fully materialized schemas when lexical source records are absent.
+EqualityDecision binding_type_equality(std::size_t steps,const TypeRef& a,const TypeRef& b) {
+    DescriptorComparison comparison(steps);
+    const auto result=comparison.type_equality(a,b);
+    if(result!=EqualityDecision::Unavailable)return result;
+    return same_binding_schema(a,b,comparison.remaining_steps())?EqualityDecision::Equal:EqualityDecision::NotEqual;
+}
+EqualityDecision binding_member_equality(std::size_t steps,const MemberView& a,const MemberView& b) {
+    DescriptorComparison comparison(steps);
+    const auto result=comparison.member_equality(a,b);
+    if(result!=EqualityDecision::Unavailable)return result;
+    return a.site().kind==b.site().kind && a.index()==b.index() &&
+        same_binding_schema(a.declaring_type(),b.declaring_type(),comparison.remaining_steps())?
+        EqualityDecision::Equal:EqualityDecision::NotEqual;
+}
+}
+
 Status DynamicType::equal_to(const DynamicType* other,bool& out,std::size_t steps) const noexcept {
-        return boundary([&]{return publish_equality(other?DescriptorComparison(steps).type_equality(model_type(),other->model_type()):EqualityDecision::NotEqual,out);});
+        return boundary([&]{return publish_equality(other?binding_type_equality(steps,model_type(),other->model_type()):EqualityDecision::NotEqual,out);});
     }
 
 std::string DynamicTypeBuilder::get_name() const {
@@ -578,7 +597,7 @@ Status DynamicTypeBuilder::equal_to(const DynamicType* other,bool& out,std::size
             // either its kind or its member properties differ. Do not attempt
             // to publish the incomplete root merely to answer equals.
             if (empty_transitional_members()) {out=false;return Status::Ok;}
-            const auto view=read_view();return publish_equality(DescriptorComparison(budget).type_equality(view.model_type(),other->model_type()),out);});
+            const auto view=read_view();return publish_equality(binding_type_equality(budget,view.model_type(),other->model_type()),out);});
     }
 
 Status DynamicTypeBuilder::equal_builder(const DynamicTypeBuilder* other,bool& out,std::size_t steps) const noexcept {
@@ -596,7 +615,7 @@ Status DynamicTypeBuilder::equal_builder(const DynamicTypeBuilder* other,bool& o
                 return Status::Unsupported;
             }
             const auto a=read_view(),b=other->read_view();
-            return publish_equality(DescriptorComparison(budget).type_equality(a.model_type(),b.model_type()),out);});
+            return publish_equality(binding_type_equality(budget,a.model_type(),b.model_type()),out);});
     }
 
 std::size_t DynamicTypeBuilder::get_member_count() const {
@@ -663,6 +682,7 @@ template<class F> Status FactoryCore::make(BuilderHandle& out,ArenaLimits limits
     }
 
 Status FactoryCore::create_bitmask_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
+        limits.allow_legacy_union_base=false;
         if (!bound || bound>64) return Status::BadParameter;
         // The bound-only operation has no name/extensibility arguments.
         // Use a deterministic valid native name and the existing default
@@ -673,24 +693,29 @@ Status FactoryCore::create_bitmask_type(std::uint32_t bound,BuilderHandle& out,A
     }
 
 Status FactoryCore::create_string_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
+        limits.allow_legacy_union_base=false;
         return make(out,limits,[&]{return TypeBuilderFactoryCore::create_string_builder(Kind::String8,bound,limits);});
     }
 
 Status FactoryCore::create_wstring_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
+        limits.allow_legacy_union_base=false;
         return make(out,limits,[&]{return TypeBuilderFactoryCore::create_string_builder(Kind::String16,bound,limits);});
     }
 
 Status FactoryCore::create_sequence_type(const TypeHandle& element,std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
+        limits.allow_legacy_union_base=false;
         if (!element) return Status::BadParameter;
         return make(out,limits,[&]{return TypeBuilderFactoryCore::create_sequence_builder(element->model_type(),bound,limits);});
     }
 
 Status FactoryCore::create_array_type(const TypeHandle& element,const std::vector<std::uint32_t>& bound,BuilderHandle& out,ArenaLimits limits) noexcept {
+        limits.allow_legacy_union_base=false;
         if (!element) return Status::BadParameter;
         return make(out,limits,[&]{return TypeBuilderFactoryCore::create_array_builder(element->model_type(),bound,limits);});
     }
 
 Status FactoryCore::create_map_type(const TypeHandle& key,const TypeHandle& element,std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
+        limits.allow_legacy_union_base=false;
         if (!key || !element) return Status::BadParameter;
         return make(out,limits,[&]{auto next=TypeBuilderFactoryCore::create_map_builder(key->model_type(),element->model_type(),bound,limits);
             (void)next->build();return next;});
@@ -698,22 +723,26 @@ Status FactoryCore::create_map_type(const TypeHandle& key,const TypeHandle& elem
 
 Status FactoryCore::create_type(const TypeDescriptorProperties& d,BuilderHandle& out,ArenaLimits limits,
             DescriptorConstructionOptions options) noexcept {
+        limits.allow_legacy_union_base=false;
         return boundary([&]{auto next=std::make_shared<DynamicTypeBuilder>(create_descriptor_builder(d,limits,options),limits);
             out=std::move(next);return Status::Ok;});
     }
 
 Status FactoryCore::create_type_copy(const TypeHandle& source,BuilderHandle& out,ArenaLimits limits) noexcept {
+        limits.allow_legacy_union_base=false;
         if(!source)return Status::BadParameter;
         return boundary([&]{return create_type_copy(source->model_type(),out,limits);});
     }
 
 Status FactoryCore::create_type_copy(const TypeRef& source,BuilderHandle& out,ArenaLimits limits) noexcept {
+        limits.allow_legacy_union_base=false;
         if(!source)return Status::BadParameter;
         return make(out,limits,[&]{return TypeBuilderFactoryCore::create_type_copy(source,limits);});
     }
 
 Status FactoryCore::create_type_copy(const TypeRef& source,BuilderHandle& out,ArenaLimits limits,
                                      OperationBudget& budget) noexcept {
+        limits.allow_legacy_union_base=false;
         if(!source)return Status::BadParameter;
         const auto storage=budget.charge(0,3,sizeof(DynamicTypeBuilder)+sizeof(TypeBuilderCore)+sizeof(TypeGraphDraft));
         if(storage!=::dds::xtypes::detail::Status::Ok){
@@ -959,7 +988,7 @@ Status DynamicTypeMember::equal_to(const DynamicTypeMember* other,bool& out,std:
             if (!steps) return Status::OutOfResources;
             out=true;return Status::Ok;
         }
-        return publish_equality(DescriptorComparison(steps).member_equality(a,b),out);
+        return publish_equality(binding_member_equality(steps,a,b),out);
     });
 }
 

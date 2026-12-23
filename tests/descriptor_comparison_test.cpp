@@ -80,6 +80,7 @@ int main() {
     check(DescriptorComparison().type_equality(nondefault_sequence(),nondefault_sequence())==E::Unavailable);
     check(DescriptorComparison().type_equality(a,nondefault_sequence())==E::Unavailable);
     check(DescriptorComparison().type_equality(v,copied)==E::Unavailable);
+    check(same_binding_schema(v,copied) && !same_binding_schema(v,i));
     check(DescriptorComparison().type_equality(v,v)==E::Equal);
     // §7.5.2.3.2: a known annotation descriptor is its type plus the
     // exact string map, not its resolved value or sidecar pointer identity.

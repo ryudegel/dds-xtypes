@@ -105,6 +105,10 @@ NodeId TypeGraphDraft::import_into(State& candidate,const TypeRef& source,std::s
         std::vector<TypeRef> work;
         const auto ensure=[&](TypeRef type) {
             debit_validation_steps(steps,1);
+            if(!limits_.allow_legacy_union_base){
+                const auto* u=std::get_if<UnionSpec>(&type.spec());
+                if(u && u->base)throw std::invalid_argument("inherited union in standard binding");
+            }
             const auto k=key(type,type.node());
             const auto it=candidate.imports.find(k);
             if (it!=candidate.imports.end()) return it->second;
