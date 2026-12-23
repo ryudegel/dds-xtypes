@@ -361,11 +361,11 @@ private:
         auto st=budget.charge(1,1,sizeof(T));
         if(st!=Status::Ok)return st;
         try{
-            auto candidate=std::make_unique<T>(output);
-            st=read_fields(*candidate,access,root,mapping,budget,StaticFieldPack<Fields...>{});
-            if(st!=Status::Ok)return st;
-            // 대상 profile의 wire cap과 no-throw assignment는 기존 FINAL 값 교체가 관리한다.
-            return target_support.replace_final(*candidate,output,budget);
+            return with_static_candidate(output,[&](T& candidate){
+                st=read_fields(candidate,access,root,mapping,budget,StaticFieldPack<Fields...>{});
+                if(st!=Status::Ok)return st;
+                return target_support.replace_final(candidate,output,budget);
+            });
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(...){return Status::Error;}
     }

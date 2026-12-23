@@ -8,6 +8,7 @@
 #include <dds/xtypes/detail/OperationBudget.hpp>
 #include <dds/xtypes/detail/ByteView.hpp>
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <new>
 #include <cstddef>
@@ -86,11 +87,20 @@ public:
             st=budget.charge(count,0,0);if(st!=Status::Ok)return st;
         }
         try{
-            std::vector<Element> candidate(count);
-            decode_to_impl(input.data,input.size,[&](std::size_t,const auto& read){
-                read(candidate.data());
-            },true);
-            std::copy(candidate.begin(),candidate.end(),target);
+            const auto decode=[&](Element* candidate){
+                decode_to_impl(input.data,input.size,[&](std::size_t,const auto& read){
+                    read(candidate);
+                },true);
+                std::copy_n(candidate,count,target);
+            };
+            constexpr std::size_t local_capacity=512/sizeof(Element);
+            if(count<=local_capacity){
+                std::array<Element,local_capacity> local;
+                decode(local.data());
+            }else{
+                std::vector<Element> candidate(count);
+                decode(candidate.data());
+            }
             return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}

@@ -21,6 +21,9 @@ int main(){
         KeyHash hash{};
         check(Codec::calculate_key_hash(Pair{{0x1234,0xabcd}},16,work,hash)==Status::Ok);
         check((hash==KeyHash{0x12,0x34,0xab,0xcd}));
+        std::string printed="unchanged";
+        check(Codec::print_data(Pair{{1,2}},3,work,printed)!=Status::Ok && printed=="unchanged");
+        check(Codec::print_data(Pair{{1,2}},64,work,printed)==Status::Ok && printed=="{1: [1, 2]}");
         TypeArenaBuilder types({{16,64},10000});
         const auto mode=add(types,EnumSpec{"Mode",8,Extensibility::Final,{{"Off",0,true},{"On",1}}});
         const auto mask=add(types,BitmaskSpec{"Mask",8,Extensibility::Final,{{"Ready",7}}});

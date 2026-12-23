@@ -13,6 +13,19 @@
 
 namespace dds::xtypes::detail {
 
+// Callers charge the same logical candidate bytes on both paths. No object
+// escapes the callback. Large or over-aligned values stay off the stack.
+template<class T,class Apply>
+Status with_static_candidate(const T& source,Apply&& apply) {
+    if constexpr(sizeof(T)<=1024 && alignof(T)<=alignof(std::max_align_t)){
+        T candidate(source);
+        return apply(candidate);
+    }else{
+        auto candidate=std::make_unique<T>(source);
+        return apply(*candidate);
+    }
+}
+
 // 현재 두 profile은 동일한 검토 field pack의 정확한 frame만 사용한다.
 enum class StaticAggregateFraming {Bare, DelimitedExact, PlainAppendableExact};
 
@@ -110,13 +123,13 @@ template<class E,std::size_t N> struct StaticFixedArray<std::array<E,N>> {
     static Status layout(cdr::CdrSizeCalculator& size,OperationBudget& budget) {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
         const auto st=budget.charge(N,N,0);if(st!=Status::Ok)return st;
-        for(std::size_t i=0;i<N;++i)
-            if(!size.scalar(Scalar::width))return Status::LimitExceeded;
-        return Status::Ok;
+        return size.array(N,Scalar::width)?Status::Ok:Status::LimitExceeded;
     }
     static Status write(cdr::CdrBuffer& buffer,const std::array<E,N>& field,OperationBudget& budget) {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
         const auto st=budget.charge(N,N,0);if(st!=Status::Ok)return st;
+        if constexpr(!std::is_same_v<E,bool>)
+            return cdr::ValueCodec::write_primitive_array(buffer,field.data(),N,sizeof(E))?Status::Ok:Status::Error;
         for(const auto& element:field)
             if(!Scalar::write(buffer,element))return Status::Error;
         return Status::Ok;
@@ -125,6 +138,8 @@ template<class E,std::size_t N> struct StaticFixedArray<std::array<E,N>> {
     static Status read(cdr::CdrBuffer& buffer,std::array<E,N>& field,OperationBudget& budget) {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
         const auto st=budget.charge(N,N,0);if(st!=Status::Ok)return st;
+        if constexpr(!std::is_same_v<E,bool>)
+            return cdr::ValueCodec::read_primitive_array(buffer,field.data(),N,sizeof(E))?Status::Ok:Status::Malformed;
         for(auto& element:field)
             if(!Scalar::read(buffer,element))return Status::Malformed;
         return Status::Ok;
@@ -188,7 +203,8 @@ class StaticFinalStructCodec final {
         else return false;
     }
     template<class F> static constexpr bool field_printable() noexcept {
-        if constexpr(Nested<F>::nested)return Nested<F>::Codec::diagnostic_supported;
+        if constexpr(StaticFieldIsArray<F>::value)return StaticFixedArray<Value<F>>::supported;
+        else if constexpr(Nested<F>::nested)return Nested<F>::Codec::diagnostic_supported;
         else return std::is_integral_v<Value<F>> || std::is_same_v<Value<F>,float> ||
                     std::is_same_v<Value<F>,double>;
     }
@@ -372,7 +388,7 @@ public:
     }
 
     // 이름 reflection이 없는 검토 field pack은 선언 순서의 member ID를 진단 label로 사용한다.
-    // integral/Boolean leaf 및 이를 포함하는 명시적 구조체를 공통 formatter로 출력한다.
+    // scalar/array leaf 및 이를 포함하는 명시적 구조체를 공통 formatter로 출력한다.
     static Status print_data(const T& sample,std::size_t max_chars,OperationBudget& budget,
                              std::string& out) noexcept {
         if constexpr(!diagnostic_supported)return Status::Unsupported;
@@ -427,10 +443,11 @@ public:
                 if(delimited && (!cdr::Xcdr2Codec::read_delimited(b,end) || end!=input.size))
                     return Status::Malformed;
                 // 기존 대상의 비직렬화 상태를 보존하며 독립 typed 후보에만 읽는다.
-                auto candidate=std::make_unique<T>(target);
-                st=read_body(b,*candidate,budget);if(st!=Status::Ok)return st;
-                if(b.remaining())return Status::Malformed;
-                target=*candidate;return Status::Ok;
+                return with_static_candidate(target,[&](T& candidate){
+                    st=read_body(b,candidate,budget);if(st!=Status::Ok)return st;
+                    if(b.remaining())return Status::Malformed;
+                    target=candidate;return Status::Ok;
+                });
             }catch(const std::bad_alloc&){return Status::NoMemory;}
              catch(...){return Status::Error;}
         }
@@ -650,7 +667,19 @@ private:
         if(status!=Status::Ok)return false;
         first=false;
         const auto& value=sample.*F::pointer;
-        if constexpr(external<F>){
+        if constexpr(StaticFieldIsArray<F>::value){
+            if constexpr(external<F>){
+                if(!value.has_value()){
+                    status=append_diagnostic_text(candidate,"null",max_chars,budget,1);
+                    return status==Status::Ok;
+                }
+            }
+            const auto& items=required_value<F>(sample);
+            status=append_list_tokens(items.size(),max_chars,budget,candidate,
+                [&](std::size_t i,std::string& out) noexcept {
+                    return append_diagnostic_scalar(items[i],out,max_chars,budget);
+                });
+        }else if constexpr(external<F>){
             if(!value.has_value())status=append_diagnostic_text(candidate,"null",max_chars,budget,1);
             else if constexpr(Nested<F>::nested)
                 status=Nested<F>::Codec::append_structure(value.get(),candidate,max_chars,budget);

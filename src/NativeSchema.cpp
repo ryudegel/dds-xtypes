@@ -118,10 +118,9 @@ Status NativeSchema::from_layout(const ValueLayout& layout,OperationBudget& budg
                         node.members.push_back(std::move(member));
                     }
                 }
-                if(node.enumerated.size()>1){
-                    std::sort(node.enumerated.begin(),node.enumerated.end(),
-                        [](const auto& a,const auto& b){return a.value<b.value;});
-                }
+                const auto by_value=[](const auto& a,const auto& b){return a.value<b.value;};
+                if(!std::is_sorted(node.enumerated.begin(),node.enumerated.end(),by_value))
+                    std::sort(node.enumerated.begin(),node.enumerated.end(),by_value);
                 nodes.push_back(std::move(node));
             }
             st=WireSchema::validate(nodes,layout.root(),budget,true,true);if(st!=Status::Ok)return st;
