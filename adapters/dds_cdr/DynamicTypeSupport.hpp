@@ -230,6 +230,10 @@ public:
     Status deserialize_from(const ValueLayout& writer,ByteView bytes,const SampleRef& sample,
                             OperationBudget& budget) const noexcept;
     Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override;
+    static Status register_support_batch(TypeRegistry& registry,
+            const std::vector<RegistrationRequest>& requests,
+            const std::vector<std::shared_ptr<const DynamicTypeSupport>>& supports,
+            OperationBudget& budget,std::vector<RegistrationToken>& out) noexcept;
     static Status register_execution(TypeRegistry& registry,std::string_view name,
             const OrdinaryRegistrationEvidence& evidence,std::shared_ptr<const DynamicTypeSupport> support,
             OperationBudget& budget,RegistrationToken& out) noexcept;

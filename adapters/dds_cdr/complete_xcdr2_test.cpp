@@ -340,6 +340,24 @@ int main() {
         check(DynamicExecutionTypeSupport::register_execution(executable,"alias",evidence,support,execution_budget,token)==Status::Ok);
         check(executable.pin_execution(token,execution_budget,pin)==Status::Ok && pin && pin!=support);
         const auto first_pin=pin;
+        {
+            TypeRegistry group(8,9,2,64);
+            OperationBudget quota({10000,10000,64,1048576});
+            std::vector<RegistrationToken> ids{{8,9,99}};
+            const std::vector<RegistrationRequest> requests{{"left",evidence},{"right",evidence}};
+            check(DynamicTypeSupport::register_support_batch(group,requests,{support,nullptr},quota,ids)
+                  ==Status::Precondition && ids.size()==1 && ids.front().serial==99);
+            TypeRef absent;
+            check(group.find("left",quota,absent)==Status::NotFound);
+            check(DynamicTypeSupport::register_support_batch(group,requests,{support,support},quota,ids)
+                  ==Status::Ok && ids.size()==2);
+            std::optional<EndpointSupportLease> held;
+            check(group.pin_support_endpoint(ids.front(),quota,held)==Status::Ok && held->execution);
+            check(held->execution.get()!=support.get());
+            check(group.unregister_batch(ids,quota)==Status::Ok);
+            check(group.pin_support_endpoint(ids.front(),quota,held)==Status::NotFound &&
+                  held->execution->get_type_name()=="Registered");
+        }
         // 이전 출력 owner의 custom deleter가 registry를 재조회해도 lock 밖에서 실행된다.
         bool released=false;
         std::shared_ptr<const TypeSupport> previous(support.get(),
@@ -784,6 +802,12 @@ int main() {
             check(service.get_dependencies(owner,lease,query,work,page)==Status::Precondition);
         }
         TypeRegistry paired_registry(11,12,2,64);
+        {
+            std::vector<RegistrationToken> paired_ids;
+            check(paired_registry.register_paired_batch({{"paired",*paired_native}},lookup_budget,paired_ids)
+                  ==Status::Ok && paired_ids.size()==1);
+            check(paired_registry.unregister_batch(paired_ids,lookup_budget)==Status::Ok);
+        }
         RegistrationToken paired_token{},paired_again{};
         std::optional<RegistrationRecord> paired_record;
         check(paired_registry.register_ordinary("paired",*paired_native,lookup_budget,paired_token)==Status::Ok);

@@ -62,10 +62,23 @@ public:
         return register_verified(name,evidence,{},budget,out);
     }
 
-    // Allocate all new name and token nodes before merging either index.
     Status register_batch(const std::vector<RegistrationRequest>& requests,OperationBudget& budget,
                           std::vector<RegistrationToken>& out) noexcept {
-        if(requests.empty())return Status::InvalidArgument;
+        return register_verified_batch(requests,nullptr,false,budget,out);
+    }
+
+    Status register_paired_batch(const std::vector<RegistrationRequest>& requests,OperationBudget& budget,
+                                 std::vector<RegistrationToken>& out) noexcept {
+        return register_verified_batch(requests,nullptr,true,budget,out);
+    }
+
+private:
+    // Only DynamicTypeSupport can supply executable handles. All allocation and
+    // validation precedes publication of either index.
+    Status register_verified_batch(const std::vector<RegistrationRequest>& requests,
+            const std::vector<std::shared_ptr<const TypeSupport>>* frozen,bool paired,
+            OperationBudget& budget,std::vector<RegistrationToken>& out) noexcept {
+        if(requests.empty() || (frozen && frozen->size()!=requests.size()))return Status::InvalidArgument;
         try{
             std::vector<RegistrationToken> result;
             if(requests.size()>result.max_size())return Status::LimitExceeded;
@@ -78,13 +91,15 @@ public:
             auto serial=next_serial_;
             auto total=name_bytes_;
             for(const auto& item:requests){
+                if(paired && !item.evidence.paired_minimal())return Status::Precondition;
+                const auto execution=frozen?(*frozen)[result.size()]:std::shared_ptr<const TypeSupport>{};
                 const auto& name=item.name;
                 st=budget.charge(name.size(),1,name.size()+sizeof(Entry));if(st!=Status::Ok)return st;
                 if(name.empty() || !item.evidence.native() || !valid_utf8_no_nul(name))return Status::InvalidArgument;
                 const auto current=names_.find(name);
                 if(current!=names_.end()){
                     const auto& prior=current->second;
-                    if(prior.execution || !prior.evidence.native().same_snapshot(item.evidence.native()) ||
+                    if(!same_execution(prior.execution,execution) || !prior.evidence.native().same_snapshot(item.evidence.native()) ||
                        prior.evidence.root().bytes!=item.evidence.root().bytes ||
                        !same_paired_evidence(prior.evidence,item.evidence))return Status::InvalidArgument;
                     result.push_back(prior.token);continue;
@@ -93,7 +108,7 @@ public:
                 if(staged.size()>=name_limit_-names_.size() || name.size()>name_byte_limit_-total ||
                    serial==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
                 RegistrationToken token{participant_,generation_,serial++};
-                const auto node=staged.emplace(name,Entry{token,item.evidence,{}}).first;
+                const auto node=staged.emplace(name,Entry{token,item.evidence,execution}).first;
                 tokens.emplace(token.serial,node);
                 total+=name.size();result.push_back(token);
             }
@@ -104,6 +119,7 @@ public:
          catch(...){return Status::Error;}
     }
 
+public:
     Status unregister_batch(const std::vector<RegistrationToken>& batch,OperationBudget& budget) noexcept {
         if(batch.empty())return Status::InvalidArgument;
         try{
@@ -146,6 +162,16 @@ public:
             out=std::move(next);return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(...){return Status::Error;}
+    }
+
+    Status pin_support_endpoint(RegistrationToken token,OperationBudget& budget,
+                                std::optional<EndpointSupportLease>& out) const noexcept {
+        std::optional<EndpointSupportLease> next;
+        const auto st=pin_endpoint(token,budget,next);
+        if(st!=Status::Ok)return st;
+        if(!next->execution)return Status::Precondition;
+        out=std::move(next);
+        return Status::Ok;
     }
 
     Status find_names(type_object_preview::CompleteHash root,OperationBudget& budget,

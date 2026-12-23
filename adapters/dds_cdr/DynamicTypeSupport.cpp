@@ -662,6 +662,33 @@ Status DynamicTypeSupport::deserialize(ByteView bytes,const SampleRef& sample,Op
         return deserialize_bare_exact(bytes,*state_->options_.rx,*native,budget);
     }
 
+Status DynamicTypeSupport::register_support_batch(TypeRegistry& registry,
+        const std::vector<RegistrationRequest>& requests,
+        const std::vector<std::shared_ptr<const DynamicTypeSupport>>& supports,
+        OperationBudget& budget,std::vector<RegistrationToken>& out) noexcept {
+    if(requests.empty() || requests.size()!=supports.size())return Status::InvalidArgument;
+    try {
+        using Pin=std::shared_ptr<const TypeSupport>;
+        std::vector<Pin> frozen;
+        if(supports.size()>frozen.max_size())return Status::LimitExceeded;
+        auto st=budget.charge(supports.size(),supports.size(),sizeof(Pin)*supports.size());
+        if(st!=Status::Ok)return st;
+        frozen.reserve(supports.size());
+        for(std::size_t i=0;i<supports.size();++i){
+            const auto& item=supports[i];
+            if(!item || !item->binding_identity() ||
+               !item->layout().model_type().same_snapshot(requests[i].evidence.native()))
+                return Status::Precondition;
+            st=budget.charge(1,1,sizeof(DynamicTypeSupport));
+            if(st!=Status::Ok)return st;
+            frozen.push_back(std::make_shared<const DynamicTypeSupport>(*item));
+        }
+        return registry.register_verified_batch(requests,&frozen,false,budget,out);
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(...){return Status::Error;}
+}
+
 Status DynamicTypeSupport::register_execution(TypeRegistry& registry,std::string_view name,
             const OrdinaryRegistrationEvidence& evidence,std::shared_ptr<const DynamicTypeSupport> support,
             OperationBudget& budget,RegistrationToken& out) noexcept {
