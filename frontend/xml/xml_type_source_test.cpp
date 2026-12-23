@@ -160,6 +160,25 @@ int main(){
               <member name="n" type="int32"/></struct></types>)",{},limits);
         });
     }
+    {
+        const auto types=source.load_document(R"(<types><module name="Meta">
+            <annotation name="Rank"><member name="value" type="int32"/></annotation>
+            <struct name="Row"><annotate name="Rank"><member name="value" value="7"/></annotate>
+            <member name="n" type="int32"><annotate name="Rank"><member name="value" value="9"/></annotate></member>
+            </struct></module></types>)",{},limits);
+        check(types.size()==2 && types[0].same_snapshot(types[1]));
+        const auto& row=types[1];
+        const auto& attrs=row.custom_annotations({row.node(),model::AnnotationSiteKind::Type,0});
+        const auto& fields=row.custom_annotations({row.node(),model::AnnotationSiteKind::StructMember,0});
+        check(attrs.size()==1 && fields.size()==1 && attrs.front().declaration==fields.front().declaration);
+        check(std::get<std::int64_t>(attrs.front().values.at(0))==7 &&
+              std::get<std::int64_t>(fields.front().values.at(0))==9);
+        rejects<std::invalid_argument>([&]{
+            (void)source.load_document(R"(<types><annotation name="A"><member name="value" type="int32"/></annotation>
+                <struct name="S"><annotate name="A"><member name="value" value="2"/><member name="value" value="3"/></annotate>
+                <member name="n" type="int32"/></struct></types>)",{},limits);
+        });
+    }
     // DEF-13: initialize before spawning concurrent independent parse sessions.
     std::vector<std::future<void>> jobs;
     for (int worker=0;worker<4;++worker) jobs.push_back(std::async(std::launch::async,[&] {

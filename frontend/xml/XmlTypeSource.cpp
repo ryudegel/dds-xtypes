@@ -1,3 +1,4 @@
+#include <dds/xtypes/detail/AnnotationStringDescriptor.hpp>
 #include <dds/xtypes/detail/AnnotationLiteral.hpp>
 #include <dds/xtypes/frontend/XmlTypeSource.hpp>
 #include <dds/xtypes/detail/AggregateResolver.hpp>
@@ -139,6 +140,13 @@ class Session {
     ScopeRegistry scope_{{65536,16u*1024u*1024u,4096,4096}};
     xml_detail::ScopedIntegerConstants constants_{scope_};
     std::vector<NodeId> declarations_;
+    struct Application {
+        AnnotationSite site;
+        NodeId schema;
+        AnnotationLexicalValues values;
+    };
+    std::map<ScopeSymbolId,NodeId> schemas_;
+    std::vector<Application> applications_;
     std::vector<fs::path> include_dirs_;
     std::set<fs::path> active_;
     std::set<std::pair<ScopeSymbolId,fs::path>> loaded_;
@@ -273,6 +281,82 @@ class Session {
         } else if(attr(n,"mapKeyType")||attr(n,"mapKeyNonBasicTypeName")||attr(n,"mapKeyStringMaxLength"))invalid("map key without map bound");
         return id;
     }
+    NodeId annotation_schema(ScopeSymbolId parent,const std::string& name) {
+        const auto symbol=[&]() -> ScopeSymbolId {
+            try {
+            if(!budget_)return scope_.lookup_annotation(parent,name,AnnotationNameCase::Exact);
+            ParserSemanticWork work(*budget_);
+            return scope_.lookup_annotation(parent,name,AnnotationNameCase::Exact,work.remaining());
+            }catch(const std::out_of_range&){invalid("unknown XML annotation");}
+        }();
+        const auto found=schemas_.find(symbol);
+        if(found==schemas_.end())invalid("unknown XML annotation");
+        return found->second;
+    }
+    void annotation_type(Node n,ScopeSymbolId parent) {
+        attrs(n,{"name","baseType"});
+        std::vector<AnnotationParameter> parameters;
+        if(const auto base=attr(n,"baseType")){
+            const auto& inherited=std::get<AnnotationSpec>(arena_.defined_at(annotation_schema(parent,*base))).parameters;
+            if(budget_)require_ok(budget_->charge(inherited.size(),inherited.size(),inherited.size()*sizeof(AnnotationParameter)));
+            parameters=inherited;
+        }
+        elements(n,[&](Node m){
+            debit_element();
+            if(tag(m)!="member")invalid("invalid XML annotation parameter");
+            attrs(m,{"name","type","nonBasicTypeName"});leaf(m);
+            parameters.emplace_back(idl_identifier(required(m,"name")),
+                simple(m,parent,"type","nonBasicTypeName","stringMaxLength"));
+        });
+        const auto symbol=scope_.declare_annotation(parent,required(n,"name"));
+        auto name=scope_.qualified_name(symbol);name.erase(0,2);
+        const auto id=add(AnnotationSpec{std::move(name),std::move(parameters)});
+        schemas_.emplace(symbol,id);publish(id);
+    }
+    void custom(Node n,ScopeSymbolId parent,AnnotationSite site) {
+        if(tag(n)!="annotate")invalid("expected XML annotation");
+        attrs(n,{"name"});
+        Application app{site,annotation_schema(parent,required(n,"name")),{}};
+        elements(n,[&](Node m){
+            debit_element();
+            if(tag(m)!="member")invalid("invalid annotation argument");
+            attrs(m,{"name","value"});leaf(m);
+            auto name=idl_identifier(required(m,"name"));
+            auto value=attr(m,"value");
+            if(!value || !app.values.emplace(name,std::move(*value)).second)
+                invalid("missing or duplicate XML annotation value");
+        });
+        if(budget_)require_ok(budget_->charge(1,1,sizeof(Application)));
+        applications_.push_back(std::move(app));
+    }
+    DeclarationMetadata::Ref metadata(const TypeArena::Ref& frozen) {
+        if(applications_.empty())return {};
+        AnnotationAttachmentBuilder attachments(frozen);
+        std::map<NodeId,std::shared_ptr<const AnnotationDeclaration>> cache;
+        std::size_t order=0;
+        for(const auto& app:applications_){
+            auto& schema=cache[app.schema];
+            if(!schema){
+                if(budget_){
+                    ParserSemanticWork work(*budget_);
+                    schema=std::make_shared<const AnnotationDeclaration>(frozen,app.schema,AnnotationLimits{},work.remaining());
+                }else schema=std::make_shared<const AnnotationDeclaration>(frozen,app.schema);
+            }
+            AnnotationStringDescriptor descriptor(schema);
+            std::size_t steps=64+schema->parameters().size()*16;
+            for(const auto& arg:app.values){
+                steps+=arg.first.size()+arg.second.size()*8+schema->parameters().size();
+                descriptor.set_value(arg.first,arg.second);
+            }
+            if(budget_)require_ok(budget_->charge(steps,app.values.size(),steps));
+            attachments.add_lexical(app.site,descriptor.resolve_application(steps),++order);
+        }
+        DeclarationMetadataParts parts{};parts.custom=attachments.freeze();
+        if(!budget_)return std::make_shared<const DeclarationMetadata>(frozen,std::move(parts));
+        ParserSemanticWork work(*budget_);
+        return std::make_shared<const DeclarationMetadata>(frozen,std::move(parts),work.remaining(),
+            DeclarationMetadata::CumulativeBudgetTag{});
+    }
     std::optional<std::string> builtin_argument(Node annotation) {
         std::optional<std::string> argument;
         bool seen=false;
@@ -286,9 +370,12 @@ class Session {
         });
         return argument;
     }
-    void aggregate_annotation(Node annotation,AggregateAnnotations& settings) {
+    void aggregate_annotation(Node annotation,AggregateAnnotations& settings,ScopeSymbolId parent,NodeId id) {
         attrs(annotation,{"name"});
         const auto kind=required(annotation,"name");
+        if(kind!="nested" && kind!="autoid" && kind!="extensibility" && kind!="final" && kind!="appendable" && kind!="mutable"){
+            custom(annotation,parent,{id,AnnotationSiteKind::Type,0});return;
+        }
         const auto argument=builtin_argument(annotation);
         const auto value=argument?trim(*argument):std::string_view{};
         if(kind=="nested"){
@@ -313,10 +400,14 @@ class Session {
             else invalid("unsupported aggregate annotation");
         }
     }
-    void member_annotation(Node annotation,StructMemberDeclaration& declaration) {
+    void member_annotation(Node annotation,StructMemberDeclaration& declaration,ScopeSymbolId parent,AnnotationSite site) {
         if(tag(annotation)!="annotate")invalid("unsupported XML member child");
         attrs(annotation,{"name"});
         const auto kind=required(annotation,"name");
+        if(kind!="id" && kind!="hashid" && kind!="try_construct" && kind!="key" && kind!="optional" &&
+           kind!="external" && kind!="must_understand" && kind!="non_serialized"){
+            custom(annotation,parent,site);return;
+        }
         auto argument=builtin_argument(annotation);
         // Annex A의 <annotate> 표기와 기존 attribute는 같은 source owner에
         // 적용된다. 양쪽에 같은 annotation이 있으면 조용히 덮지 않는다.
@@ -358,7 +449,7 @@ class Session {
         std::vector<StructMemberDeclaration> members;std::vector<std::string> tokens;
         elements(n,[&](Node m){
             debit_element();
-            if(tag(m)=="annotate" && members.empty()){aggregate_annotation(m,annotations);return;}
+            if(tag(m)=="annotate" && members.empty()){aggregate_annotation(m,annotations,parent,id);return;}
             if(tag(m)=="const") {constant(m,owner);return;}
             if(tag(m)!="member")invalid("unsupported struct child");
             attrs(m,{"name","type","nonBasicTypeName","stringMaxLength","sequenceMaxLength","arrayDimensions","mapMaxLength",
@@ -369,7 +460,7 @@ class Session {
             d.key=boolean(m,"key");d.optional=boolean(m,"optional");d.must_understand=boolean(m,"mustUnderstand");
             d.non_serialized=boolean(m,"nonSerialized");d.external=boolean(m,"external");
             if(const auto a=attr(m,"tryConstruct"))d.try_construct=AnnotationSetting<TryConstruct>::explicit_value(try_construct(*a));
-            elements(m,[&](Node annotation){debit_element();member_annotation(annotation,d);});
+            elements(m,[&](Node annotation){debit_element();member_annotation(annotation,d,owner,{id,AnnotationSiteKind::StructMember,members.size()});});
             // Collection external/tryConstruct scope is ambiguous in this XML
             // profile; reject rather than apply a member flag to the element.
             if((attr(m,"sequenceMaxLength")||attr(m,"arrayDimensions")||attr(m,"mapMaxLength")) &&
@@ -418,10 +509,11 @@ class Session {
         std::optional<NodeId> disc;DiscriminatorAnnotations da;
         std::vector<UnionBranchDeclaration> branches;std::vector<std::string> tokens;
         elements(n,[&](Node child){debit_element();const auto t=tag(child);
-            if(t=="annotate" && !disc){aggregate_annotation(child,annotations);return;}
+            if(t=="annotate" && !disc){aggregate_annotation(child,annotations,parent,id);return;}
             if(t=="discriminator") {
                 if(disc||!branches.empty())invalid("misplaced union discriminator");
-                attrs(child,{"type","nonBasicTypeName","key"});leaf(child);
+                attrs(child,{"type","nonBasicTypeName","key"});
+                elements(child,[&](Node a){debit_element();custom(a,owner,{id,AnnotationSiteKind::Discriminator,0});});
                 disc=simple(child,owner,"type","nonBasicTypeName","stringMaxLength");da.key=boolean(child,"key");
             } else if(t=="case") {
                 if(!disc)invalid("missing union discriminator");
@@ -433,7 +525,8 @@ class Session {
                         else cases.labels.push_back(label(*disc,owner,value));
                     } else if(tag(c)=="member") {
                         attrs(c,{"name","type","nonBasicTypeName","stringMaxLength","sequenceMaxLength","arrayDimensions","mapMaxLength",
-                            "mapKeyType","mapKeyNonBasicTypeName","mapKeyStringMaxLength","external","tryConstruct"});leaf(c);
+                            "mapKeyType","mapKeyNonBasicTypeName","mapKeyStringMaxLength","external","tryConstruct"});
+                        elements(c,[&](Node a){debit_element();custom(a,owner,{id,AnnotationSiteKind::UnionBranch,branches.size()});});
                         auto token=required(c,"name");const auto type=member_type(c,owner);
                         UnionBranchDeclaration d{idl_identifier(token),type,std::move(cases)};
                         d.external=boolean(c,"external");if(const auto a=attr(c,"tryConstruct"))d.try_construct=AnnotationSetting<TryConstruct>::explicit_value(try_construct(*a));
@@ -460,11 +553,14 @@ class Session {
     void enumeration(Node n,ScopeSymbolId parent) {
         attrs(n,{"name","bitBound"});const auto token=required(n,"name");
         const auto bitbound=attr(n,"bitBound");const auto bits=bitbound?number<std::uint32_t>(*bitbound):32u;
+        const auto id=arena_.reserve_node();
         std::vector<std::string> tokens;std::vector<EnumLiteralDeclaration> values;
-        elements(n,[&](Node m){debit_element();if(tag(m)!="enumerator")invalid("unsupported enum child");
-            attrs(m,{"name","value","defaultLiteral"});leaf(m);auto name=required(m,"name");
+        elements(n,[&](Node m){debit_element();
+            if(tag(m)=="annotate" && values.empty()){custom(m,parent,{id,AnnotationSiteKind::Type,0});return;}
+            if(tag(m)!="enumerator")invalid("unsupported enum child");
+            attrs(m,{"name","value","defaultLiteral"});elements(m,[&](Node a){debit_element();custom(a,parent,{id,AnnotationSiteKind::EnumLiteral,values.size()});});auto name=required(m,"name");
             const auto v=attr(m,"value");values.push_back({idl_identifier(name),v?std::optional<std::int64_t>{integer<std::int32_t>(parent,*v,32)}:std::nullopt,boolean(m,"defaultLiteral").resolve(false,true)});tokens.push_back(std::move(name));});
-        const auto id=arena_.reserve_node();std::vector<std::string_view> names;for(const auto& t:tokens)names.push_back(t);
+        std::vector<std::string_view> names;for(const auto& t:tokens)names.push_back(t);
         scope_.declare_enumeration(parent,token,id,names,[&](const ScopeRegistry& registry,ScopeSymbolId owner){
             auto name=registry.qualified_name(owner);name.erase(0,2);arena_.define_node(id,resolve_enum(std::move(name),values,bits));});publish(id);
     }
@@ -472,7 +568,11 @@ class Session {
         attrs(n,{"name","bitBound"});const auto bitbound=attr(n,"bitBound");const auto bits=bitbound?number<std::uint32_t>(*bitbound):32u;
         const auto id=arena_.reserve_node();const auto owner=scope_.declare(parent,required(n,"name"),ScopeSymbolKind::Bitmask,id);
         std::vector<BitFlagDeclaration> flags;std::set<std::string> names;
-        elements(n,[&](Node m){debit_element();if(tag(m)!="flag")invalid("unsupported bitmask child");attrs(m,{"name","position"});leaf(m);
+        elements(n,[&](Node m){debit_element();
+            if(tag(m)=="annotate" && flags.empty()){custom(m,parent,{id,AnnotationSiteKind::Type,0});return;}
+            if(tag(m)!="flag")invalid("unsupported bitmask child");
+            attrs(m,{"name","position"});
+            elements(m,[&](Node a){debit_element();custom(a,parent,{id,AnnotationSiteKind::BitFlag,flags.size()});});
             auto name=idl_identifier(required(m,"name"));if(!names.insert(idl_fold(name)).second)invalid("duplicate flag name");
             flags.push_back({std::move(name),number<std::uint64_t>(required(m,"position"))});});
         auto name=scope_.qualified_name(owner);name.erase(0,2);arena_.define_node(id,resolve_bitmask(std::move(name),flags,bits));publish(id);
@@ -511,6 +611,7 @@ class Session {
                 if(kind!="struct"&&kind!="union")invalid("unsupported forward declaration kind");
                 (void)aggregate(owner,required(child,"name"),kind=="struct"?ScopeSymbolKind::Structure:ScopeSymbolKind::Union,true);}
             else if(t=="typedef")alias(child,owner);
+            else if(t=="annotation")annotation_type(child,owner);
             else if(t=="enum")enumeration(child,owner);
             else if(t=="bitmask")bitmask(child,owner);
             else invalid("unsupported XML declaration");});});
@@ -603,7 +704,8 @@ public:
             require_ok(charge_parser_root_storage(declarations_.size(),*budget_));
         }
         scope_.validate_complete(frozen->graph());
-        std::vector<TypeRef> result;result.reserve(declarations_.size());for(auto id:declarations_)result.emplace_back(frozen,id);return result;
+        const auto shared=metadata(frozen);
+        std::vector<TypeRef> result;result.reserve(declarations_.size());for(auto id:declarations_)result.emplace_back(frozen,id,shared);return result;
     }
 };
 } // namespace
