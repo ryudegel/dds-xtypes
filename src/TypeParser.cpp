@@ -186,6 +186,32 @@ std::size_t ExternalTypeLoading::find_named(const std::vector<TypeRef>& types,st
     throw std::out_of_range("type not found in document");
 }
 
+Status TypeParser::load_named_uri(std::string_view uri,std::string_view name,const TypeParseOptions& options,
+        OperationBudget& budget,TypeRef& out,ParseFailure* failure) const noexcept {
+    ParsedTypeDocument result;
+    const auto status=load_uri(uri,options,budget,result,failure);
+    if(status!=Status::Ok)return status;
+    const auto selected=ExternalTypeLoading::take_named(std::move(result.roots),name,budget,out);
+    if(selected!=Status::Ok && failure){
+        *failure=ParseFailure{};
+        record_parse_failure(*failure,selected,uri);
+    }
+    return selected;
+}
+
+Status TypeParser::load_named_document(const ParserSourceText& source,std::string_view name,const TypeParseOptions& options,
+        OperationBudget& budget,TypeRef& out,ParseFailure* failure) const noexcept {
+    ParsedTypeDocument result;
+    const auto status=load_document(source,options,budget,result,failure);
+    if(status!=Status::Ok)return status;
+    const auto selected=ExternalTypeLoading::take_named(std::move(result.roots),name,budget,out);
+    if(selected!=Status::Ok && failure){
+        *failure=ParseFailure{};
+        record_parse_failure(*failure,selected,source.uri);
+    }
+    return selected;
+}
+
 Status ExternalTypeLoading::take_named(std::vector<TypeRef>&& types,std::string_view name,
                                      OperationBudget& budget,TypeRef& out) noexcept {
     Status status=Status::Ok;

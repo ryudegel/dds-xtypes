@@ -1,12 +1,8 @@
 #pragma once
 #include "BindingFacade.hpp"
-#include "OperationBudget.hpp"
-
+#include "BindingCalls.hpp"
 namespace dds::xtypes::detail::binding_candidate {
 namespace traditional {
-template<class F> ReturnCode invoke(F&& operation) noexcept {
-    return return_code(boundary(std::forward<F>(operation)));
-}
 // Pointer/status candidate for Annex C AnnotationDescriptor operations.
 struct AnnotationDescriptorOperations {
     static ReturnCode get_value(const AnnotationStringDescriptor* d,std::string* out,std::string_view key) noexcept {
@@ -77,16 +73,6 @@ struct VerbatimDescriptorOperations {
 // Candidate reference handles and exception boundary. Exact OMG C++ PSM
 // declarations, namespace, nil sentinel and ABI require the normative headers.
 namespace modern {
-template<class T,class F> T result(F&& f,bool member_lookup=false) {
-    T out{};Status status;
-    try {status=f(out);}
-    catch (const Error&) {throw;}
-    catch (...) {status=classify_active_exception();}
-    require(status,member_lookup);return out;
-}
-template<class T,class F> T value(F&& f) {
-    return result<T>([&](T& out){out=f();return Status::Ok;});
-}
 // Both mappings expose the same supported subset check, not a fabricated
 // public PSM is_consistent signature.
 inline bool check_verbatim_subset(const VerbatimDescriptorValue& d,std::size_t steps=1000000) {

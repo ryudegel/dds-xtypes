@@ -1,7 +1,7 @@
 #pragma once
 #include "TypeRef.hpp"
 #include "OperationBudget.hpp"
-#include <atomic>
+#include <mutex>
 #include <memory>
 #include <cstddef>
 #include <stdexcept>
@@ -34,8 +34,20 @@ public:
     ExternalTypeSourceUnavailable():std::logic_error("external type frontend not configured") {}
 };
 class ExternalTypeLoading final {
-    static std::shared_ptr<const ExternalTypeSource>& slot() {
-        static std::shared_ptr<const ExternalTypeSource> source;return source;
+    // Legacy installation only. Never invoke a provider or release its last
+    // reference while locked. Parser-injected calls bypass this state entirely.
+    struct CompatibilitySource {
+        std::mutex lock;
+        std::shared_ptr<const ExternalTypeSource> provider;
+    };
+    static CompatibilitySource& compatibility() {
+        static CompatibilitySource source;
+        return source;
+    }
+    static std::shared_ptr<const ExternalTypeSource> acquire_source() {
+        auto& source=compatibility();
+        std::lock_guard<std::mutex> guard(source.lock);
+        return source.provider;
     }
     static void check_text(std::string_view text,std::size_t limit) {
         if (text.size()>limit) throw std::length_error("external type input limit");
@@ -72,19 +84,18 @@ public:
     // Compatibility slot remains local to the linked C++ image, not a
     // promised cross-DSO ABI. The trusted loader must support concurrent use.
     static std::shared_ptr<const ExternalTypeSource> exchange_source(std::shared_ptr<const ExternalTypeSource> source) {
-        return std::atomic_exchange(&slot(),std::move(source));
+        auto& state=compatibility();
+        std::lock_guard<std::mutex> guard(state.lock);
+        state.provider.swap(source);
+        return source;
     }
     static std::vector<TypeRef> load_uri(std::string_view uri,const std::vector<std::string>& paths={},
             const ExternalTypeLimits& limits={}) {
-        return load(uri,limits.path_bytes,paths,limits,[]{return std::atomic_load(&slot());},
-            [](const auto& source,auto input,const auto& includes,const auto& l){
-            return source.load_uri(input,includes,l);});
+        return load_uri_from(acquire_source(),uri,paths,limits);
     }
     static std::vector<TypeRef> load_document(std::string_view document,const std::vector<std::string>& paths={},
             const ExternalTypeLimits& limits={}) {
-        return load(document,limits.source_bytes,paths,limits,[]{return std::atomic_load(&slot());},
-            [](const auto& source,auto input,const auto& includes,const auto& l){
-            return source.load_document(input,includes,l);});
+        return load_document_from(acquire_source(),document,paths,limits);
     }
     // Explicit ownership for old provider callers that cannot yet use the
     // injected TypeParser contract. Never consult or mutate the global slot.

@@ -49,6 +49,15 @@ int main(){
     check(TraditionalFullContext::create(factory,parser,options,work,traditional)==Status::Ok);
     check(ModernFullContext::create(factory,parser,options,work,modern)==Status::Ok);
     check(resolver->calls==0);
+    {
+        TypeRef selected;
+        ParseFailure failure{};
+        const ParserSourceText document{"local:named","typedef long First; typedef long Second;"};
+        check(parser->load_named_document(document,"Second",options,work,selected,&failure)==Status::Ok);
+        const auto saved=selected;
+        check(parser->load_named_document(document,"Missing",options,work,selected,&failure)==Status::NotFound);
+        check(failure.status==Status::NotFound && selected.same_snapshot(saved));
+    }
     auto strict=options;strict.memory=ParserMemoryPolicy::AccountedPeakRequired;
     ParsedTypeDocument strict_output;
     check(parser->load_uri("root.idl",strict,work,strict_output)==Status::Unsupported);

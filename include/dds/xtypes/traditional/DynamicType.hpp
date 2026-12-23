@@ -1,5 +1,5 @@
 #pragma once
-#include <dds/xtypes/detail/BindingMapping.hpp>
+#include <dds/xtypes/detail/BindingCalls.hpp>
 #include <dds/xtypes/detail/ExternalTypeSource.hpp>
 #include <dds/xtypes/detail/TypeParser.hpp>
 #include <dds/xtypes/detail/TypeObjectImport.hpp>
@@ -474,11 +474,8 @@ public:
             std::string_view uri,std::string_view name,const native::TypeParseOptions& options,
             native::OperationBudget& budget,native::ParseFailure* failure=nullptr) noexcept {
         return make([&](auto& out){
-            native::ParsedTypeDocument result;
-            const auto st=parser.load_uri(uri,options,budget,result,failure);
-            if(st!=native::Status::Ok)return bc::common_status(st);
             native::TypeRef ref;
-            const auto selected=native::ExternalTypeLoading::take_named(std::move(result.roots),name,budget,ref);
+            const auto selected=parser.load_named_uri(uri,name,options,budget,ref,failure);
             if(selected!=native::Status::Ok)return bc::common_status(selected);
             return bc::FactoryCore::create_type_copy(ref,out,preview_detail::limits(),budget);
         });
@@ -487,11 +484,8 @@ public:
             const native::ParserSourceText& source,std::string_view name,const native::TypeParseOptions& options,
             native::OperationBudget& budget,native::ParseFailure* failure=nullptr) noexcept {
         return make([&](auto& out){
-            native::ParsedTypeDocument result;
-            const auto st=parser.load_document(source,options,budget,result,failure);
-            if(st!=native::Status::Ok)return bc::common_status(st);
             native::TypeRef ref;
-            const auto selected=native::ExternalTypeLoading::take_named(std::move(result.roots),name,budget,ref);
+            const auto selected=parser.load_named_document(source,name,options,budget,ref,failure);
             if(selected!=native::Status::Ok)return bc::common_status(selected);
             return bc::FactoryCore::create_type_copy(ref,out,preview_detail::limits(),budget);
         });

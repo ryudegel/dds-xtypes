@@ -176,6 +176,10 @@ public:
                std::shared_ptr<const TypeParserBackend> xml) noexcept
         :resolver_(std::move(resolver)),idl_(std::move(idl)),xml_(std::move(xml)){}
 
+    Status load_named_uri(std::string_view uri,std::string_view name,const TypeParseOptions& options,
+        OperationBudget& budget,TypeRef& out,ParseFailure* failure=nullptr) const noexcept;
+    Status load_named_document(const ParserSourceText& source,std::string_view name,const TypeParseOptions& options,
+        OperationBudget& budget,TypeRef& out,ParseFailure* failure=nullptr) const noexcept;
     // Admission without reading or parsing a source. Used by owning
     // composition before copying immutable options into its context.
     Status validate_configuration(const TypeParseOptions& options,OperationBudget& budget) const noexcept;

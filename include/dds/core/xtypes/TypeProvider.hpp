@@ -2,7 +2,7 @@
 #include "DynamicType.hpp"
 #include <dds/xtypes/detail/ExternalTypeSource.hpp>
 #include <dds/xtypes/detail/TypeParser.hpp>
-#include <dds/xtypes/detail/BindingMapping.hpp>
+#include <dds/xtypes/detail/BindingCalls.hpp>
 #include <string>
 #include <string_view>
 #include <limits>
@@ -45,6 +45,26 @@ public:
     }
     static DynamicType load_type(const std::string& uri,const std::string& name) {
         return DynamicType::reflect_model(Loading::load_named_uri(uri,name));
+    }
+    static DynamicType load_type_from(const dds::xtypes::detail::TypeParser& parser,
+            std::string_view uri,std::string_view name,
+            const dds::xtypes::detail::TypeParseOptions& options,dds::xtypes::detail::OperationBudget& budget,
+            dds::xtypes::detail::ParseFailure* failure=nullptr) {
+        namespace d=dds::xtypes::detail;
+        d::TypeRef ref;
+        const auto status=parser.load_named_uri(uri,name,options,budget,ref,failure);
+        d::binding_candidate::modern::require(d::binding_candidate::common_status(status));
+        return DynamicType::reflect_model(std::move(ref),&budget);
+    }
+    static DynamicType load_type_from_document(const dds::xtypes::detail::TypeParser& parser,
+            const dds::xtypes::detail::ParserSourceText& source,std::string_view name,
+            const dds::xtypes::detail::TypeParseOptions& options,dds::xtypes::detail::OperationBudget& budget,
+            dds::xtypes::detail::ParseFailure* failure=nullptr) {
+        namespace d=dds::xtypes::detail;
+        d::TypeRef ref;
+        const auto status=parser.load_named_document(source,name,options,budget,ref,failure);
+        d::binding_candidate::modern::require(d::binding_candidate::common_status(status));
+        return DynamicType::reflect_model(std::move(ref),&budget);
     }
     // Explicit SMART DDS preview extension, not an OMG TypeProvider overload.
     // Caller owns the parser/resolver/backend composition and work budget.

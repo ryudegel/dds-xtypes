@@ -1,5 +1,4 @@
-#include <dds/xtypes/detail/BindingFacade.hpp>
-#include <dds/xtypes/detail/BindingMapping.hpp>
+#include <dds/xtypes/detail/BindingCalls.hpp>
 #include <dds/xtypes/detail/DescriptorComparison.hpp>
 #include <dds/xtypes/detail/BuiltinApplication.hpp>
 #include <new>
