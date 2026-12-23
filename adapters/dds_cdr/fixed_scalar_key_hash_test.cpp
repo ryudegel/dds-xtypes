@@ -1,4 +1,5 @@
-#include "StaticFinalStructCodec.hpp"
+#include "StaticKeyProjection.hpp"
+#include "StaticUnionCodec.hpp"
 #include "CanonicalKeyProjection.hpp"
 #include <cstdlib>
 
@@ -11,9 +12,74 @@ NodeId add(TypeArenaBuilder& b,TypeSpec spec) {
 ValueSelector member(MemberId id){return ValueSelector{{MemberSelector{id}}};}
 ValueInput integer(std::int32_t v){return {Kind::Int32,std::int64_t{v}};}
 OperationBudget enough(){return OperationBudget({100000,100000,64,1024*1024});}
+struct Command {std::int32_t tag,value;};
+struct CommandCases {
+    static constexpr bool discriminator_key=true;
+    static std::optional<std::uint32_t> select(std::int32_t d) noexcept {
+        if(d==7)return 1;
+        return std::nullopt;
+    }
+};
+struct Row {std::int32_t id,ignored;};
+struct Rows {std::vector<Row> rows;};
+struct Text {std::string name;};
 constexpr DataAccessLimits cap{4,0,1,65536};
 }
 int main(){
+    {
+        auto work=enough();
+        TypeArenaBuilder types({{16,64},10000});
+        const auto scalar=add(types,PrimitiveSpec{Kind::Int32});
+        const auto command=add(types,UnionSpec{"Command",AggregateExt::Appendable,scalar,
+            {{1,"value",scalar,{{DiscriminatorValue{std::int64_t{7}}}}}},true});
+        const auto item=add(types,StructSpec{"Row",AggregateExt::Mutable,{},{
+            {8,"ignored",scalar},{3,"id",scalar,true,false,true}}});
+        const auto sequence=add(types,SequenceSpec{item,1});
+        const auto rows=add(types,StructSpec{"Rows",AggregateExt::Final,{},{
+            {4,"rows",sequence,true,false,true}}});
+        const auto string=add(types,StringSpec{Kind::String8,0});
+        const auto text=add(types,StructSpec{"Text",AggregateExt::Final,{},{
+            {6,"name",string,true,false,true}}});
+        auto arena=types.freeze();
+        const auto compare=[&](NodeId root,const InitialValues& initial,const KeyHash& expected,bool infinite){
+            ValueLayout layout;
+            check(ValueLayout::compile(TypeRef(arena,root),work,layout)==Status::Ok);
+            CanonicalKeyProjection projection;
+            check(CanonicalKeyProjection::lower(layout,16,work,projection)==Status::Ok);
+            BoundKeyHash binding;
+            check(BoundKeyHash::bind(projection,layout,work,binding)==Status::Ok);
+            check(binding.unbounded()==infinite && binding.uses_md5()==infinite);
+            NativeData sample;
+            check(NativeData::create(layout,initial,cap,work,sample)==Status::Ok);
+            if(root==command)check(sample.write_union_branch({},1,integer(7),integer(91),work)==Status::Ok);
+            KeyHash actual{};
+            check(binding.calculate(sample,work,actual)==Status::Ok && actual==expected);
+        };
+        using U=StaticUnionCodec<Command,&Command::tag,CommandCases,StaticField<1,&Command::value>>;
+        KeyHash hash{};
+        check(U::calculate_key_hash({7,33},16,work,hash)==Status::Ok && (hash==KeyHash{0,0,0,7}));
+        compare(command,{},hash,false);
+        using Item=StaticKeyRecord<Row,StaticKeyPart<3,&Row::id,StaticKeyScalar<std::int32_t>>>;
+        using List=StaticKeyRecord<Rows,StaticKeyPart<4,&Rows::rows,StaticKeyCollection<std::vector<Row>,Item,1>>>;
+        check(List::calculate_key_hash(Rows{{{42,99}}},16,work,hash)==Status::Ok);
+        check((hash==KeyHash{0,0,0,8,0,0,0,1,0,0,0,42}));
+        compare(rows,{{ValueSelector{{MemberSelector{4},IndexSelector{0},MemberSelector{3}}},integer(42)}},hash,false);
+        using Name=StaticKeyRecord<Text,StaticKeyPart<6,&Text::name,StaticKeyText<std::string>>>;
+        check(Name::calculate_key_hash({"x"},16,work,hash)==Status::Ok);
+        check(hash==finish_key_hash(std::string_view("\0\0\0\2x\0",6),std::nullopt));
+        compare(text,{{member(6),{Kind::String8,std::string("x")}}},hash,true);
+        const auto before=hash;
+        check(Name::calculate_key_hash({"x"},5,work,hash)==Status::LimitExceeded && hash==before);
+    }
+    {
+        TypeArenaBuilder types({{16,64},10000});
+        const auto scalar=add(types,PrimitiveSpec{Kind::Int32});
+        const auto map=add(types,MapSpec{scalar,scalar,2});
+        add(types,StructSpec{"InvalidKey",AggregateExt::Final,{},{{1,"entries",map,true,false,true}}});
+        bool rejected=false;
+        try{(void)types.freeze();}catch(const std::invalid_argument&){rejected=true;}
+        check(rejected);
+    }
     {
         struct Pair {std::array<std::uint16_t,2> words;};
         using Codec=StaticFinalStructCodec<Pair,StaticKeyArrayField<1,&Pair::words>>;

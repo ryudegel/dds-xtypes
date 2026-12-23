@@ -17,8 +17,9 @@ public:
     static Status lower(const SerializationIR& ir,std::size_t byte_limit,OperationBudget& budget,
                         CanonicalKeyProjection& out) noexcept;
     explicit operator bool()const noexcept{return bool(state_);}
-    bool keyless()const noexcept{return state_ && state_->entries.empty();}
+    bool keyless()const noexcept{return state_ && !state_->graph && state_->entries.empty();}
     std::size_t maximum_size()const noexcept{return state_?state_->maximum:0;}
+    bool unbounded()const noexcept{return state_ && state_->unbounded;}
     ValueLayout layout()const noexcept{return state_?state_->layout:ValueLayout{};}
 private:
     friend class BoundKeyHash;
@@ -26,10 +27,12 @@ private:
         ValueLayout layout;
         std::vector<Entry> entries;
         std::size_t maximum=0,byte_limit=0;
-        bool variable=false;
+        bool variable=false,unbounded=false;
+        WirePlan graph;
     };
     static constexpr std::size_t max_depth=32;
     struct BudgetFailure{};
+    static Status lower_graph(const SerializationIR&,OperationBudget&,State&);
     static Status append_structure(const SerializationIR& ir,std::uint32_t node,std::size_t depth,
                                    OperationBudget& budget,State& state);
     std::shared_ptr<const State> state_;
@@ -47,7 +50,8 @@ public:
     }
     explicit operator bool()const noexcept{return bool(projection_);}
     std::size_t maximum_size()const noexcept{return projection_.maximum_size();}
-    bool uses_md5()const noexcept{return projection_ && key_hash_uses_md5(maximum_size());}
+    bool unbounded()const noexcept{return projection_.unbounded();}
+    bool uses_md5()const noexcept{return projection_ && (unbounded() || key_hash_uses_md5(maximum_size()));}
     // 원래 불변 layout과 같은 실행 binding인지 확인한다. 타입 이름/hash만으로 대체하지 않는다.
     bool matches_layout(const ValueLayout& layout)const noexcept {
         return projection_ && layout && projection_.layout().identity()==layout.identity();

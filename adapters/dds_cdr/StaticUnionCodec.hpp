@@ -55,6 +55,10 @@ class StaticUnionCodec final {
             (static_cast<Context*>(opaque)->source || !b.remaining());
     }
 public:
+    static Status calculate_key_hash(const T& value,std::size_t limit,OperationBudget& budget,KeyHash& out) noexcept {
+        if constexpr(!Selector::discriminator_key)return Status::Precondition;
+        else return StaticFinalStructCodec<T,StaticKeyField<0,Discriminator>>::calculate_key_hash(value,limit,budget,out);
+    }
     static Status size(const T& value,StaticScalarProfile p,OperationBudget& budget,
                        std::size_t& out,Ext ext) noexcept {
         if(!valid(p,ext))return Status::InvalidArgument;

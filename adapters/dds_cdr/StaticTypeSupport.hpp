@@ -3,6 +3,7 @@
 #include "PrimitiveSequenceXcdr2.hpp"
 #include "PrimitiveArrayXcdr2.hpp"
 #include "StaticUnionCodec.hpp"
+#include "StaticKeyProjection.hpp"
 #include <array>
 #include <dds/xtypes/detail/TypeSupport.hpp>
 

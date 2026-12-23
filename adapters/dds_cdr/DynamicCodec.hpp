@@ -437,6 +437,7 @@ public:
         std::size_t extent=0,limit=0;
         bool primitive_collection=false;
         bool mutable_union_zero=false;
+        bool discriminator_only=false;
         struct CollectionForm {bool delimited,counted;};
         CollectionForm collection_form(cdr::CdrVersion version,cdr::Xcdr2MapProfile profile) const noexcept {
             const bool delimited=version==cdr::CdrVersion::XCDR2 && !primitive_collection;
@@ -508,6 +509,7 @@ public:
         return Status::Ok;
     }
 private:
+    friend class CanonicalKeyProjection;
     // Native/schema의 collection wire trait 계산은 같은 경로를 사용한다.
     template<class Nodes>
     static Status compile_collection(const SerializationIR& ir,const Nodes& nodes,Kind kind,

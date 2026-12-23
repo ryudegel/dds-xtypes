@@ -121,7 +121,7 @@ template<class V> struct StaticFixedArray {
 };
 template<class E,std::size_t N> struct StaticFixedArray<std::array<E,N>> {
     using Scalar=ReviewedStaticScalar<E>;
-    static constexpr bool supported=Scalar::supported && N!=0 &&
+    static constexpr bool supported=Scalar::supported && !std::is_enum_v<E> && N!=0 &&
         N<=(std::numeric_limits<std::uint32_t>::max)();
 
     // primitive 배열에는 별도 count/DHEADER가 없다. 부모와 같은 CDR 원점을
@@ -483,6 +483,7 @@ private:
     // 모든 하위 처리 단계는 호출자의 누적 예산 및 활성 중첩 깊이를 공유한다.
     template<class,class...> friend class StaticFinalStructCodec;
     template<class,auto,class,class...> friend class StaticUnionCodec;
+    template<class,class...> friend struct StaticKeyRecord;
 
     static Status size_body(cdr::CdrSizeCalculator& size,const T& sample,OperationBudget& budget) {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
