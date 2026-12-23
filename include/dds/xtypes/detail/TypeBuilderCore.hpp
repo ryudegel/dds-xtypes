@@ -212,6 +212,14 @@ private:
     }
 public:
     // Effective base-first member lookup without validating/finalizing the draft.
+    // The visitor borrows each member only for the duration of the call.
+    template<class Visitor> void visit_structure_members(std::size_t steps,Visitor&& visitor) const {
+        if(get_kind()!=Kind::Structure)throw std::invalid_argument("expected structure draft");
+        visit_effective(steps,[&](const auto&,const auto& m,std::size_t,std::size_t){
+            if constexpr(std::is_same_v<std::decay_t<decltype(m)>,StructMember>)visitor(m);
+            return true;
+        });
+    }
     std::size_t effective_member_count(std::size_t steps=1000000) const {
         std::size_t count=0;
         visit_effective(steps,[&](const auto&,const auto&,std::size_t,std::size_t){++count;return true;});

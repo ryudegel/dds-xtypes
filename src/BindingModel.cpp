@@ -532,6 +532,13 @@ Status DynamicTypeBuilder::get_custom_annotation(std::size_t index,AnnotationStr
 Status DynamicTypeBuilder::get_all_members(MembersById& out) const noexcept {
         return boundary([&]{MembersById next;const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
             if (empty_transitional_members()) {out.swap(next);return Status::Ok;}
+            if(core_->get_kind()==Kind::Structure){
+                core_->visit_structure_members(limits_.validation_steps,[&](const StructMember& member){
+                    if(!next.emplace(member.id,MemberRef(new DynamicTypeMember(owner,member.name))).second)
+                        throw std::invalid_argument("duplicate draft member");
+                });
+                out.swap(next);return Status::Ok;
+            }
             const auto view=core_->build();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
                 const auto id=member.get_id();
                 if (!id && member.site().kind==AnnotationSiteKind::AnnotationParameter) return Status::Unsupported;
@@ -542,6 +549,13 @@ Status DynamicTypeBuilder::get_all_members(MembersById& out) const noexcept {
 Status DynamicTypeBuilder::get_all_members_by_name(MembersByName& out) const noexcept {
         return boundary([&]{MembersByName next;const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
             if (empty_transitional_members()) {out.swap(next);return Status::Ok;}
+            if(core_->get_kind()==Kind::Structure){
+                core_->visit_structure_members(limits_.validation_steps,[&](const StructMember& member){
+                    if(!next.emplace(member.name,MemberRef(new DynamicTypeMember(owner,member.name))).second)
+                        throw std::invalid_argument("duplicate draft member");
+                });
+                out.swap(next);return Status::Ok;
+            }
             const auto view=core_->build();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
                 if (member.site().kind==AnnotationSiteKind::Bitfield) continue;
                 const auto name=member.get_name();next.emplace(name,MemberRef(new DynamicTypeMember(owner,name)));

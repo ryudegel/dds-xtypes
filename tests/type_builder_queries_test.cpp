@@ -62,6 +62,10 @@ int main() {
     check(inherited->same_location(*derived.effective_member_by_id(7)));
     auto dp=derived.import_type(p);
     derived.add_member(StructMember{8,"y",derived.local_id(dp)},dp);
+    std::vector<std::uint32_t> draft_ids;
+    derived.visit_structure_members(1000,[&](const StructMember& m){draft_ids.push_back(m.id);});
+    check((draft_ids==std::vector<std::uint32_t>{7,8}));
+    rejects<std::length_error>([&]{derived.visit_structure_members(1,[](const StructMember&){});});
     auto live=derived.effective_member_by_index(1);
     check(live && live->name()=="y" && live->local_index()==0);
     StructMemberAnnotations optional;
