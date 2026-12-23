@@ -423,7 +423,8 @@ private:
         auto steps=limits_.validation_steps;
         debit_copy_work(steps);
         const auto order=next_annotation_order(site,steps);
-        State candidate=state_;
+        MemberEdit edit(state_,slot);
+        auto& candidate=state_;
         auto items=limits_.metadata_items-candidate.items;
         auto bytes=limits_.name_bytes-candidate.bytes;
         debit(items,1); debit(items,values.size()); debit(bytes,declaration->name().size());
@@ -440,8 +441,8 @@ private:
         }
         if (!annotation_type) annotation_type=canonical_legacy(candidate,{},declaration,parameters,steps);
         // Imports may consume storage budget too; use the final accounting.
-        const auto item_charge=limits_.metadata_items-state_.items-items;
-        const auto byte_charge=limits_.name_bytes-state_.bytes-bytes;
+        const auto item_charge=limits_.metadata_items-edit.items-items;
+        const auto byte_charge=limits_.name_bytes-edit.bytes-bytes;
         candidate.items=checked_add(candidate.items,item_charge,limits_.metadata_items);
         candidate.bytes=checked_add(candidate.bytes,byte_charge,limits_.name_bytes);
         for (const auto& value:values)
@@ -457,10 +458,8 @@ private:
         auto ordered=std::make_shared<const AppliedAnnotation>(
             AppliedAnnotation{declaration,std::move(ordered_values),application->lexical,order});
         candidate.applications.push_back({site,std::move(parameters),std::move(ordered),*annotation_type});
-        state_.swap(candidate);
-        if (delegated) {
-            try {(void)build(id);} catch (...) {state_.swap(candidate);throw;}
-        }
+        if(delegated)(void)build(id);
+        edit.committed=true;
     }
 public:
     // 해소된 구조체 멤버 또는 유니온 가지의 명시 기본값을 준비한다.
@@ -788,7 +787,9 @@ public:
                 return;
             }
         }
-        State candidate=state_;
+        MemberEdit edit(state_,slot);
+        edit.index=index;
+        auto& candidate=state_;
         if constexpr (aggregate || annotation) member.type=import_into(candidate,type,steps);
         else if (type || default_value) throw std::invalid_argument("enumerated member type/default");
         if (shifts) {
@@ -796,20 +797,9 @@ public:
                 std::is_same_v<Member,UnionBranch>?AnnotationSiteKind::UnionBranch:
                 std::is_same_v<Member,EnumLiteral>?AnnotationSiteKind::EnumLiteral:
                 annotation?AnnotationSiteKind::AnnotationParameter:AnnotationSiteKind::BitFlag;
-            for (auto& item:candidate.applications) {
-                debit_validation_steps(steps,1);if (item.site.node==slot && item.site.kind==kind && item.site.index>=index) ++item.site.index;
-            }
-            const auto shift=[&](auto& map,auto adjust) {
-                std::decay_t<decltype(map)> next;
-                for (const auto& item:map) {debit_validation_steps(steps,1);auto key=item.first;adjust(key);next.emplace(key,item.second);}
-                map.swap(next);
-            };
-            const auto member_site=[&](MemberDefaultSite& site){if (site.owner==slot && site.index>=index) ++site.index;};
-            if constexpr (aggregate) {shift(candidate.defaults,member_site);shift(candidate.member_ranges,member_site);}
-            shift(candidate.text,[&](AnnotationSite& site){if (site.node==slot && site.kind==kind && site.index>=index) ++site.index;});
-            for (auto& item:candidate.builtin_occurrences) {debit_validation_steps(steps,1);
-                auto& site=item.first;if (site.node==slot && site.kind==kind && site.index>=index) ++site.index;
-            }
+            edit.kind=kind;edit.aggregate=aggregate;
+            // The container scan is included in debit_copy_work.
+            edit.shift(true);
             if (candidate.slots[slot].source) {
                 auto& history=candidate.insertions[slot];debit_validation_steps(steps,history.size());
                 candidate.items=checked_add(candidate.items,1,limits_.metadata_items);history.push_back(index);
@@ -822,10 +812,11 @@ public:
         } else if (default_value) {
             const MemberDefaultSite site{slot,index};
             if (member_default_target(defined(candidate,slot),site).optional) throw std::invalid_argument("optional member explicit default");
+            if(candidate.defaults.count(site))throw std::logic_error("occupied inserted default");
             put_override(candidate,candidate.defaults,site,&*default_value,value_bytes,clone_annotation_value);
+            edit.added_default=true;
         }
-        state_.swap(candidate);
-        try {
+        {
             const auto result=build(id);
             // A complete prospective self reference is checked before commit.
             // Never publish an empty enum or import the supplied enum as a
@@ -833,7 +824,8 @@ public:
             // restores the entire draft, including annotations and remaps.
             if (expected_first_enum && !same_resolved_declaration(result.resolve_alias(steps),expected_first_enum,steps))
                 throw std::invalid_argument("first enumeration descriptor owner");
-        } catch (...) {state_.swap(candidate);throw;}
+            edit.committed=true;
+        }
     }
     // Imported declaration indices remain stable in the native append path. Existing
     // defaults/ranges/annotations therefore retain their declaring sites.
@@ -965,6 +957,72 @@ private:
             alias_defaults.swap(other.alias_defaults);alias_ranges.swap(other.alias_ranges);
             member_ranges.swap(other.member_ranges);usage.swap(other.usage);collection_names.swap(other.collection_names);insertions.swap(other.insertions);
             std::swap(items,other.items);std::swap(bytes,other.bytes);std::swap(edges,other.edges);
+        }
+    };
+    // import_into appends only. Save the one edited slot and invert site
+    // shifts without copying unrelated declarations or allocating on rollback.
+    struct MemberEdit {
+        State& state;
+        NodeId slot;
+        Slot prior;
+        std::size_t first,items,bytes,edges,applications,history;
+        bool had_history,committed=false,shifted=false,aggregate=false,added_default=false;
+        AnnotationSiteKind kind=AnnotationSiteKind::Type;
+        std::size_t index=0;
+        MemberEdit(State& s,NodeId id):state(s),slot(id),prior(s.slots.at(id)),
+            first(s.slots.size()),items(s.items),bytes(s.bytes),edges(s.edges),
+            applications(s.applications.size()),history(s.insertions.count(id)?s.insertions.at(id).size():0),
+            had_history(s.insertions.count(id)!=0) {}
+        MemberEdit(const MemberEdit&)=delete;
+        template<class Map,class Match>
+        static void move_keys(Map& values,Match matches,bool forward) noexcept {
+            // Map nodes retain their allocator. Extract all affected keys before
+            // reinsertion so adjacent indices cannot collide.
+            Map moved;
+            for(auto it=values.begin();it!=values.end();){
+                auto current=it++;
+                if(!matches(current->first))continue;
+                auto node=values.extract(current);
+                if(forward)++node.key().index;else --node.key().index;
+                moved.insert(std::move(node));
+            }
+            values.merge(moved);
+        }
+        void shift(bool forward) noexcept {
+            const auto start=index+(forward?0u:1u);
+            const auto site=[&](const AnnotationSite& key){
+                return key.node==slot && key.kind==kind && key.index>=start;
+            };
+            const auto adjust=[&](AnnotationSite& key){
+                if(site(key)){if(forward)++key.index;else --key.index;}
+            };
+            for(auto& item:state.applications)adjust(item.site);
+            for(auto& item:state.builtin_occurrences)adjust(item.first);
+            move_keys(state.text,site,forward);
+            if(aggregate){
+                const auto member=[&](const MemberDefaultSite& key){return key.owner==slot && key.index>=start;};
+                move_keys(state.defaults,member,forward);
+                move_keys(state.member_ranges,member,forward);
+            }
+            shifted=forward;
+        }
+        ~MemberEdit() noexcept {
+            if(committed)return;
+            if(added_default)state.defaults.erase(MemberDefaultSite{slot,index});
+            if(shifted)shift(false);
+            if(!had_history)state.insertions.erase(slot);
+            else {
+                auto& entries=state.insertions.at(slot);
+                while(entries.size()>history)entries.pop_back();
+            }
+            while(state.applications.size()>applications)state.applications.pop_back();
+            if(state.slots.size()>first){
+                erase_appended_imports(state.imports,first);
+                erase_appended_imports(state.legacy_schemas,first);
+                while(state.slots.size()>first)state.slots.pop_back();
+            }
+            state.slots[slot]=std::move(prior);
+            state.items=items;state.bytes=bytes;state.edges=edges;
         }
     };
     // History records local insertion indices in chronological order.

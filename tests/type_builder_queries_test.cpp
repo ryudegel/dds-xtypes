@@ -60,6 +60,17 @@ int main() {
     rejects<std::length_error>([&]{s.declared_member_index_by_id(7,0);});
     rejects<std::invalid_argument>([&]{s.set_bound(1);});
     check(s.build().get_descriptor().bounds().empty());
+    {
+        auto transaction=TypeBuilderFactoryCore::create_type_copy(s.build().model_type(),limits);
+        const auto old=transaction->effective_member_by_index(0);
+        const auto other=TypeBuilderFactoryCore::get_primitive_type(Kind::UInt64,limits);
+        rejects<std::invalid_argument>([&]{
+            transaction->insert_aggregate_member(0,StructMember{7,"duplicate",0},other);
+        });
+        check(old && old->valid() && transaction->build().get_member_count()==1);
+        transaction->insert_aggregate_member(0,StructMember{8,"first",0},other);
+        check(!old->valid() && transaction->effective_member_by_index(1)->id()==7);
+    }
     TypeBuilderCore derived(limits);
     TypeBuilderCore base_alias(limits);
     auto direct=base_alias.import_type(s.build().model_type());

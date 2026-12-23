@@ -465,7 +465,7 @@ Status DynamicType::equal_to(const DynamicType* other,bool& out,std::size_t step
 
 std::string DynamicTypeBuilder::get_name() const {
         const auto kind=get_kind();
-        if (descriptor_collection(kind)) return TypeDescriptorProperties::from(core_->build().get_descriptor()).name;
+        if (descriptor_collection(kind)) return TypeDescriptorProperties::from(read_view().get_descriptor()).name;
         const auto fixed=predefined_descriptor_name(kind);return fixed.empty()?core_->get_name():std::string(fixed);
     }
 
@@ -479,7 +479,7 @@ Status DynamicTypeBuilder::get_descriptor(TypeDescriptorProperties& out,Descript
             const bool incomplete=(enumeration && enumeration->literals.empty()) ||
                 (union_type && union_type->branches.empty());
             auto next=incomplete?TypeDescriptorProperties::from_spec(*spec,[&](NodeId node){return core_->descriptor_link(node);})
-                :TypeDescriptorProperties::from(core_->build().get_descriptor());
+                :TypeDescriptorProperties::from(read_view().get_descriptor());
             auto flags=projected_options(*spec);out=std::move(next);options=flags;return Status::Ok;});
     }
 
@@ -506,10 +506,12 @@ Status DynamicTypeBuilder::get_annotation(AnnotationStringDescriptor& out,std::s
     }
 
 Status DynamicTypeBuilder::apply_annotation(const AnnotationStringDescriptor& annotation) noexcept {
+        cached_view_.reset();
         return boundary([&]{return apply_descriptor_annotation(*core_,AnnotationSiteKind::Type,0,annotation,limits_);});
     }
 
 Status DynamicTypeBuilder::apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& annotation) noexcept {
+        cached_view_.reset();
         return boundary([&]{Status status=Status::BadParameter;
             core_->with_member_annotation_target(id,limits_.validation_steps,[&](TypeBuilderCore& target,AnnotationSiteKind site,std::size_t index){
                 status=apply_descriptor_annotation(target,site,index,annotation,limits_);return status==Status::Ok;
@@ -517,6 +519,7 @@ Status DynamicTypeBuilder::apply_annotation_to_member(std::uint32_t id,const Ann
     }
 
 Status DynamicTypeBuilder::apply_annotation_to_enumerated_member(std::size_t index,const AnnotationStringDescriptor& annotation) noexcept {
+        cached_view_.reset();
         return boundary([&]{const auto kind=core_->member_edit_kind(limits_.validation_steps);
             if (kind!=Kind::Enum && kind!=Kind::Bitmask) return Status::Precondition;
             if (index>=core_->member_edit_count()) return Status::BadParameter;
@@ -539,7 +542,7 @@ Status DynamicTypeBuilder::get_all_members(MembersById& out) const noexcept {
                 });
                 out.swap(next);return Status::Ok;
             }
-            const auto view=core_->build();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
+            const auto view=read_view();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
                 const auto id=member.get_id();
                 if (!id && member.site().kind==AnnotationSiteKind::AnnotationParameter) return Status::Unsupported;
                 if (id) next.emplace(*id,MemberRef(new DynamicTypeMember(owner,member.get_name())));
@@ -556,14 +559,14 @@ Status DynamicTypeBuilder::get_all_members_by_name(MembersByName& out) const noe
                 });
                 out.swap(next);return Status::Ok;
             }
-            const auto view=core_->build();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
+            const auto view=read_view();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
                 if (member.site().kind==AnnotationSiteKind::Bitfield) continue;
                 const auto name=member.get_name();next.emplace(name,MemberRef(new DynamicTypeMember(owner,name)));
             }out.swap(next);return Status::Ok;});
     }
 
 Status DynamicTypeBuilder::compare_properties(const DynamicType& other,DescriptorComparisonResult& out) const noexcept {
-        return boundary([&]{const auto view=core_->build();out=DescriptorComparison(limits_.validation_steps).types(view.model_type(),other.model_type());return Status::Ok;});
+        return boundary([&]{const auto view=read_view();out=DescriptorComparison(limits_.validation_steps).types(view.model_type(),other.model_type());return Status::Ok;});
     }
 
 Status DynamicTypeBuilder::equal_to(const DynamicType* other,bool& out,std::size_t steps) const noexcept {
@@ -575,7 +578,7 @@ Status DynamicTypeBuilder::equal_to(const DynamicType* other,bool& out,std::size
             // either its kind or its member properties differ. Do not attempt
             // to publish the incomplete root merely to answer equals.
             if (empty_transitional_members()) {out=false;return Status::Ok;}
-            const auto view=core_->build();return publish_equality(DescriptorComparison(budget).type_equality(view.model_type(),other->model_type()),out);});
+            const auto view=read_view();return publish_equality(DescriptorComparison(budget).type_equality(view.model_type(),other->model_type()),out);});
     }
 
 Status DynamicTypeBuilder::equal_builder(const DynamicTypeBuilder* other,bool& out,std::size_t steps) const noexcept {
@@ -592,7 +595,7 @@ Status DynamicTypeBuilder::equal_builder(const DynamicTypeBuilder* other,bool& o
                 if (get_name()!=other->get_name()) {out=false;return Status::Ok;}
                 return Status::Unsupported;
             }
-            const auto a=core_->build(),b=other->core_->build();
+            const auto a=read_view(),b=other->read_view();
             return publish_equality(DescriptorComparison(budget).type_equality(a.model_type(),b.model_type()),out);});
     }
 
@@ -607,6 +610,7 @@ std::size_t DynamicTypeBuilder::get_member_count() const {
     }
 
 Status DynamicTypeBuilder::add_member(const MemberDescriptorProperties& member,MemberConstructionOptions flags) noexcept {
+        cached_view_.reset();
         return boundary([&]{const auto kind=core_->member_edit_kind(limits_.validation_steps);
             // XTypes 1.3 §7.5.2.9.4 / Table 55: resolve aliases before
             // checking whether the underlying kind permits member addition.
@@ -616,22 +620,26 @@ Status DynamicTypeBuilder::add_member(const MemberDescriptorProperties& member,M
     }
 
 Status DynamicTypeBuilder::add_enum_literal(const EnumLiteral& literal,std::size_t index) noexcept {
+        cached_view_.reset();
         return boundary([&]{if (!descriptor_identifier(literal.name,false)) return Status::BadParameter;
             core_->insert_enumerated_member(index,literal);return Status::Ok;});
     }
 
 Status DynamicTypeBuilder::add_bit_flag(const BitFlag& flag,std::size_t index) noexcept {
+        cached_view_.reset();
         return boundary([&]{if (!descriptor_identifier(flag.name,false)) return Status::BadParameter;
             core_->insert_enumerated_member(index,flag);return Status::Ok;});
     }
 
 Status DynamicTypeBuilder::apply_custom_annotation(const AnnotationStringDescriptor& annotation) noexcept {
+        cached_view_.reset();
         return boundary([&]{if (annotation.type() && find_builtin_annotation(annotation.type()->name())) return Status::Unsupported;
             auto resolved=annotation.resolve_with_schema(limits_.validation_steps);
             core_->apply_annotation(resolved.first,resolved.second);return Status::Ok;});
     }
 
 Status DynamicTypeBuilder::apply_custom_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& annotation) noexcept {
+        cached_view_.reset();
         return boundary([&]{if (annotation.type() && find_builtin_annotation(annotation.type()->name())) return Status::Unsupported;
             return core_->with_member_annotation_target(id,limits_.validation_steps,[&](TypeBuilderCore& target,AnnotationSiteKind site,std::size_t index){
                 auto resolved=annotation.resolve_with_schema(limits_.validation_steps);
@@ -901,7 +909,7 @@ DescriptorConstructionOptions projected_options(const TypeView& view) {
 MemberView DynamicTypeMember::current() const {
     if (frozen_) return *frozen_;
     const auto owner=builder_.lock();if (!owner) throw std::logic_error("expired builder member");
-    const auto view=owner->core_->build();const auto member=view.get_member_by_name(name_,owner->limits_.validation_steps);
+    const auto view=owner->read_view();const auto member=view.get_member_by_name(name_,owner->limits_.validation_steps);
     if (!member) throw std::logic_error("missing builder member");
     return *member;
 }

@@ -332,6 +332,13 @@ private:
             const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
             MemberRef next(new DynamicTypeMember(owner,member->name()));out=std::move(next);return Status::Ok;});
     }
+    // Like the owned draft, this cache is confined to the builder thread.
+    // No writable core escapes. All mutation entry points invalidate first.
+    TypeView read_view() const {
+        if(!cached_view_)cached_view_.emplace(core_->build());
+        return *cached_view_;
+    }
+    mutable std::optional<TypeView> cached_view_;
     std::unique_ptr<TypeBuilderCore> core_;
     ArenaLimits limits_;
 };
