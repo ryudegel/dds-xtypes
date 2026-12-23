@@ -44,6 +44,25 @@ public:
         }catch(...){return Status::Error;}
     }
 
+    Status find_minimal_for_complete(const TypeIdentifier& complete,OperationBudget& budget,
+                                     TypeIdentifier& out) const noexcept {
+        const auto* root=std::get_if<type_object_preview::CompleteHash>(&complete.value);
+        if(!root)return Status::Unsupported;
+        const auto st=budget.charge(1,1,0);
+        if(st!=Status::Ok)return st;
+        try{
+            type_object_preview::MinimalHash paired;
+            {
+                const std::lock_guard<std::mutex> lock(mutex_);
+                const auto it=mappings_.find(root->bytes);
+                if(it==mappings_.end())return Status::NotFound;
+                paired=it->second;
+            }
+            out=TypeIdentifier{paired};
+            return Status::Ok;
+        }catch(...){return Status::Error;}
+    }
+
     // Component records use the group identifier. Never erase a member by index.
     Status erase(const TypeIdentifier& id,OperationBudget& budget) noexcept {
         auto key=ordinary_key(id);
@@ -55,6 +74,17 @@ public:
             const std::lock_guard<std::mutex> lock(mutex_);
             const auto found=records_.find(*key);
             if(found==records_.end())return Status::NotFound;
+            const auto& hash=std::get<1>(*key);
+            if(std::get<0>(*key)==Domain::Complete)mappings_.erase(hash);
+            if(std::get<0>(*key)==Domain::Minimal){
+                // Many Complete names can project to the same Minimal object.
+                const auto scan=budget.charge(mappings_.size(),0,0);
+                if(scan!=Status::Ok)return scan;
+                for(auto it=mappings_.begin();it!=mappings_.end();){
+                    if(it->second.bytes==hash)it=mappings_.erase(it);
+                    else ++it;
+                }
+            }
             body_bytes_-=found->second.size();
             records_.erase(found);
             return Status::Ok;
@@ -126,6 +156,9 @@ public:
     }
 
 private:
+    friend class type_object_preview::OrdinarySnapshotVerifier;
+    using Mappings=std::map<type_object_preview::EquivalenceHash,type_object_preview::MinimalHash>;
+    Mappings mappings_;
     enum class Domain {Complete,Minimal,CompleteScc,MinimalScc};
     enum class QueryDomain {Ordinary,Components,Mixed};
     using Key=std::tuple<Domain,type_object_preview::EquivalenceHash,std::int32_t>;
@@ -164,7 +197,8 @@ private:
          catch(...){return Status::Error;}
     }
     template<class Range,class Entry>
-    Status insert_batch(const Range& records,OperationBudget& budget,Entry entry,const LookupDeadline* deadline=nullptr) noexcept {
+    Status insert_batch(const Range& records,OperationBudget& budget,Entry entry,
+                        const LookupDeadline* deadline=nullptr,Mappings* verified=nullptr) noexcept {
         try{
             const std::lock_guard<std::mutex> lock(mutex_);
             auto capacity=max_records_-records_.size();
@@ -193,11 +227,22 @@ private:
                 --capacity;
                 bytes-=object.body_.size();
             }
+            if(verified){
+                for(const auto& pair:*verified){
+                    const auto prior=mappings_.find(pair.first);
+                    if(prior!=mappings_.end() && prior->second.bytes!=pair.second.bytes)
+                        return Status::InvalidArgument;
+                    const Key c{Domain::Complete,pair.first,0},m{Domain::Minimal,pair.second.bytes,0};
+                    if((!records_.count(c) && !staged.count(c)) ||
+                       (!records_.count(m) && !staged.count(m)))return Status::InsufficientInformation;
+                }
+            }
             if(deadline){
                 const auto st=check_deadline(*deadline);
                 if(st!=Status::Ok)return st;
             }
             records_.merge(staged);
+            if(verified)mappings_.merge(*verified);
             body_bytes_=max_bytes_-bytes;
             return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}

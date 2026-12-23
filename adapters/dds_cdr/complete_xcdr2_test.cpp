@@ -727,6 +727,9 @@ int main() {
             check(service.usage(usage)==Status::Ok && usage.records==0 &&
                   usage.assemblies==1 && usage.retained_bytes>0);
             const auto reserved=usage.retained_bytes;
+            w::TypeIdentifier paired_result{min_aid};
+            check(target->find_minimal_for_complete(all.front(),work,paired_result)==Status::NotFound &&
+                  std::get<w::MinimalHash>(paired_result.value).bytes==min_aid.bytes);
             TypeObjectReply part;
             check(store.get_types(first.query,work,part)==Status::Ok);
             check(service.stage_reply(ticket,other,first,part,work)==Status::Precondition);
@@ -745,6 +748,10 @@ int main() {
             check(service.verify_and_publish(ticket,peer,announcement,mapping,4096,4096,work,verified)
                   ==Status::Ok && verified);
             check(target->get_types({all},work,part)==Status::Ok && part.objects.size()==4);
+            check(target->find_minimal_for_complete(all.front(),work,paired_result)==Status::Ok &&
+                  std::get<w::MinimalHash>(paired_result.value).bytes==min_id.bytes);
+            check(target->find_minimal_for_complete(all[2],work,paired_result)==Status::Ok &&
+                  std::get<w::MinimalHash>(paired_result.value).bytes==min_aid.bytes);
             check(service.cancel(ticket)==Status::Precondition);
             check(service.begin_assembly(peer,all,first,work,ticket)==Status::Ok);
             check(service.cancel_peer(peer,work)==Status::Ok && service.cancel(ticket)==Status::Precondition);
@@ -766,6 +773,9 @@ int main() {
             check(target->erase(all.front(),work)==Status::Ok);
             check(target->erase(all.front(),work)==Status::NotFound);
             check(service.usage(usage)==Status::Ok && usage.records==3 && usage.retained_bytes<before_erase);
+            check(target->find_minimal_for_complete(all.front(),work,paired_result)==Status::NotFound);
+            check(target->erase(all[3],work)==Status::Ok &&
+                  target->find_minimal_for_complete(all[2],work,paired_result)==Status::NotFound);
         }
         {
             const w::CompleteAliasType outer{{"M::Outer"},{paired_id}};

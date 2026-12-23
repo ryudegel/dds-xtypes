@@ -474,7 +474,17 @@ static detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupSt
             sealed.reserve(reply.objects.size());
             for(auto& item:reply.objects)
                 sealed.push_back(detail::VerifiedLookupObject(std::move(item.id),std::move(item.body)));
-            st=destination->insert_before(sealed,deadline,budget);if(st!=Status::Ok)return st;
+            // Only verified root and dependency pairs can populate the reverse
+            // lookup. Neither reply hints nor annotation-only objects qualify.
+            detail::TypeLookupStore::Mappings pairs;
+            const auto pair_count=candidates.objects.size()+1;
+            if(pair_count>pairs.max_size())return Status::LimitExceeded;
+            st=budget.charge(pair_count,pair_count,pair_count*sizeof(detail::TypeLookupStore::Mappings::value_type));
+            if(st!=Status::Ok)return st;
+            pairs.emplace(complete->bytes,*minimal);
+            for(const auto& mapping:candidates.objects)pairs.emplace(mapping.first,mapping.second);
+            st=destination->insert_batch(sealed,budget,[](const auto& record){return &record;},&deadline,&pairs);
+            if(st!=Status::Ok)return st;
         }
         out=std::move(next);
         return Status::Ok;
