@@ -1,8 +1,7 @@
 #include <dds/xtypes/detail/TypeBuilderCore.hpp>
-#include <cstdlib>
+#include "allocation_failure_fixture.hpp"
 using namespace dds::xtypes::detail;
 namespace {
-void check(bool ok) { if (!ok) std::abort(); }
 template<class E,class F> void rejects(F f) { try { f(); } catch (const E&) { return; } check(false); }
 }
 int main() {
@@ -70,6 +69,29 @@ int main() {
         check(old && old->valid() && transaction->build().get_member_count()==1);
         transaction->insert_aggregate_member(0,StructMember{8,"first",0},other);
         check(!old->valid() && transaction->effective_member_by_index(1)->id()==7);
+    }
+    {
+        const auto snapshot=s.build().model_type();
+        const auto other=TypeBuilderFactoryCore::get_primitive_type(Kind::UInt64,limits);
+        sweep([&](std::size_t allocation){
+            auto draft=TypeBuilderFactoryCore::create_type_copy(snapshot,limits);
+            draft->set_member_default(0,AnnotationValue{std::int64_t{9}});
+            const auto old=draft->effective_member_by_index(0);
+            const auto insert=[&]{
+                draft->insert_aggregate_member(0,StructMember{8,"first",0},other,
+                                               AnnotationValue{std::uint64_t{11}});
+            };
+            const bool failed=fail_at(allocation,insert);
+            if(failed){
+                check(old && old->valid() && draft->build().get_member_count()==1);
+                check(std::get<std::int64_t>(*old->explicit_default())==9);
+                insert();
+            }
+            check(old && !old->valid() && draft->build().get_member_count()==2);
+            check(std::get<std::uint64_t>(*draft->effective_member_by_index(0)->explicit_default())==11);
+            check(std::get<std::int64_t>(*draft->effective_member_by_index(1)->explicit_default())==9);
+            return failed;
+        });
     }
     TypeBuilderCore derived(limits);
     TypeBuilderCore base_alias(limits);
