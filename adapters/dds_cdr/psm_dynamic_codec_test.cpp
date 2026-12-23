@@ -1,4 +1,5 @@
-#include "PsmDynamicCodec.hpp"
+#include "ModernDynamicCodec.hpp"
+#include "TraditionalDynamicCodec.hpp"
 #include <dds/core/xtypes/PrimitiveTypes.hpp>
 #include <dds/core/xtypes/CollectionTypes.hpp>
 #include <dds/core/xtypes/StructType.hpp>

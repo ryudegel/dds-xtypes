@@ -1,0 +1,36 @@
+#pragma once
+#include "DynamicTypeSupport.hpp"
+#include <dds/xtypes/traditional/DynamicData.hpp>
+
+namespace dds::xtypes::traditional::preview_detail {
+struct DataCodecAccess {
+    static native::Status bind_execution(std::string_view name,const DynamicDataRef& data,
+            const native::DynamicSupportOptions& options,native::OperationBudget& budget,
+            std::shared_ptr<const native::DynamicTypeSupport>& out,native::OwnedSample& sample) noexcept {
+        return data?native::DynamicTypeSupport::bind(name,data->ref_,options,budget,out,sample)
+                   :native::Status::InvalidArgument;
+    }
+    static native::Status bind(const DynamicDataRef& data,const native::DynamicSupportOptions& options,
+                               native::OperationBudget& budget,native::DynamicTypeSupport& out) noexcept {
+        return data?native::DynamicTypeSupport::bind(data->ref_,options,budget,out):native::Status::InvalidArgument;
+    }
+    static native::Status serialize(const native::DynamicTypeSupport& support,const DynamicDataRef& data,
+                                    native::OperationBudget& budget,std::vector<std::uint8_t>& out) noexcept {
+        return data?support.serialize(data->ref_,budget,out):native::Status::InvalidArgument;
+    }
+    static native::Status deserialize(const native::DynamicTypeSupport& support,native::ByteView bytes,
+                                      const native::BarePrimitiveProfile& rx,const DynamicDataRef& data,
+                                      native::OperationBudget& budget) noexcept {
+        return data?support.deserialize_bare_exact(bytes,rx,data->ref_,budget):native::Status::InvalidArgument;
+    }
+    // 명시적 framed 경로. 기존 serialize/deserialize는 bare 의미를 유지한다.
+    static native::Status serialize_framed(const native::DynamicTypeSupport& support,const DynamicDataRef& data,
+                                           native::OperationBudget& budget,std::vector<std::uint8_t>& out) noexcept {
+        return data?support.serialize_framed(data->ref_,budget,out):native::Status::InvalidArgument;
+    }
+    static native::Status deserialize_framed_exact(const native::DynamicTypeSupport& support,native::ByteView bytes,
+                                                   const DynamicDataRef& data,native::OperationBudget& budget) noexcept {
+        return data?support.deserialize_framed_exact(bytes,data->ref_,budget):native::Status::InvalidArgument;
+    }
+};
+}

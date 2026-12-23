@@ -44,7 +44,11 @@ int main(){
     by_id.value<std::int32_t>(0,7);
     check(by_name.value<std::int32_t>(0)==1 && record.value<std::vector<std::int32_t>>(0)==input);
     DynamicData wrong_parent(type);
-    auto loan=record.loan_value(0);
+    auto read_only=record.loan_readonly_value("numbers");
+    check(read_only.value<std::int32_t>(0)==1);
+    record.return_loaned_value(read_only);
+    check(read_only.is_nil());
+    auto loan=record.loan_value("numbers");
     bool wrong_owner=false;
     try {wrong_parent.return_loaned_value(loan);}
     catch(const dds::xtypes::detail::binding_candidate::modern::PreconditionNotMetError&) {wrong_owner=true;}

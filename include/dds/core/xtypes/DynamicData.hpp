@@ -99,6 +99,12 @@ public:
         DynamicData next;next.options_=options_;Budget budget(options_.work);
         require(ref_.clone(budget,next.ref_));return next;
     }
+    DynamicData loan_value(const std::string& name) const {
+        return named_loan(name,dds::xtypes::detail::LoanMode::ReadWrite);
+    }
+    DynamicData loan_readonly_value(const std::string& name) const {
+        return named_loan(name,dds::xtypes::detail::LoanMode::ReadOnly);
+    }
     DynamicData loan_value(std::uint32_t id) const {
         DynamicData next;next.options_=options_;Budget budget(options_.work);
         require(ref_.loan(id,dds::xtypes::detail::LoanMode::ReadWrite,next.ref_,budget),Operation::MemberLookup);return next;
@@ -113,6 +119,14 @@ public:
     std::size_t item_count() const {Budget budget(options_.work);std::size_t n=0;require(ref_.item_count(n,budget));return n;}
 private:
     friend struct preview_detail::DataCodecAccess;
+    DynamicData named_loan(const std::string& name,dds::xtypes::detail::LoanMode mode) const {
+        Budget budget(options_.work);
+        std::uint32_t id=0;
+        require(ref_.member_by_name(name,id,budget),Operation::MemberLookup);
+        DynamicData next;next.options_=options_;
+        require(ref_.loan(id,mode,next.ref_,budget),Operation::MemberLookup);
+        return next;
+    }
     MemberType project_member(std::uint32_t id,Budget& budget) const {
         std::optional<dds::xtypes::detail::MemberView> view;
         const auto st=ref_.describe(id,view,budget);
