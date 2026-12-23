@@ -253,9 +253,24 @@ public:
         return &factory;
     }
     static ReturnCode_t delete_instance() noexcept {return RETCODE_OK;}
+    // Checked preview operations preserve the caller's handle on failure.
+    static ReturnCode_t create_data_into(const DynamicTypeRef& type,DynamicDataRef& out,
+                                         native::DataBindingOptions options={}) noexcept {
+        return DynamicData::create(type,out,options);
+    }
+    static ReturnCode_t clone_data(const DynamicDataRef& source,DynamicDataRef& out) noexcept {
+        if(!source)return RETCODE_BAD_PARAMETER;
+        try {
+            auto next=source->clone();
+            out.swap(next);
+            return RETCODE_OK;
+        } catch(const preview_detail::StatusError& e){return e.code;}
+          catch(const std::bad_alloc&){return RETCODE_OUT_OF_RESOURCES;}
+          catch(...){return RETCODE_ERROR;}
+    }
     static DynamicDataRef create_data(const DynamicTypeRef& type,native::DataBindingOptions options={}) noexcept {
         DynamicDataRef out;
-        (void)DynamicData::create(type,out,options);
+        (void)create_data_into(type,out,options);
         return out;
     }
     static ReturnCode_t delete_data(DynamicDataRef& data) noexcept {

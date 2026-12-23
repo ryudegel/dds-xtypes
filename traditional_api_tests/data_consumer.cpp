@@ -9,6 +9,13 @@ int main(){
     check(data->set_int32_value(MEMBER_ID_INVALID,17)==RETCODE_OK);
     {
         const auto retained=data;
+        const auto factory=DynamicDataFactory::get_instance();
+        DynamicDataRef duplicate;
+        check(factory->clone_data(data,duplicate)==RETCODE_OK && duplicate!=data && duplicate->equals(data));
+        check(duplicate->set_int32_value(MEMBER_ID_INVALID,18)==RETCODE_OK && !duplicate->equals(data));
+        check(factory->clone_data({},data)==RETCODE_BAD_PARAMETER && data==retained);
+        check(factory->create_data_into({},data)==RETCODE_BAD_PARAMETER && data==retained);
+        check(factory->delete_data(duplicate)==RETCODE_OK && !duplicate);
         dds::xtypes::detail::DataBindingOptions limited;
         limited.work={0,0,0,0};
         check(DynamicData::create(f->get_primitive_type(TK_INT32),data,limited)==RETCODE_OUT_OF_RESOURCES);
