@@ -1,4 +1,5 @@
 #pragma once
+#include "NameValidation.hpp"
 #include "AnnotationLiteral.hpp"
 #include "AnnotationAttachments.hpp"
 #include "TypeRef.hpp"
@@ -37,11 +38,11 @@ public:
     const Values& values() const & noexcept {return values_;}
     const Values& values() const && = delete;
     void set_value(std::string_view name,std::string_view literal) {
-        if (name.size()>256 || literal.size()>256) throw std::length_error("annotation descriptor string bound");
+        if (name.size()>max_name_bytes || literal.size()>max_annotation_literal_bytes) throw std::length_error("annotation descriptor string bound");
         if (!valid_utf8_no_nul(name) || !valid_utf8_no_nul(literal)) throw std::invalid_argument("annotation descriptor UTF-8");
         const auto found=values_.find(name);
         if (found==values_.end()) {
-            if (values_.size()>=1024) throw std::length_error("annotation descriptor entry budget");
+            if (values_.size()>=max_annotation_descriptor_entries) throw std::length_error("annotation descriptor entry budget");
             values_.emplace(std::string(name),std::string(literal));
         } else {std::string next(literal);found->second.swap(next);}
     }

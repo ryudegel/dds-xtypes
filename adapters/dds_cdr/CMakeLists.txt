@@ -1,5 +1,13 @@
+# Use the same source root for object files, public includes and installed
+# headers even when the parent project already owns the Core target.
 if(NOT TARGET dds_cdr)
   add_subdirectory("${XTYPES_DDS_CDR_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/core" EXCLUDE_FROM_ALL)
+endif()
+get_target_property(xtypes_core_kind dds_cdr TYPE)
+get_target_property(xtypes_core_root dds_cdr SOURCE_DIR)
+get_filename_component(xtypes_core_root "${xtypes_core_root}" REALPATH)
+if(NOT xtypes_core_kind STREQUAL "OBJECT_LIBRARY" OR NOT xtypes_core_root STREQUAL XTYPES_DDS_CDR_SOURCE_DIR)
+  message(FATAL_ERROR "dds_cdr objects and headers must come from the same pinned Core source directory")
 endif()
 add_library(xtypes_type_object_xcdr2 INTERFACE)
 add_library(dds::xtypes_type_object_xcdr2 ALIAS xtypes_type_object_xcdr2)

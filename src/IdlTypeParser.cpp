@@ -1,3 +1,4 @@
+#include <dds/xtypes/detail/NameValidation.hpp>
 #include <dds/xtypes/detail/IdlTypeParser.hpp>
 #include <dds/xtypes/detail/IdlLexer.hpp>
 #include <dds/xtypes/detail/EnumeratedResolver.hpp>
@@ -751,7 +752,7 @@ class IdlTypeParser::Session {
                     supported=true;
                 }
             }
-            if(!supported || literal.size()>256 || parameter.name.size()>256 || application.lexical.size()>=1024){
+            if(!supported || literal.size()>max_annotation_literal_bytes || parameter.name.size()>max_name_bytes || application.lexical.size()>=max_annotation_descriptor_entries){
                 application.lexical_complete=false;application.lexical.clear();return value;
             }
             idl_check(budget_.charge(literal.size()+parameter.name.size(),1,

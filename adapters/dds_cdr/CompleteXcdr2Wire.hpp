@@ -1,5 +1,6 @@
 #pragma once
 
+#include <dds/xtypes/detail/NameValidation.hpp>
 #include "MinimalXcdr2Wire.hpp"
 #include <dds/xtypes/detail/CompleteAggregateValidation.hpp>
 #include <dds/xtypes/detail/TypeIdentityEvidence.hpp>
@@ -439,11 +440,11 @@ private:
     static constexpr std::size_t unbounded_text=(std::numeric_limits<std::uint32_t>::max)()-1u;
     static void name(Wire& writer,const std::string& value) {
         require(detail::valid_complete_name(value));
-        Wire::require_room(cdr::ValueCodec::write_string(writer.buffer_,value,256));
+        Wire::require_room(cdr::ValueCodec::write_string(writer.buffer_,value,detail::max_name_bytes));
     }
     static std::string read_name(Wire& reader) {
         std::string value;
-        require(cdr::ValueCodec::read_string(reader.buffer_,value,256) && detail::valid_complete_name(value));
+        require(cdr::ValueCodec::read_string(reader.buffer_,value,detail::max_name_bytes) && detail::valid_complete_name(value));
         return value;
     }
     static BuiltinNumericValue read_value(Wire& r,std::size_t& steps) {
@@ -662,7 +663,7 @@ private:
                 for (auto dimension:v.dimensions) {require(dimension>0);w.scalar(dimension);}
                 builtin(w,v.detail.ann_builtin,steps);custom_annotations(w,v.ann_custom,steps);
                 if (v.detail.type_name.empty())
-                    Wire::require_room(cdr::ValueCodec::write_string(w.buffer_,v.detail.type_name,256));
+                    Wire::require_room(cdr::ValueCodec::write_string(w.buffer_,v.detail.type_name,detail::max_name_bytes));
                 else name(w,v.detail.type_name);
             });
             collection_element(w,v.element_flags,v.element,v.has_element_annotations,v.element_ann_custom,v.element_ann_builtin,steps);
@@ -829,7 +830,7 @@ private:
                     r.read_frame([&] {
                         v.dimensions=r.read_bounds(true,true,steps);
                         v.detail.ann_builtin=read_builtin_type(r,steps);v.ann_custom=read_custom_annotations(r,steps);
-                        require(cdr::ValueCodec::read_string(r.buffer_,v.detail.type_name,256) &&
+                        require(cdr::ValueCodec::read_string(r.buffer_,v.detail.type_name,detail::max_name_bytes) &&
                             (v.detail.type_name.empty() || detail::valid_complete_name(v.detail.type_name)));
                     });
                     read_collection_element(r,v.element_flags,v.element,v.element_ann_builtin,v.element_ann_custom,steps);

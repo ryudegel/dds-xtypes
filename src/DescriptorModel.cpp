@@ -1,3 +1,4 @@
+#include <dds/xtypes/detail/NameValidation.hpp>
 #include <dds/xtypes/detail/DescriptorConstruction.hpp>
 #include <dds/xtypes/detail/DescriptorComparison.hpp>
 #include <dds/xtypes/detail/BuiltinApplication.hpp>
@@ -22,7 +23,7 @@ std::optional<std::string> implicit_collection_descriptor_name(Kind kind,
         const DescriptorTypeLink& key,std::size_t steps) {
     std::string name;
     const auto append=[&](std::string_view part) {
-        if (part.size()>256-name.size()) return false;
+        if (part.size()>max_name_bytes-name.size()) return false;
         if (part.size()>steps) throw std::length_error("collection name budget");
         steps-=part.size();name.append(part);return true;
     };
@@ -52,7 +53,7 @@ std::optional<std::string> implicit_collection_descriptor_name(Kind kind,
         if (const auto* m=std::get_if<MapSpec>(&spec))
             return header(k,&m->bound,1) && self(self,{link.type.related(m->key),{}}) && self(self,{link.type.related(m->element),{}});
         const auto named=binding_name(spec);
-        if (named.size()>256 || !descriptor_identifier(named,true) || !append("N_") ||
+        if (named.size()>max_name_bytes || !descriptor_identifier(named,true) || !append("N_") ||
                 !number(static_cast<std::uint8_t>(k)) || !number(named.size())) return false;
         constexpr char hex[]="0123456789ABCDEF";
         for (unsigned char c:named) {
@@ -652,7 +653,7 @@ bool DescriptorComparison::builtin_maps(const BuiltinOccurrences& a,const Builti
             if (l.lexical->size()>1024) unavailable_=true;
             auto other=r.lexical->begin();for (const auto& e:*l.lexical) {
                 if (!sequence(e.first,other->first) || !sequence(e.second,other->second)) return false;
-                if (e.first.size()>256 || e.second.size()>256) unavailable_=true;
+                if (e.first.size()>max_name_bytes || e.second.size()>max_annotation_literal_bytes) unavailable_=true;
                 ++other;
             }
         }
@@ -706,7 +707,7 @@ bool DescriptorComparison::contextual_site_projection(const TypeRef& owner,Annot
                 if (!o.lexical || o.lexical->size()!=(o.name=="range"?2u:1u)) return false;
                 const auto parse=[&](const char* key)->AnnotationValue {
                     const auto it=o.lexical->find(key);
-                    if (it==o.lexical->end() || it->second.size()>256) throw std::invalid_argument("contextual lexical projection");
+                    if (it==o.lexical->end() || it->second.size()>max_annotation_literal_bytes) throw std::invalid_argument("contextual lexical projection");
                     auto value=AnnotationLiteral::parse(*owner.arena(),target,it->second,remaining_);
                     std::size_t bytes=1024;
                     AnnotationDeclaration::validate_constant(*owner.arena(),target,value,bytes,remaining_);
@@ -788,7 +789,7 @@ bool DescriptorComparison::usage_projection(const TypeRef& owner) {
                 } else if (o.name=="data_representation") {
                     if (representation_seen || !actual.representations.declared || !o.lexical || o.lexical->size()!=1) return false;
                     const auto found=o.lexical->find("allowed_kinds");
-                    if (found==o.lexical->end() || found->second.size()>256) return false;
+                    if (found==o.lexical->end() || found->second.size()>max_annotation_literal_bytes) return false;
                     debit(found->first.size());
                     const auto mask=AnnotationLiteral::parse_representation_mask(found->second,remaining_);
                     if (std::get<std::uint64_t>(mask)!=*actual.representations.declared) return false;
@@ -853,7 +854,7 @@ bool DescriptorComparison::member_sidecars(const MemberView& member,bool context
 bool DescriptorComparison::enumerated_integer(const BuiltinOccurrence& occurrence,std::int64_t expected,bool signed_value) {
         if (!occurrence.lexical || occurrence.lexical->size()!=1) return false;
         const auto it=occurrence.lexical->find("value");
-        if (it==occurrence.lexical->end() || it->second.size()>256) return false;
+        if (it==occurrence.lexical->end() || it->second.size()>max_annotation_literal_bytes) return false;
         try {
             const auto v=AnnotationLiteral::parse_integer(it->second,signed_value,remaining_);
             return signed_value?std::get<std::int64_t>(v)==expected:

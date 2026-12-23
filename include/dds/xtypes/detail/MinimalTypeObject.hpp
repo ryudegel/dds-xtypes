@@ -1,4 +1,5 @@
 #pragma once
+#include "NameValidation.hpp"
 #include "TypeObjectDto.hpp"
 #include "OperationBudget.hpp"
 #include "BitsetLayout.hpp"
@@ -50,7 +51,7 @@ private:
     static void require(bool ok) {if (!ok) throw std::invalid_argument("invalid or unsupported Minimal projection input");}
     void debit(std::size_t n) {if (n>steps_) throw std::length_error("Minimal projection work limit");steps_-=n;}
     detail::NameHash name(std::string_view text) {
-        require(!text.empty() && text.size()<=256);debit(text.size());
+        require(!text.empty() && text.size()<=detail::max_name_bytes);debit(text.size());
         for (std::size_t i=0;i<text.size();++i) {
             const auto c=text[i];require((c>='a' && c<='z') || (c>='A' && c<='Z') || c=='_' || (i!=0 && c>='0' && c<='9'));
         }

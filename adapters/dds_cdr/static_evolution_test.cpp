@@ -1,4 +1,4 @@
-#include "StaticTypeSupport.hpp"
+#include <dds/xtypes/wire/StaticTypeSupport.hpp>
 #include <cstdlib>
 
 enum class Mode : std::int32_t { Off=0, On=7 };

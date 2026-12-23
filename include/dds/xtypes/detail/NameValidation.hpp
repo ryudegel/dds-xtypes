@@ -61,6 +61,10 @@ inline bool valid_utf16_no_nul(std::u16string_view s) noexcept {
 // Local complete-name profile: cap UTF-8 octets before wire conversion.
 // IDL identifier grammar and scope resolution belong to the frontend.
 inline constexpr std::size_t max_name_bytes = 256;
+// AnnotationDescriptor lexical bounds are distinct from identifier syntax,
+// parser source limits, and the CDR string length including its terminator.
+inline constexpr std::size_t max_annotation_literal_bytes = 256;
+inline constexpr std::size_t max_annotation_descriptor_entries = 1024;
 inline bool valid_complete_name(std::string_view s) noexcept {
     return !s.empty() && s.size()<=max_name_bytes && valid_utf8_no_nul(s);
 }

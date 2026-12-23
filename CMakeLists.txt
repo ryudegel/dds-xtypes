@@ -285,6 +285,8 @@ include(cmake/TraditionalPreview.cmake)
 # Optional XML frontend; core and public previews remain parser-independent.
 # 선택적 TypeObject 코덱은 고정된 로컬 dds-cdr Core만 사용한다.
 if(XTYPES_DDS_CDR_SOURCE_DIR)
+  get_filename_component(XTYPES_DDS_CDR_SOURCE_DIR "${XTYPES_DDS_CDR_SOURCE_DIR}" REALPATH
+    BASE_DIR "${PROJECT_SOURCE_DIR}")
   add_subdirectory(adapters/dds_cdr)
 endif()
 

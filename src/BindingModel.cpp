@@ -1,3 +1,4 @@
+#include <dds/xtypes/detail/NameValidation.hpp>
 #include <dds/xtypes/detail/BindingCalls.hpp>
 #include <dds/xtypes/detail/DescriptorComparison.hpp>
 #include <dds/xtypes/detail/BuiltinApplication.hpp>
@@ -401,7 +402,7 @@ Status restore_builtin(const BuiltinOccurrenceRef& a,AnnotationStringDescriptor&
     if (!declaration && contextual_target)
         declaration=make_contextual_builtin_declaration(a->name,contextual_target,limits);
     if (!declaration) return Status::Unsupported;
-    for (const auto& e:*a->lexical) if (e.first.size()>256 || e.second.size()>256) return Status::Unsupported;
+    for (const auto& e:*a->lexical) if (e.first.size()>max_name_bytes || e.second.size()>max_annotation_literal_bytes) return Status::Unsupported;
     const auto* entry=find_builtin_annotation(a->name);
     const bool contextual=entry && builtin_contextual_form(entry->form) && bool(contextual_target);
     auto next=AnnotationStringDescriptor::restore(declaration,*a->lexical,annotation_type_ref(*declaration),contextual);
@@ -771,7 +772,7 @@ Status equal_annotation_descriptors(const AnnotationStringDescriptor& a,const An
 Status get_annotation_value(const AnnotationStringDescriptor* d,std::string* out,std::string_view key) noexcept {
     if (!d || !out) return Status::BadParameter;
     return boundary([&]{
-        if (key.size()>256 || !valid_utf8_no_nul(key)) return Status::BadParameter;
+        if (key.size()>max_name_bytes || !valid_utf8_no_nul(key)) return Status::BadParameter;
         const auto it=d->values().find(key);
         if (it==d->values().end()) return Status::NoData;
         std::string next=it->second;out->swap(next);return Status::Ok;

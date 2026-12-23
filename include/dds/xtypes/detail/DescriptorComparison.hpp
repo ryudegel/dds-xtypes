@@ -1,4 +1,5 @@
 #pragma once
+#include "NameValidation.hpp"
 #include "DescriptorProperties.hpp"
 #include "AnnotationStringDescriptor.hpp"
 #include "BuiltinCatalog.hpp"
@@ -103,7 +104,7 @@ private:
         const auto schema=make_builtin_declaration(occurrence.name,{{8,8},128,32,512},{4,1024,128});
         std::vector<AnnotationArgument> args;
         for (const auto& entry:*occurrence.lexical) {
-            if (entry.first.size()>256 || entry.second.size()>256) return {};
+            if (entry.first.size()>max_name_bytes || entry.second.size()>max_annotation_literal_bytes) return {};
             debit(entry.first.size());
             const auto& params=schema->parameters();
             std::size_t param=0;

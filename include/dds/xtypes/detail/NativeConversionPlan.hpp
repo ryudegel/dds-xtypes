@@ -2,6 +2,11 @@
 
 #include "NativeSchema.hpp"
 #include "WireAssignability.hpp"
+#include <array>
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace dds::xtypes::detail {
 

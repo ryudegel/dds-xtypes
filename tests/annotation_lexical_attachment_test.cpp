@@ -6,6 +6,14 @@ namespace {
 template<class E,class F> void rejects(F f) {try {f();} catch (const E&) {return;} check(false);}
 }
 int main() {
+    {
+        AnnotationStringDescriptor descriptor;
+        const std::string name(max_name_bytes,'n'),literal(max_annotation_literal_bytes,'1');
+        descriptor.set_value(name,literal);
+        rejects<std::length_error>([&]{descriptor.set_value(name+"x",literal);});
+        rejects<std::length_error>([&]{descriptor.set_value(name,literal+"2");});
+        check(descriptor.values().size()==1 && descriptor.values().at(name)==literal);
+    }
     const ArenaLimits limits{{32,128},10000};using Site=AnnotationSiteKind;
     auto primitive=TypeBuilderFactoryCore::get_primitive_type(Kind::Int32,limits);
     auto decl=std::make_shared<const AnnotationDeclaration>(primitive.arena(),"Tag",
