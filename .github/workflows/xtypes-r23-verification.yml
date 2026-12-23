@@ -1,0 +1,98 @@
+name: XTypes R2.3 verification
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Reviewed implementation commit (full SHA)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    if: github.repository == 'ryudegel/dds-xtypes' && github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Require reviewed HEAD and B27 implementation decision
+        env:
+          REVIEWED_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$REVIEWED_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          awk -F '\t' '$1=="B27" {total++; if ($4=="IMPLEMENTED") approved++}
+            END {exit !(total==1 && approved==1)}' DEVELOPMENT_BATCH_STATUS.tsv
+
+  build:
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+        archive: ['ON', 'OFF']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      CORE_SHA: f9363e7a68124da5746da2ca1a2cc6383116c353
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          token: ${{ secrets.DDS_CDR_READ_TOKEN || github.token }}
+          persist-credentials: false
+      - name: Verify source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
+      - name: Linux XML dependency
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxml2-dev
+      - name: Windows XML dependency
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install libxml2:x64-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin" >> $env:GITHUB_PATH
+          "CMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" >> $env:GITHUB_ENV
+      - name: Configure C++17 with both PSMs and XML
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
+          -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
+          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=${{ matrix.archive }}
+          -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
+          -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - run: cmake --build build --config Release --parallel 2
+      - run: cmake --install build --config Release --prefix stage
+      - name: Check product header packaging
+        if: matrix.archive == 'ON'
+        shell: bash
+        run: test -f stage/include/dds/xtypes/wire/TypeLookupService.hpp
+      - name: CTest
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit results.xml
+      - name: Retain revision and test evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: xtypes-${{ matrix.os }}-archive-${{ matrix.archive }}-${{ github.sha }}
+          path: |
+            revisions.txt
+            build/results.xml
+            build/Testing/Temporary/LastTest.log
+          retention-days: 14
