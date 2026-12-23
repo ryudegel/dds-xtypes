@@ -4,6 +4,7 @@
 #include <dds/xtypes/detail/Representation.hpp>
 #include <dds/xtypes/detail/EndpointMatch.hpp>
 #include "TypeDiscoveryXcdr2.hpp"
+#include "TypeLookupService.hpp"
 #include "DynamicExecutionTypeSupport.hpp"
 #include "BuiltinExecutionTypeSupport.hpp"
 #include "OrdinaryTypeInformation.hpp"
@@ -638,6 +639,37 @@ int main() {
             limits,4096,4096,lookup_budget,paired_native)==Status::Ok);
         check(paired_native && paired_native->paired_minimal() &&
               paired_native->paired_minimal()->bytes==min_id.bytes);
+        {
+            auto target=std::make_shared<TypeLookupStore>(4,65536,4,77,
+                LookupClock{clock,[](const void* p) noexcept {return static_cast<const Clock*>(p)->now;}});
+            w::TypeLookupService service(target,{2,2,1,2,4,65536,5});
+            OperationBudget work({1000000,10000,64,4000000});
+            const LookupPeer peer{{},3},other{{},4};
+            w::AssemblyTicket ticket{};
+            const w::AssemblyRequest first{1,{{{paired_id},{min_id}}}},last{2,{{{aid},{min_aid}}}};
+            const std::vector<w::TypeIdentifier> all{{paired_id},{min_id},{aid},{min_aid}};
+            check(service.begin_assembly(peer,all,first,work,ticket)==Status::Ok);
+            TypeObjectReply part;
+            check(store.get_types(first.query,work,part)==Status::Ok);
+            check(service.stage_reply(ticket,other,first,part,work)==Status::Precondition);
+            check(service.stage_reply(ticket,peer,first,part,work)==Status::Ok);
+            check(service.stage_reply(ticket,peer,first,part,work)==Status::Precondition);
+            w::AssemblyProgress progress;
+            check(service.progress(ticket,peer,work,progress)==Status::Ok && progress.missing.size()==2);
+            std::optional<w::VerifiedOrdinaryLookupSnapshot> verified;
+            check(service.verify_and_publish(ticket,peer,announcement,mapping,4096,4096,work,verified)
+                  ==Status::InsufficientInformation && !verified);
+            check(target->get_types(first.query,work,part)==Status::NotFound);
+            check(service.expect_reply(ticket,peer,last,work)==Status::Ok);
+            check(store.get_types(last.query,work,part)==Status::Ok);
+            check(service.stage_reply(ticket,peer,last,part,work)==Status::Ok);
+            check(service.verify_and_publish(ticket,peer,announcement,mapping,4096,4096,work,verified)
+                  ==Status::Ok && verified);
+            check(target->get_types({all},work,part)==Status::Ok && part.objects.size()==4);
+            check(service.cancel(ticket)==Status::Precondition);
+            check(service.begin_assembly(peer,all,first,work,ticket)==Status::Ok);
+            check(service.cancel_peer(peer,work)==Status::Ok && service.cancel(ticket)==Status::Precondition);
+        }
         TypeRegistry paired_registry(11,12,2,64);
         RegistrationToken paired_token{},paired_again{};
         std::optional<RegistrationRecord> paired_record;

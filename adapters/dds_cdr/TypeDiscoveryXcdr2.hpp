@@ -343,7 +343,7 @@ struct VerifiedOrdinaryLookupSnapshot {
 
 // Only this verifier can bind freshly decoded roots to their exact catalogs.
 // Callers supplying independently obtained catalogs still go through describe_closure.
-class VerifiedTypeEvidence final {
+class OrdinarySnapshotVerifier final {
 public:
 static detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupStore& store,
         detail::LookupDeadline deadline,const TypeInformationAdvertisement& advertisement,
@@ -351,8 +351,11 @@ static detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupSt
         std::size_t suboperation_steps,detail::OperationBudget& budget,
         std::optional<VerifiedOrdinaryLookupSnapshot>& out,
         const std::vector<CompleteHash>& annotation_candidates={},
-        const std::optional<detail::ArenaLimits>& annotation_limits={}) noexcept {
+        const std::optional<detail::ArenaLimits>& annotation_limits={},
+        const detail::MixedLookupReply* assembled=nullptr,detail::TypeLookupStore* destination=nullptr) noexcept {
     using detail::Status;
+    if((assembled!=nullptr)!=(destination!=nullptr) || (destination && destination!=&store))
+        return Status::InvalidArgument;
     if(!suboperation_bytes || !suboperation_steps ||
        (!annotation_candidates.empty() && !annotation_limits))return Status::InvalidArgument;
     if(!candidates.components.empty())return Status::Unsupported;
@@ -388,7 +391,28 @@ static detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupSt
         }
         for(const auto& id:minimal_ids)query.roots.push_back(TypeIdentifier{MinimalHash{id}});
         detail::TypeObjectReply reply;
-        st=store.get_types_before(query,deadline,budget,reply);if(st!=Status::Ok)return st;
+        if(assembled){
+            st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
+            if(assembled->records.size()!=query.roots.size())return Status::InsufficientInformation;
+            st=budget.charge(count,count,count*sizeof(detail::ObjectRecord));if(st!=Status::Ok)return st;
+            reply.objects.reserve(query.roots.size());
+            for(const auto& wanted:query.roots){
+                const detail::ObjectRecord* match=nullptr;
+                for(const auto& item:assembled->records){
+                    st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                    if(item.id.value.index()!=wanted.value.index())continue;
+                    const bool same=std::holds_alternative<CompleteHash>(wanted.value)?
+                        std::get<CompleteHash>(item.id.value).bytes==std::get<CompleteHash>(wanted.value).bytes:
+                        std::get<MinimalHash>(item.id.value).bytes==std::get<MinimalHash>(wanted.value).bytes;
+                    if(same){if(match)return Status::Malformed;match=&item;}
+                }
+                if(!match)return Status::InsufficientInformation;
+                st=budget.charge(1,1,match->body.size());if(st!=Status::Ok)return st;
+                reply.objects.push_back(*match);
+            }
+        }else{
+            st=store.get_types_before(query,deadline,budget,reply);if(st!=Status::Ok)return st;
+        }
         if(reply.objects.size()!=query.roots.size())return Status::Malformed;
         const auto body=[](const auto& bytes){
             return std::string_view(reinterpret_cast<const char*>(bytes.data()),bytes.size());
@@ -441,7 +465,17 @@ static detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupSt
         if(st!=Status::Ok)return st;
         st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
         // 두 domain을 검증한 조회의 소유 DTO를 재조회 없이 상위 투영에 전달한다.
-        out=VerifiedOrdinaryLookupSnapshot{std::move(*candidate),std::move(c),std::move(cd)};
+        VerifiedOrdinaryLookupSnapshot next{std::move(*candidate),std::move(c),std::move(cd)};
+        static_assert(std::is_nothrow_move_assignable_v<VerifiedOrdinaryLookupSnapshot>);
+        if(destination){
+            std::vector<detail::VerifiedLookupObject> sealed;
+            st=budget.charge(count,count,count*sizeof(detail::VerifiedLookupObject));if(st!=Status::Ok)return st;
+            sealed.reserve(reply.objects.size());
+            for(auto& item:reply.objects)
+                sealed.push_back(detail::VerifiedLookupObject(std::move(item.id),std::move(item.body)));
+            st=destination->insert_before(sealed,deadline,budget);if(st!=Status::Ok)return st;
+        }
+        out=std::move(next);
         return Status::Ok;
     }catch(const std::length_error&){return Status::LimitExceeded;}
     catch(const std::bad_alloc&){return Status::LimitExceeded;}
@@ -457,7 +491,7 @@ inline detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupSt
         detail::OperationBudget& budget,std::optional<VerifiedOrdinaryLookupSnapshot>& out,
         const std::vector<CompleteHash>& annotations={},
         const std::optional<detail::ArenaLimits>& limits={}) noexcept {
-    return VerifiedTypeEvidence::verify_ordinary_lookup_snapshot(store,deadline,advertisement,
+    return OrdinarySnapshotVerifier::verify_ordinary_lookup_snapshot(store,deadline,advertisement,
         candidates,bytes,steps,budget,out,annotations,limits);
 }
 

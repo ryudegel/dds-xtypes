@@ -29,6 +29,14 @@ public:
         return Status::Ok;
     }
 
+    std::uint64_t incarnation() const noexcept {return incarnation_;}
+
+    Status insert_before(const std::vector<VerifiedLookupObject>& verified,LookupDeadline deadline,
+                         OperationBudget& budget) noexcept {
+        if(verified.empty())return Status::InvalidArgument;
+        return insert_batch(verified,budget,[](const auto& record){return &record;},&deadline);
+    }
+
     Status get_types_before(const TypeObjectQuery& query,LookupDeadline deadline,
                             OperationBudget& budget,TypeObjectReply& out) const noexcept {
         TypeObjectReply candidate;
@@ -126,7 +134,7 @@ private:
          catch(...){return Status::Error;}
     }
     template<class Range,class Entry>
-    Status insert_batch(const Range& records,OperationBudget& budget,Entry entry) noexcept {
+    Status insert_batch(const Range& records,OperationBudget& budget,Entry entry,const LookupDeadline* deadline=nullptr) noexcept {
         try{
             const std::lock_guard<std::mutex> lock(mutex_);
             auto capacity=max_records_-records_.size();
@@ -154,6 +162,10 @@ private:
                 staged.emplace(*key,object.body_);
                 --capacity;
                 bytes-=object.body_.size();
+            }
+            if(deadline){
+                const auto st=check_deadline(*deadline);
+                if(st!=Status::Ok)return st;
             }
             records_.merge(staged);
             body_bytes_=max_bytes_-bytes;

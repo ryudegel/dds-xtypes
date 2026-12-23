@@ -100,7 +100,7 @@ public:
 
 private:
     friend class NativeOrdinaryProjection;
-    friend class VerifiedTypeEvidence;
+    friend class OrdinarySnapshotVerifier;
 
     // 증거를 발급한 변경 불가능한 동일 카탈로그와 함께 들어온 경우만 사용한다.
     static detail::Status describe_verified_closure(
