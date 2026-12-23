@@ -1588,6 +1588,9 @@ int main() {
         check(w::OrdinaryTypeInformation::describe_closure_with_annotations(alias_applied_evidence,minimal_evidence,
             alias_annotation_deps,{}, {},limits,4096,10000,annotation_budget,alias_info)==d::Status::Ok);
         check(alias_info && alias_info->annotation_only_dependencies().size()==2);
+        const auto& dependencies=alias_info->annotation_only_dependencies();
+        check(dependencies[0].bytes!=dependencies[1].bytes &&
+              (dependencies[0].bytes==aliased_note_id.bytes || dependencies[1].bytes==aliased_note_id.bytes));
         auto invalid=applied;invalid.ann_custom[0].param_seq->front().paramname_hash={};
         const auto bytes=X::encode_wire_object(invalid);
         const w::CompleteHash id{w::equivalence_hash_bytes(range(bytes))};

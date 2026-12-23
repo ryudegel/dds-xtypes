@@ -1074,14 +1074,34 @@ private:
         // custom annotation의 값/선언은 paired semantic 검증에서 이미 확인했다.
         // 검증된 구조체/union/alias/collection custom 사이트를 별도 추적한다.
         // builtin 및 다른 사이트의 의미는 임의로 지우지 않는다.
+        Status annotation_known(const EquivalenceHash& id,bool& known) {
+            // Check ordering once per projection. Never reorder the evidence itself.
+            if(!ordered_annotations_.has_value()){
+                auto st=budget_.charge(annotations_.size(),0,0);if(st!=Status::Ok)return st;
+                ordered_annotations_=std::is_sorted(annotations_.begin(),annotations_.end(),
+                    [](const auto& a,const auto& b){return a.bytes<b.bytes;});
+            }
+            if(!*ordered_annotations_){
+                auto st=budget_.charge(annotations_.size(),0,0);if(st!=Status::Ok)return st;
+                known=std::any_of(annotations_.begin(),annotations_.end(),[&](const auto& a){return a.bytes==id;});
+                return Status::Ok;
+            }
+            std::size_t steps=1;
+            for(auto n=annotations_.size();n;n>>=1)++steps;
+            auto st=budget_.charge(steps,0,0);if(st!=Status::Ok)return st;
+            const auto it=std::lower_bound(annotations_.begin(),annotations_.end(),id,
+                [](const auto& a,const auto& key){return a.bytes<key;});
+            known=it!=annotations_.end() && it->bytes==id;
+            return Status::Ok;
+        }
         template<class Applications>
         Status annotation_sites(const Applications& applications) {
             for(const auto& application:applications){
-                auto st=budget_.charge(annotations_.size(),1,0);if(st!=Status::Ok)return st;
+                auto st=budget_.charge(0,1,0);if(st!=Status::Ok)return st;
                 const auto& id=application.annotation_typeid.bytes;
-                if(std::none_of(annotations_.begin(),annotations_.end(),[&](const auto& known){
-                    return known.bytes==id;
-                }))return Status::Unsupported;
+                bool known=false;
+                st=annotation_known(id,known);if(st!=Status::Ok)return st;
+                if(!known)return Status::Unsupported;
                 const auto found=catalog_.find(id);
                 if(found==catalog_.end() || !std::holds_alternative<CompleteAnnotationType>(found->second))
                     return Status::InsufficientInformation;
@@ -1102,10 +1122,8 @@ private:
                         if(alias==catalog_.end())return Status::InsufficientInformation;
                         const auto* value=std::get_if<CompleteAliasType>(&alias->second);
                         if(!value)return Status::Unsupported;
-                        st=budget_.charge(annotations_.size(),0,0);if(st!=Status::Ok)return st;
-                        if(std::any_of(annotations_.begin(),annotations_.end(),[&](const auto& known){
-                            return known.bytes==hash->bytes;
-                        }) && !annotation_seen_.count(hash->bytes)){
+                        st=annotation_known(hash->bytes,known);if(st!=Status::Ok)return st;
+                        if(known && !annotation_seen_.count(hash->bytes)){
                             st=budget_.charge(1,1,sizeof(EquivalenceHash));if(st!=Status::Ok)return st;
                             annotation_seen_.insert(hash->bytes);
                         }
@@ -1358,6 +1376,7 @@ private:
         std::map<EquivalenceHash,Index> resolved_;
         const std::vector<CompleteHash>& annotations_;
         bool verified_annotation_context_;
+        std::optional<bool> ordered_annotations_;
         std::set<EquivalenceHash> annotation_seen_;
     };
 
