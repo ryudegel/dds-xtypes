@@ -831,7 +831,8 @@ detail::Status ClosedSccPairEvidence::verify(const detail::TypeIdentifierWithSiz
             CompleteComponents catalog;catalog.emplace(c->component.bytes,std::move(objects));
             MinimalXcdr2::verify_closed_component_projection({c->component,c->length,1},catalog,
                 {m->component,m->length,1},minimal_components,limits,suboperation_bytes,suboperation_steps);
-            out=ClosedSccPairEvidence(*c,*m,complete.serialized_body_size,minimal.serialized_body_size);
+            out=ClosedSccPairEvidence(*c,*m,complete.serialized_body_size,minimal.serialized_body_size,
+                std::move(catalog),CompleteDependencies{});
             return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
@@ -868,7 +869,8 @@ detail::Status ClosedSccPairEvidence::verify_with_ordinary(const detail::TypeIde
             CompleteComponents catalog;catalog.emplace(c->component.bytes,std::move(objects));
             MinimalXcdr2::verify_component_with_ordinary_projection({c->component,c->length,1},catalog,cd,
                 {m->component,m->length,1},minimal_components,md,ids,limits,suboperation_bytes,suboperation_steps);
-            out=ClosedSccPairEvidence(*c,*m,complete.serialized_body_size,minimal.serialized_body_size);
+            out=ClosedSccPairEvidence(*c,*m,complete.serialized_body_size,minimal.serialized_body_size,
+                std::move(catalog),cd);
             return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
@@ -912,7 +914,8 @@ detail::Status ClosedSccPairEvidence::verify_with_dependencies(const detail::Typ
             if(!catalog.emplace(c->component.bytes,std::move(objects)).second)return Status::Malformed;
             MinimalXcdr2::verify_dependency_projection({c->component,c->length,1},catalog,cd,
                 {m->component,m->length,1},mc,md,ids,limits,suboperation_bytes,suboperation_steps);
-            out=ClosedSccPairEvidence(*c,*m,complete.serialized_body_size,minimal.serialized_body_size);
+            out=ClosedSccPairEvidence(*c,*m,complete.serialized_body_size,minimal.serialized_body_size,
+                std::move(catalog),cd);
             return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}

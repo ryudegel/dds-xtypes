@@ -51,25 +51,7 @@ inline detail::Status assess_verified_scc_members(const ClosedSccPairEvidence& r
         const CompleteComponentMemberId& reader,const ClosedSccPairEvidence& writer_evidence,
         const CompleteComponentMemberId& writer,const detail::TypeConsistencyPolicy& policy,
         detail::OperationBudget& budget,detail::TypeConsistencyVerdict& out,
-        std::optional<detail::RepresentationId> encoding={}) noexcept {
-    using detail::Status;
-    using detail::TypeConsistencyKind;
-    using detail::TypeConsistencyVerdict;
-    if(policy.kind!=TypeConsistencyKind::DisallowCoercion && policy.kind!=TypeConsistencyKind::AllowCoercion)
-        return Status::InvalidArgument;
-    if(encoding && *encoding!=detail::RepresentationId::Xcdr1 && *encoding!=detail::RepresentationId::Xcdr2)
-        return Status::Unsupported;
-    if(!reader_evidence.all_received() || !writer_evidence.all_received()){
-        const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
-        out=TypeConsistencyVerdict::MissingEvidence;
-        return Status::Ok;
-    }
-    MinimalEquivalenceResult decision;
-    const auto st=reader_evidence.strongly_assignable_member(reader,writer_evidence,writer,budget,decision);
-    if(st!=Status::Ok)return st;
-    out=decision==MinimalEquivalenceResult::Equivalent?TypeConsistencyVerdict::Equivalent:TypeConsistencyVerdict::Indeterminate;
-    return Status::Ok;
-}
+        std::optional<detail::RepresentationId> encoding={}) noexcept;
 
 // SCC member의 verified identity는 양쪽 표현 및 reader의 QoS를 통과한 advisory에만 사용한다.
 inline detail::Status match_scc_endpoints(const detail::ReaderEndpoint& reader,
@@ -649,15 +631,30 @@ public:
         auto st=ClosedSccPairEvidence::verify_received(complete,complete_received,minimal,minimal_received,
             limits,bytes,steps,budget,proof);
         if(st!=Status::Ok)return st;
-        st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
+        return project_verified_component(*proof,member_index,budget,out);
+    }
+
+    static Status project_verified_component(const ClosedSccPairEvidence& proof,std::int32_t member_index,
+            detail::OperationBudget& budget,detail::WireSchema& out) noexcept {
+        if(!proof.all_received() || !proof.groups_ || !proof.ordinary_)return Status::InsufficientInformation;
+        if(member_index<1 || member_index>proof.complete_.length)return Status::InvalidArgument;
         try {
-            // 검증에 사용한 같은 입력 뷰(호출 동안 안정)를 기존 frame reader로 해석한다.
-            auto remaining=steps;
-            const auto declarations=CompleteXcdr2Wire::decode_component_candidate(*group,complete_received,bytes,remaining);
-            const CompleteDependencies catalog;
+            const auto& groups=*proof.groups_;
+            const auto root=groups.find(proof.complete_.component.bytes);
+            if(root==groups.end())return Status::Malformed;
             const std::vector<CompleteHash> annotations;
-            Projection projection(catalog,budget,annotations,false);
-            st=projection.closed_component(*group,declarations);if(st!=Status::Ok)return st;
+            Projection projection(*proof.ordinary_,budget,annotations,false);
+            auto st=projection.reserve_component(proof.complete_,root->second);
+            if(st!=Status::Ok)return st;
+            for(const auto& entry:groups){
+                if(entry.first==root->first)continue;
+                if(entry.second.size()>static_cast<std::size_t>((std::numeric_limits<std::int32_t>::max)()))
+                    return Status::LimitExceeded;
+                st=projection.reserve_component({{entry.first},static_cast<std::int32_t>(entry.second.size()),0},entry.second);
+                if(st!=Status::Ok)return st;
+            }
+            st=projection.fill_components(groups);if(st!=Status::Ok)return st;
+            if(projection.resolved_count()!=proof.ordinary_->size())return Status::InsufficientInformation;
             return projection.finish(static_cast<Index>(member_index-1),out);
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
@@ -715,23 +712,7 @@ public:
             catalog.complete_raw,catalog.complete_groups_raw,catalog.minimal_raw,catalog.minimal_groups_raw,
             limits,bytes,steps,budget,proof);
         if(st!=Status::Ok)return st;
-        st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
-        try {
-            auto remaining=steps;
-            const auto root=CompleteXcdr2Wire::decode_component_candidate(*group,catalog.complete_body,bytes,remaining);
-            const std::vector<CompleteHash> annotations;
-            Projection projection(catalog.complete,budget,annotations,false);
-            st=projection.reserve_component(*group,root);if(st!=Status::Ok)return st;
-            st=projection.reserve_components(catalog.complete_groups);if(st!=Status::Ok)return st;
-            st=projection.fill_component(group->component.bytes,root);if(st!=Status::Ok)return st;
-            st=projection.fill_components(catalog.complete_groups);if(st!=Status::Ok)return st;
-            // ordinary는 도달할 때만 기존 hash cache에 만들며 검증 폐쇄를 모두 소비해야 한다.
-            if(projection.resolved_count()!=catalog.complete.size())return Status::InsufficientInformation;
-            return projection.finish(static_cast<Index>(member_index-1),out);
-        }catch(const std::bad_alloc&){return Status::NoMemory;}
-         catch(const std::length_error&){return Status::LimitExceeded;}
-         catch(const std::invalid_argument&){return Status::Malformed;}
-         catch(...){return Status::Error;}
+        return project_verified_component(*proof,member_index,budget,out);
     }
 
     // 혼합 snapshot의 wire-only 투영도 원본 paired 증거와 같은 deadline을 사용한다.
@@ -1451,4 +1432,36 @@ inline detail::Status resolve_ordinary_complete(const detail::TypeLookupStore& s
       catch(const std::invalid_argument&) {return Status::Malformed;}
       catch(...) {return Status::Error;}
 }
+inline detail::Status assess_verified_scc_members(const ClosedSccPairEvidence& reader_evidence,
+        const CompleteComponentMemberId& reader,const ClosedSccPairEvidence& writer_evidence,
+        const CompleteComponentMemberId& writer,const detail::TypeConsistencyPolicy& policy,
+        detail::OperationBudget& budget,detail::TypeConsistencyVerdict& out,
+        std::optional<detail::RepresentationId> encoding) noexcept {
+    using detail::Status;
+    using detail::TypeConsistencyKind;
+    using detail::TypeConsistencyVerdict;
+    if(policy.kind!=TypeConsistencyKind::DisallowCoercion && policy.kind!=TypeConsistencyKind::AllowCoercion)
+        return Status::InvalidArgument;
+    if(encoding && *encoding!=detail::RepresentationId::Xcdr1 && *encoding!=detail::RepresentationId::Xcdr2)
+        return Status::Unsupported;
+    if(!reader_evidence.all_received() || !writer_evidence.all_received()){
+        const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+        out=TypeConsistencyVerdict::MissingEvidence;
+        return Status::Ok;
+    }
+    MinimalEquivalenceResult decision;
+    const auto st=reader_evidence.strongly_assignable_member(reader,writer_evidence,writer,budget,decision);
+    if(st!=Status::Ok)return st;
+    if(decision==MinimalEquivalenceResult::Equivalent){out=TypeConsistencyVerdict::Equivalent;return Status::Ok;}
+    if(policy.kind==TypeConsistencyKind::DisallowCoercion){out=TypeConsistencyVerdict::Indeterminate;return Status::Ok;}
+    detail::WireSchema r,w;
+    auto result=OrdinaryRemoteSchema::project_verified_component(reader_evidence,reader.index,budget,r);
+    if(result==Status::Ok)result=OrdinaryRemoteSchema::project_verified_component(writer_evidence,writer.index,budget,w);
+    if(result==Status::Unsupported || result==Status::InsufficientInformation){
+        out=TypeConsistencyVerdict::Indeterminate;return Status::Ok;
+    }
+    if(result!=Status::Ok)return result;
+    return detail::assess_wire_consistency(r,w,policy,budget,out,encoding);
+}
+
 } // namespace dds::xtypes::type_object_preview

@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -553,9 +554,14 @@ public:
     std::uint32_t complete_advertised_size() const noexcept{return complete_size_;}
     std::uint32_t minimal_advertised_size() const noexcept{return minimal_size_;}
 private:
+    friend class OrdinaryRemoteSchema;
+    std::shared_ptr<const CompleteComponents> groups_;
+    std::shared_ptr<const CompleteDependencies> ordinary_;
     ClosedSccPairEvidence(CompleteComponentMemberId c,MinimalComponentMemberId m,
-            std::uint32_t cs,std::uint32_t ms) noexcept
-        :complete_(c),minimal_(m),complete_size_(cs),minimal_size_(ms){}
+            std::uint32_t cs,std::uint32_t ms,CompleteComponents&& groups,
+            const CompleteDependencies& ordinary)
+        :groups_(std::make_shared<const CompleteComponents>(std::move(groups))),
+         ordinary_(std::make_shared<const CompleteDependencies>(ordinary)),complete_(c),minimal_(m),complete_size_(cs),minimal_size_(ms){}
     CompleteComponentMemberId complete_;
     MinimalComponentMemberId minimal_;
     std::uint32_t complete_size_,minimal_size_;
