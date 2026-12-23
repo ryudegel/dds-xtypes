@@ -548,6 +548,12 @@ Status DynamicTypeSupport::set(const SampleRef& sample,const ValueSelector& sele
         return native?native->write(selector,input,budget):Status::Precondition;
     }
 
+Status DynamicTypeSupport::is_keyed(bool& out) const noexcept {
+    if(!state_ || !state_->layout_)return Status::Precondition;
+    out=state_->layout_.root_keyed();
+    return Status::Ok;
+}
+
 Status DynamicTypeSupport::serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept {
         const auto pin=lock_sample(sample);
         const auto* native=static_cast<const NativeData*>(pin.get());

@@ -1200,6 +1200,8 @@ int main(){
             wrong->create_data(budget,w)==Status::Ok && wrong->borrow_data(w,ww)==Status::Ok);
         check(stat->set(sw,255,budget)==Status::Ok);
         const DynamicTypeSupport empty_support;
+        bool unchanged_key=true;
+        check(empty_support.is_keyed(unchanged_key)==Status::Precondition && unchanged_key);
         check(ScalarTypeSupportConversion::to_dynamic(*stat,sr,empty_support,dw,budget)==Status::Precondition);
         check(ScalarTypeSupportConversion::from_dynamic(empty_support,dr,*stat,sw,budget)==Status::Precondition);
         check(ScalarTypeSupportConversion::to_dynamic(*stat,sr,*wrong,ww,budget)==Status::InvalidArgument);
@@ -1243,6 +1245,12 @@ int main(){
         check(Keyed::create("Keyed",wire,budget,keyed)==Status::Ok && Unmarked::create("Unmarked",wire,budget,unmarked)==Status::Ok &&
             DynamicExecutionTypeSupport::create("Keyed",TypeRef(builder.freeze(),2),
                 {profile,profile,{4,8,0,8192},true},budget,dyn)==Status::Ok);
+        const TypeSupport& static_base=*keyed;
+        const TypeSupport& dynamic_base=*dyn;
+        bool has_key=false;
+        check(static_base.is_keyed(has_key)==Status::Ok && has_key);
+        check(unmarked->is_keyed(has_key)==Status::Ok && !has_key);
+        check(dynamic_base.is_keyed(has_key)==Status::Ok && has_key);
         OwnedSample key_sample,unmarked_sample,dynamic_sample;
         SampleRef kw,uw,dw;ConstSampleRef kr,ur,dr;
         check(keyed->create_data(budget,key_sample)==Status::Ok && keyed->borrow_data(key_sample,kw)==Status::Ok &&
@@ -1254,6 +1262,10 @@ int main(){
         check(StructureTypeSupportConversion::to_dynamic(*unmarked,ur,*dyn,dw,budget)==Status::InvalidArgument);
         check(StructureTypeSupportConversion::to_dynamic(*keyed,kr,*dyn,dw,budget)==Status::Ok);
         check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*unmarked,uw,budget)==Status::InvalidArgument);
+        std::size_t static_bytes=0,dynamic_bytes=0;
+        check(static_base.get_serialized_sample_size(kr,budget,static_bytes)==Status::Ok);
+        check(dynamic_base.get_serialized_sample_size(dr,budget,dynamic_bytes)==Status::Ok &&
+              static_bytes==dynamic_bytes && static_bytes>0);
         Record actual{};
         check(unmarked->get_final(ur,budget,actual)==Status::Ok && actual.key==11 && !actual.flag);
         check(keyed->set_final(kw,{0,false},budget)==Status::Ok &&

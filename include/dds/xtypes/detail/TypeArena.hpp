@@ -299,6 +299,7 @@ public:
     }
     const std::vector<std::int32_t>& enum_values(NodeId) const && =delete;
     std::size_t union_branch_count(NodeId id) const { return union_cases_.at(id).branches.size(); }
+    bool structure_is_keyed(NodeId id) const { return struct_keyed_.at(id); }
     bool union_discriminator_is_key(NodeId id) const { return union_cases_.at(id).keyed; }
     const UnionBranch& union_branch_at(NodeId id, std::size_t index) const {
         const auto ref = union_cases_.at(id).branches.at(index);

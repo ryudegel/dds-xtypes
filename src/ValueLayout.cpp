@@ -172,6 +172,12 @@ Status ValueLayout::compile(const TypeRef& type,OperationBudget& budget,ValueLay
             const auto found=index.find(resolved_source);
             if (found==index.end()) throw Failure{Status::Error};
             candidate.resolved_root=found->second;
+            // Cache the declaration, not the key projection of a nested value.
+            const auto root_kind=candidate.nodes[candidate.resolved_root].kind;
+            if(root_kind==Kind::Structure)
+                candidate.root_keyed=arena->structure_is_keyed(resolved_source);
+            else if(root_kind==Kind::Union)
+                candidate.root_keyed=arena->union_discriminator_is_key(resolved_source);
             // node마다 vector를 할당하지 않고 한 flat 역색인과 offset으로 관리한다.
             // 원래 선언/저장 순서는 그대로이며 empty node는 같은 offset을 공유한다.
             const auto max=(std::numeric_limits<std::size_t>::max)();

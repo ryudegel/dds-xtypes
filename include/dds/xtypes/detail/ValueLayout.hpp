@@ -186,6 +186,7 @@ public:
     // 복사된 handle은 동일 불변 layout과 TypeRef를 공유한다.
     TypeRef model_type() const noexcept { return state_?state_->model:TypeRef{}; }
     std::uint64_t identity() const noexcept { return state_?state_->layout_id:0; }
+    bool root_keyed() const noexcept { return state_ && state_->root_keyed; }
     std::uint32_t root() const noexcept { return state_?state_->root:0; }
     // 동일 Kind만으로 선언 provenance를 판단하지 않는다.
     // 원래 arena/metadata snapshot 및 해당 layout node의 원본 NodeId가 모두 같아야 한다.
@@ -211,6 +212,7 @@ private:
         TypeRef model;
         std::uint64_t layout_id=0,revision=0;
         std::uint32_t root=0,resolved_root=0;
+        bool root_keyed=false;
         std::vector<LayoutNode> nodes;
         // layout index -> 원래 Arena node. NativeData는 이후 이 provenance로
         // 선언 기본값/유효 범위를 조회한다. 독립적인 의미 모델을 만들지 않는다.

@@ -285,6 +285,7 @@ public:
     static constexpr bool reviewed=supported;
     static constexpr bool has_external_fields=(owns_external<Fields>() || ...);
     static constexpr bool has_optional_fields=optional;
+    static constexpr bool root_keyed=key_count!=0;
     static constexpr bool has_key_fields=(field_has_key<Fields>() || ...);
     static constexpr bool canonical_nested_key_supported=supported && key_projection_supported<key_count==0>();
     static constexpr bool diagnostic_supported=supported && (field_printable<Fields>() && ...);

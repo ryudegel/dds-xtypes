@@ -133,6 +133,12 @@ private:
     }
 public:
     std::string_view get_type_name() const noexcept override {return state_->name;}
+    Status is_keyed(bool& out) const noexcept override {
+        if(!state_)return Status::Precondition;
+        if constexpr(final_struct)out=FinalCodec::root_keyed;
+        else out=false;
+        return Status::Ok;
+    }
     Status create_data(OperationBudget& budget,OwnedSample& out) const noexcept override {
         constexpr auto items=array?array_extent:final_struct?sizeof...(Fields):1;
         const auto work=budget.charge(items,items,sizeof(T));

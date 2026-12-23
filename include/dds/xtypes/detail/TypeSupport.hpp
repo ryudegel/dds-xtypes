@@ -59,6 +59,12 @@ public:
     virtual Status create_data(OperationBudget&,OwnedSample&) const noexcept=0;
     virtual Status copy_data(const ConstSampleRef&,const SampleRef&,OperationBudget&) const noexcept=0;
     virtual Status serialized_size(const ConstSampleRef&,OperationBudget&,std::size_t&) const noexcept=0;
+    // Preserve existing support subclasses that cannot report key metadata.
+    virtual Status is_keyed(bool&) const noexcept { return Status::Unsupported; }
+    virtual Status get_serialized_sample_size(const ConstSampleRef& sample,OperationBudget& budget,
+                                              std::size_t& out) const noexcept {
+        return serialized_size(sample,budget,out);
+    }
     virtual Status serialize(const ConstSampleRef&,OperationBudget&,std::vector<std::uint8_t>&) const noexcept=0;
     virtual Status deserialize(ByteView,const SampleRef&,OperationBudget&) const noexcept=0;
     // 진단 문자열만 생성한다. codec과 동일 표본 소유 확인 및 실패 출력 보존을 사용한다.

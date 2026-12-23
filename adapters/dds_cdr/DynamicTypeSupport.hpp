@@ -142,6 +142,7 @@ private:
     static cdr::Encoding encoding(cdr::Extensibility ext,cdr::CdrVersion version) noexcept;
 
 public:
+    Status is_keyed(bool& out) const noexcept override;
     std::string_view get_type_name() const noexcept override;
     Status create_data(OperationBudget& budget,OwnedSample& out) const noexcept override;
 
