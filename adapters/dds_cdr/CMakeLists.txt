@@ -11,13 +11,11 @@ if(NOT xtypes_core_kind STREQUAL "OBJECT_LIBRARY" OR NOT xtypes_core_root STREQU
 endif()
 add_library(xtypes_type_object_xcdr2 INTERFACE)
 add_library(dds::xtypes_type_object_xcdr2 ALIAS xtypes_type_object_xcdr2)
-# Explicit installed product wire inventory, independent of isolated leaf allowlists.
-set(xtypes_product_wire_headers
-  AggregateSize.hpp StaticUnionCodec.hpp StaticKeyProjection.hpp BooleanArrayXcdr2.hpp BooleanSequenceXcdr2.hpp BuiltinExecutionTypeSupport.hpp CanonicalKeyProjection.hpp CollectionTypeSupportConversion.hpp CompleteXcdr2.hpp CompleteXcdr2Wire.hpp DynamicCodec.hpp DynamicExecutionTypeSupport.hpp DynamicTypeSupport.hpp FixedScalarKeyWriter.hpp Int32ArrayXcdr2.hpp Int32SequenceXcdr2.hpp MinimalXcdr2.hpp MinimalXcdr2Wire.hpp OrdinaryLeafIdentifierMapping.hpp OrdinaryTypeInformation.hpp OrdinaryWireEvidence.hpp PrimitiveArrayXcdr2.hpp PrimitiveSequenceXcdr2.hpp ModernDynamicCodec.hpp TraditionalDynamicCodec.hpp PsmDynamicCodec.hpp ScalarPrint.hpp ScalarTypeSupportConversion.hpp StaticFinalStructCodec.hpp StaticScalarCodec.hpp StaticTextCodec.hpp StaticTypeSupport.hpp StructureTypeSupportConversion.hpp TextTypeSupportConversion.hpp TypeDiscoveryXcdr2.hpp TypeLookupService.hpp TypeIdentifierWireExtent.hpp
-  PARENT_SCOPE)
-# Package the pinned Core object files once; no new CDR implementation or shared ABI.
-add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> DynamicCodec.cpp DynamicDecode.cpp DynamicTypeSupport.cpp
-  OrdinaryTypeInformation.cpp TypeDiscoveryXcdr2.cpp TypeObjectWire.cpp VerifiedTypeImport.cpp VerifiedBindingImport.cpp)
+include("${PROJECT_SOURCE_DIR}/cmake/XTypesWireComponents.cmake")
+set(xtypes_product_wire_headers "${xtypes_wire_headers}" PARENT_SCOPE)
+# One archive and one pinned Core. Ownership does not introduce extra public link targets.
+add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> ${xtypes_wire_sources})
+target_include_directories(xtypes_wire_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # DYN/SIZE/SUP_DYNAMIC 비템플릿 구현은 기존 wire archive가 유일하게 소유한다.
 # static/wire leaf 소비자의 staged header allowlist에는 DAT/model을 노출하지 않는다.
 target_include_directories(xtypes_wire_core PRIVATE "${PROJECT_SOURCE_DIR}/include")
@@ -75,8 +73,6 @@ endfunction()
 
 # Build-only wire leaf. The include path contains the exact XTypes allowlist.
 set(wire_leaf_root "${CMAKE_CURRENT_BINARY_DIR}/type_object_wire/include")
-set(wire_leaf_headers CompleteXcdr2Wire.hpp MinimalXcdr2Wire.hpp OrdinaryWireEvidence.hpp
-  OrdinaryLeafIdentifierMapping.hpp OrdinaryTypeInformation.hpp TypeIdentifierWireExtent.hpp)
 set(wire_leaf_detail_headers AnnotationValue.hpp BitsetLayout.hpp CompleteAggregateValidation.hpp MemberId.hpp
   MinimalTypeObject.hpp NameValidation.hpp OperationBudget.hpp Representation.hpp ScopeDefaults.hpp
   TypeLookupDto.hpp TypeMetadata.hpp TypeObjectDto.hpp TypeIdentityEvidence.hpp UnionCases.hpp UnionMemberIds.hpp
@@ -91,8 +87,6 @@ target_link_libraries(xtypes_type_object_wire INTERFACE "$<LINK_ONLY:xtypes_wire
 
 # Initial typed primitive codec boundaries. These targets are build-only.
 set(static_leaf_root "${CMAKE_CURRENT_BINARY_DIR}/primitive_xcdr2_static/include")
-set(static_leaf_headers AggregateSize.hpp StaticUnionCodec.hpp StaticKeyProjection.hpp ScalarPrint.hpp StaticTypeSupport.hpp StaticScalarCodec.hpp StaticTextCodec.hpp StaticFinalStructCodec.hpp FixedScalarKeyWriter.hpp PrimitiveSequenceXcdr2.hpp PrimitiveArrayXcdr2.hpp
-  Int32SequenceXcdr2.hpp BooleanSequenceXcdr2.hpp Int32ArrayXcdr2.hpp BooleanArrayXcdr2.hpp)
 set(static_leaf_detail_headers OperationBudget.hpp ByteView.hpp TypeSupport.hpp CanonicalBoolean.hpp KeyHash.hpp MemberId.hpp NameValidation.hpp
   Representation.hpp ScopeDefaults.hpp)
 xtypes_stage_cdr_headers("${static_leaf_root}" "${static_leaf_headers}" "${static_leaf_detail_headers}")
@@ -102,6 +96,11 @@ target_compile_features(xtypes_static_primitive_xcdr2 INTERFACE cxx_std_17)
 target_include_directories(xtypes_static_primitive_xcdr2 INTERFACE "${static_leaf_root}" "${XTYPES_DDS_CDR_SOURCE_DIR}/include")
 # LINK_ONLY suppresses the full product include root; staged allowlist remains authoritative.
 target_link_libraries(xtypes_static_primitive_xcdr2 INTERFACE "$<LINK_ONLY:xtypes_wire_core>")
+if(XTYPES_BUILD_TESTS)
+  add_test(NAME xtypes_wire_component_boundaries
+    COMMAND ${CMAKE_COMMAND} -P "${PROJECT_SOURCE_DIR}/cmake/CheckWireComponents.cmake")
+  set_tests_properties(xtypes_wire_component_boundaries PROPERTIES LABELS "module_contract;wire")
+endif()
 if(XTYPES_BUILD_TESTS AND "type_support_contract" IN_LIST selected_modules)
   # 정적 실행은 DAT/model을 제공하지 않는 기존 생성 allowlist에서만 컴파일한다.
   set(static_support_source "${CMAKE_CURRENT_BINARY_DIR}/static_support_isolated.cpp")
