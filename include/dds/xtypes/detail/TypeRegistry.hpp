@@ -42,7 +42,11 @@ struct RegistrationRecord {
     OrdinaryRegistrationEvidence evidence;
 };
 
-// 참가자 내부 이름 등록의 ordinary Complete 부분. 증거 저장소와 endpoint pin은 후속 단계다.
+struct RegistrationRequest {std::string name;OrdinaryRegistrationEvidence evidence;};
+struct EndpointSupportLease {
+    RegistrationRecord registration;
+    std::shared_ptr<const TypeSupport> execution;
+};
 // 이름 바이트는 등록소가 직접 소유한 분량만 세며 immutable arena의 메모리와 별도다.
 class DynamicTypeSupport;
 class TypeRegistry final {
@@ -54,6 +58,109 @@ public:
     Status register_ordinary(std::string_view name,const OrdinaryRegistrationEvidence& evidence,
                              OperationBudget& budget,RegistrationToken& out) noexcept {
         return register_verified(name,evidence,{},budget,out);
+    }
+
+    // Allocate all new name and token nodes before merging either index.
+    Status register_batch(const std::vector<RegistrationRequest>& requests,OperationBudget& budget,
+                          std::vector<RegistrationToken>& out) noexcept {
+        if(requests.empty())return Status::InvalidArgument;
+        try{
+            std::vector<RegistrationToken> result;
+            if(requests.size()>result.max_size())return Status::LimitExceeded;
+            auto st=budget.charge(requests.size(),requests.size(),requests.size()*sizeof(RegistrationToken));
+            if(st!=Status::Ok)return st;
+            result.reserve(requests.size());
+            Names staged;
+            std::map<std::uint64_t,Names::iterator> tokens;
+            const std::lock_guard<std::mutex> lock(mutex_);
+            auto serial=next_serial_;
+            auto total=name_bytes_;
+            for(const auto& item:requests){
+                const auto& name=item.name;
+                st=budget.charge(name.size(),1,name.size()+sizeof(Entry));if(st!=Status::Ok)return st;
+                if(name.empty() || !item.evidence.native() || !valid_utf8_no_nul(name))return Status::InvalidArgument;
+                const auto current=names_.find(name);
+                if(current!=names_.end()){
+                    const auto& prior=current->second;
+                    if(prior.execution || !prior.evidence.native().same_snapshot(item.evidence.native()) ||
+                       prior.evidence.root().bytes!=item.evidence.root().bytes ||
+                       !same_paired_evidence(prior.evidence,item.evidence))return Status::InvalidArgument;
+                    result.push_back(prior.token);continue;
+                }
+                if(staged.count(name))return Status::InvalidArgument;
+                if(staged.size()>=name_limit_-names_.size() || name.size()>name_byte_limit_-total ||
+                   serial==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
+                RegistrationToken token{participant_,generation_,serial++};
+                const auto node=staged.emplace(name,Entry{token,item.evidence,{}}).first;
+                tokens.emplace(token.serial,node);
+                total+=name.size();result.push_back(token);
+            }
+            names_.merge(staged);tokens_.merge(tokens);
+            name_bytes_=total;next_serial_=serial;out.swap(result);return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
+    }
+
+    Status unregister_batch(const std::vector<RegistrationToken>& batch,OperationBudget& budget) noexcept {
+        if(batch.empty())return Status::InvalidArgument;
+        try{
+            std::vector<Names::node_type> retired;
+            if(batch.size()>retired.max_size())return Status::LimitExceeded;
+            auto st=budget.charge(batch.size(),batch.size(),batch.size()*sizeof(Names::node_type));
+            if(st!=Status::Ok)return st;
+            retired.reserve(batch.size());
+            const std::lock_guard<std::mutex> lock(mutex_);
+            for(std::size_t i=0;i<batch.size();++i){
+                const auto t=batch[i];
+                if(t.participant!=participant_ || t.generation!=generation_)return Status::Precondition;
+                if(!tokens_.count(t.serial))return Status::NotFound;
+                st=budget.charge(i,0,0);if(st!=Status::Ok)return st;
+                for(std::size_t j=0;j<i;++j)if(t.serial==batch[j].serial)return Status::InvalidArgument;
+            }
+            for(const auto t:batch){
+                const auto pos=tokens_.find(t.serial);
+                name_bytes_-=pos->second->first.size();
+                retired.push_back(names_.extract(pos->second));tokens_.erase(pos);
+            }
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
+    }
+
+    Status pin_endpoint(RegistrationToken token,OperationBudget& budget,
+                        std::optional<EndpointSupportLease>& out) const noexcept {
+        if(token.participant!=participant_ || token.generation!=generation_)return Status::Precondition;
+        try{
+            std::optional<EndpointSupportLease> next;
+            {
+                const std::lock_guard<std::mutex> lock(mutex_);
+                const auto found=tokens_.find(token.serial);if(found==tokens_.end())return Status::NotFound;
+                const auto& entry=*found->second;
+                const auto st=budget.charge(1,1,entry.first.size()+sizeof(EndpointSupportLease));
+                if(st!=Status::Ok)return st;
+                next.emplace(EndpointSupportLease{{token,entry.first,entry.second.evidence},entry.second.execution});
+            }
+            out=std::move(next);return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
+    }
+
+    Status find_names(type_object_preview::CompleteHash root,OperationBudget& budget,
+                      std::vector<std::string>& out) const noexcept {
+        try{
+            std::vector<std::string> next;
+            const std::lock_guard<std::mutex> lock(mutex_);
+            for(const auto& item:names_){
+                auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                if(item.second.evidence.root().bytes!=root.bytes)continue;
+                st=budget.charge(1,1,item.first.size()+sizeof(std::string));if(st!=Status::Ok)return st;
+                next.push_back(item.first);
+            }
+            if(next.empty())return Status::NotFound;
+            out.swap(next);return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
     }
 
     Status pin_execution(RegistrationToken token,OperationBudget& budget,

@@ -260,6 +260,23 @@ int main() {
     {
         using namespace dds::xtypes::detail;
         const auto evidence=w::OrdinaryCompleteRegistration::registration_evidence(aid,range(wire_alias),limits);
+        {
+            TypeRegistry batch(3,5,2,32);
+            OperationBudget work({10000,10000,32,65536});
+            std::vector<RegistrationToken> tokens;
+            check(batch.register_batch({{"a",evidence},{"b",evidence},{"c",evidence}},work,tokens)
+                  ==Status::LimitExceeded && tokens.empty());
+            std::vector<std::string> names;
+            check(batch.find_names(aid,work,names)==Status::NotFound);
+            check(batch.register_batch({{"a",evidence},{"b",evidence}},work,tokens)==Status::Ok);
+            check(batch.find_names(aid,work,names)==Status::Ok && names.size()==2);
+            std::optional<EndpointSupportLease> lease;
+            check(batch.pin_endpoint(tokens[0],work,lease)==Status::Ok);
+            check(batch.unregister_batch({tokens[0],tokens[0]},work)==Status::InvalidArgument);
+            check(batch.unregister_batch(tokens,work)==Status::Ok);
+            check(batch.pin_endpoint(tokens[0],work,lease)==Status::NotFound &&
+                  lease->registration.evidence.native().same_snapshot(evidence.native()));
+        }
         TypeRegistry registry(1,2,1,16);
         OperationBudget budget({100,100,8,1024});
         RegistrationToken token{},again{};
@@ -679,6 +696,16 @@ int main() {
         check(paired_registry.find_record("paired",lookup_budget,paired_record)==Status::Ok && paired_record &&
               paired_record->evidence.paired_minimal() &&
               paired_record->evidence.paired_minimal()->bytes==min_id.bytes);
+        {
+            ReaderEndpoint local{{"paired",AdvertisementState::Advertised,paired_native->native(),{}},{2},{}};
+            WriterEndpoint peer{{"remote",AdvertisementState::Advertised,{},{}},2,representation_bit(RepresentationId::Xcdr2)};
+            MatchDecision result;
+            OperationBudget work({1000000,10000,64,4000000});
+            check(match_endpoints(local,peer,work,result)==Status::Ok && result.outcome==MatchOutcome::PendingEvidence);
+            check(w::rematch_after_lookup(paired_registry,paired_token,true,local,peer,store,deadline,
+                announcement,mapping,4096,4096,work,result)==Status::Ok &&
+                result.outcome==MatchOutcome::Compatible && result.reason==MatchReason::Equivalent);
+        }
         check(paired_registry.unregister_type(paired_token,lookup_budget)==Status::Ok);
         check(paired_registry.find_record("paired",lookup_budget,paired_record)==Status::NotFound && paired_record &&
               paired_record->evidence.native().same_snapshot(paired_native->native()));

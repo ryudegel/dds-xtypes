@@ -1371,6 +1371,40 @@ private:
 // 외부 닫힘·endpoint revision·Core commit에 대한 권한은 이 함수의 결과에 포함되지 않는다.
 // 조회된 원격 증거는 실제 광고 root에 묶고, native/remote의 읽기·쓰기 역할을 분리한다.
 // 공용 endpoint 표현/이름 정책을 재사용하되 Core commit 권한은 발행하지 않는다.
+// Repeat a pending decision against the exact registration generation. The
+// caller still owns the RTPS endpoint revision and the actual match commit.
+inline detail::Status rematch_after_lookup(const detail::TypeRegistry& registry,
+        detail::RegistrationToken token,bool local_reader,const detail::ReaderEndpoint& reader,
+        const detail::WriterEndpoint& writer,const detail::TypeLookupStore& store,
+        detail::LookupDeadline deadline,const TypeInformationAdvertisement& advertised,
+        const CompleteToMinimalIds& mapping,std::size_t bytes,std::size_t steps,
+        detail::OperationBudget& budget,detail::MatchDecision& out) noexcept {
+    using detail::Status;
+    using Verdict=detail::TypeConsistencyVerdict;
+    std::optional<detail::EndpointSupportLease> pin;
+    auto st=registry.pin_endpoint(token,budget,pin);if(st!=Status::Ok)return st;
+    const auto& local=local_reader?reader.type:writer.type;
+    const auto& remote=local_reader?writer.type:reader.type;
+    if(local.state!=detail::AdvertisementState::Advertised ||
+       remote.state!=detail::AdvertisementState::Advertised ||
+       local.type_name!=pin->registration.name ||
+       !local.verified_type.same_snapshot(pin->registration.evidence.native()))return Status::Precondition;
+    detail::MatchDecision next;
+    st=detail::match_endpoints_using(reader,writer,budget,next,[&](Verdict& verdict,auto encoding) noexcept {
+        std::optional<OrdinaryRemoteSchema> schema;
+        auto result=OrdinaryRemoteSchema::resolve_advertised(store,deadline,advertised,mapping,
+            bytes,steps,budget,schema);
+        if(result==Status::NotFound){verdict=Verdict::MissingEvidence;return Status::Ok;}
+        if(result!=Status::Ok)return result;
+        return schema->assess_paired_native(pin->registration.evidence,local_reader,reader.policy,
+                                            budget,verdict,encoding);
+    });
+    if(st!=Status::Ok)return st;
+    st=registry.pin_endpoint(token,budget,pin);if(st!=Status::Ok)return st;
+    st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
+    out=next;return Status::Ok;
+}
+
 inline detail::Status match_native_reader_remote_writer(const detail::ReaderEndpoint& reader,
         const detail::WriterEndpoint& writer,CompleteHash advertised,const OrdinaryRemoteSchema* remote,
         detail::OperationBudget& budget,detail::MatchDecision& out) noexcept {
