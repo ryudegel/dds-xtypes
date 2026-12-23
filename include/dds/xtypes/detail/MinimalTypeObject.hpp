@@ -1,11 +1,13 @@
 #pragma once
 #include "TypeObjectDto.hpp"
+#include "OperationBudget.hpp"
 #include "BitsetLayout.hpp"
 #include "WireLeafAssignment.hpp"
 #include <limits>
 #include <set>
 #include <utility>
 
+namespace dds::xtypes::detail { class VerifiedTypeEvidence; }
 namespace dds::xtypes::type_object_preview {
 struct CompleteToMinimalIds {
     std::map<EquivalenceHash,MinimalHash> objects,components;
@@ -255,6 +257,13 @@ public:
         session.identifier(root,0,nullptr);
     }
 private:
+    friend class detail::VerifiedTypeEvidence;
+    struct ReferenceObserver {
+        virtual void reference(const EquivalenceHash*,const EquivalenceHash&,std::size_t&)=0;
+    };
+    ReferenceObserver* observer_=nullptr;
+    const EquivalenceHash* current_=nullptr;
+    std::size_t depth_limit_=65;
     friend class MinimalAssignability;
     friend class MinimalEquivalence;
     friend class MinimalXcdr2Wire;
@@ -266,11 +275,12 @@ private:
         if (!ok) throw std::invalid_argument("invalid Minimal dependency closure");
     }
     void debit(std::size_t count) {
-        if (count>steps_) throw std::length_error("Minimal dependency work limit");
+        if (count>steps_) throw detail::ValidationStepsExceeded("Minimal dependency work limit");
         steps_-=count;
     }
     // True for a Minimal-dependent identifier, false for an EK_BOTH leaf.
     bool identifier(const TypeIdentifier& id,std::size_t depth,Edges* local,bool none=false,bool root=true) {
+        if(depth>=depth_limit_ && observer_)throw detail::ValidationStepsExceeded("identity depth");
         if (depth>64) throw std::length_error("Minimal dependency depth limit");
         debit(1);
         if (const auto* k=std::get_if<detail::Kind>(&id.value)) {
@@ -283,6 +293,7 @@ private:
             return false;
         }
         if (const auto* h=std::get_if<MinimalHash>(&id.value)) {
+            if(observer_)observer_->reference(current_,h->bytes,steps_);
             visit_object(h->bytes,depth);
             if (policy_ && !root) require(!std::holds_alternative<MinimalAnnotationType>(objects_.at(h->bytes)));
             return true;
@@ -518,7 +529,9 @@ private:
         const auto found=objects_.find(key);require(found!=objects_.end());
         debit(1);const auto active=object_states_.emplace_hint(previous,key,State::Active);
         // Recursive inserts into std::map do not invalidate this state iterator.
+        const auto* parent=current_;current_=&found->first;
         object(found->second,depth,nullptr);active->second=State::Done;
+        current_=parent;
     }
     void connected(const std::vector<std::vector<std::size_t>>& edges) {
         debit(edges.size());std::vector<bool> seen(edges.size());

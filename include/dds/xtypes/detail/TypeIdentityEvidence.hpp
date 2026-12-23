@@ -48,10 +48,10 @@ struct SccExtentEvidence {
 };
 
 // Only verify_closure can mint a nonempty handle. First supported scope:
-// one or more distinct ordinary Complete roots, exact union of reachable
+// one or more distinct ordinary roots in one equivalence domain, exact union of reachable
 // records and canonical received bodies, explicit PDF Annex B 1.3 profile.
 // ordinary_closure returns only records reachable from its selected root.
-// Minimal, SCC and mixed closure are not yet admitted by this implementation.
+// Paired SCC evidence is issued by the component verifier.
 class VerifiedTypeEvidence final {
 public:
     VerifiedTypeEvidence() noexcept=default;
@@ -64,6 +64,8 @@ public:
         std::vector<OrdinaryRecordExtent>&,std::vector<OrdinaryReferenceEdge>&) const noexcept;
     Status scc_extents(const TypeIdentifier&,OperationBudget&,SccExtentEvidence&) const noexcept;
 private:
+    static Status verify_minimal(const ParsedTypeObjectSet&,const IdentityPolicy&,
+        OperationBudget&,VerifiedTypeEvidence&) noexcept;
     struct State {
         ObjectGraph graph;
         EvidenceScope scope;

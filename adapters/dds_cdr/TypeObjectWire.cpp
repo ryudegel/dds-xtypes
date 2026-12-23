@@ -535,7 +535,11 @@ bool supported_identity_profile(const IdentityPolicy& policy) noexcept {
         p.idl_edition==TypeObjectIdlEdition::PdfAnnexB13 &&
         p.singleton==SccSingletonPolicy::RejectAmbiguousSelfCycle;
 }
-bool same_complete_root(const TypeIdentifier& a,const TypeIdentifier& b) noexcept {
+bool same_ordinary_root(const TypeIdentifier& a,const TypeIdentifier& b) noexcept {
+    if(const auto* m=std::get_if<wire::MinimalHash>(&a.value)){
+        const auto* peer=std::get_if<wire::MinimalHash>(&b.value);
+        return peer && m->bytes==peer->bytes;
+    }
     const auto* x=std::get_if<wire::CompleteHash>(&a.value);
     const auto* y=std::get_if<wire::CompleteHash>(&b.value);
     return x && y && x->bytes==y->bytes;
@@ -546,7 +550,7 @@ EvidenceScope VerifiedTypeEvidence::scope() const noexcept {return state_?state_
 Status VerifiedTypeEvidence::contains_root(const TypeIdentifier& id,bool& out) const noexcept {
     if(!state_)return Status::Precondition;
     out=std::any_of(state_->graph.roots.begin(),state_->graph.roots.end(),
-        [&](const TypeIdentifier& root){return same_complete_root(root,id);});
+        [&](const TypeIdentifier& root){return same_ordinary_root(root,id);});
     return Status::Ok;
 }
 Status VerifiedTypeEvidence::ordinary_closure(const TypeIdentifier& id,OperationBudget& budget,
@@ -580,7 +584,7 @@ Status VerifiedTypeEvidence::ordinary_closure(const TypeIdentifier& id,Operation
         const auto& records=state_->graph.records;
         std::size_t root_index=0;
         for(;root_index<n;++root_index)
-            if(same_complete_root(records[root_index].id,id))break;
+            if(same_ordinary_root(records[root_index].id,id))break;
         if(root_index==n)return fail(Status::Error); // sealed graph invariant
         std::vector<bool> reached(n,false);
         std::vector<std::uint32_t> pending;
@@ -621,6 +625,119 @@ Status VerifiedTypeEvidence::scc_extents(const TypeIdentifier&,OperationBudget& 
     return identity_failure(state_?Status::Unsupported:Status::Precondition,budget);
 }
 
+Status VerifiedTypeEvidence::verify_minimal(const ParsedTypeObjectSet& input,const IdentityPolicy& policy,
+        OperationBudget& budget,VerifiedTypeEvidence& out) noexcept {
+    using M=wire::MinimalXcdr2Wire;
+    using V=wire::MinimalDependencyValidator;
+    using Hash=wire::EquivalenceHash;
+    using Indices=std::map<Hash,std::uint32_t>;
+    const auto fail=[&](Status s){return identity_failure(s,budget);};
+    const auto n=input.graph.records.size(),m=input.ordinary_edges.size();
+    for(const auto& record:input.graph.records){
+        const auto* id=std::get_if<wire::MinimalHash>(&record.id.value);
+        if(!id || !std::holds_alternative<wire::MinimalTypeObject>(record.object))return fail(Status::Unsupported);
+        if(id->bytes==Hash{} || record.canonical.empty())return fail(Status::Malformed);
+        auto st=budget.charge(1,3,sizeof(Indices::value_type)+sizeof(wire::MinimalDependencies::value_type)+sizeof(Hash)+1);
+        if(st==Status::Ok)st=budget.charge(record.canonical.size(),0,record.canonical.size());
+        if(st!=Status::Ok)return fail(st);
+    }
+    auto steps=budget.remaining().steps,bytes=budget.remaining().bytes;
+    struct Settle {
+        OperationBudget& budget;std::size_t start,capacity;
+        std::size_t& steps;std::size_t& bytes;
+        ~Settle(){(void)budget.charge(start-steps,0,capacity-bytes);}
+    } settle{budget,steps,bytes,steps,bytes};
+    try {
+        auto candidate=std::make_shared<State>();
+        candidate->scope={EquivalenceSelection::Minimal,OrderingEvidence::NotRequired,policy.profile};
+        candidate->graph.roots=input.graph.roots;
+        auto& edges=candidate->edges;edges=input.ordinary_edges;
+        const auto less=[](const OrdinaryReferenceEdge& a,const OrdinaryReferenceEdge& b){
+            return a.from_record<b.from_record || (a.from_record==b.from_record && a.to_record<b.to_record);
+        };
+        for(std::size_t i=0;i<m;++i)debit_validation_steps(steps,binary_lookup_steps(m));
+        std::sort(edges.begin(),edges.end(),less);
+        for(std::size_t i=0;i<m;++i)
+            if(edges[i].from_record>=n || edges[i].to_record>=n || (i && !less(edges[i-1],edges[i])))
+                return fail(Status::Malformed);
+        Indices indices;
+        wire::MinimalDependencies decoded;
+        for(std::size_t i=0;i<n;++i){
+            const auto& record=input.graph.records[i];
+            const auto& key=std::get<wire::MinimalHash>(record.id.value).bytes;
+            debit_validation_steps(steps,2*binary_lookup_steps(n));
+            if(!indices.emplace(key,static_cast<std::uint32_t>(i)).second)return fail(Status::Malformed);
+            const std::string_view body(reinterpret_cast<const char*>(record.canonical.data()),record.canonical.size());
+            decoded.emplace(key,M::decode_object_candidate(body,bytes,steps));
+        }
+        struct Observer final : V::ReferenceObserver {
+            const Indices& ids;
+            const std::vector<OrdinaryReferenceEdge>& expected;
+            std::vector<bool> seen;
+            Observer(const Indices& i,const std::vector<OrdinaryReferenceEdge>& e):ids(i),expected(e),seen(e.size()){}
+            void reference(const Hash* parent,const Hash& key,std::size_t& left) override {
+                if(!parent)return;
+                debit_validation_steps(left,2*binary_lookup_steps(ids.size())+binary_lookup_steps(expected.size()));
+                const OrdinaryReferenceEdge edge{ids.at(*parent),ids.at(key)};
+                auto found=std::lower_bound(expected.begin(),expected.end(),edge,
+                    [](const OrdinaryReferenceEdge& a,const OrdinaryReferenceEdge& b){
+                        return a.from_record<b.from_record || (a.from_record==b.from_record && a.to_record<b.to_record);
+                    });
+                if(found==expected.end() || found->from_record!=edge.from_record || found->to_record!=edge.to_record)
+                    throw std::invalid_argument("undeclared Minimal edge");
+                seen[static_cast<std::size_t>(found-expected.begin())]=true;
+            }
+        } observer(indices,edges);
+        const wire::MinimalComponents groups;
+        V validator(decoded,groups,steps,wire::MinimalProjectionPolicy{},true,true);
+        validator.observer_=&observer;validator.depth_limit_=budget.remaining().depth;
+        std::vector<bool> roots(n);
+        for(const auto& root:input.graph.roots){
+            const auto* id=std::get_if<wire::MinimalHash>(&root.value);
+            if(!id)return fail(Status::Unsupported);
+            debit_validation_steps(steps,binary_lookup_steps(n));
+            const auto found=indices.find(id->bytes);
+            if(found==indices.end())return fail(Status::InsufficientInformation);
+            if(roots[found->second])return fail(Status::Malformed);
+            roots[found->second]=true;
+            validator.steps_=steps;
+            try {validator.identifier(root,0,nullptr);}catch(...){steps=validator.steps_;throw;}
+            steps=validator.steps_;
+        }
+        if(validator.object_states_.size()!=n || std::find(observer.seen.begin(),observer.seen.end(),false)!=observer.seen.end())
+            return fail(Status::Malformed);
+        validator.observer_=nullptr;
+        for(const auto& record:input.graph.records){
+            const auto& id=std::get<wire::MinimalHash>(record.id.value);
+            const auto& supplied=std::get<wire::MinimalTypeObject>(record.object);
+            validator.steps_=steps;
+            try {validator.object(supplied,0,nullptr);}catch(...){steps=validator.steps_;throw;}
+            steps=validator.steps_;
+            auto canonical=M::encode_ordinary_checked(decoded.at(id.bytes),bytes,steps);
+            bytes-=canonical.size();
+            if(canonical!=record.canonical)return fail(Status::Malformed);
+            debit_validation_steps(steps,canonical.size());
+            M::verify_hash(id.bytes,canonical);
+            auto encoded=M::encode_ordinary_checked(supplied,bytes,steps);
+            bytes-=encoded.size();
+            if(encoded!=canonical)return fail(Status::Malformed);
+        }
+        candidate->graph.records.reserve(n);candidate->extents.reserve(n);
+        for(const auto& record:input.graph.records){
+            debit_validation_steps(steps,binary_lookup_steps(n));
+            auto obj=decoded.extract(std::get<wire::MinimalHash>(record.id.value).bytes);
+            candidate->extents.push_back({static_cast<std::uint32_t>(candidate->graph.records.size()),record.canonical.size()});
+            candidate->graph.records.push_back({record.id,std::move(obj.mapped()),record.canonical});
+        }
+        out.state_=std::move(candidate);return Status::Ok;
+    }catch(const ValidationStepsExceeded&){return fail(Status::BudgetExceeded);}
+     catch(const std::bad_alloc&){return fail(Status::NoMemory);}
+     catch(const std::length_error&){return fail(Status::LimitExceeded);}
+     catch(const std::invalid_argument&){return fail(Status::Malformed);}
+     catch(const std::out_of_range&){return fail(Status::Malformed);}
+     catch(...){return fail(Status::Error);}
+}
+
 Status verify_closure(const ParsedTypeObjectSet& input,const IdentityPolicy& policy,
                       OperationBudget& budget,VerifiedTypeEvidence& out) noexcept {
     using X=wire::CompleteXcdr2Wire;
@@ -642,6 +759,8 @@ Status verify_closure(const ParsedTypeObjectSet& input,const IdentityPolicy& pol
     if(st==Status::Ok)st=budget.charge(root_count,root_count,root_count*sizeof(TypeIdentifier));
     if(st==Status::Ok && root_count>1)st=budget.charge(n,n,n); // duplicate root witness
     if(st!=Status::Ok)return fail(st);
+    if(std::holds_alternative<wire::MinimalHash>(input.graph.roots.front().value))
+        return VerifiedTypeEvidence::verify_minimal(input,policy,budget,out);
     for(const auto& root:input.graph.roots){
         const auto* id=std::get_if<wire::CompleteHash>(&root.value);
         if(!id)return fail(Status::Unsupported);

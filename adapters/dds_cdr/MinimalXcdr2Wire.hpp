@@ -139,6 +139,7 @@ public:
             const MinimalEnumEvidenceCatalog& reader_enums={},const MinimalEnumEvidenceCatalog& writer_enums={});
 private:
     // 동일한 Core framing/identifier 경로를 Complete adapter에서도 재사용한다.
+    friend class detail::VerifiedTypeEvidence;
     friend class CompleteXcdr2Wire;
     friend class TypeInformationWire;
     friend class CompleteXcdr2;

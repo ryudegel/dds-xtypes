@@ -125,6 +125,32 @@ int main() {
     const auto wire_alias=X::encode_wire_object(alias);
     {
         namespace d=dds::xtypes::detail;
+        using M=w::MinimalXcdr2Wire;
+        const w::MinimalTypeObject leaf=w::MinimalAliasType{0,0,integer};
+        const auto leaf_id=M::canonical_hash(leaf);
+        const w::MinimalDependencies deps{{leaf_id.bytes,leaf}};
+        const w::MinimalTypeObject root=w::MinimalSequenceType{0,8,1,{leaf_id}};
+        const auto id=M::canonical_hash(root,deps);
+        d::ParsedTypeObjectSet input;
+        input.graph.roots.push_back({id});
+        input.graph.records.push_back({{id},root,M::encode_object(root,deps)});
+        input.graph.records.push_back({{leaf_id},leaf,M::encode_object(leaf)});
+        input.ordinary_edges.push_back({0,1});
+        d::IdentityPolicy policy;policy.profile.idl_edition=d::TypeObjectIdlEdition::PdfAnnexB13;
+        d::VerifiedTypeEvidence proof;
+        d::OperationBudget work({100000,100000,64,1024*1024});
+        check(d::verify_closure(input,policy,work,proof)==d::Status::Ok);
+        check(proof.scope().selection==d::EquivalenceSelection::Minimal);
+        const auto* saved=proof.graph();
+        std::vector<d::OrdinaryRecordExtent> extents;std::vector<d::OrdinaryReferenceEdge> edges;
+        check(proof.ordinary_closure({id},work,extents,edges)==d::Status::Ok && extents.size()==2 && edges.size()==1);
+        input.ordinary_edges.clear();
+        check(d::verify_closure(input,policy,work,proof)==d::Status::Malformed && proof.graph()==saved);
+        input.ordinary_edges.push_back({0,1});input.graph.records[0].object=leaf;
+        check(d::verify_closure(input,policy,work,proof)==d::Status::Malformed && proof.graph()==saved);
+    }
+    {
+        namespace d=dds::xtypes::detail;
         d::IdentityPolicy policy;policy.profile.idl_edition=d::TypeObjectIdlEdition::PdfAnnexB13;
         d::ParsedTypeObjectSet input;
         input.graph.records.push_back({{aid},w::CompleteTypeObject{alias},wire_alias});
