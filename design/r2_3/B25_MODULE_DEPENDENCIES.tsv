@@ -1,0 +1,26 @@
+module	header_count	source_count	test_source_count	direct_dependencies	direct_include_owners	transitive_dependencies	audit	verification
+foundation	15	0	8				SOURCE_REVIEWED	NOT RUN
+wire_schema	3	0	0	foundation	foundation	foundation	SOURCE_REVIEWED	NOT RUN
+graph	1	0	1				SOURCE_REVIEWED	NOT RUN
+scope	2	0	5	foundation,graph	foundation,graph	foundation,graph	SOURCE_REVIEWED	NOT RUN
+arena	3	0	8	foundation,graph	foundation,graph	foundation,graph	SOURCE_REVIEWED	NOT RUN
+scope_binding	3	0	5	foundation,scope,arena	arena,foundation,scope	arena,foundation,graph,scope	SOURCE_REVIEWED	NOT RUN
+annotations	15	0	16	foundation,arena	arena,foundation	arena,foundation,graph	SOURCE_REVIEWED	NOT RUN
+model_ref	2	0	1	foundation,arena,annotations	annotations,arena,foundation	annotations,arena,foundation,graph	SOURCE_REVIEWED	NOT RUN
+declaration_model	5	0	10	scope_binding,annotations,model_ref	annotations,model_ref,scope_binding	annotations,arena,foundation,graph,model_ref,scope,scope_binding	SOURCE_REVIEWED	NOT RUN
+type_view	1	0	1	model_ref	model_ref	annotations,arena,foundation,graph,model_ref	SOURCE_REVIEWED	NOT RUN
+type_builder	3	1	7	model_ref,annotations,type_view	annotations,model_ref,type_view	annotations,arena,foundation,graph,model_ref,type_view	SOURCE_REVIEWED	NOT RUN
+annotation_literals	4	1	1	foundation,annotations,model_ref	annotations,foundation,model_ref	annotations,arena,foundation,graph,model_ref	SOURCE_REVIEWED	NOT RUN
+type_parser	4	2	1	foundation,model_ref,annotations,declaration_model,annotation_literals	annotation_literals,annotations,declaration_model,foundation,model_ref	annotation_literals,annotations,arena,declaration_model,foundation,graph,model_ref,scope,scope_binding	SOURCE_REVIEWED	NOT RUN
+binding_model	10	2	13	foundation,model_ref,annotations,type_view,type_builder,annotation_literals	annotation_literals,annotations,foundation,type_builder,type_view	annotation_literals,annotations,arena,foundation,graph,model_ref,type_builder,type_view	SOURCE_REVIEWED	NOT RUN
+key_layout	1	0	1	foundation,arena,model_ref,type_view	arena,type_view	annotations,arena,foundation,graph,model_ref,type_view	SOURCE_REVIEWED	NOT RUN
+native_schema	4	3	1	foundation,wire_schema,model_ref,type_view	foundation,type_view,wire_schema	annotations,arena,foundation,graph,model_ref,type_view,wire_schema	SOURCE_REVIEWED	NOT RUN
+dynamic_data	6	7	17	foundation,model_ref,type_view,native_schema	foundation,model_ref,native_schema,type_view	annotations,arena,foundation,graph,model_ref,native_schema,type_view,wire_schema	SOURCE_REVIEWED	NOT RUN
+dynamic_type	1	1	1	dynamic_data,binding_model,type_view	binding_model,dynamic_data,type_view	annotation_literals,annotations,arena,binding_model,dynamic_data,foundation,graph,model_ref,native_schema,type_builder,type_view,wire_schema	SOURCE_REVIEWED	NOT RUN
+binding_full	1	1	2	dynamic_type,type_parser	dynamic_type,type_parser	annotation_literals,annotations,arena,binding_model,declaration_model,dynamic_data,dynamic_type,foundation,graph,model_ref,native_schema,scope,scope_binding,type_builder,type_parser,type_view,wire_schema	SOURCE_REVIEWED	NOT RUN
+psm2012_bridge	3	0	3	model_ref,type_builder,binding_model	binding_model,model_ref,type_builder	annotation_literals,annotations,arena,binding_model,foundation,graph,model_ref,type_builder,type_view	SOURCE_REVIEWED	NOT RUN
+type_object_dto	3	0	0	foundation	foundation	foundation	SOURCE_REVIEWED	NOT RUN
+type_object	4	0	2	model_ref,foundation,wire_schema,type_object_dto	foundation,model_ref,type_object_dto,wire_schema	annotations,arena,foundation,graph,model_ref,type_object_dto,wire_schema	SOURCE_REVIEWED	NOT RUN
+type_lookup	1	0	1	foundation,type_object_dto	type_object_dto	foundation,type_object_dto	SOURCE_REVIEWED	NOT RUN
+type_support_contract	1	0	0	foundation	foundation	foundation	SOURCE_REVIEWED	NOT RUN
+type_discovery	3	0	0	foundation,model_ref,wire_schema,native_schema,type_object_dto,type_lookup,type_support_contract	foundation,model_ref,native_schema,type_object_dto,type_support_contract,wire_schema	annotations,arena,foundation,graph,model_ref,native_schema,type_lookup,type_object_dto,type_support_contract,type_view,wire_schema	SOURCE_REVIEWED	NOT RUN

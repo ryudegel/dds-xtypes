@@ -65,3 +65,7 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 
 소스 HEAD 1718cb515a5d0963264930d63956e5ff2cbb6fc0. [함수별 근거와 범위](design/r2_3/B18_B23_DCR663.ko.md) 및 [배치 원장](DEVELOPMENT_BATCH_STATUS.tsv)을 우선한다. H18-2, H19-1, H19-2, H21-1, H22-1, H23-1의 소스와 회귀 사례를 반영했다. DCR-657로 조건부 union 상속 유지, DCR-662로 APPENDABLE 송신 스키마 필수화. B18은 H18-1로 PARTIAL, B19·B21·B22·B23은 보고 범위 IMPLEMENTED. B06, H13-1~3, H15-1 유지. 다음 B25 의존성 감사. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 검토 PENDING.
 
+## 2026-12-23 · B25 모듈 의존성 및 파일 구조 · DCR-664~666
+
+소스 HEAD 8ed2b7640d2b9de1f6546f8d52661bb647031223. [감사 근거 및 변경된 링크 경계](design/r2_3/B25_DCR666.ko.md) · [모듈 의존성](design/r2_3/B25_MODULE_DEPENDENCIES.tsv) · [배치 상태](DEVELOPMENT_BATCH_STATUS.tsv). B25 소스 구현 및 정적 검토 반영. wire_schema, native_schema, binding_full 분리. FullBindingContext 소비자는 dds::xtypes_binding_full을 사용한다. 다음 B26은 계약 42개와 제품 코드의 메서드별 정합성 감사다. B06, H13-1~3, H15-1, H18-1 유지. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 검토 PENDING.
+
