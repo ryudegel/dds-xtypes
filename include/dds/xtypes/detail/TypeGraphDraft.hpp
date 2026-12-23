@@ -988,42 +988,8 @@ private:
             }
             values.merge(moved);
         }
-        void shift(bool forward) noexcept {
-            const auto start=index+(forward?0u:1u);
-            const auto site=[&](const AnnotationSite& key){
-                return key.node==slot && key.kind==kind && key.index>=start;
-            };
-            const auto adjust=[&](AnnotationSite& key){
-                if(site(key)){if(forward)++key.index;else --key.index;}
-            };
-            for(auto& item:state.applications)adjust(item.site);
-            for(auto& item:state.builtin_occurrences)adjust(item.first);
-            move_keys(state.text,site,forward);
-            if(aggregate){
-                const auto member=[&](const MemberDefaultSite& key){return key.owner==slot && key.index>=start;};
-                move_keys(state.defaults,member,forward);
-                move_keys(state.member_ranges,member,forward);
-            }
-            shifted=forward;
-        }
-        ~MemberEdit() noexcept {
-            if(committed)return;
-            if(added_default)state.defaults.erase(MemberDefaultSite{slot,index});
-            if(shifted)shift(false);
-            if(!had_history)state.insertions.erase(slot);
-            else {
-                auto& entries=state.insertions.at(slot);
-                while(entries.size()>history)entries.pop_back();
-            }
-            while(state.applications.size()>applications)state.applications.pop_back();
-            if(state.slots.size()>first){
-                erase_appended_imports(state.imports,first);
-                erase_appended_imports(state.legacy_schemas,first);
-                while(state.slots.size()>first)state.slots.pop_back();
-            }
-            state.slots[slot]=std::move(prior);
-            state.items=items;state.bytes=bytes;state.edges=edges;
-        }
+        void shift(bool forward) noexcept;
+        ~MemberEdit() noexcept;
     };
     // History records local insertion indices in chronological order.
     std::optional<std::size_t> source_index(NodeId slot,std::size_t index,std::size_t& steps) const {

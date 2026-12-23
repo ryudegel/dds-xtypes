@@ -469,7 +469,7 @@ Status GraphSizer::aggregate(cdr::CdrSizeCalculator& size,const WirePlan::Entry&
     }
 
 Status GraphSizer::node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::uint64_t id,std::size_t depth) {
-        if(depth>32 || depth>budget_.remaining().depth)return Status::BudgetExceeded;
+        if(depth>graph_stack_limit || depth>budget_.remaining().depth)return Status::BudgetExceeded;
         auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
         const auto& e=plan_.entry(index);
         if(e.leaf){
@@ -979,7 +979,7 @@ bool GraphWriter::write_union(cdr::CdrBuffer& b,Context& c) {
     }
 
 Status GraphWriter::node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t instance,std::size_t depth) {
-        if(depth>stack_limit || depth>budget_.remaining().depth) return Status::BudgetExceeded;
+        if(depth>graph_stack_limit || depth>budget_.remaining().depth) return Status::BudgetExceeded;
         const auto debit=budget_.charge(1,1,0);if(debit!=Status::Ok) return debit;
         const auto& e=plan_.entry(index);
         if(e.leaf) {

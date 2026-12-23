@@ -627,6 +627,9 @@ struct GraphSizeBound {
     Knowledge knowledge=Knowledge::Unknown;
     std::size_t bytes=0;
 };
+// Common recursion ceiling for the C++ graph walkers. Each operation also
+// observes the caller's remaining depth. This does not change the wire format.
+inline constexpr std::size_t graph_stack_limit=32;
 class GraphMaximum final {
 public:
     static Status prove(const WirePlan& plan,OperationBudget& budget,GraphSizeBound& out) noexcept;
@@ -638,7 +641,7 @@ private:
     Status map(cdr::CdrSizeCalculator& size,std::uint32_t index,const WirePlan::Entry& e,std::size_t depth);
     Status node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::size_t depth);
     const WirePlan& plan_;OperationBudget& budget_;
-    std::array<std::uint32_t,32> path_{};
+    std::array<std::uint32_t,graph_stack_limit> path_{};
 };
 
 class GraphSizer final {
@@ -666,7 +669,6 @@ private:
         GraphWriter& self;std::uint32_t node;std::uint64_t instance;std::size_t depth;
         Status status=Status::Ok;
     };
-    static constexpr std::size_t stack_limit=32;
     static cdr::CollectionKind collection_kind(Kind k) noexcept {
         return k==Kind::Array?cdr::CollectionKind::ARRAY:k==Kind::Sequence?cdr::CollectionKind::SEQUENCE:cdr::CollectionKind::MAP;
     }
@@ -797,7 +799,6 @@ public:
     Status read(cdr::CdrBuffer& b);
 private:
     struct Context {GraphReader& self;std::uint32_t node;std::uint64_t instance;std::size_t depth;Status status=Status::Ok;};
-    static constexpr std::size_t stack_limit=32;
     // Unicode 입력은 Core가 검사하되 길이에 대한 scratch 작업량을 먼저 제한한다.
     Status scalar(cdr::CdrBuffer& b,const WirePlan::Entry& e,ValueInput& out);
     static Status rx_status(Status s) noexcept {return s==Status::InvalidArgument?Status::Malformed:s;}

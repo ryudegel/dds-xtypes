@@ -173,3 +173,9 @@ template<class Element>
 using PrimitiveArrayXcdr2=PrimitiveArrayCodec<Element,true>;
 
 } // namespace dds::xtypes::detail
+
+namespace dds::xtypes::detail {
+// Boolean storage uses canonical octets, not the native bool representation.
+using BooleanArrayXcdr2=PrimitiveArrayXcdr2<std::uint8_t>;
+using Int32ArrayXcdr2=PrimitiveArrayXcdr2<std::int32_t>;
+} // namespace dds::xtypes::detail

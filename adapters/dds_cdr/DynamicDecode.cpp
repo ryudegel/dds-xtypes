@@ -184,7 +184,7 @@ Status GraphReader::collection_extent(cdr::CdrBuffer& b,const WirePlan::Entry& e
     }
 
 Status GraphReader::node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t instance,std::size_t depth) {
-        if(depth>stack_limit || depth>budget_.remaining().depth) return Status::BudgetExceeded;
+        if(depth>graph_stack_limit || depth>budget_.remaining().depth) return Status::BudgetExceeded;
         const auto debit=budget_.charge(1,1,0);if(debit!=Status::Ok) return debit;
         const auto& e=plan_.entry(index);
         if(e.leaf) {

@@ -1,7 +1,3 @@
 #pragma once
-
+// Compatibility include. The primitive codec owns the typed aliases.
 #include "PrimitiveArrayXcdr2.hpp"
-
-namespace dds::xtypes::detail {
-using Int32ArrayXcdr2=PrimitiveArrayXcdr2<std::int32_t>;
-} // namespace dds::xtypes::detail

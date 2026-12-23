@@ -30,7 +30,7 @@ private:
         bool variable=false,unbounded=false;
         WirePlan graph;
     };
-    static constexpr std::size_t max_depth=32;
+    static constexpr std::size_t max_depth=graph_stack_limit;
     struct BudgetFailure{};
     static Status lower_graph(const SerializationIR&,OperationBudget&,State&);
     static Status append_structure(const SerializationIR& ir,std::uint32_t node,std::size_t depth,
