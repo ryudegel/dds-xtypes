@@ -40,6 +40,20 @@ int main(){
                 check(dest.tag==tag && dest.a==(tag==1?55:0) && dest.b==(tag==2?Mode::On:Mode::Off));
             }
         }
+        using Support=StaticTypeSupport<Reader,StaticField<3,&Reader::mode>>;
+        std::shared_ptr<const Support> support;
+        std::size_t bound=12345;
+        check(Support::create_mutable("Reader",p,work,support)==Status::Ok);
+        check(support->max_appendable_serialized_size(work,bound)==Status::Unsupported && bound==12345);
+        check(Support::create("Reader",p,work,support)==Status::Ok);
+        check(support->max_appendable_serialized_size(work,bound)==Status::Unsupported && bound==12345);
+        const auto created=version==CdrVersion::XCDR1
+            ? Support::create_plain_appendable_exact("Reader",p,work,support)
+            : Support::create_delimited_exact("Reader",p,work,support);
+        check(created==Status::Ok);
+        std::size_t expected=0;
+        check(support->maximum_serialized_size(work,expected)==Status::Ok);
+        check(support->max_appendable_serialized_size(work,bound)==Status::Ok && bound==expected);
         const auto mut=StaticAggregateFraming::Mutable;
         Writer value{Mode::On,12};
         check(Long::encode_atomic(value,p,work,bytes,mut)==Status::Ok);

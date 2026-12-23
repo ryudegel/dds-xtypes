@@ -274,7 +274,8 @@ public:
     // PLAIN_CDR body 또는 DELIMITED_CDR frame을 선택 profile의 규칙으로 계산한다.
     template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
     Status max_appendable_serialized_size(OperationBudget& budget,std::size_t& out) const noexcept {
-        if(state_->framing==StaticAggregateFraming::Bare)return Status::Unsupported;
+        if(state_->framing!=StaticAggregateFraming::DelimitedExact &&
+           state_->framing!=StaticAggregateFraming::PlainAppendableExact)return Status::Unsupported;
         return FinalCodec::max_size(state_->profile,budget,out,state_->framing);
     }
     // 타입의 정확한 선언 최대가 있는 profile만 질의한다. 문자열/sequence의 실행 cap은 증거가 아니다.
