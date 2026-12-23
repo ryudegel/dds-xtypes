@@ -34,13 +34,22 @@ using StaticXcdr2SequenceSupportProfile=StaticPrimitiveSequenceSupportProfile;
 using StaticXcdr2ArraySupportProfile=StaticPrimitiveArraySupportProfile;
 using StaticXcdr2BooleanSequenceSupportProfile=StaticBooleanSequenceSupportProfile;
 using StaticXcdr2BooleanArraySupportProfile=StaticBooleanArraySupportProfile;
-template<class T> struct ReviewedStaticInt32Array {static constexpr std::size_t extent=0;};
-template<std::size_t N> struct ReviewedStaticInt32Array<std::array<std::int32_t,N>> {
-    static constexpr std::size_t extent=N;
+// uint8_t keeps the historical Boolean domain. std::byte maps unrestricted octets.
+template<class T> struct StaticCollectionShape {
+    using Element=std::int32_t;
+    static constexpr bool sequence=false;
+    static constexpr std::size_t extent=0;
 };
-template<class T> struct ReviewedStaticBooleanArray {static constexpr std::size_t extent=0;};
-template<std::size_t N> struct ReviewedStaticBooleanArray<std::array<std::uint8_t,N>> {
-    static constexpr std::size_t extent=N;
+template<class E> struct StaticCollectionShape<std::vector<E>> {
+    using Element=E;
+    static constexpr bool sequence=(ReviewedStaticScalar<E>::supported && !std::is_same_v<E,bool>) ||
+                                    std::is_same_v<E,std::byte>;
+    static constexpr std::size_t extent=0;
+};
+template<class E,std::size_t N> struct StaticCollectionShape<std::array<E,N>> {
+    using Element=E;
+    static constexpr bool sequence=false;
+    static constexpr std::size_t extent=StaticCollectionShape<std::vector<E>>::sequence?N:0;
 };
 
 // 명시적인 검토 field pack을 가진 FINAL aggregate만 같은 owner에 연결한다.
@@ -49,13 +58,14 @@ template<class T,class... Fields> class StaticTypeSupport final : public TypeSup
     static constexpr bool final_struct=sizeof...(Fields)!=0;
     using FinalCodec=StaticFinalStructCodec<T,Fields...>;
     static constexpr bool text=std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string>;
-    static constexpr bool boolean_sequence=std::is_same_v<T,std::vector<std::uint8_t>>;
-    static constexpr bool sequence=std::is_same_v<T,std::vector<std::int32_t>> || boolean_sequence;
-    static constexpr bool boolean_array=ReviewedStaticBooleanArray<T>::extent!=0;
-    static constexpr auto array_extent=boolean_array?ReviewedStaticBooleanArray<T>::extent:ReviewedStaticInt32Array<T>::extent;
+    using Shape=StaticCollectionShape<T>;
+    using SequenceElement=typename Shape::Element;
+    using ArrayElement=typename Shape::Element;
+    static constexpr bool sequence=Shape::sequence;
+    static constexpr auto array_extent=Shape::extent;
     static constexpr bool array=array_extent!=0;
-    using SequenceElement=std::conditional_t<boolean_sequence,std::uint8_t,std::int32_t>;
-    using ArrayElement=std::conditional_t<boolean_array,std::uint8_t,std::int32_t>;
+    static constexpr bool boolean_sequence=sequence && std::is_same_v<SequenceElement,std::uint8_t>;
+    static constexpr bool boolean_array=array && std::is_same_v<ArrayElement,std::uint8_t>;
     static_assert(ReviewedStaticScalar<T>::supported || text || sequence || array || final_struct,
         "reviewed static value required");
     static_assert(!final_struct || (!text && !sequence && !array && !ReviewedStaticScalar<T>::supported &&
@@ -353,7 +363,7 @@ private:
                                        const ConstSampleRef&,const DynamicExecutionTypeSupport&,
                                        const SampleRef&,OperationBudget&) noexcept;
 
-    // Int32/Boolean collection의 진단은 wire 포맷과 분리된다.
+    // Primitive collection의 진단은 wire 포맷과 분리된다.
     // 문자열 한도 초과 시 잘린 결과를 발행하지 않는다.
     static Status print_collection(const T& value,std::size_t max_chars,OperationBudget& budget,
                                    std::string& out) noexcept {
@@ -364,7 +374,9 @@ private:
                     if constexpr(boolean_sequence || boolean_array){
                         if(value[i]>1)return Status::InvalidArgument;
                         return append_diagnostic_scalar(value[i]!=0,candidate,max_chars,budget);
-                    }else return append_diagnostic_scalar(value[i],candidate,max_chars,budget);
+                    }else if constexpr(std::is_same_v<SequenceElement,std::byte>)
+                        return append_diagnostic_scalar(std::to_integer<unsigned>(value[i]),candidate,max_chars,budget);
+                    else return append_diagnostic_scalar(value[i],candidate,max_chars,budget);
                 });
         }
     }

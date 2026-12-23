@@ -1,4 +1,6 @@
 #pragma once
+#include "StaticScalarCodec.hpp"
+#include <cstddef>
 
 #include <dds/cdr/CdrSizeCalculator.h>
 #include <dds/cdr/ValueCodec.h>
@@ -20,8 +22,9 @@ namespace dds::xtypes::detail {
 // Xcdr2Only는 기존 XCDR2 전용 호출의 representation 계약을 유지한다.
 template<class Element,bool Xcdr2Only=false>
 class PrimitiveSequenceCodec final {
-    static_assert(std::is_same_v<Element,std::int32_t> || std::is_same_v<Element,std::uint8_t>,
-                  "Supported primitive sequence is Int32 or canonical Boolean octets.");
+    static_assert((ReviewedStaticScalar<Element>::supported && !std::is_same_v<Element,bool>) ||
+                  std::is_same_v<Element,std::byte>,
+                  "Use uint8_t for canonical Boolean and std::byte for unrestricted octets.");
 public:
     PrimitiveSequenceCodec(cdr::Endianness endian,std::size_t max_elements,std::size_t max_bytes,
                            cdr::CdrVersion version=cdr::CdrVersion::XCDR2)

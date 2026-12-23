@@ -1,3 +1,4 @@
+#include "StaticTypeSupport.hpp"
 #include "DynamicCodec.hpp"
 #include "../../tests/allocation_failure_fixture.hpp"
 #include <cstdint>
@@ -269,6 +270,24 @@ void unknown_default_replacement(){
 }
 }
 int main(){
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+        PrimitiveSequenceCodec<std::byte> octets(Endianness::BIG,4,32,version);
+        const std::vector<std::byte> raw{std::byte{2},std::byte{255}};
+        const auto bytes=octets.encode(raw.data(),raw.size());
+        check(octets.decode_exact(bytes.data(),bytes.size())==raw);
+        PrimitiveSequenceCodec<std::uint8_t> flags(Endianness::BIG,4,32,version);
+        auto work=enough();
+        std::vector<std::uint8_t> saved{1};
+        check(flags.decode_exact_atomic({bytes.data(),bytes.size()},saved,work)==Status::Malformed);
+        check(saved.size()==1 && saved.front()==1);
+        PrimitiveArrayCodec<double> doubles(Endianness::LITTLE,2,32,version);
+        const std::vector<double> values{1.25,-2.5};
+        const auto encoded=doubles.encode(values.data(),values.size());
+        check(doubles.decode_exact(encoded.data(),encoded.size())==values);
+        using Support=StaticTypeSupport<std::vector<std::byte>>;
+        std::shared_ptr<const Support> support;
+        check(Support::create("Octets",{Endianness::BIG,4,32,version},work,support)==Status::Ok);
+    }
     for(const auto kind:{Kind::Boolean,Kind::Int32})
         for(const bool sequence:{false,true})
             for(const auto endian:{Endianness::BIG,Endianness::LITTLE})

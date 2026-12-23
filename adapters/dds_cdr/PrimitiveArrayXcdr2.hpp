@@ -1,4 +1,6 @@
 #pragma once
+#include "StaticScalarCodec.hpp"
+#include <cstddef>
 
 #include <dds/cdr/CdrSizeCalculator.h>
 #include <dds/cdr/ValueCodec.h>
@@ -21,8 +23,9 @@ namespace dds::xtypes::detail {
 // 기존 XCDR2 전용 alias는 representation 변경을 허용하지 않는다.
 template<class Element,bool Xcdr2Only=false>
 class PrimitiveArrayCodec final {
-    static_assert(std::is_same_v<Element,std::int32_t> || std::is_same_v<Element,std::uint8_t>,
-                  "Supported primitive array is Int32 or canonical Boolean octets.");
+    static_assert((ReviewedStaticScalar<Element>::supported && !std::is_same_v<Element,bool>) ||
+                  std::is_same_v<Element,std::byte>,
+                  "Use uint8_t for canonical Boolean and std::byte for unrestricted octets.");
 public:
     PrimitiveArrayCodec(cdr::Endianness endian,std::size_t elements,std::size_t max_bytes,
                         cdr::CdrVersion version=cdr::CdrVersion::XCDR2)
