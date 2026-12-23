@@ -47,10 +47,12 @@ public:
         WireAssignability comparison(*target.nodes(),*source.nodes(),budget,encoding,options,native_pair);
         WireAssignment next;
         auto st=comparison.node(target.root(),source.root(),0,next);
-        // 일반 재방문은 여전히 unknown이다. 양쪽 검증된 native graph에
-        // 대해서만 제한된 pair-obligation 폐쇄를 별도로 증명한다.
-        if(st==Status::Ok && next.verdict==WireAssignmentVerdict::Indeterminate &&
-           native_pair)
+        // Raw graph validation alone never authorizes recursive inference.
+        // A verified remote component may discharge graph obligations, but
+        // cannot opt into native conversion or enum declaration privileges.
+        const bool recursive_pair=(target.has_native_graph_evidence() || target.has_verified_component_evidence()) &&
+                                  (source.has_native_graph_evidence() || source.has_verified_component_evidence());
+        if(st==Status::Ok && next.verdict==WireAssignmentVerdict::Indeterminate && recursive_pair)
             st=comparison.prove_recursive_subset(target.root(),source.root(),next);
         if(st==Status::Ok)out=next;
         return st;
@@ -105,7 +107,7 @@ private:
         : target_(target),source_(source),budget_(budget),encoding_(encoding),options_(options),
           native_pair_(native_pair) {}
 
-    // 독립 TypeArena의 제한적 coinductive graph 검증: 각 pair는 한 번만
+    // 검증된 타입 그래프의 제한적 coinductive graph 검증: 각 pair는 한 번만
     // 조사하고, 다시 나타난 pair는 미해결 obligation으로 취급한다.
     // 전체 worklist가 성공할 때만 양의 결과를 발행한다. key,
     // union, 비-delimited nested aggregate 등의 미지원 규칙은 우회하지 않는다.

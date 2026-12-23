@@ -80,6 +80,7 @@ public:
     explicit operator bool() const noexcept {return bool(state_);}
     bool same_snapshot(const WireSchema& other) const noexcept {return state_ && state_==other.state_;}
     // 단순 graph shape 검사와 검증된 TypeArena의 재귀 의미 증거를 구분한다.
+    bool has_verified_component_evidence() const noexcept {return state_ && state_->verified_components;}
     bool has_native_graph_evidence() const noexcept {return state_ && state_->native_graph;}
     std::uint32_t root() const noexcept {return state_?state_->root:0;}
     const std::vector<WireSchemaNode>* nodes() const & noexcept {return state_?&state_->nodes:nullptr;}
@@ -105,7 +106,7 @@ public:
 private:
     friend class NativeSchema;
     friend class ::dds::xtypes::type_object_preview::OrdinaryRemoteSchema;
-    struct State {std::uint32_t root;std::vector<WireSchemaNode> nodes;bool native_graph=false;};
+    struct State {std::uint32_t root;std::vector<WireSchemaNode> nodes;bool native_graph=false,verified_components=false;};
 
     static Status charge_nodes(std::size_t count,OperationBudget& budget) noexcept {
         const auto max=(std::numeric_limits<std::size_t>::max)();

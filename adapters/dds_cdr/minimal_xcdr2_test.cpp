@@ -555,6 +555,7 @@ int main() {
         WireSchema recursive_schema;
         check(w::OrdinaryRemoteSchema::project_closed_component(ca,as_range(received),ma,witness_resolved,1,
             witness_limits,4096,4096,lookup_budget,recursive_schema)==Status::Ok);
+        check(recursive_schema.has_verified_component_evidence() && !recursive_schema.has_native_graph_evidence());
         const auto& projected_nodes=*recursive_schema.nodes();
         const auto& projected_root=projected_nodes[recursive_schema.root()];
         check(projected_root.kind==Kind::Structure && projected_root.members.size()==1);

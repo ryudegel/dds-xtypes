@@ -724,6 +724,40 @@ int main() {
             check(service.get_dependencies(peer,leases,DependencyQuery{{{paired_id},{min_id}},{}},work,page)==
                   Status::InvalidArgument && page.ids.size()==1);
         }
+        {
+            const w::CompleteAliasType outer{{"M::Outer"},{paired_id}};
+            const auto outer_id=X::canonical_hash(outer);
+            const auto body=X::encode_wire_object(outer);
+            const w::CompleteDependencies catalog{{paired_id.bytes,paired},{aid.bytes,alias}};
+            const auto source=w::OrdinaryCompleteRegistration::registration_evidence(outer_id,
+                range(body),limits,catalog,4096,4096);
+            const auto page_clock=std::make_shared<Clock>();
+            auto cache=std::make_shared<TypeLookupStore>(6,65536,6,78,
+                LookupClock{page_clock,[](const void* p) noexcept {return static_cast<const Clock*>(p)->now;}});
+            w::TypeLookupService service(cache,{2,2,1,1,6,65536,5});
+            OperationBudget work({2000000,10000,64,4000000});
+            w::LookupAdvertisementLease lease;
+            check(service.pin_advertisement(source.native(),dds::cdr::Endianness::LITTLE,
+                  {0,0,true,true},4096,4096,work,lease)==Status::Ok);
+            const LookupPeer owner{{},11},other{{},12};
+            DependencyPage page;
+            DependencyQuery query{{{outer_id}},{}};
+            check(service.get_dependencies(owner,lease,query,work,page)==Status::Ok &&
+                  page.ids.size()==1 && page.continuation);
+            const auto first=std::get<w::CompleteHash>(page.ids[0].id.value);
+            query.continuation=page.continuation;
+            check(service.get_dependencies(other,lease,query,work,page)==Status::Precondition);
+            check(service.get_dependencies(owner,lease,query,work,page)==Status::Ok &&
+                  page.ids.size()==1 && !page.continuation &&
+                  first.bytes!=std::get<w::CompleteHash>(page.ids[0].id.value).bytes);
+            check(service.get_dependencies(owner,lease,query,work,page)==Status::Precondition);
+            query.continuation.reset();
+            check(service.get_dependencies(owner,lease,query,work,page)==Status::Ok && page.continuation);
+            query.continuation=page.continuation;
+            page_clock->now=15;
+            check(service.expire(work)==Status::Ok);
+            check(service.get_dependencies(owner,lease,query,work,page)==Status::Precondition);
+        }
         TypeRegistry paired_registry(11,12,2,64);
         RegistrationToken paired_token{},paired_again{};
         std::optional<RegistrationRecord> paired_record;

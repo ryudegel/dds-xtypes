@@ -942,7 +942,7 @@ private:
             auto st=detail::WireSchema::validate(nodes_,root,budget_,true,true);if(st!=Status::Ok)return st;
             st=detail::WireSchema::charge_nodes(nodes_.size(),budget_);if(st!=Status::Ok)return st;
             out.state_=std::make_shared<detail::WireSchema::State>(
-                detail::WireSchema::State{root,std::move(nodes_)});
+                detail::WireSchema::State{root,std::move(nodes_),false,!components_.empty()});
             return Status::Ok;
         }
         Status closed_component(const CompleteComponentMemberId& group,
