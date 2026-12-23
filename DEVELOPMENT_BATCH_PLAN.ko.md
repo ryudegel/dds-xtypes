@@ -80,3 +80,7 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 ## 2026-12-24 · DDS-CDR Adapter 책임 재설계 · DCR-672~673
 
 소스 HEAD 7cfe5e05666ec18ee04aa8f7180e7ca0de561200. [설계·이관·링크 영향](design/r2_3/CDR_ADAPTER_DCR673.ko.md) · [원장](design/r2_3/B27_PRODUCT_INVENTORY.tsv). 기존 wire 헤더 37개를 11개 책임 그룹으로 관리한다. 키 투영·표본 변환·조회 서비스 구현 분리. 기존 공개 경로 유지. TypeLookupService 사용자는 기존 wire 라이브러리에 링크한다. 제품 153단위(183파일). B27 PARTIAL, 다음 COMMON·DYN·SIZE·SUP_COMMON 및 LOOK·REGISTRY 잔여 계약. 기존 HOLD 유지. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 검토 PENDING.
+
+## 2026-12-24 · B27 후속 구현 · DCR-674~681
+
+소스 b9f6022151545c6f2a10e679a0cff37a62647b4e. [구현·남은 계약·GitHub Actions 실행 조건](design/r2_3/B27_DCR681.ko.md). 프로필·크기 증명·키 해시·진단 출력, 조회 사용량·매핑·삭제, 일괄 등록 보완. OPEN 126건은 삭제 선언 24건 포함. 다음 공통 프로필/수신 정책, lease, GEN·TXT·DDS_COMPOSE의 범위 대조 및 독립 검토. B27 PARTIAL. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 컴파일 및 시험은 GitHub Actions로 진행한다. 저장소 공개 전환은 사용자가 결정한다. B06, H13-1~3, H15-1, H18-1 유지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 검토 PENDING.
