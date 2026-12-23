@@ -25,6 +25,13 @@
 // Only their implementation TU needs the complete arena contract.
 namespace dds::xtypes::detail { struct ArenaLimits; class TypeRef; class TypeLookupStore; }
 
+namespace dds::xtypes::detail {
+// Native semantic overload. The wire-only overload needs no arena.
+// For one closed SCC pair, the two ordered member lists and both selected
+// roots are Complete then Minimal. Group records carry resolved TypeObjects.
+Status verify_closure(const ParsedTypeObjectSet&,const IdentityPolicy&,ArenaLimits,
+        std::size_t bytes,std::size_t steps,OperationBudget&,VerifiedTypeEvidence&) noexcept;
+}
 namespace dds::xtypes::type_object_preview {
 
 // Resolved local group sequences and the selected member, with one-based

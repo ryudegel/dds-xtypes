@@ -11,6 +11,7 @@
 #include <set>
 #include <dds/xtypes/detail/TypeLookupStore.hpp>
 #include <dds/xtypes/detail/TypeRegistry.hpp>
+#include <dds/xtypes/detail/TypeObjectImport.hpp>
 
 namespace dds::xtypes::type_object_preview {
 
@@ -521,11 +522,12 @@ inline detail::Status OrdinaryCompleteRegistration::resolve_with_minimal_identit
     if(st!=Status::Ok)return st;
     st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
     try {
-        const auto& body=snapshot->complete.root_bytes();
         const auto root=snapshot->information.complete().id;
         limits.validation_steps=(std::min)(limits.validation_steps,steps);
-        auto native=CompleteXcdr2::decode_type_ref(root,
-            {reinterpret_cast<const char*>(body.data()),body.size()},limits,snapshot->catalog,bytes,steps);
+        // Both root and catalog belong to the freshly verified local snapshot.
+        // Only semantic import remains. No second hash pass or root decode.
+        auto native=detail::CompleteObjectImport::import(snapshot->complete.root(),snapshot->catalog,limits,{},
+            {SccReferenceForm::Resolved,true,true,false});
         st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
         out=detail::OrdinaryRegistrationEvidence(std::move(native),root,snapshot->information.minimal().id);
         return Status::Ok;

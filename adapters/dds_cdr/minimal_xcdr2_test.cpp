@@ -602,7 +602,13 @@ int main() {
                   extent.resolved_members.size()==2 && extent.resolved_sequence_size==received.size());
             check(paired.scc_extents(ma.id,work,extent)==Status::Ok &&
                   extent.resolved_sequence_size==witness_resolved.size());
+            ParsedTypeObjectSet grouped{*paired.graph(),{{0,2},{1,3}},{}};
+            IdentityPolicy profile;profile.profile.idl_edition=TypeObjectIdlEdition::PdfAnnexB13;
+            check(verify_closure(grouped,profile,witness_limits,4096,4096,work,paired)==Status::Ok);
             const auto* prior=paired.graph();
+            grouped.graph.records[1].canonical.back()^=1;
+            check(verify_closure(grouped,profile,witness_limits,4096,4096,work,paired)==Status::Malformed &&
+                  paired.graph()==prior);
             check(resolved->closed_identity(0,4096,4096,work,paired)==Status::InvalidArgument && paired.graph()==prior);
         }
         WireSchema from_lookup;

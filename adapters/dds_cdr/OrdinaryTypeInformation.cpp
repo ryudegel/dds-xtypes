@@ -1042,3 +1042,89 @@ detail::Status ClosedSccPairEvidence::verify_received_with_dependencies(
     }
 
 } // namespace dds::xtypes::type_object_preview
+namespace dds::xtypes::detail {
+Status verify_closure(const ParsedTypeObjectSet& input,const IdentityPolicy& policy,ArenaLimits limits,
+        std::size_t bytes,std::size_t steps,OperationBudget& budget,VerifiedTypeEvidence& out) noexcept {
+    namespace w=type_object_preview;
+    if(input.scc_groups.empty())return verify_closure(input,policy,budget,out);
+    const auto& p=policy.profile;
+    if(p.member_order!=MinimalMemberOrder::RequireAgreement || p.member_flags!=MinimalMemberFlags::RequireAgreement ||
+       p.idl_edition!=TypeObjectIdlEdition::PdfAnnexB13 || p.singleton!=SccSingletonPolicy::RejectAmbiguousSelfCycle)
+        return Status::Unsupported;
+    if(!bytes || !steps)return Status::InvalidArgument;
+    if(input.scc_groups.size()!=2 || input.graph.roots.size()!=2 || !input.ordinary_edges.empty())
+        return Status::Unsupported;
+    const auto* c=std::get_if<w::CompleteComponentMemberId>(&input.graph.roots[0].value);
+    const auto* m=std::get_if<w::MinimalComponentMemberId>(&input.graph.roots[1].value);
+    if(!c || !m || c->length<2 || c->length!=m->length || c->index<1 ||
+       c->index>c->length || c->index!=m->index)return Status::Malformed;
+    const auto count=static_cast<std::size_t>(c->length);
+    if(input.scc_groups[0].size()!=count || input.scc_groups[1].size()!=count ||
+       input.graph.records.size()!=count*2)return Status::Malformed;
+    if(count>bytes/(sizeof(w::CompleteTypeObject)+sizeof(w::MinimalTypeObject)))return Status::LimitExceeded;
+    auto st=budget.charge(count,count,count*(sizeof(w::CompleteTypeObject)+sizeof(w::MinimalTypeObject)));
+    if(st!=Status::Ok)return st;
+    try{
+        auto cg=*c;auto mg=*m;cg.index=mg.index=0;
+        const auto raw=[](const auto& v){return std::string_view(reinterpret_cast<const char*>(v.data()),v.size());};
+        w::CompleteComponents complete_groups;
+        auto& complete=complete_groups[cg.component.bytes];
+        w::MinimalComponents groups;
+        auto& minimal=groups[mg.component.bytes];
+        complete.reserve(count);minimal.reserve(count);
+        for(std::size_t i=0;i<count;++i){
+            const auto ci=input.scc_groups[0][i],mi=input.scc_groups[1][i];
+            if(ci>=count*2 || mi>=count*2)return Status::Malformed;
+            const auto& cr=input.graph.records[ci];const auto& mr=input.graph.records[mi];
+            const auto* a=std::get_if<w::CompleteComponentMemberId>(&cr.id.value);
+            const auto* b=std::get_if<w::MinimalComponentMemberId>(&mr.id.value);
+            const auto index=static_cast<std::int32_t>(i+1);
+            if(!a || !b || a->index!=index || b->index!=index || a->length!=cg.length || b->length!=mg.length ||
+               a->component.bytes!=cg.component.bytes || b->component.bytes!=mg.component.bytes ||
+               cr.canonical.empty() || mr.canonical.empty())return Status::Malformed;
+            // Disjoint domains and unique one-based indices cover every record.
+            const auto* co=std::get_if<w::CompleteTypeObject>(&cr.object);
+            const auto* mo=std::get_if<w::MinimalTypeObject>(&mr.object);
+            if(!co || !mo)return Status::Malformed;
+            for(const auto* item:{&cr,&mr}){
+                if(item->canonical.size()>bytes)return Status::LimitExceeded;
+                st=budget.charge(item->canonical.size(),1,item->canonical.size());if(st!=Status::Ok)return st;
+            }
+            auto remaining=steps;
+            st=budget.charge(steps,1,bytes);if(st!=Status::Ok)return st;
+            complete.push_back(w::CompleteXcdr2Wire::decode_object_candidate(raw(cr.canonical),bytes,remaining));
+            minimal.push_back(w::MinimalXcdr2Wire::decode_object_candidate(raw(mr.canonical),bytes,remaining));
+        }
+        for(std::size_t i=0;i<count;++i){
+            const auto& cr=input.graph.records[input.scc_groups[0][i]];
+            const auto& mr=input.graph.records[input.scc_groups[1][i]];
+            st=budget.charge(steps,1,bytes);if(st!=Status::Ok)return st;
+            if(w::CompleteXcdr2Wire::encode_object_with_components(std::get<w::CompleteTypeObject>(cr.object),
+                {},complete_groups,bytes,steps)!=cr.canonical)return Status::Malformed;
+            st=budget.charge(steps,1,bytes);if(st!=Status::Ok)return st;
+            if(w::MinimalXcdr2Wire::encode_object_with_components(std::get<w::MinimalTypeObject>(mr.object),
+                {},groups,bytes,steps)!=mr.canonical)return Status::Malformed;
+        }
+        st=budget.charge(steps,1,bytes);if(st!=Status::Ok)return st;
+        auto cb=w::CompleteXcdr2Wire::encode_closed_component(cg,complete,bytes,steps);
+        st=budget.charge(steps,1,bytes);if(st!=Status::Ok)return st;
+        auto mb=w::MinimalXcdr2Wire::encode_ordered_component_resolved(*m,{},groups,bytes,steps);
+        if(cb.size()>UINT32_MAX || mb.size()>UINT32_MAX)return Status::LimitExceeded;
+        std::optional<w::ClosedSccPairEvidence> pair;
+        st=w::ClosedSccPairEvidence::verify_received({{cg},static_cast<std::uint32_t>(cb.size())},raw(cb),
+            {{mg},static_cast<std::uint32_t>(mb.size())},raw(mb),limits,bytes,steps,budget,pair);
+        if(st!=Status::Ok)return st;
+        VerifiedTypeEvidence candidate;
+        st=pair->closed_identity(c->index,bytes,steps,budget,candidate);if(st!=Status::Ok)return st;
+        for(std::size_t i=0;i<count;++i)for(std::size_t domain=0;domain<2;++domain){
+            const auto& supplied=input.graph.records[input.scc_groups[domain][i]];
+            if(supplied.canonical!=candidate.graph()->records[2*i+domain].canonical)return Status::Malformed;
+        }
+        out=std::move(candidate);return Status::Ok;
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(const std::invalid_argument&){return Status::Malformed;}
+     catch(const std::out_of_range&){return Status::Malformed;}
+     catch(...){return Status::Error;}
+}
+} // namespace dds::xtypes::detail
