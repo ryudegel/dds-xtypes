@@ -273,10 +273,7 @@ class Session {
         } else if(attr(n,"mapKeyType")||attr(n,"mapKeyNonBasicTypeName")||attr(n,"mapKeyStringMaxLength"))invalid("map key without map bound");
         return id;
     }
-    void member_annotation(Node annotation,StructMemberDeclaration& declaration) {
-        if(tag(annotation)!="annotate")invalid("unsupported XML member child");
-        attrs(annotation,{"name"});
-        const auto kind=required(annotation,"name");
+    std::optional<std::string> builtin_argument(Node annotation) {
         std::optional<std::string> argument;
         bool seen=false;
         elements(annotation,[&](Node parameter){
@@ -287,6 +284,40 @@ class Session {
             if(required(parameter,"name")!="value")invalid("unknown builtin annotation argument");
             argument=attr(parameter,"value");
         });
+        return argument;
+    }
+    void aggregate_annotation(Node annotation,AggregateAnnotations& settings) {
+        attrs(annotation,{"name"});
+        const auto kind=required(annotation,"name");
+        const auto argument=builtin_argument(annotation);
+        const auto value=argument?trim(*argument):std::string_view{};
+        if(kind=="nested"){
+            if(settings.nested.present())invalid("duplicate nested");
+            if(!argument)settings.nested=AnnotationSetting<bool>::bare();
+            else if(value=="TRUE" || value=="true" || value=="1")settings.nested=AnnotationSetting<bool>::explicit_value(true);
+            else if(value=="FALSE" || value=="false" || value=="0")settings.nested=AnnotationSetting<bool>::explicit_value(false);
+            else invalid("invalid nested");
+        }else if(kind=="autoid"){
+            if(settings.autoid.present())invalid("duplicate autoid");
+            if(!argument)settings.autoid=AnnotationSetting<AutoId>::bare();
+            else if(value=="HASH" || value=="hash")settings.autoid=AnnotationSetting<AutoId>::explicit_value(AutoId::Hash);
+            else if(value=="SEQUENTIAL" || value=="sequential")settings.autoid=AnnotationSetting<AutoId>::explicit_value(AutoId::Sequential);
+            else invalid("invalid autoid");
+        }else{
+            if(settings.extensibility)invalid("duplicate extensibility");
+            if(kind=="extensibility" && argument){
+                settings.extensibility=value=="FINAL"?AggregateExt::Final:value=="APPENDABLE"?AggregateExt::Appendable:
+                    value=="MUTABLE"?AggregateExt::Mutable:extensibility(value);
+            }else if(!argument && (kind=="final" || kind=="appendable" || kind=="mutable"))
+                settings.extensibility=extensibility(kind);
+            else invalid("unsupported aggregate annotation");
+        }
+    }
+    void member_annotation(Node annotation,StructMemberDeclaration& declaration) {
+        if(tag(annotation)!="annotate")invalid("unsupported XML member child");
+        attrs(annotation,{"name"});
+        const auto kind=required(annotation,"name");
+        auto argument=builtin_argument(annotation);
         // Annex A의 <annotate> 표기와 기존 attribute는 같은 source owner에
         // 적용된다. 양쪽에 같은 annotation이 있으면 조용히 덮지 않는다.
         if(kind=="id"){
@@ -327,6 +358,7 @@ class Session {
         std::vector<StructMemberDeclaration> members;std::vector<std::string> tokens;
         elements(n,[&](Node m){
             debit_element();
+            if(tag(m)=="annotate" && members.empty()){aggregate_annotation(m,annotations);return;}
             if(tag(m)=="const") {constant(m,owner);return;}
             if(tag(m)!="member")invalid("unsupported struct child");
             attrs(m,{"name","type","nonBasicTypeName","stringMaxLength","sequenceMaxLength","arrayDimensions","mapMaxLength",
@@ -386,6 +418,7 @@ class Session {
         std::optional<NodeId> disc;DiscriminatorAnnotations da;
         std::vector<UnionBranchDeclaration> branches;std::vector<std::string> tokens;
         elements(n,[&](Node child){debit_element();const auto t=tag(child);
+            if(t=="annotate" && !disc){aggregate_annotation(child,annotations);return;}
             if(t=="discriminator") {
                 if(disc||!branches.empty())invalid("misplaced union discriminator");
                 attrs(child,{"type","nonBasicTypeName","key"});leaf(child);

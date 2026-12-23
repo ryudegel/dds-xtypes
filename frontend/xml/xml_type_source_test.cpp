@@ -150,6 +150,16 @@ int main(){
                 {},limits);
         });
     }
+    {
+        const auto types=source.load_document(R"(<types><struct name="Record">
+          <annotate name="final"/><annotate name="autoid"><member name="value" value="SEQUENTIAL"/></annotate>
+          <member name="number" type="int32"/></struct></types>)",{},limits);
+        check(types.size()==1 && std::get<model::StructSpec>(types.front().spec()).members.front().id==0);
+        rejects<std::invalid_argument>([&]{
+            (void)source.load_document(R"(<types><struct name="S" nested="true"><annotate name="nested"/>
+              <member name="n" type="int32"/></struct></types>)",{},limits);
+        });
+    }
     // DEF-13: initialize before spawning concurrent independent parse sessions.
     std::vector<std::future<void>> jobs;
     for (int worker=0;worker<4;++worker) jobs.push_back(std::async(std::launch::async,[&] {
