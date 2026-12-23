@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 
+namespace dds::xtypes::type_object_preview { class MinimalAssignability; }
 namespace dds::xtypes::detail {
 
 enum class WireAssignmentVerdict {Assignable,NotAssignable,Indeterminate};
@@ -59,6 +60,20 @@ private:
     // A defaulted discriminator may select a pair outside the label overlap.
     // Check it at its real nesting depth, with the same encoding and evidence.
     friend class NativeConversionPlan;
+    friend class type_object_preview::MinimalAssignability;
+    // Private decoded-input evidence. Compact names are opaque and must
+    // never be exposed as source names or native conversion authority.
+    struct CompactInput {
+        std::vector<std::string> verified_ids;
+        std::vector<bool> collisions;
+    };
+    const CompactInput* compact_r_=nullptr;
+    const CompactInput* compact_w_=nullptr;
+    bool compact_order_=false,compact_defaults_=false;
+    bool same_identity(std::uint32_t to,std::uint32_t from) const noexcept {
+        return compact_r_ && !compact_r_->verified_ids[to].empty() &&
+            compact_r_->verified_ids[to]==compact_w_->verified_ids[from];
+    }
     static Status compare_branch(const WireSchema& target,const WireSchema& source,
                                  std::uint32_t to,std::uint32_t from,std::size_t depth,
                                  std::optional<RepresentationId> encoding,OperationBudget& budget,
@@ -193,6 +208,15 @@ private:
         auto st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
         st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;
         const auto& reader=target_[to];const auto& writer=source_[from];
+        if(compact_r_){
+            if(same_identity(to,from)){out.verdict=Verdict::Assignable;return Status::Ok;}
+            if(reader.kind==Kind::None || writer.kind==Kind::None ||
+               compact_r_->collisions[to] || compact_w_->collisions[from])return Status::Ok;
+            if(reader.kind==Kind::Structure && writer.kind==Kind::Structure &&
+               reader.extensibility==writer.extensibility && !compact_order_ &&
+               reader.extensibility!=WireAggregateExt::Mutable)return Status::Ok;
+            if(reader.kind==Kind::Union && writer.kind==Kind::Union && !compact_defaults_)return Status::Ok;
+        }
         const auto matches=wire_leaf_assignment(reader.kind,writer.kind);
         if(matches){
             out.verdict=*matches?Verdict::Assignable:Verdict::NotAssignable;
@@ -208,7 +232,7 @@ private:
         // Enum의 wire literal 목록만으로 extensibility/ignore_literal_names를
         // 추정하지 않으므로 이 경로에서 양의 enum 판정을 만들지 않는다.
         if(reader.kind==Kind::Bitmask || writer.kind==Kind::Bitmask){
-            if(depth==0 || (reader.kind==Kind::Bitmask && writer.kind==Kind::Bitmask))
+            if(compact_r_ || depth==0 || (reader.kind==Kind::Bitmask && writer.kind==Kind::Bitmask))
                 return bitmask(reader,writer,out);
             return Status::Ok;
         }
@@ -230,7 +254,7 @@ private:
                 if(!allow_nested_aggregate || !delimited_aggregate(writer))return Status::Ok;
                 bool keyless=false;st=keyless_pair(reader,writer,keyless);if(st!=Status::Ok)return st;
                 if(!keyless){
-                    if(!native_pair_)return Status::Ok;
+                    if(!native_pair_ && !compact_r_)return Status::Ok;
                     WireAssignment data;
                     st=related_structure(to,from,false,depth,data);
                     if(st!=Status::Ok || data.verdict!=Verdict::Assignable)return st;
@@ -243,7 +267,7 @@ private:
             if(reader.kind!=writer.kind){out.verdict=Verdict::NotAssignable;return Status::Ok;}
             // A nested keyed discriminator additionally needs the native domain proof.
             if(depth!=0 && (!allow_nested_aggregate || !delimited_aggregate(writer) ||
-                            (!native_pair_ && (reader.discriminator_key || writer.discriminator_key))))return Status::Ok;
+                            (!native_pair_ && !compact_r_ && (reader.discriminator_key || writer.discriminator_key))))return Status::Ok;
             return final_union(reader,writer,depth,out);
         }
         const auto tc=collection(reader.kind),sc=collection(writer.kind);
@@ -288,10 +312,13 @@ private:
         if(r.bit_bound!=w.bit_bound)return Status::Ok;
         const bool final=r.enumerated_ext==Extensibility::Final;
         if(final && r.enumerated.size()!=w.enumerated.size()){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-        if(!(native_pair_ && r.enum_ignore_literal_names && w.enum_ignore_literal_names)){
+        if(!((native_pair_ || compact_r_) && r.enum_ignore_literal_names && w.enum_ignore_literal_names)){
             for(const auto& re:r.enumerated)for(const auto& we:w.enumerated){
                 auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
                 st=budget_.charge((std::min)(re.name.size(),we.name.size()),0,0);if(st!=Status::Ok)return st;
+                if(compact_r_ && re.value==we.value && re.name!=we.name){
+                    out.verdict=Verdict::NotAssignable;return Status::Ok;
+                }
                 if((re.name==we.name)!=(re.value==we.value))return Status::Ok;
             }
         }
@@ -350,7 +377,7 @@ private:
         }
         if(w.kind==Kind::Bitmask)return bitmask(r,w,out);
         if(w.kind==Kind::Enum){
-            // 기존 MinimalAssignability::key_bounds와 동일하게 모든 writer
+            // 모든 writer
             // literal이 reader에 존재해야 한다. 일반 enum 관계도 별도로 확인.
             if(!r.enumerated_ext || !w.enumerated_ext || r.bit_bound!=w.bit_bound)return Status::Ok;
             WireAssignment ordinary;
@@ -386,8 +413,13 @@ private:
             if(!w.discriminator_key)return union_key_coverage(r,w,depth,out);
             return key_holder(*r.discriminator,*w.discriminator,depth+1,out);
         }
-        // 동일 TypeArena의 key-shape gate는 map을 key projection으로 허용하지 않는다.
-        // 별도 원격 key admission도 없는 현재 경계에서는 map holder를 승격하지 않는다.
+        // Minimal 비교는 이미 element/key의 strong 판정을 통과했다.
+        // bound 관계는 native map key projection 권한을 부여하지 않는다.
+        if(compact_r_ && w.kind==Kind::Map){
+            const auto fit=all_lengths_fit(r,w);
+            if(fit)out.verdict=*fit?Verdict::Assignable:Verdict::NotAssignable;
+            return Status::Ok;
+        }
         if(!collection(w.kind) || w.kind==Kind::Map)return Status::Ok;
         if(!native_pair_ && (!r.element_flags.external.has_value() || !w.element_flags.external.has_value()))return Status::Ok;
         if(w.kind==Kind::Array){
@@ -521,7 +553,10 @@ private:
         for(const auto& m:w.members){st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;if(selected(m,wk))++wcount;}
         // 동일 관련 멤버 집합의 재배치(MUTABLE)까지 지원. 다른 크기의
         // APPENDABLE/MUTABLE key view는 아직 전체 MU/ordering 규칙을 증명하지 않는다.
-        if(!rcount || rcount!=wcount)return Status::Ok;
+        if(!rcount || rcount!=wcount){
+            if(compact_r_ && holder)out.verdict=Verdict::NotAssignable;
+            return Status::Ok;
+        }
         std::size_t cursor=0;
         for(const auto& wm:w.members){
             if(!selected(wm,wk))continue;
@@ -536,6 +571,9 @@ private:
                     st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;++cursor;
                 }
                 if(cursor<r.members.size())rm=&r.members[cursor++];
+            }
+            if(compact_r_ && holder && (!rm || rm->id!=wm.id)){
+                out.verdict=Verdict::NotAssignable;return Status::Ok;
             }
             if(!rm || rm->id!=wm.id || rm->optional || wm.optional ||
                (!holder && rm->must_understand!=wm.must_understand))return Status::Ok;
@@ -554,6 +592,21 @@ private:
         if(depth>=path_.size() || depth>=budget_.remaining().depth)return Status::BudgetExceeded;
         auto st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
         st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;
+        if(compact_r_){
+            const auto& r=target_[to];const auto& w=source_[from];
+            if(compact_r_->collisions[to] || compact_w_->collisions[from])return Status::Ok;
+            if(r.kind==w.kind && (w.kind==Kind::Structure || w.kind==Kind::Union)){
+                if(r.extensibility!=w.extensibility){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+                if(!delimited_aggregate(w))return node(to,from,depth,out);
+                if(active({to,from},RelatedView::Data,depth))return Status::Ok;
+                path_[depth]=ActivePair{{to,from},RelatedView::Data};
+                const ActiveScope scope{path_[depth]};
+                if(w.kind==Kind::Union)
+                    return compact_defaults_?union_partitions(r,w,depth,out):Status::Ok;
+                if(!compact_order_ && w.extensibility!=WireAggregateExt::Mutable)return Status::Ok;
+                return extensible_structure(r,w,w.extensibility!=WireAggregateExt::Mutable,depth,out,true);
+            }
+        }
         if(target_[to].kind==Kind::Structure && source_[from].kind==Kind::Structure &&
            delimited_aggregate(source_[from])){
             st=related_structure(to,from,false,depth,out);
@@ -605,7 +658,7 @@ private:
     // 공통 index/optional 조건을 검사한다. 양의 강한 호환성은 검증된
     // primitive/string 멤버만 증명한다. 복합 KeyErased/KeyHolder는 보류한다.
     Status extensible_structure(const WireSchemaNode& reader,const WireSchemaNode& writer,
-                                bool ordered,std::size_t depth,WireAssignment& out) noexcept {
+                                bool ordered,std::size_t depth,WireAssignment& out,bool erase_keys=false) noexcept {
         bool all_proven=true,common=false;
         const auto reject=[&](){out.verdict=Verdict::NotAssignable;return Status::Ok;};
         if(ordered){
@@ -623,13 +676,16 @@ private:
                 auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
                 st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
                 const bool same_id=r.id==w.id,same_name=r.name==w.name;
-                if(!options_.ignore_member_names && same_id!=same_name)return reject();
-                if(same_id){found=true;break;}
+                if(!options_.ignore_member_names && same_id!=same_name){
+                    if(compact_r_ && !same_id)return Status::Ok;
+                    return reject();
+                }
+                if(same_id){found=true;if(!compact_r_)break;}
             }
             if(!found){
                 // §7.6.3.4: reader에만 있는 필수 필드의 widening을 금지한다.
                 if((options_.prevent_type_widening && !r.optional) ||
-                   r.key || (r.must_understand && !r.optional))return reject();
+                   (!erase_keys && r.key) || (r.must_understand && !r.optional))return reject();
             }
         }
         for(const auto& w:writer.members){
@@ -639,12 +695,12 @@ private:
                 if(r.id==w.id){matched=&r;break;}
             }
             if(!matched){
-                if(w.key || (w.must_understand && !w.optional))return reject();
-                if(w.must_understand && !native_pair_)all_proven=false;
+                if((!erase_keys && w.key) || (w.must_understand && !w.optional))return reject();
+                if(w.must_understand && !native_pair_ && !compact_r_)all_proven=false;
                 continue;
             }
             common=true;const auto& r=*matched;
-            if(r.key!=w.key || r.optional!=w.optional)all_proven=false;
+            if((!erase_keys && r.key!=w.key) || r.optional!=w.optional)all_proven=false;
             auto to=r.child,from=w.child;
             auto st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
             st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;
@@ -652,7 +708,7 @@ private:
             const auto leaf=wire_leaf_assignment(rn.kind,wn.kind);
             if(!leaf){
                 WireAssignment child;
-                st=structure_member(r,w,depth+1,child);if(st!=Status::Ok)return st;
+                st=erase_keys?member_data(r.child,w.child,depth+1,child):structure_member(r,w,depth+1,child);if(st!=Status::Ok)return st;
                 if(child.verdict==Verdict::NotAssignable)return reject();
                 if(child.verdict!=Verdict::Assignable)all_proven=false;
                 continue;
@@ -661,7 +717,7 @@ private:
             const auto policy=string_policy(rn,wn);
             if(policy==Verdict::NotAssignable)return reject();
             if(policy!=Verdict::Assignable)all_proven=false;
-            if(w.key && (wn.kind==Kind::String8 || wn.kind==Kind::String16)){
+            if(!erase_keys && w.key && (wn.kind==Kind::String8 || wn.kind==Kind::String16)){
                 const auto fits=all_lengths_fit(rn,wn);
                 if(fits==false)return reject();
                 if(!fits)all_proven=false;
@@ -680,7 +736,7 @@ private:
         return union_partitions(reader,writer,depth,out);
     }
 
-    // 기존 MinimalAssignability::union_type의 Table 19 규칙을 공통 wire
+    // Table 19의 규칙을 공통 wire
     // projection에도 적용한다. FINAL은 양쪽 명시 label 집합/default 존재가
     // 동일해야 하고 extensible은 공통 명시 label을 요구한다.
     Status union_partitions(const WireSchemaNode& reader,const WireSchemaNode& writer,
@@ -715,7 +771,10 @@ private:
             for(const auto& w:writer.members){
                 st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
                 st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
-                if(!options_.ignore_member_names && (r.id==w.id)!=(r.name==w.name))return reject();
+                if(!options_.ignore_member_names && (r.id==w.id)!=(r.name==w.name)){
+                    if(compact_r_ && r.id!=w.id)return Status::Ok;
+                    return reject();
+                }
             }
         }
         for(const auto& w:writer.members){
