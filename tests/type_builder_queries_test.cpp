@@ -12,6 +12,16 @@ int main() {
     check(e.declared_member_count()==0 && !e.declared_member_by_index(0));
     e.add_member(EnumLiteral{"Off",0,true});
     e.add_member(EnumLiteral{"On",1});
+    {
+        TypeBuilderCore flags(limits);
+        flags.define_type(BitmaskSpec{"Options",8,Extensibility::Final,{}});
+        flags.insert_enumerated_member(0,BitFlag{"Ready",1});
+        const auto first=flags.effective_member_by_index(0);
+        rejects<std::invalid_argument>([&]{flags.insert_enumerated_member(1,BitFlag{"Clash",1});});
+        check(first && first->valid() && flags.build().get_member_count()==1);
+        flags.insert_enumerated_member(1,BitFlag{"Other",2});
+        check(first->valid() && flags.build().get_member_count()==2);
+    }
     auto before=e.build();
     check(e.declared_member_index_by_name("On")==1);
     check(!e.declared_member_index_by_name("on") && !e.declared_member_index_by_id(0));

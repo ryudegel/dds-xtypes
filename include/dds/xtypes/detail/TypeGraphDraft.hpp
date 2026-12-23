@@ -763,8 +763,8 @@ public:
         // The caller supplies one root. Editing and publication validation
         // cannot be directed at unrelated nodes via separate handles.
         const auto slot=local_id(member_edit_target(id,steps));
-        debit_copy_work(steps);State candidate=state_;
-        auto spec=copy_spec(defined(candidate,slot));
+        debit_copy_work(steps);
+        auto spec=copy_spec(defined(state_,slot));
         auto& members=[&]() -> std::vector<Member>& {
             if constexpr (std::is_same_v<Member,StructMember>) return std::get<StructSpec>(spec).members;
             else if constexpr (std::is_same_v<Member,UnionBranch>) return std::get<UnionSpec>(spec).branches;
@@ -779,6 +779,16 @@ public:
         const bool shifts=index<members.size();
         constexpr bool aggregate=std::is_same_v<Member,StructMember> || std::is_same_v<Member,UnionBranch>;
         constexpr bool annotation=std::is_same_v<Member,AnnotationParameter>;
+        // Appending a literal/flag neither shifts annotation sites nor imports
+        // dependencies. Validate the staged slot before publishing its new epoch.
+        if constexpr(std::is_same_v<Member,EnumLiteral> || std::is_same_v<Member,BitFlag>){
+            if(!shifts && !type && !default_value && !expected_first_enum){
+                members.push_back(std::move(member));
+                stage_slot_transaction(slot,std::move(spec),[&]{(void)build(id);});
+                return;
+            }
+        }
+        State candidate=state_;
         if constexpr (aggregate || annotation) member.type=import_into(candidate,type,steps);
         else if (type || default_value) throw std::invalid_argument("enumerated member type/default");
         if (shifts) {
