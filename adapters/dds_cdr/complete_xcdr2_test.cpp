@@ -141,6 +141,18 @@ int main() {
         d::OperationBudget work({100000,100000,64,1024*1024});
         check(d::verify_closure(input,policy,work,proof)==d::Status::Ok);
         check(proof.scope().selection==d::EquivalenceSelection::Minimal);
+        {
+            d::OperationBudget final_work({100000,1000,64,1024*1024});
+            const auto expected_root=input.graph.records[0].canonical;
+            const auto expected_leaf=input.graph.records[1].canonical;
+            for(auto& record:input.graph.records)record.canonical.clear();
+            const auto* previous=proof.graph();
+            d::OperationBudget too_small({1000,100,64,4096});
+            check(d::finalize_identity(input,policy,4096,4096,too_small,proof)==d::Status::BudgetExceeded &&
+                  proof.graph()==previous && input.graph.records[0].canonical.empty());
+            check(d::finalize_identity(input,policy,4096,4096,final_work,proof)==d::Status::Ok &&
+                  input.graph.records[0].canonical==expected_root && input.graph.records[1].canonical==expected_leaf);
+        }
         const auto* saved=proof.graph();
         std::vector<d::OrdinaryRecordExtent> extents;std::vector<d::OrdinaryReferenceEdge> edges;
         check(proof.ordinary_closure({id},work,extents,edges)==d::Status::Ok && extents.size()==2 && edges.size()==1);

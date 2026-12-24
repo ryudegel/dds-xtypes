@@ -82,7 +82,7 @@ private:
 };
 Status verify_closure(const ParsedTypeObjectSet&,const IdentityPolicy&,
                       OperationBudget&,VerifiedTypeEvidence&) noexcept;
-// Complete graph with planned IDs and ordinary edges. Only canonical bodies
+// Homogeneous Complete or Minimal graph with planned IDs and ordinary edges. Only canonical bodies
 // are filled. Failed verification restores the original graph and evidence.
 Status finalize_identity(ParsedTypeObjectSet&,const IdentityPolicy&,std::size_t record_bytes,
                          std::size_t record_steps,OperationBudget&,VerifiedTypeEvidence&) noexcept;

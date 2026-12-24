@@ -1,4 +1,5 @@
 #include "MinimalXcdr2Wire.hpp"
+#include <type_traits>
 #include "CompleteXcdr2Wire.hpp"
 #include <algorithm>
 #include <limits>
@@ -879,14 +880,55 @@ Status finalize_identity(ParsedTypeObjectSet& plan,const IdentityPolicy& policy,
         if(n>encoded.max_size())return Status::LimitExceeded;
         auto st=budget.charge(n,n,n*sizeof(Bytes));if(st!=Status::Ok)return st;
         encoded.reserve(n);
-        for(const auto& record:plan.graph.records){
-            const auto* object=std::get_if<wire::CompleteTypeObject>(&record.object);
-            if(!object || !std::holds_alternative<wire::CompleteHash>(record.id.value))
-                return Status::Unsupported;
-            st=budget.charge(record_steps,1,record_bytes);if(st!=Status::Ok)return st;
-            auto body=wire::CompleteXcdr2Wire::encode_wire_object(*object,record_bytes,record_steps);
-            if(!record.canonical.empty() && record.canonical!=body)return Status::Malformed;
-            encoded.push_back(std::move(body));
+        if(!plan.graph.roots.empty() &&
+           std::holds_alternative<wire::MinimalHash>(plan.graph.roots.front().value)){
+            // Validate each DTO with its complete dependency catalog before
+            // encoding. Reserve all nodes before moving any owned DTO.
+            using Catalog=wire::MinimalDependencies;
+            using Object=wire::MinimalTypeObject;
+            static_assert(std::is_nothrow_move_assignable_v<Object>);
+            Catalog catalog;
+            std::vector<Object*> order;
+            if(n>catalog.max_size() || n>order.max_size())return Status::LimitExceeded;
+            st=budget.charge(n,n,n*sizeof(Object*));if(st!=Status::Ok)return st;
+            order.reserve(n);
+            for(const auto& record:plan.graph.records){
+                const auto* id=std::get_if<wire::MinimalHash>(&record.id.value);
+                if(!id || !std::holds_alternative<Object>(record.object))return Status::Unsupported;
+                st=budget.charge(binary_lookup_steps(n),1,sizeof(Catalog::value_type));
+                if(st!=Status::Ok)return st;
+                auto inserted=catalog.try_emplace(id->bytes);
+                if(!inserted.second)return Status::Malformed;
+                order.push_back(&inserted.first->second);
+            }
+            struct Restore {
+                ObjectGraph& graph;
+                const std::vector<Object*>& objects;
+                ~Restore() noexcept {
+                    for(std::size_t i=0;i<objects.size();++i)
+                        std::get<Object>(graph.records[i].object)=std::move(*objects[i]);
+                }
+            };
+            for(std::size_t i=0;i<n;++i)
+                *order[i]=std::move(std::get<Object>(plan.graph.records[i].object));
+            const Restore restore{plan.graph,order};
+            for(std::size_t i=0;i<n;++i){
+                st=budget.charge(record_steps,1,record_bytes);if(st!=Status::Ok)return st;
+                auto body=wire::MinimalXcdr2Wire::encode_object(*order[i],catalog,record_bytes,record_steps);
+                const auto& prior=plan.graph.records[i].canonical;
+                if(!prior.empty() && prior!=body)return Status::Malformed;
+                encoded.push_back(std::move(body));
+            }
+        }else{
+            for(const auto& record:plan.graph.records){
+                const auto* object=std::get_if<wire::CompleteTypeObject>(&record.object);
+                if(!object || !std::holds_alternative<wire::CompleteHash>(record.id.value))
+                    return Status::Unsupported;
+                st=budget.charge(record_steps,1,record_bytes);if(st!=Status::Ok)return st;
+                auto body=wire::CompleteXcdr2Wire::encode_wire_object(*object,record_bytes,record_steps);
+                if(!record.canonical.empty() && record.canonical!=body)return Status::Malformed;
+                encoded.push_back(std::move(body));
+            }
         }
         for(std::size_t i=0;i<n;++i)plan.graph.records[i].canonical.swap(encoded[i]);
         st=verify_closure(plan,policy,budget,out);
