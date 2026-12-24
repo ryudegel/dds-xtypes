@@ -75,6 +75,32 @@ int main(){
         const auto legacy=dds::xtypes::codegen::PrimitiveCodecGenerator::generate(
             TypeRef(gen_builder.freeze(),1),"Seq",2);
         check(generated.relative_path==legacy.relative_path && generated.text==legacy.text);
+        {
+            using HostPlan=dds::xtypes::codegen::PrimitiveGenerationPlan;
+            HostPlan host;
+            std::vector<dds::xtypes::codegen::GeneratedPrimitiveHeader> files;
+            check(host.emit(work,files)==Status::Precondition);
+            const HostPlan::Limits caps{2,2,generated.text.size(),8,12};
+            check(HostPlan::compile({{ir,"Seq",2}},caps,work,host)==Status::Ok);
+            auto small=caps;
+            --small.output_bytes;
+            check(HostPlan::compile({{ir,"Seq",2}},small,work,host)==Status::LimitExceeded);
+            auto batch=caps;
+            batch.output_bytes*=2;
+            check(HostPlan::compile({{ir,"Seq",2},{ir,"seq",2}},batch,work,host)==Status::InvalidArgument);
+            check(host.emit(work,files)==Status::Ok && files.size()==1 && files.front().text==generated.text);
+            OperationBudget exhausted({0,0,0,0});
+            check(host.emit(exhausted,files)==Status::BudgetExceeded && files.front().text==generated.text);
+            auto octets=nodes;
+            octets[1].kind=Kind::Byte;
+            WireSchema byte_schema;
+            SerializationIR byte_ir;
+            check(WireSchema::validate_graph(octets,0,work,byte_schema)==Status::Ok);
+            check(SerializationIR::lower_full_sample(byte_schema,work,byte_ir)==Status::Ok);
+            check(HostPlan::compile({{byte_ir,"Raw",2}},batch,work,host)==Status::Ok);
+            check(host.emit(work,files)==Status::Ok && files.size()==1 &&
+                  files.front().text.find("PrimitiveSequenceXcdr2<std::byte>")!=std::string::npos);
+        }
         check(generated.text.find("PrimitiveSequenceXcdr2<std::int32_t>")!=std::string::npos &&
               generated.text.find("SerializationIR")==std::string::npos &&
               generated.text.find("NativeData")==std::string::npos);

@@ -10,6 +10,10 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <memory>
+#include <vector>
+#include <set>
+#include <dds/xtypes/detail/OperationBudget.hpp>
 
 namespace dds::xtypes::codegen {
 
@@ -78,7 +82,17 @@ private:
 
     static const char* element_name(detail::Kind element) {
         if(element==detail::Kind::Boolean)return "std::uint8_t";
+        // uint8_t is reserved for canonical Boolean in the primitive codecs.
+        if(element==detail::Kind::Byte || element==detail::Kind::UInt8)return "std::byte";
+        if(element==detail::Kind::Int8)return "std::int8_t";
+        if(element==detail::Kind::Int16)return "std::int16_t";
+        if(element==detail::Kind::UInt16)return "std::uint16_t";
         if(element==detail::Kind::Int32)return "std::int32_t";
+        if(element==detail::Kind::UInt32)return "std::uint32_t";
+        if(element==detail::Kind::Int64)return "std::int64_t";
+        if(element==detail::Kind::UInt64)return "std::uint64_t";
+        if(element==detail::Kind::Float32)return "float";
+        if(element==detail::Kind::Float64)return "double";
         throw std::invalid_argument("unsupported primitive codec element");
     }
 
@@ -107,6 +121,71 @@ private:
             "        return Codec(endian,element_limit,max_bytes);\n    }\n};\n\n"
             "} // namespace dds::xtypes::generated\n";
         return {name+".hpp",std::move(text)};
+    }
+};
+
+// Codec-only host plan. Freeze the rendered text so emission needs neither
+// the caller's graph nor access to the filesystem.
+class PrimitiveGenerationPlan final {
+    using Status=detail::Status;
+    using Files=std::vector<GeneratedPrimitiveHeader>;
+    struct State {Files files;std::size_t bytes=0;};
+    std::shared_ptr<const State> state_;
+public:
+    struct Request {detail::SerializationIR ir;std::string stem;std::uint64_t max_elements;};
+    struct Limits {std::size_t types,files,output_bytes,identifier_bytes,path_bytes;};
+    explicit operator bool() const noexcept {return bool(state_);}
+
+    static Status compile(const std::vector<Request>& requests,Limits limits,
+                          detail::OperationBudget& budget,PrimitiveGenerationPlan& out) noexcept {
+        if(requests.empty())return Status::InvalidArgument;
+        if(requests.size()>limits.types || requests.size()>limits.files)return Status::LimitExceeded;
+        try{
+            auto st=budget.charge(1,1,sizeof(State));if(st!=Status::Ok)return st;
+            auto next=std::make_shared<State>();
+            if(requests.size()>next->files.max_size())return Status::LimitExceeded;
+            st=budget.charge(requests.size(),1,requests.size()*sizeof(GeneratedPrimitiveHeader));
+            if(st!=Status::Ok)return st;
+            next->files.reserve(requests.size());
+            std::set<std::string> paths;
+            for(const auto& request:requests){
+                const auto n=request.stem.size();
+                if(n>128 || n+5>limits.identifier_bytes || n+9>limits.path_bytes)return Status::LimitExceeded;
+                // Fixed template plus a bounded ASCII name and decimal extent.
+                std::size_t levels=1;
+                for(auto size=paths.size();size;size>>=1)++levels;
+                st=budget.charge((n+9)*(2*levels+1),4,1024+2*(n+9)+sizeof(std::string));if(st!=Status::Ok)return st;
+                auto file=PrimitiveCodecGenerator::generate(request.ir,request.stem,request.max_elements);
+                if(file.text.size()>limits.output_bytes-next->bytes)return Status::LimitExceeded;
+                auto key=file.relative_path;
+                for(char& ch:key)if(ch>='A' && ch<='Z')ch=static_cast<char>(ch-'A'+'a');
+                if(!paths.insert(std::move(key)).second)return Status::InvalidArgument;
+                next->bytes+=file.text.size();
+                next->files.push_back(std::move(file));
+            }
+            out.state_=std::move(next);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::overflow_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::InvalidArgument;}
+         catch(...){return Status::Error;}
+    }
+
+    Status emit(detail::OperationBudget& budget,Files& out) const noexcept {
+        if(!state_)return Status::Precondition;
+        try{
+            const auto n=state_->files.size();
+            auto st=budget.charge(n,1,n*sizeof(GeneratedPrimitiveHeader));if(st!=Status::Ok)return st;
+            for(const auto& file:state_->files){
+                st=budget.charge(1,2,file.relative_path.size()+file.text.size());
+                if(st!=Status::Ok)return st;
+            }
+            Files next=state_->files;
+            out.swap(next);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
     }
 };
 
