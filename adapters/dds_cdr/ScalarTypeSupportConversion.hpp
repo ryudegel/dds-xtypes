@@ -56,6 +56,29 @@ public:
 
 class ScalarTypeSupportConversion final {
 public:
+    template<class T>
+    static Status create_sample(const NativeData& source,OperationBudget& budget,T& out) noexcept {
+        static_assert(ScalarValueTransfer::kind<T>()!=Kind::None);
+        if(!source)return Status::Precondition;
+        auto st=check_root(source.layout(),ScalarValueTransfer::kind<T>(),budget);
+        if(st!=Status::Ok)return st;
+        ValueInput value{};
+        st=source.read({},value,budget);if(st!=Status::Ok)return st;
+        return ScalarValueTransfer::unpack(value,out);
+    }
+    template<class T>
+    static Status create_dynamic_sample(const DynamicTypeSupport& support,const T& source,
+                                        OperationBudget& budget,NativeData& out) noexcept {
+        static_assert(ScalarValueTransfer::kind<T>()!=Kind::None);
+        if(!support || out)return Status::Precondition;
+        auto st=check_root(support.layout(),ScalarValueTransfer::kind<T>(),budget);
+        if(st!=Status::Ok)return st;
+        NativeData next;
+        st=support.create_sample(budget,next);if(st!=Status::Ok)return st;
+        st=next.write({},ScalarValueTransfer::pack(source),budget);if(st!=Status::Ok)return st;
+        out=std::move(next);
+        return Status::Ok;
+    }
     // static binding의 값을 읽고 검증된 같은 Kind의 DAT root에만 전달한다.
     template<class T>
     static Status to_dynamic(const StaticTypeSupport<T>& source_support,const ConstSampleRef& source,
@@ -91,6 +114,102 @@ public:
 
 private:
     static Status check_root(const ValueLayout& layout,Kind kind,OperationBudget& budget) noexcept;
+};
+
+// A TypeRef alone never authorizes a static aggregate. Only scalar bindings
+// with an exact reviewed Kind, admitted representation and paired proof enter.
+class ParticipantRegistration final {
+    std::shared_ptr<TypeRegistry> registry_;
+public:
+    static Status create(std::shared_ptr<TypeRegistry> registry,OperationBudget& budget,
+                         ParticipantRegistration& out) noexcept {
+        if(!registry)return Status::InvalidArgument;
+        const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+        out.registry_=std::move(registry);
+        return Status::Ok;
+    }
+    template<class T>
+    Status register_static(std::string_view name,std::shared_ptr<const StaticTypeSupport<T>> support,
+                           const OrdinaryRegistrationEvidence& proof,OperationBudget& budget,
+                           RegistrationToken& out) const noexcept {
+        if(!registry_ || !support || !proof.paired_minimal())return Status::Precondition;
+        constexpr auto kind=ScalarValueTransfer::kind<T>();
+        if constexpr(kind==Kind::None)return Status::Unsupported;
+        ValueLayout layout;
+        auto st=ValueLayout::compile(proof.native(),budget,layout);if(st!=Status::Ok)return st;
+        auto root=layout.root();
+        st=layout.resolve_alias(root,budget);if(st!=Status::Ok)return st;
+        if((*layout.nodes())[root].kind!=kind || layout.root_keyed())return Status::InvalidArgument;
+        ValidatedProfile profile;
+        st=support->get_profile(profile);if(st!=Status::Ok)return st;
+        st=admit_sample_profile(layout,profile.body(),budget);if(st!=Status::Ok)return st;
+        return registry_->register_verified(name,proof,std::move(support),budget,out);
+    }
+    Status register_dynamic(std::string_view name,std::shared_ptr<const DynamicTypeSupport> support,
+                            const OrdinaryRegistrationEvidence& proof,OperationBudget& budget,
+                            RegistrationToken& out) const noexcept {
+        if(!registry_)return Status::Precondition;
+        return DynamicTypeSupport::register_execution(*registry_,name,proof,std::move(support),budget,out);
+    }
+    Status unregister_type(RegistrationToken token,OperationBudget& budget) const noexcept {
+        return registry_?registry_->unregister_type(token,budget):Status::Precondition;
+    }
+    Status pin_endpoint(RegistrationToken token,OperationBudget& budget,
+                        std::optional<EndpointSupportLease>& out) const noexcept {
+        return registry_?registry_->pin_support_endpoint(token,budget,out):Status::Precondition;
+    }
+};
+
+class PublicTypeSupport {
+protected:
+    PublicTypeSupport() noexcept=default;
+    PublicTypeSupport(const PublicTypeSupport&)=delete;
+    PublicTypeSupport& operator=(const PublicTypeSupport&)=delete;
+public:
+    virtual ~PublicTypeSupport() noexcept=default;
+    virtual Status get_type(OperationBudget&,TypeRef&) const noexcept=0;
+    virtual std::shared_ptr<const TypeSupport> execution() const noexcept=0;
+    Status print_data(const ConstSampleRef& sample,const PrintOptions& options,PrintSink& sink,
+                      OperationBudget& budget) const noexcept {
+        const auto pin=execution();
+        return pin?pin->print_data(sample,options,sink,budget):Status::Precondition;
+    }
+};
+
+class PublicDynamicTypeSupport final : public PublicTypeSupport {
+    std::shared_ptr<const DynamicTypeSupport> support_;
+    explicit PublicDynamicTypeSupport(std::shared_ptr<const DynamicTypeSupport> support) noexcept
+        :support_(std::move(support)){}
+public:
+    static Status create_type_support(std::string_view name,const TypeRef& type,
+            const DynamicSupportOptions& options,OperationBudget& budget,
+            std::shared_ptr<PublicDynamicTypeSupport>& out) noexcept {
+        auto st=budget.charge(1,1,sizeof(PublicDynamicTypeSupport));if(st!=Status::Ok)return st;
+        std::shared_ptr<const DynamicTypeSupport> support;
+        st=DynamicTypeSupport::create(name,type,options,budget,support);if(st!=Status::Ok)return st;
+        try{
+            std::shared_ptr<PublicDynamicTypeSupport> next(new PublicDynamicTypeSupport(std::move(support)));
+            out.swap(next);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
+    }
+    static Status delete_type_support(std::shared_ptr<PublicDynamicTypeSupport>& support) noexcept {
+        if(!support)return Status::Precondition;
+        support.reset();
+        return Status::Ok;
+    }
+    Status get_type(OperationBudget& budget,TypeRef& out) const noexcept override {
+        const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+        out=support_->type();
+        return Status::Ok;
+    }
+    std::shared_ptr<const TypeSupport> execution() const noexcept override {return support_;}
+    Status register_type(const ParticipantRegistration& participant,std::string_view name,
+                         const OrdinaryRegistrationEvidence& proof,OperationBudget& budget,
+                         RegistrationToken& out) const noexcept {
+        return participant.register_dynamic(name,support_,proof,budget,out);
+    }
 };
 
 } // namespace dds::xtypes::detail

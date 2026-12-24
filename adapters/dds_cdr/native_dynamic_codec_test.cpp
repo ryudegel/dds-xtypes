@@ -64,6 +64,13 @@ int main(){
         check(StaticTypeSupport<std::int32_t>::create("I32",profile,budget,other)==Status::Ok);
         {
             const TypeSupport& base_support=*support;
+            auto shared_value=std::make_shared<std::int32_t>(13);
+            ConstSampleRef weak_value;
+            check(support->borrow_sample(shared_value,weak_value)==Status::Ok);
+            std::int32_t observed_value=0;
+            check(support->get(weak_value,budget,observed_value)==Status::Ok && observed_value==13);
+            shared_value.reset();
+            check(support->get(weak_value,budget,observed_value)==Status::Precondition);
             ValidatedProfile bound_profile;
             check(base_support.get_profile(bound_profile)==Status::Ok && bound_profile &&
                   bound_profile.body().version==profile.version && bound_profile.body().endian==profile.endian &&
@@ -290,6 +297,20 @@ int main(){
             to_cdr_buffer(*framed,sample,budget,frame)==Status::Ok && frame.size()==bound.bytes);
         {
             using Policy=DynamicTypeSupport::DecodePolicy;
+            std::shared_ptr<PublicDynamicTypeSupport> facade;
+            auto facade_options=options;
+            facade_options.graph=true;
+            check(PublicDynamicTypeSupport::create_type_support("Facade",TypeRef(arena,0),facade_options,
+                  budget,facade)==Status::Ok);
+            TypeRef facade_type;
+            check(facade->get_type(budget,facade_type)==Status::Ok && facade_type.same_snapshot(TypeRef(arena,0)));
+            const auto execution_pin=facade->execution();
+            check(PublicDynamicTypeSupport::delete_type_support(facade)==Status::Ok && !facade &&
+                  execution_pin->get_type_name()=="Facade");
+            NativeData converted_value;
+            bool extracted=false;
+            check(ScalarTypeSupportConversion::create_dynamic_sample(*framed,true,budget,converted_value)==Status::Ok);
+            check(ScalarTypeSupportConversion::create_sample(converted_value,budget,extracted)==Status::Ok && extracted);
             const DynamicTypeSupport::ReceiveProfile little{profile};
             auto big=little;
             big.body.endian=dds::cdr::Endianness::BIG;

@@ -226,6 +226,7 @@ public:
 
 private:
     friend class DynamicTypeSupport;
+    friend class ParticipantRegistration;
     static bool same_paired_evidence(const OrdinaryRegistrationEvidence& a,
                                      const OrdinaryRegistrationEvidence& b) noexcept {
         const auto left=a.paired_minimal(),right=b.paired_minimal();

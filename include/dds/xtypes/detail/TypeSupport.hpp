@@ -193,6 +193,20 @@ protected:
     static bool owner_matches(const std::shared_ptr<const void>& a,const std::shared_ptr<const void>& b) noexcept {
         return a && a.get()==b.get() && !a.owner_before(b) && !b.owner_before(a);
     }
+    Status borrow_shared(const std::shared_ptr<const void>& sample,ConstSampleRef& out) const noexcept {
+        auto binding=binding_identity();
+        if(!binding || !sample)return Status::Precondition;
+        out.sample_=sample;
+        out.binding_=std::move(binding);
+        return Status::Ok;
+    }
+    Status borrow_shared(const std::shared_ptr<void>& sample,SampleRef& out) const noexcept {
+        auto binding=binding_identity();
+        if(!binding || !sample)return Status::Precondition;
+        out.sample_=sample;
+        out.binding_=std::move(binding);
+        return Status::Ok;
+    }
     Status adopt_owned(std::shared_ptr<void> sample,OwnedSample& out) const noexcept {
         auto binding=binding_identity();
         if(!sample || !binding) return Status::Precondition;

@@ -134,6 +134,23 @@ private:
     }
 public:
     explicit operator bool() const noexcept {return bool(state_);}
+    // Store only a weak reference. A call pins the caller's shared object.
+    Status borrow_sample(const std::shared_ptr<const T>& sample,ConstSampleRef& out) const noexcept {
+        return borrow_shared(sample,out);
+    }
+    Status borrow_sample(const std::shared_ptr<T>& sample,SampleRef& out) const noexcept {
+        return borrow_shared(sample,out);
+    }
+    Status borrow_sample(const std::shared_ptr<T>& sample,ConstSampleRef& out) const noexcept {
+        const std::shared_ptr<const T> owner=sample;
+        return borrow_sample(owner,out);
+    }
+    Status borrow_sample(std::shared_ptr<T>&&,ConstSampleRef&) const=delete;
+    Status borrow_sample(const T&&,ConstSampleRef&) const=delete;
+    Status borrow_sample(T&&,SampleRef&) const=delete;
+    Status borrow_sample(const std::shared_ptr<const T>&&,ConstSampleRef&) const=delete;
+    Status borrow_sample(std::shared_ptr<T>&&,SampleRef&) const=delete;
+
     Status get_profile(ValidatedProfile& out) const noexcept override {
         if(!state_)return Status::Precondition;
         ValidatedProfile next;

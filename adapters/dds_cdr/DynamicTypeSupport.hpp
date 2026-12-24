@@ -212,6 +212,25 @@ public:
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override;
     // 실제 송신 profile과 같은 framing을 선택하고 기존 graph proof의 Exact/Unknown/Unbounded를 보존한다.
     // 불완전한 profile이나 실패 예산은 caller result에 발행하지 않는다.
+    // Store only a weak reference. A call pins the caller's shared object.
+    Status borrow_sample(const std::shared_ptr<const NativeData>& sample,ConstSampleRef& out) const noexcept {
+        if(!sample || !*sample || sample->layout().identity()!=layout().identity())return Status::Precondition;
+        return borrow_shared(sample,out);
+    }
+    Status borrow_sample(const std::shared_ptr<NativeData>& sample,SampleRef& out) const noexcept {
+        if(!sample || !*sample || sample->layout().identity()!=layout().identity())return Status::Precondition;
+        return borrow_shared(sample,out);
+    }
+    Status borrow_sample(const std::shared_ptr<NativeData>& sample,ConstSampleRef& out) const noexcept {
+        const std::shared_ptr<const NativeData> owner=sample;
+        return borrow_sample(owner,out);
+    }
+    Status borrow_sample(std::shared_ptr<NativeData>&&,ConstSampleRef&) const=delete;
+    Status borrow_sample(const NativeData&&,ConstSampleRef&) const=delete;
+    Status borrow_sample(NativeData&&,SampleRef&) const=delete;
+    Status borrow_sample(const std::shared_ptr<const NativeData>&&,ConstSampleRef&) const=delete;
+    Status borrow_sample(std::shared_ptr<NativeData>&&,SampleRef&) const=delete;
+
     Status get_profile(ValidatedProfile& out) const noexcept override;
     TypeRef type() const noexcept {return layout().model_type();}
     ValidatedProfile profile() const noexcept {
