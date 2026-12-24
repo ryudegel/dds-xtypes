@@ -38,4 +38,43 @@ Status copy_text_from_dynamic(const DynamicTypeSupport& source_support,const Con
     return target_support.set_text_candidate(target,std::move(value),budget);
 }
 
+class TextTypeSupportConversion final {
+public:
+    template<class Char>
+    static Status create_sample(const DynamicTypeSupport& source_support,const NativeData& source,
+            const StaticTypeSupport<std::basic_string<Char>>& target_support,std::basic_string<Char>& target,
+            OperationBudget& budget) noexcept {
+        if(!source || !source_support || source.layout().identity()!=source_support.layout().identity())
+            return Status::Precondition;
+        ValueInput value{};
+        auto st=source.read({},value,budget);if(st!=Status::Ok)return st;
+        constexpr auto kind=std::is_same_v<Char,char>?Kind::String8:Kind::String16;
+        if(value.kind!=kind)return Status::InvalidArgument;
+        auto* text=std::get_if<std::basic_string<Char>>(&value.scalar);
+        if(!text)return Status::Error;
+        st=target_support.validate_text_profile(*text,budget);
+        if(st==Status::Ok)target.swap(*text);
+        return st;
+    }
+
+    template<class Char>
+    static Status create_dynamic_sample(const StaticTypeSupport<std::basic_string<Char>>& source_support,
+            const std::basic_string<Char>& source,const DynamicTypeSupport& target_support,NativeData& target,
+            OperationBudget& budget) noexcept {
+        if(target || !target_support)return Status::Precondition;
+        auto st=source_support.validate_text_profile(source,budget);if(st!=Status::Ok)return st;
+        NativeData next;
+        st=target_support.create_sample(budget,next);if(st!=Status::Ok)return st;
+        st=budget.charge(source.size(),1,source.size()*sizeof(Char));if(st!=Status::Ok)return st;
+        try{
+            constexpr auto kind=std::is_same_v<Char,char>?Kind::String8:Kind::String16;
+            st=next.write({},{kind,source},budget);
+            if(st==Status::Ok)target=std::move(next);
+            return st;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
+    }
+};
+
 } // namespace dds::xtypes::detail

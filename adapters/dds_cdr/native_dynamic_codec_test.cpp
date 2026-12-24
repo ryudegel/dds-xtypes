@@ -217,6 +217,14 @@ int main(){
         // SUP_CONVERT는 서로 다른 binding을 각 소유자로 확인하고 exact String16 값만 발행한다.
         check(dynamic->set_text(dyn_write,std::u16string_view(u"A"),budget)==Status::Ok);
         check(copy_text_to_dynamic(*support,read,*dynamic,dyn_write,budget)==Status::Ok);
+        {
+            NativeData text_sample;
+            std::string text_result;
+            check(TextTypeSupportConversion::create_dynamic_sample(*support,std::string("A"),*dynamic,
+                  text_sample,budget)==Status::Ok);
+            check(TextTypeSupportConversion::create_sample(*dynamic,text_sample,*support,text_result,budget)
+                  ==Status::Ok && text_result=="A");
+        }
         check(dynamic->get_text(dyn_read,budget,dyn_value)==Status::Ok && dyn_value==pair);
         check(support->set_text(write,u"A",budget)==Status::Ok);
         check(copy_text_from_dynamic(*dynamic,dyn_read,*support,write,budget)==Status::Ok);
@@ -903,6 +911,16 @@ int main(){
         SampleRef structure_write;
         check(dynamic_record->borrow_data(dynamic_struct,structure_write)==Status::Ok);
         Record converted{};
+        {
+            NativeData created;
+            const Record initial{true,19};
+            Record created_result{};
+            check(StructureTypeSupportConversion::create_dynamic_sample(*support,initial,*dynamic_record,created,budget)==Status::Ok);
+            check(StructureTypeSupportConversion::create_sample(*dynamic_record,created,*support,created_result,budget)==Status::Ok &&
+                  created_result.flag && created_result.value==19);
+            check(StructureTypeSupportConversion::create_dynamic_sample(*support,initial,*dynamic_record,created,budget)
+                  ==Status::Precondition);
+        }
         check(StructureTypeSupportConversion::from_dynamic(*dynamic_record,structure_read,*support,write,budget)==Status::Ok);
         check(support->get_final(read,budget,converted)==Status::Ok && converted.flag && !converted.value);
         check(support->set_final(write,{true,19},budget)==Status::Ok);
@@ -1021,6 +1039,15 @@ int main(){
             stat->borrow_data(static_sample,static_read)==Status::Ok && dyn->borrow_data(dynamic_sample,dynamic_write)==Status::Ok &&
             dyn->borrow_data(dynamic_sample,dynamic_read)==Status::Ok && rank_two->borrow_data(matrix,matrix_write)==Status::Ok);
         const Array original{{-2,9}},empty{{0,0}};
+        {
+            NativeData created;
+            Array created_result=empty;
+            check(CollectionTypeSupportConversion::create_dynamic_sample(*stat,original,*dyn,created,budget)==Status::Ok);
+            check(CollectionTypeSupportConversion::create_sample(*rank_two,created,*stat,created_result,budget)
+                  ==Status::Precondition && created_result==empty);
+            check(CollectionTypeSupportConversion::create_sample(*dyn,created,*stat,created_result,budget)==Status::Ok &&
+                  created_result==original);
+        }
         check(stat->set_array(static_write,original,budget)==Status::Ok);
         check(CollectionTypeSupportConversion::to_dynamic(*stat,static_read,*rank_two,matrix_write,budget)==Status::InvalidArgument);
         check(CollectionTypeSupportConversion::to_dynamic(*stat,static_read,*dyn,dynamic_write,budget)==Status::Ok);
@@ -1061,6 +1088,17 @@ int main(){
             limited->borrow_data(l,lr)==Status::Ok && bounded->create_data(budget,b)==Status::Ok &&
             bounded->borrow_data(b,bw)==Status::Ok);
         const Sequence original{1,0};
+        {
+            NativeData created;
+            Sequence created_result{0};
+            check(CollectionTypeSupportConversion::create_dynamic_sample(*stat,original,*bounded,created,budget)
+                  ==Status::LimitExceeded && !created);
+            check(CollectionTypeSupportConversion::create_dynamic_sample(*stat,original,*dyn,created,budget)==Status::Ok);
+            check(CollectionTypeSupportConversion::create_sample(*dyn,created,*limited,created_result,budget)
+                  ==Status::LimitExceeded && created_result==Sequence{0});
+            check(CollectionTypeSupportConversion::create_sample(*dyn,created,*stat,created_result,budget)==Status::Ok &&
+                  created_result==original);
+        }
         check(stat->set_sequence(sw,original,budget)==Status::Ok &&
             limited->set_sequence(lw,Sequence{1},budget)==Status::Ok);
         check(CollectionTypeSupportConversion::to_dynamic(*stat,sr,*bounded,bw,budget)==Status::LimitExceeded);

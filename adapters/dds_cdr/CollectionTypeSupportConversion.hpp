@@ -23,18 +23,41 @@ public:
                              const ConstSampleRef& source,const DynamicTypeSupport& target_support,
                              const SampleRef& target,OperationBudget& budget) noexcept {
         using Array=std::array<Element,N>;
-        constexpr auto kind=collection_kind<Element>();
         const auto source_pin=source_support.lock_sample(source);
         const auto target_pin=target_support.lock_sample(target);
         const auto* input=static_cast<const Array*>(source_pin.get());
         auto* output=static_cast<NativeData*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
+        return write_native(source_support,*input,target_support,*output,budget);
+    }
+
+    template<class Element,std::size_t N>
+    static Status create_dynamic_sample(const StaticTypeSupport<std::array<Element,N>>& source_support,const std::array<Element,N>& source,
+            const DynamicTypeSupport& target_support,NativeData& target,OperationBudget& budget) noexcept {
+        if(target || !target_support)return Status::Precondition;
+        NativeData next;
+        auto st=target_support.create_sample(budget,next);if(st!=Status::Ok)return st;
+        st=write_native(source_support,source,target_support,next,budget);
+        if(st==Status::Ok)target=std::move(next);
+        return st;
+    }
+
+private:
+    template<class Element,std::size_t N>
+    static Status write_native(const StaticTypeSupport<std::array<Element,N>>& source_support,const std::array<Element,N>& source,
+            const DynamicTypeSupport& target_support,NativeData& target,OperationBudget& budget) noexcept {
+        constexpr auto kind=collection_kind<Element>();
+        std::size_t measured=0;
+        const auto cap=source_support.array_size(source_support.state_->profile,budget,measured);
+        if(cap!=Status::Ok)return cap;
+        const auto* input=std::addressof(source);
+        auto* output=std::addressof(target);
         const auto st=check_collection(target_support.layout(),Kind::Array,kind,N,budget);
         if(st!=Status::Ok)return st;
         // Boolean canonical scan과 전체 원소/byte 검사는 기존 DAT block publication이 소유한다.
         return output->write_collection_block({},BulkRequest{0,N,kind},
             {reinterpret_cast<const std::uint8_t*>(input->data()),N*sizeof(Element)},budget);
-    }
+public:
 
     // 정확히 같은 rank-1 배열만 복사한다. DAT의 원자 bulk read가 사전 검사 후 목적지 native 값을 쓴다.
     template<class Element,std::size_t N>
@@ -42,18 +65,38 @@ public:
                                const StaticTypeSupport<std::array<Element,N>>& target_support,
                                const SampleRef& target,OperationBudget& budget) noexcept {
         using Array=std::array<Element,N>;
-        constexpr auto kind=collection_kind<Element>();
         const auto source_pin=source_support.lock_sample(source);
         const auto target_pin=target_support.lock_sample(target);
         const auto* input=static_cast<const NativeData*>(source_pin.get());
         auto* output=static_cast<Array*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
+        return read_native(source_support,*input,target_support,*output,budget);
+    }
+
+    template<class Element,std::size_t N>
+    static Status create_sample(const DynamicTypeSupport& source_support,const NativeData& source,
+            const StaticTypeSupport<std::array<Element,N>>& target_support,std::array<Element,N>& target,OperationBudget& budget) noexcept {
+        if(!source || !source_support || source.layout().identity()!=source_support.layout().identity())
+            return Status::Precondition;
+        return read_native(source_support,source,target_support,target,budget);
+    }
+
+private:
+    template<class Element,std::size_t N>
+    static Status read_native(const DynamicTypeSupport& source_support,const NativeData& source,
+            const StaticTypeSupport<std::array<Element,N>>& target_support,std::array<Element,N>& target,OperationBudget& budget) noexcept {
+        constexpr auto kind=collection_kind<Element>();
+        std::size_t measured=0;
+        const auto cap=target_support.array_size(target_support.state_->profile,budget,measured);
+        if(cap!=Status::Ok)return cap;
+        const auto* input=std::addressof(source);
+        auto* output=std::addressof(target);
         const auto st=check_collection(source_support.layout(),Kind::Array,kind,N,budget);
         if(st!=Status::Ok)return st;
         BulkResult result{};
         return input->read_collection_block({},BulkRequest{0,N,kind},
             {reinterpret_cast<std::uint8_t*>(output->data()),N*sizeof(Element)},result,budget);
-    }
+public:
 
     // 전체 sequence를 destination DAT의 동일 계정 edit stage에서 resize/검증한 뒤 한 번에 발행한다.
     template<class Element>
@@ -61,12 +104,32 @@ public:
                              const ConstSampleRef& source,const DynamicTypeSupport& target_support,
                              const SampleRef& target,OperationBudget& budget) noexcept {
         using Sequence=std::vector<Element>;
-        constexpr auto kind=collection_kind<Element>();
         const auto source_pin=source_support.lock_sample(source);
         const auto target_pin=target_support.lock_sample(target);
         const auto* input=static_cast<const Sequence*>(source_pin.get());
         auto* output=static_cast<NativeData*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
+        return write_native(source_support,*input,target_support,*output,budget);
+    }
+
+    template<class Element>
+    static Status create_dynamic_sample(const StaticTypeSupport<std::vector<Element>>& source_support,const std::vector<Element>& source,
+            const DynamicTypeSupport& target_support,NativeData& target,OperationBudget& budget) noexcept {
+        if(target || !target_support)return Status::Precondition;
+        NativeData next;
+        auto st=target_support.create_sample(budget,next);if(st!=Status::Ok)return st;
+        st=write_native(source_support,source,target_support,next,budget);
+        if(st==Status::Ok)target=std::move(next);
+        return st;
+    }
+
+private:
+    template<class Element>
+    static Status write_native(const StaticTypeSupport<std::vector<Element>>& source_support,const std::vector<Element>& source,
+            const DynamicTypeSupport& target_support,NativeData& target,OperationBudget& budget) noexcept {
+        constexpr auto kind=collection_kind<Element>();
+        const auto* input=std::addressof(source);
+        auto* output=std::addressof(target);
         const auto layout=target_support.layout();
         auto st=check_collection(layout,Kind::Sequence,kind,0,budget);
         if(st!=Status::Ok)return st;
@@ -81,7 +144,7 @@ public:
         st=stage.write_collection_block(instance,{0,input->size(),kind},
             {reinterpret_cast<const std::uint8_t*>(input->data()),input->size()*sizeof(Element)},budget);
         return st==Status::Ok?stage.commit_checked(budget):st;
-    }
+public:
 
     // count와 값을 같은 bound DAT snapshot에서 읽는다. static cap을 확인한 후에만 후보를 할당한다.
     template<class Element>
@@ -89,12 +152,29 @@ public:
                                const StaticTypeSupport<std::vector<Element>>& target_support,
                                const SampleRef& target,OperationBudget& budget) noexcept {
         using Sequence=std::vector<Element>;
-        constexpr auto kind=collection_kind<Element>();
         const auto source_pin=source_support.lock_sample(source);
         const auto target_pin=target_support.lock_sample(target);
         const auto* input=static_cast<const NativeData*>(source_pin.get());
         auto* output=static_cast<Sequence*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
+        return read_native(source_support,*input,target_support,*output,budget);
+    }
+
+    template<class Element>
+    static Status create_sample(const DynamicTypeSupport& source_support,const NativeData& source,
+            const StaticTypeSupport<std::vector<Element>>& target_support,std::vector<Element>& target,OperationBudget& budget) noexcept {
+        if(!source || !source_support || source.layout().identity()!=source_support.layout().identity())
+            return Status::Precondition;
+        return read_native(source_support,source,target_support,target,budget);
+    }
+
+private:
+    template<class Element>
+    static Status read_native(const DynamicTypeSupport& source_support,const NativeData& source,
+            const StaticTypeSupport<std::vector<Element>>& target_support,std::vector<Element>& target,OperationBudget& budget) noexcept {
+        constexpr auto kind=collection_kind<Element>();
+        const auto* input=std::addressof(source);
+        auto* output=std::addressof(target);
         const auto layout=source_support.layout();
         auto st=check_collection(layout,Kind::Sequence,kind,0,budget);
         if(st!=Status::Ok)return st;
@@ -111,7 +191,7 @@ public:
         const auto bytes=count*sizeof(Element);
         st=budget.charge(count,count,bytes);if(st!=Status::Ok)return st;
         try{
-            Sequence candidate(count);
+            std::vector<Element> candidate(count);
             BulkResult result{};
             st=access.read_collection_block(instance,{0,count,kind},
                 {reinterpret_cast<std::uint8_t*>(candidate.data()),bytes},result,budget);
@@ -120,8 +200,6 @@ public:
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(...){return Status::Error;}
-    }
-
 private:
     template<class Element>
     static constexpr Kind collection_kind() noexcept {

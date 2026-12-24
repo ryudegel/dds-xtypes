@@ -501,6 +501,7 @@ public:
         return Status::Ok;
     }
 private:
+    friend class TextTypeSupportConversion;
     friend class CollectionTypeSupportConversion;
     friend class StructureTypeSupportConversion;
     // SUP_CONVERT만 동기 source text view를 얻는다. 임의 callback이나 caller view 반환은 없다.

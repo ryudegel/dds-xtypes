@@ -25,6 +25,26 @@ public:
         const auto* input=static_cast<const T*>(source_pin.get());
         auto* output=static_cast<NativeData*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
+        return write_native(source_support,*input,target_support,*output,budget);
+    }
+
+    template<class T,class... Fields>
+    static Status create_dynamic_sample(const StaticTypeSupport<T,Fields...>& source_support,const T& source,
+            const DynamicTypeSupport& target_support,NativeData& target,OperationBudget& budget) noexcept {
+        if(target || !target_support)return Status::Precondition;
+        NativeData next;
+        auto st=target_support.create_sample(budget,next);if(st!=Status::Ok)return st;
+        st=write_native(source_support,source,target_support,next,budget);
+        if(st==Status::Ok)target=std::move(next);
+        return st;
+    }
+
+private:
+    template<class T,class... Fields>
+    static Status write_native(const StaticTypeSupport<T,Fields...>& source_support,const T& source,
+            const DynamicTypeSupport& target_support,NativeData& target,OperationBudget& budget) noexcept {
+        const auto* input=std::addressof(source);
+        auto* output=std::addressof(target);
         const auto layout=target_support.layout();
         std::vector<FieldMapping> mapping;
         auto st=map_fields<T,Fields...>(layout,source_support.state_->framing,
@@ -40,7 +60,7 @@ public:
         std::uint64_t root=0;
         st=candidate.root_instance(root);if(st!=Status::Ok)return st;
         return write_and_commit<T,Fields...>(*input,candidate,root,mapping,budget);
-    }
+public:
 
     // 읽는 동안 하나의 bound DAT revision을 사용한다. 기존 static 값을 seed로 한 후보만 채운다.
     template<class T,class... Fields>
@@ -52,6 +72,23 @@ public:
         const auto* input=static_cast<const NativeData*>(source_pin.get());
         auto* output=static_cast<T*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
+        return read_native(source_support,*input,target_support,*output,budget);
+    }
+
+    template<class T,class... Fields>
+    static Status create_sample(const DynamicTypeSupport& source_support,const NativeData& source,
+            const StaticTypeSupport<T,Fields...>& target_support,T& target,OperationBudget& budget) noexcept {
+        if(!source || !source_support || source.layout().identity()!=source_support.layout().identity())
+            return Status::Precondition;
+        return read_native(source_support,source,target_support,target,budget);
+    }
+
+private:
+    template<class T,class... Fields>
+    static Status read_native(const DynamicTypeSupport& source_support,const NativeData& source,
+            const StaticTypeSupport<T,Fields...>& target_support,T& target,OperationBudget& budget) noexcept {
+        const auto* input=std::addressof(source);
+        auto* output=std::addressof(target);
         const auto layout=source_support.layout();
         std::vector<FieldMapping> mapping;
         auto st=map_fields<T,Fields...>(layout,target_support.state_->framing,
@@ -62,7 +99,7 @@ public:
         std::uint64_t root=0;
         st=access.root_instance(root);if(st!=Status::Ok)return st;
         return read_and_publish(target_support,*output,access,root,mapping,budget);
-    }
+public:
 
     // 선택한 direct child 구조체의 값만 독립 static 표본에 복제한다.
     // parent를 변경하거나 nested key/합성 static compound schema를 추정하지 않는다.
