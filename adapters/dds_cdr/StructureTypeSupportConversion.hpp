@@ -16,6 +16,23 @@ namespace dds::xtypes::detail {
 // CDR 바이트나 이름 기반 추정, generic TryConstruct, 새 arena 생성은 이 경로에서 사용하지 않는다.
 class StructureTypeSupportConversion final {
 public:
+    // Conversion may reorder fields by ID. Registration must additionally
+    // prove that this exact field pack is the declared wire order.
+    template<class T,class... Fields>
+    static Status validate_registration(const StaticTypeSupport<T,Fields...>& support,
+                                        const ValueLayout& layout,OperationBudget& budget) noexcept {
+        if(!layout || !support)return Status::Precondition;
+        ValidatedProfile profile;
+        auto st=support.get_profile(profile);if(st!=Status::Ok)return st;
+        st=admit_sample_profile(layout,profile.body(),budget);if(st!=Status::Ok)return st;
+        if(layout.root_keyed()!=StaticFinalStructCodec<T,Fields...>::root_keyed)return Status::InvalidArgument;
+        if(support.state_->framing!=StaticAggregateFraming::Bare)return Status::Unsupported;
+        auto type=layout.model_type();
+        auto resolved=layout.root();
+        st=resolve_declared_node(layout,type,resolved,budget);if(st!=Status::Ok)return st;
+        std::vector<FieldMapping> mapping;
+        return map_node_fields<T,Fields...>(layout,type,resolved,support.state_->framing,false,budget,mapping,true);
+    }
     template<class T,class... Fields>
     static Status to_dynamic(const StaticTypeSupport<T,Fields...>& source_support,const ConstSampleRef& source,
                              const DynamicTypeSupport& target_support,const SampleRef& target,
@@ -429,7 +446,7 @@ private:
     template<class T,class... Fields>
     static Status map_node_fields(const ValueLayout& layout,const TypeRef& type,std::uint32_t resolved,
                                   StaticAggregateFraming framing,bool native_graph,OperationBudget& budget,
-                                  std::vector<FieldMapping>& out) noexcept {
+                                  std::vector<FieldMapping>& out,bool registration=false) noexcept {
         static_assert(sizeof...(Fields)>0 && StaticFinalStructCodec<T,Fields...>::reviewed);
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
         const auto& nodes=*layout.nodes();
@@ -447,7 +464,7 @@ private:
         try{
             std::vector<FieldMapping> candidate;
             candidate.reserve(count);
-            if(!((st=map_field<T,Fields>(layout,resolved,definition->ext,native_graph,budget,candidate),
+            if(!((st=map_field<T,Fields>(layout,resolved,definition->ext,native_graph,budget,candidate,registration),
                   st==Status::Ok) && ...))return st;
             out.swap(candidate);
             return Status::Ok;
@@ -464,13 +481,13 @@ private:
     template<class V,class... Children>
     static Status map_nested(const ValueLayout& layout,const TypeRef& type,std::uint32_t node,
                              bool native_graph,OperationBudget& budget,std::vector<FieldMapping>& out,
-                             StaticFieldPack<Children...>) noexcept {
-        return map_node_fields<V,Children...>(layout,type,node,StaticAggregateFraming::Bare,native_graph,budget,out);
+                             StaticFieldPack<Children...>,bool registration) noexcept {
+        return map_node_fields<V,Children...>(layout,type,node,StaticAggregateFraming::Bare,native_graph,budget,out,registration);
     }
 
     template<class T,class F>
     static Status map_field(const ValueLayout& layout,std::uint32_t node,AggregateExt ext,bool native_graph,
-                            OperationBudget& budget,std::vector<FieldMapping>& target) {
+                            OperationBudget& budget,std::vector<FieldMapping>& target,bool registration) {
         using Traits=FieldTraits<T,F>;
         using V=typename Traits::Value;
         using Nested=StaticNestedCodec<V,F>;
@@ -488,6 +505,12 @@ private:
         // 키 표시가 양쪽 선언에서 같을 때만 exact 값을 전달한다.
         if(member.optional!=Traits::optional || member.key!=StaticFieldIsKey<F>::value)return Status::InvalidArgument;
         if(member.non_serialized)return Status::Unsupported;
+        if(registration){
+            if(address.node!=node || address.slot!=target.size() || member.external!=Traits::external ||
+               member.must_understand!=(F::must_understand || StaticFieldIsKey<F>::value))
+                return Status::InvalidArgument;
+            if(member.try_construct!=TryConstruct::Discard)return Status::Unsupported;
+        }
         auto child=(*layout.nodes())[address.node].slots[address.slot].child;
         auto type=declaration.owner.related(member.type);
         st=resolve_declared_node(layout,type,child,budget);if(st!=Status::Ok)return st;
@@ -497,6 +520,8 @@ private:
             const auto* array=std::get_if<ArraySpec>(&type.spec());
             const auto& shape=(*layout.nodes())[child];
             if(!array || !shape.element)return Status::Error;
+            if(registration && (array->element_flags.external ||
+               array->element_flags.try_construct!=TryConstruct::Discard))return Status::Unsupported;
             if(array->dimensions.size()!=1 || array->dimensions.front()!=std::tuple_size<V>::value)
                 return Status::InvalidArgument;
             auto element=type.related(array->element);
@@ -506,7 +531,7 @@ private:
             if(expected==Kind::None)return Status::Unsupported;
             if((*layout.nodes())[index].kind!=expected)return Status::InvalidArgument;
         }else if constexpr(Nested::nested){
-            st=map_nested<V>(layout,type,child,native_graph,budget,mapping.children,typename Nested::Fields{});
+            st=map_nested<V>(layout,type,child,native_graph,budget,mapping.children,typename Nested::Fields{},registration);
             if(st!=Status::Ok)return st;
         }
         target.push_back(std::move(mapping));
@@ -688,5 +713,17 @@ private:
     }
 
 };
+
+template<class T,class First,class... Rest>
+Status ParticipantRegistration::register_static(std::string_view name,
+        std::shared_ptr<const StaticTypeSupport<T,First,Rest...>> support,
+        const OrdinaryRegistrationEvidence& proof,OperationBudget& budget,RegistrationToken& out) const noexcept {
+    if(!registry_ || !support || !proof.paired_minimal())return Status::Precondition;
+    ValueLayout layout;
+    auto st=ValueLayout::compile(proof.native(),budget,layout);if(st!=Status::Ok)return st;
+    st=StructureTypeSupportConversion::validate_registration(*support,layout,budget);
+    if(st!=Status::Ok)return st;
+    return registry_->register_verified(name,proof,std::move(support),budget,out);
+}
 
 } // namespace dds::xtypes::detail

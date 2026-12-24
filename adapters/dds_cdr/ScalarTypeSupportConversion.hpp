@@ -116,8 +116,8 @@ private:
     static Status check_root(const ValueLayout& layout,Kind kind,OperationBudget& budget) noexcept;
 };
 
-// A TypeRef alone never authorizes a static aggregate. Only scalar bindings
-// with an exact reviewed Kind, admitted representation and paired proof enter.
+// Static bindings require both paired evidence and a reviewed local mapping.
+// Aggregate admission is defined with the structure conversion machinery.
 class ParticipantRegistration final {
     std::shared_ptr<TypeRegistry> registry_;
 public:
@@ -145,6 +145,11 @@ public:
         st=admit_sample_profile(layout,profile.body(),budget);if(st!=Status::Ok)return st;
         return registry_->register_verified(name,proof,std::move(support),budget,out);
     }
+    template<class T,class First,class... Rest>
+    Status register_static(std::string_view name,std::shared_ptr<const StaticTypeSupport<T,First,Rest...>> support,
+                           const OrdinaryRegistrationEvidence& proof,OperationBudget& budget,
+                           RegistrationToken& out) const noexcept;
+
     Status register_dynamic(std::string_view name,std::shared_ptr<const DynamicTypeSupport> support,
                             const OrdinaryRegistrationEvidence& proof,OperationBudget& budget,
                             RegistrationToken& out) const noexcept {

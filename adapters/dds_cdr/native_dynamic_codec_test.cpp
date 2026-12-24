@@ -912,6 +912,16 @@ int main(){
         check(dynamic_record->borrow_data(dynamic_struct,structure_write)==Status::Ok);
         Record converted{};
         {
+            using Reversed=StaticTypeSupport<Record,StaticField<2,&Record::value>,StaticField<7,&Record::flag>>;
+            std::shared_ptr<const Reversed> reversed;
+            check(Reversed::create("Final",{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::LITTLE,16},
+                  budget,reversed)==Status::Ok);
+            check(StructureTypeSupportConversion::validate_registration(*reversed,dynamic_record->layout(),budget)
+                  ==Status::InvalidArgument);
+        }
+        check(StructureTypeSupportConversion::validate_registration(*support,dynamic_record->layout(),budget)
+              ==Status::Ok);
+        {
             NativeData created;
             const Record initial{true,19};
             Record created_result{};
