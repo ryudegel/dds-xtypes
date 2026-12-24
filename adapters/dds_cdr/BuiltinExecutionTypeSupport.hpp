@@ -1,5 +1,6 @@
 #pragma once
 #include "DynamicTypeSupport.hpp"
+#include <array>
 
 namespace dds::xtypes::detail {
 
@@ -7,4 +8,13 @@ namespace dds::xtypes::detail {
 Status register_builtin_string(TypeRegistry& registry,std::string_view physical_name,
                                       const OrdinaryRegistrationEvidence& evidence,const DynamicSupportOptions& options,
                                       OperationBudget& budget,RegistrationToken& out) noexcept;
+enum class BuiltinTypeKind {String,KeyedString,Bytes,KeyedBytes};
+struct BuiltinTypeDefinition {
+    BuiltinTypeKind kind;
+    RegistrationRequest registration;
+};
+using BuiltinTypeSet=std::array<BuiltinTypeDefinition,4>;
+// Metadata only. Executable registrations require independently bound supports.
+Status register_builtin_types(TypeRegistry&,const BuiltinTypeSet&,OperationBudget&,
+                              std::vector<RegistrationToken>&) noexcept;
 } // namespace dds::xtypes::detail

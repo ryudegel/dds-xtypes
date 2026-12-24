@@ -150,6 +150,7 @@ public:
 
 protected:
     friend class TypeRegistry;
+    friend class DynamicEncoder;
     // 공통 실행 및 NativeData 직접 경로의 bounded span 계약. DAT/TypeRef 의존 없음.
     // 호출자는 유효하고 독립적인 출력 메모리 및 안정된 sample을 제공한다.
     // 출력과 관리 객체가 중첩되면 아무것도 쓰지 않고 InvalidArgument.
@@ -164,7 +165,7 @@ protected:
         };
         // 출력과 관리 객체가 겹치면 written=0 자체도 출력을 손상시킬 수 있다.
         if(overlaps(&written,sizeof(written)) || overlaps(&budget,sizeof(budget)) ||
-           overlaps(&sample,sizeof(sample))) return Status::InvalidArgument;
+           overlaps(std::addressof(sample),sizeof(sample))) return Status::InvalidArgument;
         written=0;
         if(output.size && !output.data) return Status::InvalidArgument;
         std::size_t size=0;

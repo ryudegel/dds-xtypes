@@ -359,6 +359,22 @@ public:
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
         if(!value)return Status::Precondition;
+        return encode_value(*value,budget,out);
+    }
+    Status encode_direct(const T& sample,MutableByteView output,OperationBudget& budget,
+                         std::size_t& written) const noexcept {
+        return serialize_into_checked(sample,output,budget,written,
+            [this](const T& value,OperationBudget& work,std::size_t& bytes) noexcept {
+                if constexpr(final_struct)return FinalCodec::size(value,state_->profile,work,bytes,state_->framing);
+                else return size_value(value,state_->profile,work,bytes);
+            },
+            [this](const T& value,OperationBudget& work,std::vector<std::uint8_t>& bytes) noexcept {
+                return encode_value(value,work,bytes);
+            });
+    }
+private:
+    Status encode_value(const T& input,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept {
+        const auto* value=std::addressof(input);
         if constexpr(text)return StaticTextCodec<typename T::value_type>::encode_atomic(*value,
             state_->profile.max_units,state_->profile.wire,budget,out);
         else if constexpr(sequence)return sequence_codec(state_->profile).encode_atomic(*value,budget,out);
@@ -370,6 +386,7 @@ public:
         else if constexpr(final_struct)return FinalCodec::encode_atomic(*value,state_->profile,budget,out,state_->framing);
         else return StaticScalarCodec<T>::encode_atomic(*value,state_->profile,budget,out);
     }
+public:
     Status copy_data(const ConstSampleRef& source,const SampleRef& target,OperationBudget& budget) const noexcept override {
         const auto source_pin=lock_sample(source);
         const auto target_pin=lock_sample(target);

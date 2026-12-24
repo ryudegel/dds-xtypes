@@ -926,4 +926,53 @@ Status register_builtin_string(TypeRegistry& registry,std::string_view physical_
       catch(...) {return Status::Error;}
 }
 
+Status register_builtin_types(TypeRegistry& registry,const BuiltinTypeSet& types,OperationBudget& budget,
+                              std::vector<RegistrationToken>& out) noexcept {
+    try{
+        std::array<bool,4> seen{};
+        std::vector<RegistrationRequest> batch;
+        auto st=budget.charge(4,4,4*sizeof(RegistrationRequest));if(st!=Status::Ok)return st;
+        batch.reserve(4);
+        for(const auto& item:types){
+            const auto index=static_cast<std::size_t>(item.kind);
+            if(index>=seen.size() || seen[index])return Status::InvalidArgument;
+            seen[index]=true;
+            const auto& request=item.registration;
+            st=budget.charge(1,1,request.name.size());if(st!=Status::Ok)return st;
+            for(const auto& previous:batch)if(previous.name==request.name)return Status::InvalidArgument;
+            ValueLayout layout;
+            st=ValueLayout::compile(request.evidence.native(),budget,layout);if(st!=Status::Ok)return st;
+            auto payload=layout.root();
+            st=layout.resolve_alias(payload,budget);if(st!=Status::Ok)return st;
+            const auto& nodes=*layout.nodes();
+            const bool keyed=item.kind==BuiltinTypeKind::KeyedString || item.kind==BuiltinTypeKind::KeyedBytes;
+            if(layout.root_keyed()!=keyed)return Status::InvalidArgument;
+            if(keyed){
+                const auto& structure=nodes[payload];
+                if(structure.kind!=Kind::Structure || structure.slots.size()!=2)return Status::Unsupported;
+                const auto& key=structure.slots[0];
+                const auto& data=structure.slots[1];
+                if(!key.key || key.optional || data.key || data.optional)return Status::InvalidArgument;
+                auto key_node=key.child;
+                st=layout.resolve_alias(key_node,budget);if(st!=Status::Ok)return st;
+                if(nodes[key_node].kind!=Kind::String8)return Status::Unsupported;
+                payload=data.child;
+                st=layout.resolve_alias(payload,budget);if(st!=Status::Ok)return st;
+            }
+            if(item.kind==BuiltinTypeKind::String || item.kind==BuiltinTypeKind::KeyedString){
+                if(nodes[payload].kind!=Kind::String8)return Status::Unsupported;
+            }else{
+                if(nodes[payload].kind!=Kind::Sequence || !nodes[payload].element)return Status::Unsupported;
+                auto element=*nodes[payload].element;
+                st=layout.resolve_alias(element,budget);if(st!=Status::Ok)return st;
+                if(nodes[element].kind!=Kind::Byte)return Status::Unsupported;
+            }
+            batch.push_back(request);
+        }
+        return registry.register_batch(batch,budget,out);
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(...){return Status::Error;}
+}
+
 } // namespace dds::xtypes::detail

@@ -726,6 +726,16 @@ private:
 
 class DynamicEncoder final {
 public:
+    Status encode_direct(const NativeData& data,MutableByteView output,OperationBudget& budget,
+                         std::size_t& written) const noexcept {
+        return TypeSupport::serialize_into_checked(data,output,budget,written,
+            [this](const NativeData& sample,OperationBudget& work,std::size_t& bytes) noexcept {
+                return size(sample,work,bytes);
+            },
+            [this](const NativeData& sample,OperationBudget& work,std::vector<std::uint8_t>& bytes) noexcept {
+                return encode_atomic(sample,work,bytes);
+            });
+    }
     static Status bind(const PrimitiveWirePlan& plan,const ValueLayout& layout,
                        OperationBudget& budget,DynamicEncoder& out) noexcept {
         return out.execution_.bind(plan,layout,budget,false);

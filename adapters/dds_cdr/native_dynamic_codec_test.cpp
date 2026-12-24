@@ -79,6 +79,11 @@ int main(){
             check(resolve_header_id(bound_profile,header_id)==Status::Unsupported && header_id==77);
             const std::uint8_t zero_body[5]{};
             std::int32_t decoded=42,scratch=3;
+            std::uint8_t output_bytes[4]{};
+            std::size_t output_count=77;
+            check(support->encode_direct(decoded,{output_bytes,3},budget,output_count)==Status::LimitExceeded &&
+                  output_count==0);
+            check(support->encode_direct(decoded,{output_bytes,4},budget,output_count)==Status::Ok && output_count==4);
             std::size_t used=77;
             check(support->deserialize_bare_prefix({zero_body,5},4,decoded,budget,used)==Status::Ok &&
                   decoded==0 && used==4);
