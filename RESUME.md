@@ -1,3 +1,7 @@
+## 2026-12-24 · B27 DCR-682~685
+
+소스 4ee337bcb8d7dd7be342fc02c330a202e353d92a. [수신 정책·광고 수명·호스트 생성기](design/r2_3/B27_DCR685.ko.md). 동적 graph 복수 수신, paired endpoint와 양쪽 의존 본문 보호, 원시 컬렉션 헤더 생성 확장. 다음 정적·동적 공통 정책, GEN 전체 모델, TXT·DDS_COMPOSE 계약 및 독립 검토. OPEN 124건(삭제 선언 24 포함). B27 PARTIAL, B28~33 HOLD. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 컴파일·시험은 GitHub Actions. 공개 전환은 사용자 결정. B06, H13-1~3, H15-1, H18-1 유지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 독립 판정 0/32 / 제품 NO-GO.
+
 ## 2026-12-24 · B27 후속 구현 · DCR-674~681
 
 소스 b9f6022151545c6f2a10e679a0cff37a62647b4e. [구현·남은 계약·GitHub Actions 실행 조건](design/r2_3/B27_DCR681.ko.md). 프로필·크기 증명·키 해시·진단 출력, 조회 사용량·매핑·삭제, 일괄 등록 보완. OPEN 126건은 삭제 선언 24건 포함. 다음 공통 프로필/수신 정책, lease, GEN·TXT·DDS_COMPOSE의 범위 대조 및 독립 검토. B27 PARTIAL. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 컴파일 및 시험은 GitHub Actions로 진행한다. 저장소 공개 전환은 사용자가 결정한다. B06, H13-1~3, H15-1, H18-1 유지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 검토 PENDING.

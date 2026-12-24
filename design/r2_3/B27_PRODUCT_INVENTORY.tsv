@@ -12,8 +12,8 @@ U009	adapters/dds_cdr/DynamicCodec.hpp	adapters/dds_cdr/DynamicCodec.hpp	wire	1	
 U009	adapters/dds_cdr/DynamicCodec.hpp	adapters/dds_cdr/DynamicCodec.cpp	wire	0	0	CDR,COMMON,DYN,SIZE	0	-	856	-	IMPLEMENTATION	-	dynamic_codec
 U009	adapters/dds_cdr/DynamicCodec.hpp	adapters/dds_cdr/DynamicDecode.cpp	wire	0	0	CDR,COMMON,DYN,SIZE	0	-	343	-	IMPLEMENTATION	-	dynamic_codec
 U010	adapters/dds_cdr/DynamicExecutionTypeSupport.hpp	adapters/dds_cdr/DynamicExecutionTypeSupport.hpp	wire	1	0	-	0	ENTRY_REVIEW	3	adapters/dds_cdr/native_final_aggregate_codec_test.cpp;adapters/dds_cdr/native_dynamic_codec_test.cpp;adapters/dds_cdr/complete_xcdr2_test.cpp	ENTRY	DynamicTypeSupport 호환명	compat
-U011	adapters/dds_cdr/DynamicTypeSupport.hpp	adapters/dds_cdr/DynamicTypeSupport.hpp	wire	1	8	DYN,SUP_DYNAMIC,COMMON,SIZE,REGISTRY	37	-	272	adapters/dds_cdr/native_final_aggregate_codec_test.cpp;adapters/dds_cdr/native_text_codec_test.cpp	REFERENCED	-	support
-U011	adapters/dds_cdr/DynamicTypeSupport.hpp	adapters/dds_cdr/DynamicTypeSupport.cpp	wire	0	0	DYN,SUP_DYNAMIC	3	-	859	-	IMPLEMENTATION	-	support
+U011	adapters/dds_cdr/DynamicTypeSupport.hpp	adapters/dds_cdr/DynamicTypeSupport.hpp	wire	1	8	DYN,SUP_DYNAMIC,COMMON,SIZE,REGISTRY	37	-	291	adapters/dds_cdr/native_final_aggregate_codec_test.cpp;adapters/dds_cdr/native_text_codec_test.cpp	REFERENCED	-	support
+U011	adapters/dds_cdr/DynamicTypeSupport.hpp	adapters/dds_cdr/DynamicTypeSupport.cpp	wire	0	0	DYN,SUP_DYNAMIC,COMMON	4	-	935	-	IMPLEMENTATION	-	support
 U012	adapters/dds_cdr/FixedScalarKeyWriter.hpp	adapters/dds_cdr/FixedScalarKeyWriter.hpp	wire	1	0	-	0	ENTRY_REVIEW	45	-	ENTRY	고정 스칼라 key writer. 기존 외부 호출자 확인	key_projection
 U013	adapters/dds_cdr/Int32ArrayXcdr2.hpp	adapters/dds_cdr/Int32ArrayXcdr2.hpp	wire	1	0	-	0	ENTRY_REVIEW	3	-	ENTRY	Int32 호환 include	compat
 U014	adapters/dds_cdr/Int32SequenceXcdr2.hpp	adapters/dds_cdr/Int32SequenceXcdr2.hpp	wire	1	0	-	0	ENTRY_REVIEW	3	-	ENTRY	Int32 호환 include	compat
@@ -43,8 +43,8 @@ U034	adapters/dds_cdr/TraditionalDynamicCodec.hpp	adapters/dds_cdr/TraditionalDy
 U035	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp	wire	1	2	COMP_EVIDENCE,LOOK,SCHEMA_EVIDENCE,TW,TYPEID	5	-	811	adapters/dds_cdr/minimal_xcdr2_test.cpp;adapters/dds_cdr/complete_xcdr2_test.cpp	LARGE_REVIEW	-	discovery
 U035	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp	adapters/dds_cdr/TypeDiscoveryXcdr2.cpp	wire	0	0	COMP_EVIDENCE,LOOK,SCHEMA_EVIDENCE,TW,TYPEID	0	-	790	-	IMPLEMENTATION	-	discovery
 U036	adapters/dds_cdr/TypeIdentifierWireExtent.hpp	adapters/dds_cdr/TypeIdentifierWireExtent.hpp	wire	1	1	-	0	-	24	-	REFERENCED	-	object_wire
-U153	adapters/dds_cdr/TypeLookupService.hpp	adapters/dds_cdr/TypeLookupService.hpp	wire	1	1	LOOK	1	-	149	adapters/dds_cdr/minimal_xcdr2_test.cpp;adapters/dds_cdr/complete_xcdr2_test.cpp	REFERENCED	-	discovery
-U153	adapters/dds_cdr/TypeLookupService.hpp	discovery/TypeLookupService.cpp	wire	0	0	LOOK	11	-	392	-	IMPLEMENTATION	-	discovery
+U153	adapters/dds_cdr/TypeLookupService.hpp	adapters/dds_cdr/TypeLookupService.hpp	wire	1	1	LOOK	1	-	166	adapters/dds_cdr/minimal_xcdr2_test.cpp;adapters/dds_cdr/complete_xcdr2_test.cpp	REFERENCED	-	discovery
+U153	adapters/dds_cdr/TypeLookupService.hpp	discovery/TypeLookupService.cpp	wire	0	0	LOOK,REGISTRY	12	-	427	-	IMPLEMENTATION	-	discovery
 U037	adapters/dds_cdr/include/dds/xtypes/extensions/CompleteTypeObjectBinding.hpp	adapters/dds_cdr/include/dds/xtypes/extensions/CompleteTypeObjectBinding.hpp	complete_binding	1	0	API_INTEROP_FULL	4	ENTRY_REVIEW	59	-	ENTRY	Complete 증거 바인딩 진입	-
 U038	frontend/xml/ScopedIntegerConstants.hpp	frontend/xml/ScopedIntegerConstants.hpp	xml	1	1	-	0	-	50	-	REFERENCED	-	-
 U039	include/dds/core/xtypes/Annotations.hpp	include/dds/core/xtypes/Annotations.hpp	modern	1	2	-	0	-	218	-	REFERENCED	-	-
@@ -156,7 +156,7 @@ U129	include/dds/xtypes/detail/TypeGraphDraft.hpp	include/dds/xtypes/detail/Type
 U129	include/dds/xtypes/detail/TypeGraphDraft.hpp	src/TypeGraphDraft.cpp	type_builder	0	0	BLD_CORE	0	-	716	-	IMPLEMENTATION	-	-
 U130	include/dds/xtypes/detail/TypeIdentityEvidence.hpp	include/dds/xtypes/detail/TypeIdentityEvidence.hpp	type_object_dto	1	3	TYPEID	10	-	85	-	REFERENCED	-	-
 U131	include/dds/xtypes/detail/TypeLookupDto.hpp	include/dds/xtypes/detail/TypeLookupDto.hpp	type_object_dto	1	3	LOOK	0	-	105	adapters/dds_cdr/complete_xcdr2_test.cpp	REFERENCED	-	-
-U132	include/dds/xtypes/detail/TypeLookupStore.hpp	include/dds/xtypes/detail/TypeLookupStore.hpp	type_lookup	1	2	LOOK	11	-	331	-	REFERENCED	-	-
+U132	include/dds/xtypes/detail/TypeLookupStore.hpp	include/dds/xtypes/detail/TypeLookupStore.hpp	type_lookup	1	3	LOOK	11	-	378	-	REFERENCED	-	-
 U133	include/dds/xtypes/detail/TypeMetadata.hpp	include/dds/xtypes/detail/TypeMetadata.hpp	foundation	1	8	-	0	-	110	-	REFERENCED	-	-
 U134	include/dds/xtypes/detail/TypeObjectDto.hpp	include/dds/xtypes/detail/TypeObjectDto.hpp	type_object_dto	1	7	TOBJ_DTO	1	-	281	-	REFERENCED	-	-
 U135	include/dds/xtypes/detail/TypeObjectImport.hpp	include/dds/xtypes/detail/TypeObjectImport.hpp	type_object	1	6	TOBJ_IMPORT	1	-	964	-	LARGE_REVIEW	-	-
@@ -164,7 +164,7 @@ U135	include/dds/xtypes/detail/TypeObjectImport.hpp	adapters/dds_cdr/VerifiedTyp
 U136	include/dds/xtypes/detail/TypeParser.hpp	include/dds/xtypes/detail/TypeParser.hpp	type_parser	1	7	FRONT_SPI	0	-	217	-	REFERENCED	-	-
 U136	include/dds/xtypes/detail/TypeParser.hpp	src/TypeParser.cpp	type_parser	0	0	FRONT_SPI	0	-	231	-	IMPLEMENTATION	-	-
 U137	include/dds/xtypes/detail/TypeRef.hpp	include/dds/xtypes/detail/TypeRef.hpp	model_ref	1	13	VIEW	1	-	129	-	REFERENCED	-	-
-U138	include/dds/xtypes/detail/TypeRegistry.hpp	include/dds/xtypes/detail/TypeRegistry.hpp	type_discovery	1	2	DDS_COMPOSE,REGISTRY	16	-	330	-	REFERENCED	-	-
+U138	include/dds/xtypes/detail/TypeRegistry.hpp	include/dds/xtypes/detail/TypeRegistry.hpp	type_discovery	1	3	DDS_COMPOSE,REGISTRY	16	-	330	-	REFERENCED	-	-
 U139	include/dds/xtypes/detail/TypeSupport.hpp	include/dds/xtypes/detail/TypeSupport.hpp	type_support_contract	1	4	DDS_COMPOSE,SUP_COMMON,SUP_DYNAMIC,SUP_STATIC	42	-	237	adapters/dds_cdr/static_evolution_test.cpp;adapters/dds_cdr/native_final_aggregate_codec_test.cpp;adapters/dds_cdr/native_text_codec_test.cpp;adapters/dds_cdr/native_dynamic_codec_test.cpp;adapters/dds_cdr/complete_xcdr2_test.cpp	REFERENCED	-	-
 U140	include/dds/xtypes/detail/TypeUsage.hpp	include/dds/xtypes/detail/TypeUsage.hpp	annotations	1	2	-	0	-	91	-	REFERENCED	-	-
 U141	include/dds/xtypes/detail/TypeView.hpp	include/dds/xtypes/detail/TypeView.hpp	type_view	1	6	VIEW	0	-	572	-	REFERENCED	-	-
