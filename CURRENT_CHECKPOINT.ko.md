@@ -1,3 +1,7 @@
+## 2026-12-24 · B27 DCR-686~696 · 설계 미결 124건 대조
+
+소스 b2e07dd615c681e1c700dc471152207de7f8a505, 중간 저장 848447bdc29322783506f21e4758f33c44718bd8. [구현과 잔여 범위](design/r2_3/B27_DCR696.ko.md) · [124건 상세](design/r2_3/B27_DCR685_OPEN124.tsv). NAME 369 / RELATED 158 / OPEN 12 / BOUNDARY 4. 112건은 구현 위치 또는 대체 경로를 연결했으며 검증 완료 판정이 아니다. 다음 GEN 6, 정적 복합 등록·변환 3, TXT 2, TYPEID 1 및 대체 경로 독립 검토. 제품 154단위·184파일. B27 PARTIAL, B28~33 HOLD. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 컴파일과 시험은 GitHub Actions. 공개 전환은 사용자 결정. B06, H13-1~3, H15-1, H18-1 유지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 독립 판정 0/32 / 제품 NO-GO.
+
 ## 2026-12-24 · B27 중간 체크포인트 DCR-695
 
 소스 b2e07dd615c681e1c700dc471152207de7f8a505. DCR-686~694 커밋 완료. [DCR-685 미결 124건 원장](design/r2_3/B27_DCR685_OPEN124.tsv) 63건 기록, 다음 GEN부터 61건 기록 및 전체 함수·제품 원장 갱신. B27 PARTIAL, AR-008 PARTIAL, 009b HOLD, 제품 NO-GO. 빌드·시험·CI NOT RUN.

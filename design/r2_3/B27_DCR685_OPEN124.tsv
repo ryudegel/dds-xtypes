@@ -62,3 +62,64 @@ FRONT_SPI	5	resolve_source	DECL	688	ALT	include/dds/xtypes/detail/TypeParser.hpp
 FRONT_SPI	7	ExternalTypeSource	DECL	688	SOURCE	include/dds/xtypes/detail/ExternalTypeSource.hpp:26	protected 기본 생성	PENDING	NOT RUN
 FRONT_SPI	8	ExternalTypeSource	DELETE	688	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:28	외부 공급자 복사 금지	PENDING	NOT RUN
 FRONT_SPI	9	operator=	DELETE	688	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:29	외부 공급자 대입 금지	PENDING	NOT RUN
+GEN	1	GenerationPlan	DECL	691	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:129	빈 plan은 암시적 기본 생성. 제품 집계 밖의 host 도구	PENDING	NOT RUN
+GEN	2	operator bool	DECL	691	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:138	동결된 헤더 묶음 존재 여부	PENDING	NOT RUN
+GEN	3	compile	DECL	691	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:140	원시 배열·시퀀스 IR만 지원. 전체 모델과 PSM별 생성 필요	PENDING	NOT RUN
+GEN	4	emit	DECL	691	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:218	코덱 헤더만 발행. traits·등록 정보·manifest 필요	PENDING	NOT RUN
+GEN	5	generate_type	DECL	691	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:168	명시 stem과 타입별 상한. 구조체와 union 생성 필요	PENDING	NOT RUN
+GEN	6	generate	DECL	691	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:149	문서 순서의 roots와 options 사용. 전체 프로필과 namespace 정책 미충족	PENDING	NOT RUN
+IR	4	projection	DECL	688	ALT	include/dds/xtypes/detail/SerializationIR.hpp:62	현재 IR은 FullSample. 키 투영은 별도 계획	PENDING	NOT RUN
+IR	8	nodes	DELETE	688	DELETE	include/dds/xtypes/detail/SerializationIR.hpp:64	임시 IR에서 entry 참조 금지	PENDING	NOT RUN
+IR	12	ir	DECL	688	SOURCE	adapters/dds_cdr/CanonicalKeyProjection.hpp:23	투영 당시 공유한 원본 IR	PENDING	NOT RUN
+LOOK	1	LookupAdvertisementLease	DECL	688	SOURCE	adapters/dds_cdr/TypeLookupService.hpp:39	빈 lease	PENDING	NOT RUN
+LOOK	2	LookupAdvertisementLease	DECL	688	SOURCE	adapters/dds_cdr/TypeLookupService.hpp:42	publication·store·record 참조 이동	PENDING	NOT RUN
+LOOK	3	operator=	DECL	688	SOURCE	adapters/dds_cdr/TypeLookupService.hpp:43	마지막 참조에서만 해제	PENDING	NOT RUN
+LOOK	4	~LookupAdvertisementLease	DECL	688	SOURCE	adapters/dds_cdr/TypeLookupService.hpp:44	공동 소유 참조의 RAII 해제	PENDING	NOT RUN
+LOOK	6	create	DECL	688	ALT	include/dds/xtypes/detail/TypeLookupStore.hpp:22	저장소 상한과 시계 확인. 서비스 제한은 분리	PENDING	NOT RUN
+LOOK	11	~TypeLookupStore	DECL	688	SOURCE	include/dds/xtypes/detail/TypeLookupStore.hpp:35	저장소 소멸은 광고 참조 해제 후	PENDING	NOT RUN
+MATCH	2	resolve_pending	DECL	689	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:804	기존 등록 세대와 원격 증거 재대조. PendingMatch DTO 미사용	PENDING	NOT RUN
+REGISTRY	1	EndpointSupportLease	DECL	688	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:166	빈 상태는 optional. 증거 없는 등록 레코드는 생성 금지	PENDING	NOT RUN
+REGISTRY	2	EndpointSupportLease	DECL	688	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:46	암시적 이동 생성. 등록과 실행 참조 공동 보존	PENDING	NOT RUN
+REGISTRY	3	operator=	DECL	688	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:175	optional 이동 대입. 실패 시 기존 pin 보존	PENDING	NOT RUN
+REGISTRY	4	~EndpointSupportLease	DECL	688	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:46	일반 소멸로 실행 참조와 등록 snapshot 해제	PENDING	NOT RUN
+REGISTRY	5	operator bool	DECL	688	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:47	유효 토큰 여부. 실행 유무는 별도	PENDING	NOT RUN
+REGISTRY	6	execution	DECL	688	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:49	공개 보유 필드. 실행 필수 경로는 pin_support_endpoint	PENDING	NOT RUN
+REGISTRY	7	create	DECL	688	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:55	저장소와 등록소 분리. paired 연결은 서비스 경계	PENDING	NOT RUN
+REGISTRY	10	~TypeRegistry	DECL	688	SOURCE	include/dds/xtypes/detail/TypeRegistry.hpp:66	등록소 해제 후 기존 owner 유지	PENDING	NOT RUN
+SIZE	4	SizeProof	DECL	686	SOURCE	adapters/dds_cdr/DynamicTypeSupport.hpp:37	빈 proof 유효성 검사	PENDING	NOT RUN
+STAT	2	encode_direct	DECL	692	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:364	공통 원자적 span 복사. 무복사 미구현	PENDING	NOT RUN
+STAT	6	decode_framed_prefix	DECL	687	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:479	명시 extent·Core framing과 결속된 정적 프로필 한 개 사용	PENDING	NOT RUN
+STAT	7	decode_bare_prefix	DECL	687	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:474	스칼라 자체 경계. 가변형은 호출자가 extent 제공	PENDING	NOT RUN
+STAT	8	decode_with_staging	DECL	687	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:495	동일 객체 거부. noexcept swap과 exact bare 한정	PENDING	NOT RUN
+SUP_COMMON	16	get_profile	DECL	686	SOURCE	include/dds/xtypes/detail/TypeSupport.hpp:80	기존 하위 구현 기본값 Unsupported	PENDING	NOT RUN
+SUP_DYNAMIC	3	type	DECL	686	SOURCE	adapters/dds_cdr/DynamicTypeSupport.hpp:235	결속 layout의 모델 참조	PENDING	NOT RUN
+SUP_DYNAMIC	5	profile	DECL	686	SOURCE	adapters/dds_cdr/DynamicTypeSupport.hpp:40	get_profile의 값 반환 경로	PENDING	NOT RUN
+SUP_DYNAMIC	19	borrow_sample	DECL	690	ALT	adapters/dds_cdr/DynamicTypeSupport.hpp:216	약한 참조와 동일 layout 확인. 원시 lvalue 보관 금지	PENDING	NOT RUN
+SUP_DYNAMIC	20	borrow_sample	DECL	690	ALT	adapters/dds_cdr/DynamicTypeSupport.hpp:220	호출 시 임시 pin 확보. 만료 시 거부	PENDING	NOT RUN
+SUP_DYNAMIC	21	borrow_sample	DELETE	690	DELETE	adapters/dds_cdr/DynamicTypeSupport.hpp:229	임시 const 표본 금지	PENDING	NOT RUN
+SUP_DYNAMIC	22	borrow_sample	DELETE	690	DELETE	adapters/dds_cdr/DynamicTypeSupport.hpp:230	임시 mutable 표본 금지	PENDING	NOT RUN
+SUP_STATIC	2	operator bool	DECL	686	SOURCE	adapters/dds_cdr/StaticTypeSupport.hpp:136	불변 상태 보유 여부	PENDING	NOT RUN
+SUP_STATIC	3	borrow_sample	DECL	690	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:138	약한 참조로 호출 시 소유권 확인	PENDING	NOT RUN
+SUP_STATIC	4	borrow_sample	DECL	690	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:141	동일 바인딩의 mutable 참조	PENDING	NOT RUN
+SUP_STATIC	5	borrow_sample	DELETE	690	DELETE	adapters/dds_cdr/StaticTypeSupport.hpp:149	임시 const 표본 금지	PENDING	NOT RUN
+SUP_STATIC	6	borrow_sample	DELETE	690	DELETE	adapters/dds_cdr/StaticTypeSupport.hpp:150	임시 mutable 표본 금지	PENDING	NOT RUN
+SUP_STATIC	8	get_profile	DECL	686	SOURCE	adapters/dds_cdr/StaticTypeSupport.hpp:154	실제 static 버전·endian·상한·encoding 반환	PENDING	NOT RUN
+SUP_STATIC	26	deserialize_bare_prefix	DECL	687	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:474	스칼라 이외 extent 필요. 실패 시 consumed 확인	PENDING	NOT RUN
+SUP_STATIC	27	deserialize_bare	DECL	694	SOURCE	adapters/dds_cdr/StaticTypeSupport.hpp:444	타 binding 거부 후 기존 exact decoder	PENDING	NOT RUN
+SUP_STATIC	28	deserialize_framed_prefix	DECL	687	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:479	프레임과 padding 검사 후 정적 exact 경로. 다중 정책 별도	PENDING	NOT RUN
+TW	5	encode_object_seq	DECL	689	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:60	Complete·Minimal 분리. 혼합 sequence 및 edition 전환 미지원	PENDING	NOT RUN
+TW	7	decode_object_prefix	DECL	689	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:53	명시 extent 및 root ID로 canonical 확인	PENDING	NOT RUN
+TW	8	decode_object_seq_exact	DECL	689	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:73	각 domain의 후보 DTO만 반환. 뒤 바이트 거부	PENDING	NOT RUN
+TW	9	decode_object_seq_prefix	DECL	689	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:86	명시 extent 내부 exact 성공 시에만 소비량 발행	PENDING	NOT RUN
+TW	12	decode_information_prefix	DECL	689	ALT	adapters/dds_cdr/OrdinaryTypeInformation.hpp:278	기존 정보 decoder와 transport extent 공유	PENDING	NOT RUN
+TXT	1	read_text	DECL	691	PARTIAL	src/NativeDataAccess.cpp:2169	JSON 숫자·Boolean 및 XML simple content. 문자열과 복합 문서 미지원	PENDING	NOT RUN
+TXT	2	write_text	DECL	691	PARTIAL	src/NativeDataAccess.cpp:2208	유한 수치·Boolean. Float128과 복합 값 및 전체 문서 별도	PENDING	NOT RUN
+TYPEID	11	finalize_identity	DECL	693	PARTIAL	adapters/dds_cdr/TypeObjectWire.cpp:870	계획된 Complete 일반 그래프만 재인코딩·검증. Minimal과 SCC 생성 계획 별도	PENDING	NOT RUN
+TYPEID	12	VerifiedOrdinaryMapping	DECL	689	SOURCE	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:514	기본 빈 매핑	PENDING	NOT RUN
+TYPEID	13	operator bool	DECL	689	SOURCE	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:515	검증된 immutable state 확인	PENDING	NOT RUN
+TYPEID	14	roots	DECL	689	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:542	해시 쌍 직접 반환	PENDING	NOT RUN
+TYPEID	15	evidence	DECL	689	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:549	양쪽 ordinary wire evidence 별칭 참조. 범용 증거 승격 금지	PENDING	NOT RUN
+TYPEID	16	find_minimal	DECL	689	SOURCE	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:556	검증한 snapshot 범위의 root·의존 역조회	PENDING	NOT RUN
+TYPEID	19	describe_information	DECL	689	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:567	기존 검증된 정보 참조. 부분 인코딩은 광고 경로에서	PENDING	NOT RUN
+TYPEID	21	verify_complete_minimal_mapping	DECL	689	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:516	store·deadline으로 원본 조회와 폐쇄 검증 성공 후에만 발행	PENDING	NOT RUN
+TYPEID	22	find_verified_minimal	DECL	689	ALT	include/dds/xtypes/detail/TypeLookupStore.hpp:68	저장소 검증 쌍에 한정. 임의 hint 불가	PENDING	NOT RUN
