@@ -22,7 +22,10 @@ struct GeneratedPrimitiveHeader {
     std::string text;
 };
 
+enum class CppMapping {Traditional,Modern};
+
 class PrimitiveCodecGenerator final {
+    friend class PrimitiveGenerationPlan;
 public:
     static GeneratedPrimitiveHeader generate(const detail::TypeRef& type,std::string_view stem,
             std::uint64_t max_elements=1000000,std::size_t type_steps=1000000) {
@@ -124,7 +127,7 @@ private:
     }
 };
 
-// Codec-only host plan. Freeze the rendered text so emission needs neither
+// Freeze generated source and its local field descriptors so emission needs neither
 // the caller's graph nor access to the filesystem.
 class PrimitiveGenerationPlan final {
     using Status=detail::Status;
@@ -133,7 +136,12 @@ class PrimitiveGenerationPlan final {
     std::shared_ptr<const State> state_;
 public:
     struct Request {detail::SerializationIR ir;std::string stem;std::uint64_t max_elements;};
-    struct RootOptions {std::string stem;std::uint64_t max_elements;std::size_t type_steps;};
+    struct RootOptions {
+        std::string stem;
+        std::uint64_t max_elements;
+        std::size_t type_steps;
+        CppMapping mapping=CppMapping::Traditional;
+    };
     struct Limits {std::size_t types,files,output_bytes,identifier_bytes,path_bytes;};
     explicit operator bool() const noexcept {return bool(state_);}
 
@@ -146,22 +154,30 @@ public:
 
     // The parser owns roots in document order. Explicit stems keep filesystem
     // names independent from scoped IDL names and avoid index-based renaming.
-    static Status generate(const std::vector<detail::TypeRef>& roots,const std::vector<RootOptions>& options,
-                           Limits limits,detail::OperationBudget& budget,Files& out) noexcept {
+    static Status compile(const std::vector<detail::TypeRef>& roots,const std::vector<RootOptions>& options,
+                          Limits limits,detail::OperationBudget& budget,PrimitiveGenerationPlan& out) noexcept {
         if(roots.size()!=options.size())return Status::InvalidArgument;
-        PrimitiveGenerationPlan plan;
-        const auto st=prepare(roots.size(),limits,budget,plan,
+        return prepare(roots.size(),limits,budget,out,
             [&](std::size_t i)->const RootOptions& {return options[i];},
             [&](std::size_t i){
                 const auto& r=options[i];
-                if(!roots[i] || !r.type_steps)throw std::invalid_argument("invalid generator root");
-                // Type and element alias walks plus extent resolution.
-                for(unsigned walk=0;walk<4;++walk){
-                    const auto debit=budget.charge(r.type_steps,0,0);
-                    if(debit!=Status::Ok)throw debit;
-                }
+                if(!roots[i] || !r.type_steps || (r.mapping!=CppMapping::Traditional && r.mapping!=CppMapping::Modern))
+                    throw Status::InvalidArgument;
+                debit_walk(r.type_steps,budget);
+                const auto type=roots[i].resolve_alias(r.type_steps);
+                if(const auto* def=std::get_if<detail::StructSpec>(&type.spec()))
+                    return render_structure(type,*def,r,limits,budget);
+                if(!std::holds_alternative<detail::ArraySpec>(type.spec()) &&
+                   !std::holds_alternative<detail::SequenceSpec>(type.spec()))throw Status::Unsupported;
+                for(unsigned walk=0;walk<4;++walk)debit_walk(r.type_steps,budget);
                 return PrimitiveCodecGenerator::generate(roots[i],r.stem,r.max_elements,r.type_steps);
             });
+    }
+
+    static Status generate(const std::vector<detail::TypeRef>& roots,const std::vector<RootOptions>& options,
+                           Limits limits,detail::OperationBudget& budget,Files& out) noexcept {
+        PrimitiveGenerationPlan plan;
+        const auto st=compile(roots,options,limits,budget,plan);
         return st==Status::Ok?plan.emit(budget,out):st;
     }
 
@@ -175,6 +191,61 @@ public:
         catch(...){return Status::Error;}
     }
 private:
+    static void debit_walk(std::size_t steps,detail::OperationBudget& budget) {
+        const auto st=budget.charge(steps,0,0);
+        if(st!=Status::Ok)throw st;
+    }
+
+    static GeneratedPrimitiveHeader render_structure(const detail::TypeRef& type,const detail::StructSpec& def,
+            const RootOptions& options,Limits limits,detail::OperationBudget& budget) {
+        using Kind=detail::Kind;
+        if(def.base || def.ext!=detail::AggregateExt::Final || def.members.empty())throw Status::Unsupported;
+        if(def.members.size()>options.max_elements)throw Status::LimitExceeded;
+        const auto name=PrimitiveCodecGenerator::identifier(options.stem);
+        const bool modern=options.mapping==CppMapping::Modern;
+        std::string source="#pragma once\n#include <dds/xtypes/wire/StaticTypeSupport.hpp>\n"
+            "#include <array>\n#include <cstdint>\n#include <optional>\n\nnamespace dds::xtypes::generated::";
+        source+=modern?"modern":"traditional";
+        source+=" {\nstruct "+name+" final {\n";
+        std::string fields;
+        std::string manifest;
+        for(const auto& member:def.members){
+            if(member.non_serialized || member.external || member.try_construct!=detail::TryConstruct::Discard ||
+               (member.key && member.optional))throw Status::Unsupported;
+            if(member.name.size()>128 || member.name.size()+6>limits.identifier_bytes)throw Status::LimitExceeded;
+            const auto work=budget.charge(member.name.size()+1,1,768+member.name.size()*6+name.size());
+            if(work!=Status::Ok)throw work;
+            // Validate the original spelling before emitting it in identifiers and string literals.
+            (void)PrimitiveCodecGenerator::identifier(member.name);
+            debit_walk(options.type_steps,budget);
+            const auto resolved=type.related(member.type).resolve_alias(options.type_steps);
+            const auto* scalar=std::get_if<detail::PrimitiveSpec>(&resolved.spec());
+            if(!scalar || scalar->kind==Kind::Byte)throw Status::Unsupported;
+            std::string cpp=scalar->kind==Kind::Boolean?"bool":scalar->kind==Kind::UInt8?"std::uint8_t":
+                PrimitiveCodecGenerator::element_name(scalar->kind);
+            if(member.optional)cpp="std::optional<"+cpp+">";
+            const auto id=std::to_string(member.id);
+            const auto field="field_"+member.name;
+            source+="    "+cpp+" "+field+"{};\n";
+            if(modern){
+                source+="    const "+cpp+"& get_"+member.name+"() const noexcept {return "+field+";}\n";
+                source+="    void set_"+member.name+"("+cpp+" v) noexcept {"+field+"=v;}\n";
+            }
+            const auto* descriptor=member.key?"StaticKeyField":member.must_understand?
+                "StaticMustUnderstandField":"StaticField";
+            fields+=",\n        dds::xtypes::detail::"+std::string(descriptor)+"<"+id+",&"+name+"::"+field+">";
+            manifest+="        {"+id+",\""+member.name+"\","+(member.key?"true":"false")+","+
+                      (member.optional?"true":"false")+"},\n";
+            if(source.size()>limits.output_bytes || fields.size()>limits.output_bytes-source.size() ||
+               manifest.size()>limits.output_bytes-source.size()-fields.size())throw Status::LimitExceeded;
+        }
+        source+="    using Support=dds::xtypes::detail::StaticTypeSupport<"+name+fields+">;\n";
+        source+="    struct Member {std::uint32_t id;const char* name;bool key;bool optional;};\n"
+            "    inline static constexpr std::array<Member,"+std::to_string(def.members.size())+"> members{{\n"+
+            manifest+"    }};\n};\n}\n";
+        return {name+".hpp",std::move(source)};
+    }
+
     template<class At,class Render>
     static Status prepare(std::size_t count,Limits limits,detail::OperationBudget& budget,
                           PrimitiveGenerationPlan& out,At at,Render render) noexcept {
@@ -232,4 +303,5 @@ public:
     }
 };
 
+using GenerationPlan=PrimitiveGenerationPlan;
 } // namespace dds::xtypes::codegen

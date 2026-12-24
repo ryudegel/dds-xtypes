@@ -77,6 +77,30 @@ int main(){
         check(generated.relative_path==legacy.relative_path && generated.text==legacy.text);
         {
             using HostPlan=dds::xtypes::codegen::PrimitiveGenerationPlan;
+            {
+                using Mapping=dds::xtypes::codegen::CppMapping;
+                TypeArenaBuilder model_builder({{3,8},1000});
+                for(NodeId i=0;i<3;++i)model_builder.reserve_node();
+                model_builder.define_node(0,PrimitiveSpec{Kind::Boolean});
+                model_builder.define_node(1,PrimitiveSpec{Kind::Int32});
+                model_builder.define_node(2,StructSpec{"Event",AggregateExt::Final,std::nullopt,
+                    {{7,"flag",0,false,false},{2,"value",1,false,true}}});
+                const TypeRef event_root(model_builder.freeze(),2);
+                HostPlan frozen_model;
+                std::vector<dds::xtypes::codegen::GeneratedPrimitiveHeader> model_files;
+                const HostPlan::Limits model_caps{2,2,4096,64,64};
+                check(HostPlan::compile({event_root,gen_root},{{"Event",2,64,Mapping::Modern},{"Ids",2,64}},
+                      model_caps,work,frozen_model)==Status::Ok);
+                check(HostPlan::compile({event_root},{{"Event",1,64}},model_caps,work,frozen_model)
+                      ==Status::LimitExceeded);
+                check(frozen_model.emit(work,model_files)==Status::Ok && model_files.size()==2);
+                const auto& code=model_files.front().text;
+                check(code.find("StaticField<7,&Type_Event::field_flag>")!=std::string::npos &&
+                      code.find("std::optional<std::int32_t> field_value")!=std::string::npos &&
+                      code.find("get_flag()")!=std::string::npos && code.find("NativeData")==std::string::npos);
+                check(HostPlan::generate_type(event_root,{"Event",2,64},model_caps,work,model_files)==Status::Ok &&
+                      model_files.size()==1 && model_files[0].text.find("get_flag()")==std::string::npos);
+            }
             HostPlan host;
             std::vector<dds::xtypes::codegen::GeneratedPrimitiveHeader> files;
             check(host.emit(work,files)==Status::Precondition);
