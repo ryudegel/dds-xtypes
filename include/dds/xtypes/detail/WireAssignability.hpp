@@ -26,6 +26,14 @@ struct WireAssignmentOptions {
     bool prevent_type_widening=false;
 };
 
+template<bool Target> struct SchemaRole final {
+    const WireSchema& ref;
+    explicit SchemaRole(const WireSchema& schema) noexcept:ref(schema){}
+    SchemaRole(const WireSchema&&)=delete;
+};
+using TargetSchema=SchemaRole<true>;
+using SourceSchema=SchemaRole<false>;
+
 class WireAssignability final {
 public:
     // 타입 선언의 길이 포함 관계를 비교하며 런타임 예산은 별도로 적용한다.
@@ -36,6 +44,11 @@ public:
         return *source.bound!=0 && *source.bound<=*target.bound;
     }
 
+    static Status compare(TargetSchema target,SourceSchema source,OperationBudget& budget,
+                          WireAssignment& out,std::optional<RepresentationId> encoding={},
+                          WireAssignmentOptions options={}) noexcept {
+        return compare(target.ref,source.ref,budget,out,encoding,options);
+    }
     static Status compare(const WireSchema& target,const WireSchema& source,
                           OperationBudget& budget,WireAssignment& out,
                           std::optional<RepresentationId> encoding={},

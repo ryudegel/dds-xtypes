@@ -82,4 +82,20 @@ private:
 };
 Status verify_closure(const ParsedTypeObjectSet&,const IdentityPolicy&,
                       OperationBudget&,VerifiedTypeEvidence&) noexcept;
+// Role tags prevent accidental direction reversal. These are call-local views.
+template<bool Target> struct EvidenceRole final {
+    const VerifiedTypeEvidence& evidence;
+    const TypeIdentifier& root;
+    explicit EvidenceRole(const VerifiedTypeEvidence& value,const TypeIdentifier& id) noexcept
+        :evidence(value),root(id){}
+    EvidenceRole(const VerifiedTypeEvidence&&,const TypeIdentifier&)=delete;
+    EvidenceRole(const VerifiedTypeEvidence&,const TypeIdentifier&&)=delete;
+    Status require_root() const noexcept {
+        bool found=false;
+        const auto st=evidence.contains_root(root,found);
+        return st!=Status::Ok?st:(found?Status::Ok:Status::NotFound);
+    }
+};
+using TargetEvidence=EvidenceRole<true>;
+using SourceEvidence=EvidenceRole<false>;
 } // namespace dds::xtypes::detail

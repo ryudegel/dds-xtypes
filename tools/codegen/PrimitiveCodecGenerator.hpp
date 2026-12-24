@@ -133,29 +133,70 @@ class PrimitiveGenerationPlan final {
     std::shared_ptr<const State> state_;
 public:
     struct Request {detail::SerializationIR ir;std::string stem;std::uint64_t max_elements;};
+    struct RootOptions {std::string stem;std::uint64_t max_elements;std::size_t type_steps;};
     struct Limits {std::size_t types,files,output_bytes,identifier_bytes,path_bytes;};
     explicit operator bool() const noexcept {return bool(state_);}
 
     static Status compile(const std::vector<Request>& requests,Limits limits,
                           detail::OperationBudget& budget,PrimitiveGenerationPlan& out) noexcept {
-        if(requests.empty())return Status::InvalidArgument;
-        if(requests.size()>limits.types || requests.size()>limits.files)return Status::LimitExceeded;
+        return prepare(requests.size(),limits,budget,out,
+            [&](std::size_t i)->const Request& {return requests[i];},
+            [&](std::size_t i){const auto& r=requests[i];return PrimitiveCodecGenerator::generate(r.ir,r.stem,r.max_elements);});
+    }
+
+    // The parser owns roots in document order. Explicit stems keep filesystem
+    // names independent from scoped IDL names and avoid index-based renaming.
+    static Status generate(const std::vector<detail::TypeRef>& roots,const std::vector<RootOptions>& options,
+                           Limits limits,detail::OperationBudget& budget,Files& out) noexcept {
+        if(roots.size()!=options.size())return Status::InvalidArgument;
+        PrimitiveGenerationPlan plan;
+        const auto st=prepare(roots.size(),limits,budget,plan,
+            [&](std::size_t i)->const RootOptions& {return options[i];},
+            [&](std::size_t i){
+                const auto& r=options[i];
+                if(!roots[i] || !r.type_steps)throw std::invalid_argument("invalid generator root");
+                // Type and element alias walks plus extent resolution.
+                for(unsigned walk=0;walk<4;++walk){
+                    const auto debit=budget.charge(r.type_steps,0,0);
+                    if(debit!=Status::Ok)throw debit;
+                }
+                return PrimitiveCodecGenerator::generate(roots[i],r.stem,r.max_elements,r.type_steps);
+            });
+        return st==Status::Ok?plan.emit(budget,out):st;
+    }
+
+    static Status generate_type(const detail::TypeRef& root,const RootOptions& options,Limits limits,
+                                detail::OperationBudget& budget,Files& out) noexcept {
+        if(options.stem.size()>128)return Status::LimitExceeded;
+        const auto st=budget.charge(1,2,sizeof(detail::TypeRef)+sizeof(RootOptions)+options.stem.size());
+        if(st!=Status::Ok)return st;
+        try{return generate({root},{options},limits,budget,out);}
+        catch(const std::bad_alloc&){return Status::NoMemory;}
+        catch(...){return Status::Error;}
+    }
+private:
+    template<class At,class Render>
+    static Status prepare(std::size_t count,Limits limits,detail::OperationBudget& budget,
+                          PrimitiveGenerationPlan& out,At at,Render render) noexcept {
+        if(!count)return Status::InvalidArgument;
+        if(count>limits.types || count>limits.files)return Status::LimitExceeded;
         try{
             auto st=budget.charge(1,1,sizeof(State));if(st!=Status::Ok)return st;
             auto next=std::make_shared<State>();
-            if(requests.size()>next->files.max_size())return Status::LimitExceeded;
-            st=budget.charge(requests.size(),1,requests.size()*sizeof(GeneratedPrimitiveHeader));
+            if(count>next->files.max_size())return Status::LimitExceeded;
+            st=budget.charge(count,1,count*sizeof(GeneratedPrimitiveHeader));
             if(st!=Status::Ok)return st;
-            next->files.reserve(requests.size());
+            next->files.reserve(count);
             std::set<std::string> paths;
-            for(const auto& request:requests){
+            for(std::size_t i=0;i<count;++i){
+                const auto& request=at(i);
                 const auto n=request.stem.size();
                 if(n>128 || n+5>limits.identifier_bytes || n+9>limits.path_bytes)return Status::LimitExceeded;
                 // Fixed template plus a bounded ASCII name and decimal extent.
                 std::size_t levels=1;
                 for(auto size=paths.size();size;size>>=1)++levels;
                 st=budget.charge((n+9)*(2*levels+1),4,1024+2*(n+9)+sizeof(std::string));if(st!=Status::Ok)return st;
-                auto file=PrimitiveCodecGenerator::generate(request.ir,request.stem,request.max_elements);
+                auto file=render(i);
                 if(file.text.size()>limits.output_bytes-next->bytes)return Status::LimitExceeded;
                 auto key=file.relative_path;
                 for(char& ch:key)if(ch>='A' && ch<='Z')ch=static_cast<char>(ch-'A'+'a');
@@ -165,13 +206,15 @@ public:
             }
             out.state_=std::move(next);
             return Status::Ok;
-        }catch(const std::bad_alloc&){return Status::NoMemory;}
+        }catch(Status failure){return failure;}
+         catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(const std::overflow_error&){return Status::LimitExceeded;}
          catch(const std::invalid_argument&){return Status::InvalidArgument;}
          catch(...){return Status::Error;}
     }
 
+public:
     Status emit(detail::OperationBudget& budget,Files& out) const noexcept {
         if(!state_)return Status::Precondition;
         try{

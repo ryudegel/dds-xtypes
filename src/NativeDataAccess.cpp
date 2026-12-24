@@ -1,5 +1,8 @@
 #include <dds/xtypes/detail/NativeData.hpp>
 #include <dds/xtypes/detail/TypeEquality.hpp>
+#include <charconv>
+#include <cmath>
+#include <type_traits>
 
 namespace dds::xtypes::detail {
 
@@ -2125,4 +2128,108 @@ Status NativeData::equal_payload(const StorageState& left,const StorageState& ri
           catch(...) {return Status::Error;}
     }
 
+namespace {
+Status scalar_text_kind(const NativeData& sample,OperationBudget& budget,Kind& kind) noexcept {
+    if(!sample)return Status::Precondition;
+    const auto layout=sample.layout();
+    if(!layout)return Status::Precondition;
+    auto root=layout.root();
+    const auto st=layout.resolve_alias(root,budget);if(st!=Status::Ok)return st;
+    kind=(*layout.nodes())[root].kind;
+    switch(kind){
+    case Kind::Boolean:case Kind::Byte:
+    case Kind::Int8:case Kind::Int16:case Kind::Int32:case Kind::Int64:
+    case Kind::UInt8:case Kind::UInt16:case Kind::UInt32:case Kind::UInt64:
+    case Kind::Float32:case Kind::Float64:return Status::Ok;
+    default:return Status::Unsupported;
+    }
+}
+bool json_number(std::string_view input) noexcept {
+    std::size_t pos=0;
+    const auto take=[&](char ch){
+        if(pos==input.size() || input[pos]!=ch)return false;
+        ++pos;return true;
+    };
+    const auto digits=[&](){
+        const auto start=pos;
+        while(pos<input.size() && input[pos]>='0' && input[pos]<='9')++pos;
+        return pos!=start;
+    };
+    take('-');
+    if(!take('0') && !digits())return false;
+    if(take('.') && !digits())return false;
+    if(take('e') || take('E')){
+        if(!take('+'))take('-');
+        if(!digits())return false;
+    }
+    return pos==input.size();
+}
+}
+
+Status read_text(DataSyntax syntax,std::string_view input,NativeData& sample,OperationBudget& budget) noexcept {
+    if(syntax!=DataSyntax::Json && syntax!=DataSyntax::Xml)return Status::Unsupported;
+    auto st=budget.charge(input.size(),1,input.size());if(st!=Status::Ok)return st;
+    const auto first=input.find_first_not_of(" \t\r\n");
+    if(first==std::string_view::npos)return Status::Malformed;
+    input=input.substr(first,input.find_last_not_of(" \t\r\n")-first+1);
+    ValueInput value{};
+    st=scalar_text_kind(sample,budget,value.kind);if(st!=Status::Ok)return st;
+    if(value.kind==Kind::Boolean){
+        if(input=="true" || (syntax==DataSyntax::Xml && input=="1"))value.scalar=true;
+        else if(input=="false" || (syntax==DataSyntax::Xml && input=="0"))value.scalar=false;
+        else return Status::Malformed;
+    }else{
+        if(syntax==DataSyntax::Json && !json_number(input))return Status::Malformed;
+        if(syntax==DataSyntax::Xml && input.front()=='+'){
+            input.remove_prefix(1);
+            if(input.empty() || input.front()=='-')return Status::Malformed;
+        }
+        const auto parse=[&](auto number){
+            const auto end=input.data()+input.size();
+            const auto result=std::from_chars(input.data(),end,number);
+            if(result.ec!=std::errc{} || result.ptr!=end)return false;
+            if constexpr(std::is_floating_point_v<decltype(number)>)
+                if(!std::isfinite(number))return false;
+            value.scalar=number;
+            return true;
+        };
+        bool ok=false;
+        switch(value.kind){
+        case Kind::Float32:ok=parse(float{});break;
+        case Kind::Float64:ok=parse(double{});break;
+        case Kind::Int8:case Kind::Int16:case Kind::Int32:case Kind::Int64:ok=parse(std::int64_t{});break;
+        default:ok=parse(std::uint64_t{});break;
+        }
+        if(!ok)return Status::Malformed;
+    }
+    return sample.write({},value,budget);
+}
+
+Status write_text(DataSyntax syntax,const NativeData& sample,OperationBudget& budget,std::string& out) noexcept {
+    if(syntax!=DataSyntax::Json && syntax!=DataSyntax::Xml)return Status::Unsupported;
+    Kind kind{};
+    auto st=scalar_text_kind(sample,budget,kind);if(st!=Status::Ok)return st;
+    ValueInput value{};
+    st=sample.read({},value,budget);if(st!=Status::Ok)return st;
+    if(value.kind!=kind)return Status::Precondition;
+    try{
+        char buffer[64];
+        std::string_view token;
+        std::visit([&](const auto& number){
+            using V=std::decay_t<decltype(number)>;
+            if constexpr(std::is_same_v<V,bool>)token=number?"true":"false";
+            else if constexpr(std::is_arithmetic_v<V>){
+                if constexpr(std::is_floating_point_v<V>)if(!std::isfinite(number))return;
+                const auto result=std::to_chars(buffer,buffer+sizeof(buffer),number);
+                if(result.ec==std::errc{})token={buffer,static_cast<std::size_t>(result.ptr-buffer)};
+            }
+        },value.scalar);
+        if(token.empty())return Status::Unsupported;
+        st=budget.charge(token.size(),1,token.size());if(st!=Status::Ok)return st;
+        std::string next(token);
+        out.swap(next);
+        return Status::Ok;
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(...){return Status::Error;}
+}
 } // namespace dds::xtypes::detail

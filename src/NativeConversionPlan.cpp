@@ -24,7 +24,7 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
             // Bitset 샘플 전송 규칙은 미확정이다. 로컬 값 복사만 별도로 검증한다.
             if(reader.kind!=Kind::Bitset || writer.kind!=Kind::Bitset || writer_encoding){
                 WireAssignment verdict;
-                st=WireAssignability::compare(to,from,budget,verdict,writer_encoding);if(st!=Status::Ok)return st;
+                st=WireAssignability::compare(TargetSchema(to),SourceSchema(from),budget,verdict,writer_encoding);if(st!=Status::Ok)return st;
                 if(verdict.verdict!=WireAssignmentVerdict::Assignable)return Status::Unsupported;
             }
             const bool structure=reader.kind==Kind::Structure;

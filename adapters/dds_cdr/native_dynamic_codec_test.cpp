@@ -311,6 +311,11 @@ int main(){
             bool extracted=false;
             check(ScalarTypeSupportConversion::create_dynamic_sample(*framed,true,budget,converted_value)==Status::Ok);
             check(ScalarTypeSupportConversion::create_sample(converted_value,budget,extracted)==Status::Ok && extracted);
+            std::string token_text;
+            check(read_text(DataSyntax::Json,"1",converted_value,budget)==Status::Malformed);
+            check(write_text(DataSyntax::Json,converted_value,budget,token_text)==Status::Ok && token_text=="true");
+            check(read_text(DataSyntax::Xml," 0 ",converted_value,budget)==Status::Ok);
+            check(write_text(DataSyntax::Xml,converted_value,budget,token_text)==Status::Ok && token_text=="false");
             const DynamicTypeSupport::ReceiveProfile little{profile};
             auto big=little;
             big.body.endian=dds::cdr::Endianness::BIG;

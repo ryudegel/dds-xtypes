@@ -1524,4 +1524,8 @@ private:
 Status validate_map_key(const TypeRef& type,const MapKey& key,OperationBudget& budget) noexcept;
 Status parse_map_key(const TypeRef& type,std::string_view text,OperationBudget& budget,MapKey& out) noexcept;
 Status format_map_key(const TypeRef& type,const MapKey& key,OperationBudget& budget,std::string& out) noexcept;
+// Scalar JSON values and XML simple content. No element, entity or document processing.
+enum class DataSyntax {Json,Xml};
+Status read_text(DataSyntax,std::string_view,NativeData&,OperationBudget&) noexcept;
+Status write_text(DataSyntax,const NativeData&,OperationBudget&,std::string&) noexcept;
 } // namespace dds::xtypes::detail

@@ -72,8 +72,8 @@ int main(){
         for(NodeId i=0;i<2;++i)gen_builder.reserve_node();
         gen_builder.define_node(0,PrimitiveSpec{Kind::Int32});
         gen_builder.define_node(1,SequenceSpec{0,5});
-        const auto legacy=dds::xtypes::codegen::PrimitiveCodecGenerator::generate(
-            TypeRef(gen_builder.freeze(),1),"Seq",2);
+        const TypeRef gen_root(gen_builder.freeze(),1);
+        const auto legacy=dds::xtypes::codegen::PrimitiveCodecGenerator::generate(gen_root,"Seq",2);
         check(generated.relative_path==legacy.relative_path && generated.text==legacy.text);
         {
             using HostPlan=dds::xtypes::codegen::PrimitiveGenerationPlan;
@@ -81,6 +81,8 @@ int main(){
             std::vector<dds::xtypes::codegen::GeneratedPrimitiveHeader> files;
             check(host.emit(work,files)==Status::Precondition);
             const HostPlan::Limits caps{2,2,generated.text.size(),8,12};
+            check(HostPlan::generate_type(gen_root,{"Seq",2,64},caps,work,files)==Status::Ok &&
+                  files.size()==1 && files.front().text==legacy.text);
             check(HostPlan::compile({{ir,"Seq",2}},caps,work,host)==Status::Ok);
             auto small=caps;
             --small.output_bytes;
