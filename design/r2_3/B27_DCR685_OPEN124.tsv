@@ -25,18 +25,18 @@ DAT	4	convert_access_value	DECL	693	ALT	src/BindingDataReference.cpp:135	해소�
 DDS_COMPOSE	2	prepare_static_advertisement	DECL	689	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:587	양쪽 검증 후 의존 접두 목록만 인코딩	PENDING	NOT RUN
 DDS_COMPOSE	3	project_static_type	DECL	689	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:572	검증된 Complete catalog에서 명시적 lazy import	PENDING	NOT RUN
 DDS_COMPOSE	4	create	DECL	690	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:124	등록소 수명 공유. 빈 등록소 거부	PENDING	NOT RUN
-DDS_COMPOSE	6	register_static	DECL	690	PARTIAL	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:132	paired 고정 스칼라만 허용. 필드별 선언·키·경계 대응 증명 후 구조체 확대	PENDING	NOT RUN
-DDS_COMPOSE	9	~PublicTypeSupport	DECL	690	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:169	가상 소멸	PENDING	NOT RUN
-DDS_COMPOSE	10	PublicTypeSupport	DECL	690	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:165	protected 기본 생성	PENDING	NOT RUN
-DDS_COMPOSE	11	PublicTypeSupport	DELETE	690	DELETE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:166	공개 support 복사 금지	PENDING	NOT RUN
-DDS_COMPOSE	12	operator=	DELETE	690	DELETE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:167	공개 support 대입 금지	PENDING	NOT RUN
-DDS_COMPOSE	15	get_type	DECL	690	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:202	동일 바인딩 TypeRef 반환	PENDING	NOT RUN
-DDS_COMPOSE	16	execution	DECL	690	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:207	실행 shared ownership 보존	PENDING	NOT RUN
-DDS_COMPOSE	17	print_data	DECL	690	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:172	공통 출력 한도와 sink 재사용	PENDING	NOT RUN
-DDS_COMPOSE	18	create_sample	DECL	690	PARTIAL	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:60	스칼라 직접 변환. 구조체·컬렉션은 별도 변환 API만 존재	PENDING	NOT RUN
-DDS_COMPOSE	19	create_dynamic_sample	DECL	690	PARTIAL	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:70	빈 출력과 스칼라 Kind 확인. 복합 타입 통합 필요	PENDING	NOT RUN
-DDS_COMPOSE	20	create_type_support	DECL	690	ALT	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:184	명시 이름과 DynamicSupportOptions. 외부 ABI 아님	PENDING	NOT RUN
-DDS_COMPOSE	21	delete_type_support	DECL	690	ALT	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:197	호출자 참조 해제. 외부 실행 pin 보존	PENDING	NOT RUN
+DDS_COMPOSE	6	register_static	DECL	698	ALT	adapters/dds_cdr/StructureTypeSupportConversion.hpp:718	paired FINAL 필드 순서·ID·키·optional·external·MU 및 스칼라 대응. Mutable 제외	PENDING	NOT RUN
+DDS_COMPOSE	9	~PublicTypeSupport	DECL	690	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:174	가상 소멸	PENDING	NOT RUN
+DDS_COMPOSE	10	PublicTypeSupport	DECL	690	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:170	protected 기본 생성	PENDING	NOT RUN
+DDS_COMPOSE	11	PublicTypeSupport	DELETE	690	DELETE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:171	공개 support 복사 금지	PENDING	NOT RUN
+DDS_COMPOSE	12	operator=	DELETE	690	DELETE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:172	공개 support 대입 금지	PENDING	NOT RUN
+DDS_COMPOSE	15	get_type	DECL	690	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:207	동일 바인딩 TypeRef 반환	PENDING	NOT RUN
+DDS_COMPOSE	16	execution	DECL	690	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:212	실행 shared ownership 보존	PENDING	NOT RUN
+DDS_COMPOSE	17	print_data	DECL	690	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:177	공통 출력 한도와 sink 재사용	PENDING	NOT RUN
+DDS_COMPOSE	18	create_sample	DECL	697	ALT	adapters/dds_cdr/StructureTypeSupportConversion.hpp:96	구조체·배열·sequence·문자열·스칼라 전용 경로. 기존 DAT snapshot 사용	PENDING	NOT RUN
+DDS_COMPOSE	19	create_dynamic_sample	DECL	697	ALT	adapters/dds_cdr/StructureTypeSupportConversion.hpp:49	독립 NativeData 생성과 기존 typed 변환 경로를 공유. 비어 있지 않은 출력 거부	PENDING	NOT RUN
+DDS_COMPOSE	20	create_type_support	DECL	690	ALT	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:189	명시 이름과 DynamicSupportOptions. 외부 ABI 아님	PENDING	NOT RUN
+DDS_COMPOSE	21	delete_type_support	DECL	690	ALT	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:202	호출자 참조 해제. 외부 실행 pin 보존	PENDING	NOT RUN
 DDS_COMPOSE	22	CdrBufferLease	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:155	빈 참조	PENDING	NOT RUN
 DDS_COMPOSE	23	operator bool	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:156	스냅숏 유무	PENDING	NOT RUN
 DDS_COMPOSE	24	view	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:157	lease 보유 중만 유효	PENDING	NOT RUN
@@ -62,12 +62,12 @@ FRONT_SPI	5	resolve_source	DECL	688	ALT	include/dds/xtypes/detail/TypeParser.hpp
 FRONT_SPI	7	ExternalTypeSource	DECL	688	SOURCE	include/dds/xtypes/detail/ExternalTypeSource.hpp:26	protected 기본 생성	PENDING	NOT RUN
 FRONT_SPI	8	ExternalTypeSource	DELETE	688	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:28	외부 공급자 복사 금지	PENDING	NOT RUN
 FRONT_SPI	9	operator=	DELETE	688	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:29	외부 공급자 대입 금지	PENDING	NOT RUN
-GEN	1	GenerationPlan	DECL	691	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:129	빈 plan은 암시적 기본 생성. 제품 집계 밖의 host 도구	PENDING	NOT RUN
-GEN	2	operator bool	DECL	691	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:138	동결된 헤더 묶음 존재 여부	PENDING	NOT RUN
-GEN	3	compile	DECL	691	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:140	원시 배열·시퀀스 IR만 지원. 전체 모델과 PSM별 생성 필요	PENDING	NOT RUN
-GEN	4	emit	DECL	691	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:218	코덱 헤더만 발행. traits·등록 정보·manifest 필요	PENDING	NOT RUN
-GEN	5	generate_type	DECL	691	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:168	명시 stem과 타입별 상한. 구조체와 union 생성 필요	PENDING	NOT RUN
-GEN	6	generate	DECL	691	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:149	문서 순서의 roots와 options 사용. 전체 프로필과 namespace 정책 미충족	PENDING	NOT RUN
+GEN	1	GenerationPlan	DECL	699	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:132	제품 외부 host GenerationPlan 별칭과 빈 상태	PENDING	NOT RUN
+GEN	2	operator bool	DECL	699	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:146	동결한 호스트 계획 확인	PENDING	NOT RUN
+GEN	3	compile	DECL	699	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:157	문서 roots·FINAL 원시 필드·원시 컬렉션. 중첩·union 미지원	PENDING	NOT RUN
+GEN	4	emit	DECL	699	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:289	헤더에 Support와 필드 메타데이터 포함. 등록 본문과 manifest 미지원	PENDING	NOT RUN
+GEN	5	generate_type	DECL	699	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:184	루트별 매핑 선택. 전체 namespace·타입 정책 별도	PENDING	NOT RUN
+GEN	6	generate	DECL	699	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:177	이름 충돌 시 전체 출력 보존. 두 PSM 전 기능 미충족	PENDING	NOT RUN
 IR	4	projection	DECL	688	ALT	include/dds/xtypes/detail/SerializationIR.hpp:62	현재 IR은 FullSample. 키 투영은 별도 계획	PENDING	NOT RUN
 IR	8	nodes	DELETE	688	DELETE	include/dds/xtypes/detail/SerializationIR.hpp:64	임시 IR에서 entry 참조 금지	PENDING	NOT RUN
 IR	12	ir	DECL	688	SOURCE	adapters/dds_cdr/CanonicalKeyProjection.hpp:23	투영 당시 공유한 원본 IR	PENDING	NOT RUN
@@ -112,9 +112,9 @@ TW	7	decode_object_prefix	DECL	689	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:53
 TW	8	decode_object_seq_exact	DECL	689	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:73	각 domain의 후보 DTO만 반환. 뒤 바이트 거부	PENDING	NOT RUN
 TW	9	decode_object_seq_prefix	DECL	689	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:86	명시 extent 내부 exact 성공 시에만 소비량 발행	PENDING	NOT RUN
 TW	12	decode_information_prefix	DECL	689	ALT	adapters/dds_cdr/OrdinaryTypeInformation.hpp:278	기존 정보 decoder와 transport extent 공유	PENDING	NOT RUN
-TXT	1	read_text	DECL	691	PARTIAL	src/NativeDataAccess.cpp:2169	JSON 숫자·Boolean 및 XML simple content. 문자열과 복합 문서 미지원	PENDING	NOT RUN
-TXT	2	write_text	DECL	691	PARTIAL	src/NativeDataAccess.cpp:2208	유한 수치·Boolean. Float128과 복합 값 및 전체 문서 별도	PENDING	NOT RUN
-TYPEID	11	finalize_identity	DECL	693	PARTIAL	adapters/dds_cdr/TypeObjectWire.cpp:870	계획된 Complete 일반 그래프만 재인코딩·검증. Minimal과 SCC 생성 계획 별도	PENDING	NOT RUN
+TXT	1	read_text	DECL	702	PARTIAL	src/NativeDataText.cpp:415	JSON scalar·평면 구조체 및 XML 단순 내용. 중첩·컬렉션·union·XML 전체 문서 미지원	PENDING	NOT RUN
+TXT	2	write_text	DECL	702	PARTIAL	src/NativeDataText.cpp:429	UTF-8·UTF-16 및 JSON 평면 구조체 출력. Float128과 복합 문서 미지원	PENDING	NOT RUN
+TYPEID	11	finalize_identity	DECL	701	ALT	adapters/dds_cdr/TypeObjectWire.cpp:871	이미 계획된 ordinary Complete 또는 Minimal 단일 도메인. 실패 복구 및 기존 closure 재검증. SCC 별도	PENDING	NOT RUN
 TYPEID	12	VerifiedOrdinaryMapping	DECL	689	SOURCE	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:514	기본 빈 매핑	PENDING	NOT RUN
 TYPEID	13	operator bool	DECL	689	SOURCE	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:515	검증된 immutable state 확인	PENDING	NOT RUN
 TYPEID	14	roots	DECL	689	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:542	해시 쌍 직접 반환	PENDING	NOT RUN

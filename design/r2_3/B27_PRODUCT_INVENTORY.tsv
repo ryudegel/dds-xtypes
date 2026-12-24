@@ -5,7 +5,7 @@ U003	adapters/dds_cdr/BooleanSequenceXcdr2.hpp	adapters/dds_cdr/BooleanSequenceX
 U004	adapters/dds_cdr/BuiltinExecutionTypeSupport.hpp	adapters/dds_cdr/BuiltinExecutionTypeSupport.hpp	wire	1	1	-	0	-	20	adapters/dds_cdr/complete_xcdr2_test.cpp	REFERENCED	-	support
 U005	adapters/dds_cdr/CanonicalKeyProjection.hpp	adapters/dds_cdr/CanonicalKeyProjection.hpp	wire	1	2	DYN,IR,SIZE	9	-	74	adapters/dds_cdr/native_final_aggregate_codec_test.cpp;adapters/dds_cdr/fixed_scalar_key_hash_test.cpp	REFERENCED	-	key_projection
 U005	adapters/dds_cdr/CanonicalKeyProjection.hpp	adapters/dds_cdr/CanonicalKeyProjection.cpp	wire	0	0	DYN,IR,SIZE	1	-	301	-	IMPLEMENTATION	-	key_projection
-U006	adapters/dds_cdr/CollectionTypeSupportConversion.hpp	adapters/dds_cdr/CollectionTypeSupportConversion.hpp	wire	1	1	SUP_CONVERT	0	-	142	adapters/dds_cdr/native_dynamic_codec_test.cpp;adapters/dds_cdr/primitive_collection_decode_test.cpp	REFERENCED	-	conversion
+U006	adapters/dds_cdr/CollectionTypeSupportConversion.hpp	adapters/dds_cdr/CollectionTypeSupportConversion.hpp	wire	1	1	SUP_CONVERT	0	-	220	adapters/dds_cdr/native_dynamic_codec_test.cpp;adapters/dds_cdr/primitive_collection_decode_test.cpp	REFERENCED	-	conversion
 U007	adapters/dds_cdr/CompleteXcdr2.hpp	adapters/dds_cdr/CompleteXcdr2.hpp	wire	1	2	-	0	-	78	adapters/dds_cdr/complete_xcdr2_test.cpp	REFERENCED	-	object_native
 U008	adapters/dds_cdr/CompleteXcdr2Wire.hpp	adapters/dds_cdr/CompleteXcdr2Wire.hpp	wire	1	3	TW	4	-	933	-	LARGE_REVIEW	-	object_wire
 U009	adapters/dds_cdr/DynamicCodec.hpp	adapters/dds_cdr/DynamicCodec.hpp	wire	1	4	CDR,COMMON,DYN,SIZE	14	-	884	adapters/dds_cdr/native_dynamic_codec_extended_test.cpp;adapters/dds_cdr/native_dynamic_codec_test.cpp;adapters/dds_cdr/primitive_collection_decode_test.cpp;adapters/dds_cdr/psm_dynamic_codec_test.cpp	LARGE_REVIEW	-	dynamic_codec
@@ -19,7 +19,7 @@ U013	adapters/dds_cdr/Int32ArrayXcdr2.hpp	adapters/dds_cdr/Int32ArrayXcdr2.hpp	w
 U014	adapters/dds_cdr/Int32SequenceXcdr2.hpp	adapters/dds_cdr/Int32SequenceXcdr2.hpp	wire	1	0	-	0	ENTRY_REVIEW	3	-	ENTRY	Int32 호환 include	compat
 U015	adapters/dds_cdr/MinimalXcdr2.hpp	adapters/dds_cdr/MinimalXcdr2.hpp	wire	1	2	-	0	-	164	adapters/dds_cdr/minimal_xcdr2_test.cpp	REFERENCED	-	object_native
 U016	adapters/dds_cdr/MinimalXcdr2Wire.hpp	adapters/dds_cdr/MinimalXcdr2Wire.hpp	wire	1	5	TW	5	-	930	-	LARGE_REVIEW	-	object_wire
-U016	adapters/dds_cdr/MinimalXcdr2Wire.hpp	adapters/dds_cdr/TypeObjectWire.cpp	wire	0	0	TW,TYPEID	1	-	901	-	IMPLEMENTATION	-	object_wire
+U016	adapters/dds_cdr/MinimalXcdr2Wire.hpp	adapters/dds_cdr/TypeObjectWire.cpp	wire	0	0	TW,TYPEID	1	-	943	-	IMPLEMENTATION	-	object_wire
 U017	adapters/dds_cdr/ModernDynamicCodec.hpp	adapters/dds_cdr/ModernDynamicCodec.hpp	wire	1	1	API_MODERN	1	-	49	adapters/dds_cdr/psm_dynamic_codec_test.cpp	REFERENCED	-	psm
 U018	adapters/dds_cdr/OrdinaryLeafIdentifierMapping.hpp	adapters/dds_cdr/OrdinaryLeafIdentifierMapping.hpp	wire	1	1	-	0	-	41	-	REFERENCED	-	object_wire
 U019	adapters/dds_cdr/OrdinaryTypeInformation.hpp	adapters/dds_cdr/OrdinaryTypeInformation.hpp	wire	1	2	DDS_COMPOSE,SCHEMA_EVIDENCE,TOBJ_PROJECT,TW,TYPEID	6	-	603	adapters/dds_cdr/minimal_xcdr2_test.cpp;adapters/dds_cdr/complete_xcdr2_test.cpp	REFERENCED	-	object_wire
@@ -29,16 +29,16 @@ U021	adapters/dds_cdr/PrimitiveArrayXcdr2.hpp	adapters/dds_cdr/PrimitiveArrayXcd
 U022	adapters/dds_cdr/PrimitiveSequenceXcdr2.hpp	adapters/dds_cdr/PrimitiveSequenceXcdr2.hpp	wire	1	3	-	0	-	179	adapters/dds_cdr/native_dynamic_codec_test.cpp	REFERENCED	-	value_codec
 U023	adapters/dds_cdr/PsmDynamicCodec.hpp	adapters/dds_cdr/PsmDynamicCodec.hpp	wire	1	0	-	0	ENTRY_REVIEW	4	-	ENTRY	두 PSM 동시 선택 전용	psm
 U024	adapters/dds_cdr/ScalarPrint.hpp	adapters/dds_cdr/ScalarPrint.hpp	wire	1	3	-	0	-	147	-	REFERENCED	-	value_codec
-U025	adapters/dds_cdr/ScalarTypeSupportConversion.hpp	adapters/dds_cdr/ScalarTypeSupportConversion.hpp	wire	1	2	SUP_CONVERT,DDS_COMPOSE	13	-	215	adapters/dds_cdr/native_dynamic_codec_test.cpp	REFERENCED	-	conversion
+U025	adapters/dds_cdr/ScalarTypeSupportConversion.hpp	adapters/dds_cdr/ScalarTypeSupportConversion.hpp	wire	1	2	SUP_CONVERT,DDS_COMPOSE	10	-	220	adapters/dds_cdr/native_dynamic_codec_test.cpp	REFERENCED	-	conversion
 U026	adapters/dds_cdr/StaticFinalStructCodec.hpp	adapters/dds_cdr/StaticFinalStructCodec.hpp	wire	1	2	SIZE,STAT,SUP_STATIC	7	-	916	adapters/dds_cdr/native_final_aggregate_codec_test.cpp	LARGE_REVIEW	-	static_codec
 U027	adapters/dds_cdr/StaticKeyProjection.hpp	adapters/dds_cdr/StaticKeyProjection.hpp	wire	1	1	-	0	-	139	adapters/dds_cdr/fixed_scalar_key_hash_test.cpp	REFERENCED	-	key_projection
 U028	adapters/dds_cdr/StaticScalarCodec.hpp	adapters/dds_cdr/StaticScalarCodec.hpp	wire	1	5	STAT	0	-	150	adapters/dds_cdr/native_final_aggregate_codec_test.cpp	REFERENCED	-	value_codec
 U029	adapters/dds_cdr/StaticTextCodec.hpp	adapters/dds_cdr/StaticTextCodec.hpp	wire	1	1	STAT	0	-	105	adapters/dds_cdr/native_final_aggregate_codec_test.cpp	REFERENCED	-	value_codec
-U030	adapters/dds_cdr/StaticTypeSupport.hpp	adapters/dds_cdr/StaticTypeSupport.hpp	wire	1	2	GEN,SUP_STATIC,STAT	31	-	645	adapters/dds_cdr/static_evolution_test.cpp;adapters/dds_cdr/native_dynamic_codec_test.cpp	REFERENCED	-	support
+U030	adapters/dds_cdr/StaticTypeSupport.hpp	adapters/dds_cdr/StaticTypeSupport.hpp	wire	1	2	GEN,SUP_STATIC,STAT	31	-	646	adapters/dds_cdr/static_evolution_test.cpp;adapters/dds_cdr/native_dynamic_codec_test.cpp	REFERENCED	-	support
 U031	adapters/dds_cdr/StaticUnionCodec.hpp	adapters/dds_cdr/StaticUnionCodec.hpp	wire	1	1	STAT	0	-	170	adapters/dds_cdr/fixed_scalar_key_hash_test.cpp	REFERENCED	-	static_codec
-U032	adapters/dds_cdr/StructureTypeSupportConversion.hpp	adapters/dds_cdr/StructureTypeSupportConversion.hpp	wire	1	1	SUP_CONVERT	2	-	655	adapters/dds_cdr/native_dynamic_codec_test.cpp	REFERENCED	-	conversion
+U032	adapters/dds_cdr/StructureTypeSupportConversion.hpp	adapters/dds_cdr/StructureTypeSupportConversion.hpp	wire	1	1	SUP_CONVERT,DDS_COMPOSE	5	-	729	adapters/dds_cdr/native_dynamic_codec_test.cpp	REFERENCED	-	conversion
 U032	adapters/dds_cdr/StructureTypeSupportConversion.hpp	support/TypeSupportConversion.cpp	wire	0	0	SUP_CONVERT	0	-	173	-	IMPLEMENTATION	-	conversion
-U033	adapters/dds_cdr/TextTypeSupportConversion.hpp	adapters/dds_cdr/TextTypeSupportConversion.hpp	wire	1	0	SUP_CONVERT	0	ENTRY_REVIEW	41	adapters/dds_cdr/native_dynamic_codec_test.cpp	ENTRY	문자열 변환 진입	conversion
+U033	adapters/dds_cdr/TextTypeSupportConversion.hpp	adapters/dds_cdr/TextTypeSupportConversion.hpp	wire	1	0	SUP_CONVERT	0	ENTRY_REVIEW	80	adapters/dds_cdr/native_dynamic_codec_test.cpp	ENTRY	문자열 변환 진입	conversion
 U034	adapters/dds_cdr/TraditionalDynamicCodec.hpp	adapters/dds_cdr/TraditionalDynamicCodec.hpp	wire	1	1	API_TRAD	1	-	50	adapters/dds_cdr/psm_dynamic_codec_test.cpp	REFERENCED	-	psm
 U035	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp	wire	1	2	COMP_EVIDENCE,LOOK,SCHEMA_EVIDENCE,TW,TYPEID,DDS_COMPOSE,MATCH	15	-	914	adapters/dds_cdr/minimal_xcdr2_test.cpp;adapters/dds_cdr/complete_xcdr2_test.cpp	LARGE_REVIEW	-	discovery
 U035	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp	adapters/dds_cdr/TypeDiscoveryXcdr2.cpp	wire	0	0	COMP_EVIDENCE,LOOK,SCHEMA_EVIDENCE,TW,TYPEID	0	-	790	-	IMPLEMENTATION	-	discovery
@@ -61,7 +61,7 @@ U049	include/dds/core/xtypes/UnionType.hpp	include/dds/core/xtypes/UnionType.hpp
 U050	include/dds/xtypes/detail/AggregateResolver.hpp	include/dds/xtypes/detail/AggregateResolver.hpp	annotations	1	2	-	0	-	140	-	REFERENCED	-	-
 U051	include/dds/xtypes/detail/Annotation.hpp	include/dds/xtypes/detail/Annotation.hpp	annotations	1	4	-	0	-	235	-	REFERENCED	-	-
 U052	include/dds/xtypes/detail/AnnotationAttachments.hpp	include/dds/xtypes/detail/AnnotationAttachments.hpp	annotations	1	5	-	0	-	272	-	REFERENCED	-	-
-U053	include/dds/xtypes/detail/AnnotationLiteral.hpp	include/dds/xtypes/detail/AnnotationLiteral.hpp	annotation_literals	1	7	TXT	0	-	143	-	REFERENCED	-	-
+U053	include/dds/xtypes/detail/AnnotationLiteral.hpp	include/dds/xtypes/detail/AnnotationLiteral.hpp	annotation_literals	1	7	TXT	0	-	140	-	REFERENCED	-	-
 U053	include/dds/xtypes/detail/AnnotationLiteral.hpp	src/AnnotationLiterals.cpp	annotation_literals	0	0	TXT	0	-	381	-	IMPLEMENTATION	-	-
 U054	include/dds/xtypes/detail/AnnotationMemberInsertion.hpp	include/dds/xtypes/detail/AnnotationMemberInsertion.hpp	type_builder	1	2	-	0	-	32	-	REFERENCED	-	-
 U055	include/dds/xtypes/detail/AnnotationOrder.hpp	include/dds/xtypes/detail/AnnotationOrder.hpp	annotations	1	1	-	0	-	96	-	REFERENCED	-	-
@@ -111,14 +111,15 @@ U091	include/dds/xtypes/detail/MemberDefaults.hpp	include/dds/xtypes/detail/Memb
 U092	include/dds/xtypes/detail/MemberId.hpp	include/dds/xtypes/detail/MemberId.hpp	foundation	1	6	-	0	-	127	-	REFERENCED	-	-
 U093	include/dds/xtypes/detail/MetadataContracts.hpp	include/dds/xtypes/detail/MetadataContracts.hpp	annotations	1	1	-	0	-	34	-	REFERENCED	-	-
 U094	include/dds/xtypes/detail/MinimalTypeObject.hpp	include/dds/xtypes/detail/MinimalTypeObject.hpp	type_object	1	2	TYPEID	0	-	917	-	LARGE_REVIEW	-	-
-U095	include/dds/xtypes/detail/NameValidation.hpp	include/dds/xtypes/detail/NameValidation.hpp	foundation	1	17	-	0	-	71	-	REFERENCED	-	-
+U095	include/dds/xtypes/detail/NameValidation.hpp	include/dds/xtypes/detail/NameValidation.hpp	foundation	1	19	-	0	-	85	-	REFERENCED	-	-
 U096	include/dds/xtypes/detail/NativeConversion.hpp	include/dds/xtypes/detail/NativeConversion.hpp	dynamic_data	1	2	-	0	-	20	-	REFERENCED	-	-
 U096	include/dds/xtypes/detail/NativeConversion.hpp	src/NativeConversion.cpp	dynamic_data	0	0	-	0	-	332	-	IMPLEMENTATION	-	-
 U097	include/dds/xtypes/detail/NativeConversionPlan.hpp	include/dds/xtypes/detail/NativeConversionPlan.hpp	native_schema	1	2	COMP_NATIVE	9	-	78	-	REFERENCED	-	-
 U097	include/dds/xtypes/detail/NativeConversionPlan.hpp	src/NativeConversionPlan.cpp	native_schema	0	0	COMP_NATIVE	0	-	388	-	IMPLEMENTATION	-	-
-U098	include/dds/xtypes/detail/NativeData.hpp	include/dds/xtypes/detail/NativeData.hpp	dynamic_data	1	6	DAT,TXT	111	-	1531	-	LARGE_REVIEW	-	-
+U098	include/dds/xtypes/detail/NativeData.hpp	include/dds/xtypes/detail/NativeData.hpp	dynamic_data	1	7	DAT,TXT	111	-	1532	-	LARGE_REVIEW	-	-
 U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeData.cpp	dynamic_data	0	0	DAT,TXT	0	-	3984	-	IMPLEMENTATION	-	-
-U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataAccess.cpp	dynamic_data	0	0	DAT,TXT	2	-	2235	-	IMPLEMENTATION	-	-
+U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataAccess.cpp	dynamic_data	0	0	DAT	0	-	2128	-	IMPLEMENTATION	-	-
+U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataText.cpp	dynamic_data	0	0	TXT	2	-	445	adapters/dds_cdr/native_dynamic_codec_test.cpp	IMPLEMENTATION	-	-
 U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataMutation.cpp	dynamic_data	0	0	DAT,TXT	0	-	396	-	IMPLEMENTATION	-	-
 U099	include/dds/xtypes/detail/NativeSchema.hpp	include/dds/xtypes/detail/NativeSchema.hpp	native_schema	1	4	COMP_NATIVE,SCHEMA_NATIVE	1	-	27	adapters/dds_cdr/native_dynamic_codec_extended_test.cpp	REFERENCED	-	-
 U099	include/dds/xtypes/detail/NativeSchema.hpp	src/NativeSchema.cpp	native_schema	0	0	COMP_NATIVE,SCHEMA_NATIVE	0	-	168	-	IMPLEMENTATION	-	-
