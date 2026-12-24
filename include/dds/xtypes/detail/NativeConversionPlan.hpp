@@ -32,6 +32,11 @@ public:
     };
 
     explicit operator bool() const noexcept {return bool(state_);}
+    struct Context {std::uint32_t target_root,source_root;std::optional<RepresentationId> writer_encoding;};
+    std::uint32_t root() const noexcept {return target().root();}
+    Context context() const noexcept {
+        return {root(),source().root(),state_?state_->writer_encoding:std::nullopt};
+    }
     ValueLayout target() const noexcept {return state_?state_->target:ValueLayout{};}
     ValueLayout source() const noexcept {return state_?state_->source:ValueLayout{};}
     const std::vector<Step>* steps() const & noexcept {return state_?&state_->steps:nullptr;}
@@ -44,7 +49,7 @@ public:
                        std::optional<RepresentationId> writer_encoding={}) noexcept;
 
 private:
-    struct State {ValueLayout target,source;std::vector<Step> steps;};
+    struct State {ValueLayout target,source;std::vector<Step> steps;std::optional<RepresentationId> writer_encoding;};
 
     struct Path {
         std::array<std::pair<std::uint32_t,std::uint32_t>,32> pairs{};

@@ -18,6 +18,21 @@ class TypeLookupStore final {
         std::weak_ptr<const Pin> pin;
     };
 public:
+    struct Limits {std::size_t records,bytes,query_items;};
+    static Status create(std::uint64_t incarnation,Limits limits,LookupClock clock,
+                         OperationBudget& budget,std::shared_ptr<TypeLookupStore>& out) noexcept {
+        if(!incarnation || !limits.records || !limits.bytes || !limits.query_items || !clock.read_ticks)
+            return Status::InvalidArgument;
+        const auto st=budget.charge(1,1,sizeof(TypeLookupStore));if(st!=Status::Ok)return st;
+        try{
+            auto next=std::make_shared<TypeLookupStore>(limits.records,limits.bytes,limits.query_items,
+                                                       incarnation,std::move(clock));
+            out.swap(next);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
+    }
+    ~TypeLookupStore() noexcept=default;
     TypeLookupStore(const TypeLookupStore&)=delete;
     TypeLookupStore& operator=(const TypeLookupStore&)=delete;
     TypeLookupStore(std::size_t max_records,std::size_t max_bytes,std::size_t max_query_items) noexcept

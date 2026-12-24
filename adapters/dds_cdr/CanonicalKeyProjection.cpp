@@ -19,7 +19,7 @@ Status CanonicalKeyProjection::lower(const SerializationIR& ir,std::size_t byte_
         if(!layout)return Status::Unsupported;
         try {
             auto st=budget.charge(1,0,sizeof(State));if(st!=Status::Ok)return st;
-            auto next=std::make_shared<State>();next->layout=layout;next->byte_limit=byte_limit;
+            auto next=std::make_shared<State>();next->layout=layout;next->source_ir=ir;next->byte_limit=byte_limit;
             st=append_structure(ir,ir.root(),0,budget,*next);
             if(st==Status::Unsupported){
                 std::vector<Entry>().swap(next->entries);

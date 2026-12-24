@@ -8,6 +8,17 @@ struct DataCodecAccess {
     using Options=dds::xtypes::detail::DynamicSupportOptions;
     using Budget=dds::xtypes::detail::OperationBudget;
     using Status=dds::xtypes::detail::Status;
+    static Status project_modern_data(const dds::xtypes::detail::BindingDataReference& source,
+            Budget& budget,DynamicData& out,dds::xtypes::detail::DataBindingOptions options={}) noexcept {
+        auto status=budget.charge(1,1,sizeof(DynamicData));
+        if(status!=Status::Ok)return status;
+        dds::xtypes::detail::TypeRef type;
+        status=source.view_type(type);
+        if(status!=Status::Ok)return status;
+        out.options_=options;
+        out.ref_=source;
+        return Status::Ok;
+    }
     static Status bind_execution(std::string_view name,const DynamicData& data,const Options& options,Budget& budget,
             std::shared_ptr<const Support>& out,
             dds::xtypes::detail::OwnedSample& sample) noexcept {

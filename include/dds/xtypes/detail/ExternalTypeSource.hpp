@@ -22,7 +22,11 @@ struct ExternalTypeLimits {
     std::size_t type_count=4096;
 };
 class ExternalTypeSource {
+protected:
+    ExternalTypeSource() noexcept=default;
 public:
+    ExternalTypeSource(const ExternalTypeSource&)=delete;
+    ExternalTypeSource& operator=(const ExternalTypeSource&)=delete;
     virtual ~ExternalTypeSource()=default;
     virtual std::vector<TypeRef> load_uri(std::string_view uri,const std::vector<std::string>& include_paths,
         const ExternalTypeLimits& limits) const=0;

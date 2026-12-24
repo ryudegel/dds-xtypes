@@ -36,6 +36,12 @@ class LookupAdvertisementLease final {
     std::shared_ptr<const NativePublication> publication_;
     std::shared_ptr<const detail::TypeLookupStore> store_;
 public:
+    LookupAdvertisementLease() noexcept=default;
+    LookupAdvertisementLease(const LookupAdvertisementLease&) noexcept=default;
+    LookupAdvertisementLease& operator=(const LookupAdvertisementLease&) noexcept=default;
+    LookupAdvertisementLease(LookupAdvertisementLease&&) noexcept=default;
+    LookupAdvertisementLease& operator=(LookupAdvertisementLease&&) noexcept=default;
+    ~LookupAdvertisementLease() noexcept=default;
     explicit operator bool() const noexcept {return publication_ && store_ && records_;}
     const NativePublication* get() const & noexcept {return publication_.get();}
     const NativePublication* get() const && =delete;

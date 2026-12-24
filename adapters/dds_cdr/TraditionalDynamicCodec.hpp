@@ -4,6 +4,20 @@
 
 namespace dds::xtypes::traditional::preview_detail {
 struct DataCodecAccess {
+    static native::Status project_traditional_data(const native::BindingDataReference& source,
+            native::OperationBudget& budget,DynamicDataRef& out,native::DataBindingOptions options={}) noexcept {
+        auto status=budget.charge(1,1,sizeof(DynamicData));
+        if(status!=native::Status::Ok)return status;
+        native::TypeRef type;
+        status=source.view_type(type);
+        if(status!=native::Status::Ok)return status;
+        try{
+            DynamicDataRef next(new DynamicData(options,source));
+            out.swap(next);
+            return native::Status::Ok;
+        }catch(const std::bad_alloc&){return native::Status::NoMemory;}
+         catch(...){return native::Status::Error;}
+    }
     static native::Status bind_execution(std::string_view name,const DynamicDataRef& data,
             const native::DynamicSupportOptions& options,native::OperationBudget& budget,
             std::shared_ptr<const native::DynamicTypeSupport>& out,native::OwnedSample& sample) noexcept {

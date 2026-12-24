@@ -44,6 +44,7 @@ struct RegistrationRecord {
 
 struct RegistrationRequest {std::string name;OrdinaryRegistrationEvidence evidence;};
 struct EndpointSupportLease {
+    explicit operator bool() const noexcept {return bool(registration.token.serial);}
     RegistrationRecord registration;
     std::shared_ptr<const TypeSupport> execution;
 };
@@ -51,6 +52,18 @@ struct EndpointSupportLease {
 class DynamicTypeSupport;
 class TypeRegistry final {
 public:
+    static Status create(std::uint64_t participant,std::uint64_t generation,std::size_t names,
+                         std::size_t bytes,OperationBudget& budget,std::shared_ptr<TypeRegistry>& out) noexcept {
+        if(!participant || !generation || !names || !bytes)return Status::InvalidArgument;
+        const auto st=budget.charge(1,1,sizeof(TypeRegistry));if(st!=Status::Ok)return st;
+        try{
+            auto next=std::make_shared<TypeRegistry>(participant,generation,names,bytes);
+            out.swap(next);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
+    }
+    ~TypeRegistry() noexcept=default;
     TypeRegistry(const TypeRegistry&)=delete;
     TypeRegistry& operator=(const TypeRegistry&)=delete;
     TypeRegistry(std::uint64_t participant,std::uint64_t generation,std::size_t name_limit,

@@ -20,11 +20,13 @@ public:
     bool keyless()const noexcept{return state_ && !state_->graph && state_->entries.empty();}
     std::size_t maximum_size()const noexcept{return state_?state_->maximum:0;}
     bool unbounded()const noexcept{return state_ && state_->unbounded;}
+    SerializationIR ir()const noexcept{return state_?state_->source_ir:SerializationIR{};}
     ValueLayout layout()const noexcept{return state_?state_->layout:ValueLayout{};}
 private:
     friend class BoundKeyHash;
     struct State {
         ValueLayout layout;
+        SerializationIR source_ir;
         std::vector<Entry> entries;
         std::size_t maximum=0,byte_limit=0;
         bool variable=false,unbounded=false;
@@ -41,6 +43,7 @@ private:
 // caller가 hash mode/maximum을 임의 전달하는 경로를 제공하지 않는다.
 class BoundKeyHash final {
 public:
+    BoundKeyHash() noexcept=default;
     static Status bind(const CanonicalKeyProjection& projection,const ValueLayout& layout,
                        OperationBudget& budget,BoundKeyHash& out) noexcept {
         if(!projection || !layout || projection.layout().identity()!=layout.identity())return Status::InvalidArgument;

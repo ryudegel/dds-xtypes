@@ -98,7 +98,11 @@ inline Status charge_parser_root_storage(std::size_t count,OperationBudget& budg
 }
 
 class TypeSourceResolver {
+protected:
+    TypeSourceResolver() noexcept=default;
 public:
+    TypeSourceResolver(const TypeSourceResolver&)=delete;
+    TypeSourceResolver& operator=(const TypeSourceResolver&)=delete;
     virtual ~TypeSourceResolver() noexcept=default;
     // Strict peak is an explicit opt-in contract of the provider and backend.
     // The existing implementations do not advertise it; an injected provider

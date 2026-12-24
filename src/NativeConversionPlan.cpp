@@ -40,7 +40,7 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
             if(count>(max-sizeof(State))/sizeof(Step))return Status::LimitExceeded;
             st=budget.charge(count,count,sizeof(State)+count*sizeof(Step));if(st!=Status::Ok)return st;
             auto next=std::make_shared<State>();
-            next->target=target;next->source=source;next->steps.reserve(count);
+            next->target=target;next->source=source;next->writer_encoding=writer_encoding;next->steps.reserve(count);
             Path path{};path.encoding=writer_encoding;
             if(!structure){
                 auto item=step(reader,{},std::nullopt,std::nullopt,TryConstruct::Discard,false);

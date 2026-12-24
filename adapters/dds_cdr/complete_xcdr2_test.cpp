@@ -714,8 +714,11 @@ int main() {
         check(paired_native && paired_native->paired_minimal() &&
               paired_native->paired_minimal()->bytes==min_id.bytes);
         {
-            auto target=std::make_shared<TypeLookupStore>(4,65536,4,77,
-                LookupClock{clock,[](const void* p) noexcept {return static_cast<const Clock*>(p)->now;}});
+            std::shared_ptr<TypeLookupStore> target;
+            OperationBudget init_work({1000,100,64,65536});
+            check(TypeLookupStore::create(77,{4,65536,4},
+                LookupClock{clock,[](const void* p) noexcept {return static_cast<const Clock*>(p)->now;}},
+                init_work,target)==Status::Ok);
             w::TypeLookupService service(target,{2,2,1,2,4,65536,5,1});
             OperationBudget work({1000000,10000,64,4000000});
             const LookupPeer peer{{},3},other{{},4};
@@ -770,7 +773,10 @@ int main() {
                 check(service.get_dependencies(peer,leases,DependencyQuery{{{paired_id},{min_id}},{}},work,page)==
                       Status::InvalidArgument && page.ids.size()==1);
             }
-            TypeRegistry endpoint_registry(41,42,2,64);
+            std::shared_ptr<TypeRegistry> registry_owner;
+            check(TypeRegistry::create(41,42,2,64,work,registry_owner)==Status::Ok);
+            check(TypeRegistry::create(0,42,2,64,work,registry_owner)==Status::InvalidArgument && registry_owner);
+            auto& endpoint_registry=*registry_owner;
             RegistrationToken endpoint_token{};
             check(endpoint_registry.register_ordinary("endpoint",*paired_native,work,endpoint_token)==Status::Ok);
             w::PairedEndpointLease endpoint_pin;

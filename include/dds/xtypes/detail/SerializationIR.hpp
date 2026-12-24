@@ -58,6 +58,10 @@ public:
         return {};
     }
     std::uint32_t root() const noexcept { return state_ ? state_->root : 0; }
+    enum class Projection {FullSample};
+    Projection projection() const noexcept {return Projection::FullSample;}
+    const std::vector<Entry>* nodes() const & noexcept {return state_?&state_->entries:nullptr;}
+    const std::vector<Entry>* nodes() const && =delete;
     std::size_t entry_count() const noexcept { return state_ ? state_->entries.size() : 0; }
     std::optional<Entry> entry(std::uint32_t index) const noexcept {
         if (!state_ || index >= state_->entries.size()) return std::nullopt;
