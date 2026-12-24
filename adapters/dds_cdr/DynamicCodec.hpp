@@ -1,5 +1,6 @@
 #pragma once
 #include "StaticScalarCodec.hpp"
+#include "SampleProfile.hpp"
 #include <dds/xtypes/detail/NativeData.hpp>
 #include <dds/xtypes/detail/SerializationIR.hpp>
 #include <dds/xtypes/detail/TypeSupport.hpp>
@@ -17,27 +18,6 @@
 #include <type_traits>
 
 namespace dds::xtypes::detail {
-/**
- * @brief 내부 실행 검증용 bare XCDR1/XCDR2 profile.
- * @note 전체 ValidatedProfile/IR/WirePlan 및 DDS TypeSupport의 대체물이 아니다.
- *       일반 wire admission 완료 전 public PSM/endpoint에 노출하지 않는다.
- */
-struct BarePrimitiveProfile {
-    cdr::Endianness endian;
-    std::size_t max_bytes,max_elements;
-    cdr::CdrVersion version=cdr::CdrVersion::XCDR2;
-
-    bool valid() const noexcept {
-        return max_bytes && (version==cdr::CdrVersion::XCDR1 || version==cdr::CdrVersion::XCDR2) &&
-               (endian==cdr::Endianness::BIG || endian==cdr::Endianness::LITTLE);
-    }
-    bool same_representation(const BarePrimitiveProfile& other) const noexcept {
-        return version==other.version && endian==other.endian;
-    }
-    bool matches(const BarePrimitiveProfile& other) const noexcept {
-        return same_representation(other) && max_bytes==other.max_bytes && max_elements==other.max_elements;
-    }
-};
 
 // Enforce declaration and module restrictions on the sample root only.
 // Member codecs and canonical KeyHash are not independent sample roots.

@@ -2,7 +2,7 @@
 # Each header and translation unit has one owner. Earlier groups are lower layers.
 set(xtypes_wire_groups value_codec static_codec dynamic_codec key_projection support conversion psm object_wire object_native discovery compat)
 
-set(wire_value_codec_headers AggregateSize.hpp ScalarPrint.hpp StaticScalarCodec.hpp StaticTextCodec.hpp PrimitiveArrayXcdr2.hpp PrimitiveSequenceXcdr2.hpp)
+set(wire_value_codec_headers SampleProfile.hpp AggregateSize.hpp ScalarPrint.hpp StaticScalarCodec.hpp StaticTextCodec.hpp PrimitiveArrayXcdr2.hpp PrimitiveSequenceXcdr2.hpp)
 set(wire_value_codec_sources)
 set(wire_value_codec_requires)
 

@@ -62,6 +62,15 @@ int main(){
         std::shared_ptr<const StaticTypeSupport<std::int32_t>> support,other;
         check(StaticTypeSupport<std::int32_t>::create("I32",profile,budget,support)==Status::Ok);
         check(StaticTypeSupport<std::int32_t>::create("I32",profile,budget,other)==Status::Ok);
+        {
+            const TypeSupport& base_support=*support;
+            ValidatedProfile bound_profile;
+            check(base_support.get_profile(bound_profile)==Status::Ok && bound_profile &&
+                  bound_profile.body().version==profile.version && bound_profile.body().endian==profile.endian &&
+                  bound_profile.body().max_bytes==profile.max_bytes && !bound_profile.framing());
+            std::uint16_t header_id=77;
+            check(resolve_header_id(bound_profile,header_id)==Status::Unsupported && header_id==77);
+        }
         OwnedSample sample;
         check(support->create_data(budget,sample)==Status::Ok && other->delete_data(sample)==Status::Precondition);
         SampleRef writable;
@@ -288,6 +297,10 @@ int main(){
             check(Policy::bind(rx_layout,rx_layout,options.limits,{},{little,little},
                   SampleFraming::CoreTable60,budget,policy)==Status::InvalidArgument);
             check(policy.decode_framed_exact(packet,received,budget)==Status::Ok);
+            check(policy.validate_decode_policy(framed->profile())==Status::Ok);
+            std::uint16_t header_id=0;
+            check(resolve_header_id(framed->profile(),header_id)==Status::Ok &&
+                  header_id==static_cast<std::uint16_t>((unsigned(frame[0])<<8)|frame[1]));
             check(policy.decode_framed_exact({frame.data(),3},received,budget)==Status::Malformed);
             const std::uint8_t boolean_value=1;
             check(policy.decode_bare_exact({&boolean_value,1},big,received,budget)==Status::Unsupported);

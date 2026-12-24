@@ -32,6 +32,7 @@ protected:
 };
 
 class TypeSupport;
+class ValidatedProfile;
 
 class ConstSampleRef final {
 public:
@@ -76,6 +77,7 @@ private:
 class TypeSupport {
 public:
     virtual ~TypeSupport() noexcept=default;
+    virtual Status get_profile(ValidatedProfile&) const noexcept {return Status::Unsupported;}
     virtual std::string_view get_type_name() const noexcept=0;
     virtual Status create_data(OperationBudget&,OwnedSample&) const noexcept=0;
     virtual Status copy_data(const ConstSampleRef&,const SampleRef&,OperationBudget&) const noexcept=0;

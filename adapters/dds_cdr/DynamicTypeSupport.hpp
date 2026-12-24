@@ -15,9 +15,6 @@ namespace dds::xtypes::detail {
  * @note TX와 하나의 명시 RX profile을 독립 prebind한다. 이름 없는 PSM handle은
  *       native codec만 제공하며 등록/OwnedSample binding identity를 발행하지 않는다.
  */
-// 고정 Core의 실제 four-octet framing 명칭을 명시한다. RTPS 2.5와
-// standalone XCDR ENC_HEADER를 동일한 것으로 간주하지 않는다.
-enum class SampleFraming { CoreTable60,CoreTable39FourOctet,Rtps25,StandaloneXcdr };
 struct DynamicSupportOptions {
     BarePrimitiveProfile tx;
     std::optional<BarePrimitiveProfile> rx;
@@ -30,22 +27,6 @@ struct DynamicSupportOptions {
     // Optional canonical scratch cap, independent of the sample TX profile.
     std::size_t key_hash_byte_limit=0;
 };
-// Construct nonempty profiles only from successfully bound plans.
-class ValidatedProfile final {
-    friend class DynamicTypeSupport;
-    ValueLayout layout_;
-    BarePrimitiveProfile body_{cdr::Endianness::LITTLE,0,0};
-    std::optional<SampleFraming> frame_;
-    cdr::Encoding encoding_=cdr::Encoding::PLAIN;
-    std::optional<cdr::Xcdr2MapProfile> map_;
-public:
-    explicit operator bool() const noexcept {return bool(layout_);}
-    ValueLayout layout() const noexcept {return layout_;}
-    BarePrimitiveProfile body() const noexcept {return body_;}
-    std::optional<SampleFraming> framing() const noexcept {return frame_;}
-    cdr::Encoding encoding() const noexcept {return encoding_;}
-    std::optional<cdr::Xcdr2MapProfile> map_profile() const noexcept {return map_;}
-};
 
 class SizeProof final {
     friend class DynamicTypeSupport;
@@ -53,6 +34,7 @@ class SizeProof final {
     ValidatedProfile profile_;
     SampleSizeBound maximum_;
 public:
+    SizeProof() noexcept=default;
     explicit operator bool() const noexcept {return bool(ir_) && bool(profile_);}
     SerializationIR ir() const noexcept {return ir_;}
     ValidatedProfile profile() const noexcept {return profile_;}
@@ -94,6 +76,7 @@ public:
         static Status bind(const ValueLayout& writer,const ValueLayout& reader,const DataAccessLimits& limits,
                            const std::vector<ReceiveProfile>& bare,const std::vector<ReceiveProfile>& framed,
                            SampleFraming framing,OperationBudget& budget,DecodePolicy& out) noexcept;
+        Status validate_decode_policy(const ValidatedProfile&) const noexcept;
         Status decode_bare_exact(ByteView,const ReceiveProfile&,NativeData&,OperationBudget&) const noexcept;
         Status decode_framed_exact(ByteView,NativeData&,OperationBudget&) const noexcept;
     };
@@ -229,7 +212,13 @@ public:
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override;
     // 실제 송신 profile과 같은 framing을 선택하고 기존 graph proof의 Exact/Unknown/Unbounded를 보존한다.
     // 불완전한 profile이나 실패 예산은 caller result에 발행하지 않는다.
-    Status get_profile(ValidatedProfile& out) const noexcept;
+    Status get_profile(ValidatedProfile& out) const noexcept override;
+    TypeRef type() const noexcept {return layout().model_type();}
+    ValidatedProfile profile() const noexcept {
+        ValidatedProfile result;
+        (void)get_profile(result);
+        return result;
+    }
     Status get_receive_profile(ValidatedProfile& out) const noexcept;
     Status prove_size(OperationBudget& budget,SizeProof& out) const noexcept;
     Status get_serialized_sample_max_size(OperationBudget& budget,SampleSizeBound& out) const noexcept override {

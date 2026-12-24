@@ -145,6 +145,23 @@ Status DynamicTypeSupport::DecodePolicy::bind(const ValueLayout& writer,const Va
      catch(...){return Status::Error;}
 }
 
+Status DynamicTypeSupport::DecodePolicy::validate_decode_policy(const ValidatedProfile& candidate) const noexcept {
+    const auto st=validate_core_profile_support(candidate);
+    if(st!=Status::Ok)return st;
+    const auto layout=candidate.layout();
+    if(!layout)return Status::Unsupported;
+    const auto context=candidate.framing()?sample_frame_context(*candidate.framing()):std::nullopt;
+    for(const auto& entry:context?framed_:bare_){
+        const auto& plan=entry.plan;
+        if(plan.writer_.identity()!=layout.identity() || plan.context_!=context ||
+           plan.encoding_!=candidate.encoding() || !plan.rx_.matches(candidate.body()))continue;
+        if(candidate.body().version==cdr::CdrVersion::XCDR2 && candidate.map_profile()!=entry.map)
+            return Status::Unsupported;
+        return Status::Ok;
+    }
+    return Status::Unsupported;
+}
+
 Status DynamicTypeSupport::DecodePolicy::decode_bare_exact(ByteView input,const ReceiveProfile& hint,
         NativeData& target,OperationBudget& budget) const noexcept {
     if(bare_.empty())return Status::Unsupported;
@@ -583,11 +600,11 @@ Status DynamicTypeSupport::framed_extent(cdr::CdrVersion version,cdr::WireContex
         out=size.size();return Status::Ok;
     }
 
+ValueLayout ValidatedProfile::layout() const noexcept {return layout_?*layout_:ValueLayout{};}
+
 std::optional<cdr::WireContext> DynamicTypeSupport::frame_context(SampleFraming f) noexcept {
-        if(f==SampleFraming::CoreTable60)return cdr::WireContext::RTPS;
-        if(f==SampleFraming::CoreTable39FourOctet)return cdr::WireContext::XTYPES;
-        return std::nullopt;
-    }
+    return sample_frame_context(f);
+}
 
 cdr::Encoding DynamicTypeSupport::encoding(cdr::Extensibility ext,cdr::CdrVersion version) noexcept {
         if(ext==cdr::Extensibility::MUTABLE)return cdr::Encoding::PARAMETER_LIST;
@@ -643,7 +660,7 @@ Status DynamicTypeSupport::bound_profile(bool receive,ValidatedProfile& out) con
     const auto& options=state_->options_;
     if(receive && !options.rx)return Status::Unsupported;
     ValidatedProfile next;
-    next.layout_=state_->layout_;
+    next.layout_=std::shared_ptr<const ValueLayout>(state_,&state_->layout_);
     next.body_=receive?*options.rx:options.tx;
     next.frame_=receive?options.rx_frame:options.tx_frame;
     next.encoding_=receive?state_->rx_encoding_:state_->tx_encoding_;

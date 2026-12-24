@@ -1,5 +1,6 @@
 #pragma once
 #include "StaticTextCodec.hpp"
+#include "SampleProfile.hpp"
 #include "PrimitiveSequenceXcdr2.hpp"
 #include "PrimitiveArrayXcdr2.hpp"
 #include "StaticUnionCodec.hpp"
@@ -132,6 +133,21 @@ private:
           catch(...) {return Status::Error;}
     }
 public:
+    explicit operator bool() const noexcept {return bool(state_);}
+    Status get_profile(ValidatedProfile& out) const noexcept override {
+        if(!state_)return Status::Precondition;
+        ValidatedProfile next;
+        next.static_binding_=state_;
+        const auto& p=state_->profile;
+        if constexpr(text)next.body_={p.wire.endian,p.wire.max_bytes,p.max_units,p.wire.version};
+        else if constexpr(sequence)next.body_={p.endian,p.max_bytes,p.max_elements,p.version};
+        else next.body_={p.endian,p.max_bytes,array_extent,p.version};
+        if(state_->framing==StaticAggregateFraming::Mutable)next.encoding_=cdr::Encoding::PARAMETER_LIST;
+        if(state_->framing==StaticAggregateFraming::DelimitedExact)next.encoding_=cdr::Encoding::DELIMITED;
+        if(!next.body_.valid())return Status::InvalidArgument;
+        out=std::move(next);
+        return Status::Ok;
+    }
     std::string_view get_type_name() const noexcept override {return state_->name;}
     Status is_keyed(bool& out) const noexcept override {
         if(!state_)return Status::Precondition;
