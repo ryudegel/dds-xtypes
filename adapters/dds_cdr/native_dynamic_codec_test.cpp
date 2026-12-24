@@ -940,6 +940,17 @@ int main(){
             check(StructureTypeSupportConversion::create_dynamic_sample(*support,initial,*dynamic_record,created,budget)==Status::Ok);
             check(StructureTypeSupportConversion::create_sample(*dynamic_record,created,*support,created_result,budget)==Status::Ok &&
                   created_result.flag && created_result.value==19);
+            std::string json_output;
+            check(write_text(DataSyntax::Json,created,budget,json_output)==Status::Ok &&
+                  json_output=="{\"flag\":true,\"value\":19}");
+            check(read_text(DataSyntax::Json,"{\"flag\":false,\"\\u0066lag\":true}",created,budget)
+                  ==Status::Malformed);
+            check(write_text(DataSyntax::Json,created,budget,json_output)==Status::Ok &&
+                  json_output=="{\"flag\":true,\"value\":19}");
+            check(read_text(DataSyntax::Json,"{\"value\":null,\"flag\":false}",created,budget)==Status::Ok);
+            check(read_text(DataSyntax::Json,"{\"value\":1}",created,budget)==Status::Malformed);
+            check(write_text(DataSyntax::Json,created,budget,json_output)==Status::Ok &&
+                  json_output=="{\"flag\":false,\"value\":null}");
             check(StructureTypeSupportConversion::create_dynamic_sample(*support,initial,*dynamic_record,created,budget)
                   ==Status::Precondition);
         }

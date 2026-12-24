@@ -65,7 +65,7 @@ set(xtypes_deps_native_schema foundation wire_schema model_ref type_view)
 set(xtypes_tests_native_schema value_layout_test)
 
 # DAT non-template implementation has one actual object owner.
-set(xtypes_sources_dynamic_data src/NativeData.cpp src/NativeDataAccess.cpp src/NativeDataMutation.cpp src/TypedBlock.cpp src/FixedScalarStorage.cpp src/SampleStorageAllocator.cpp src/NativeConversion.cpp)
+set(xtypes_sources_dynamic_data src/NativeData.cpp src/NativeDataAccess.cpp src/NativeDataText.cpp src/NativeDataMutation.cpp src/TypedBlock.cpp src/FixedScalarStorage.cpp src/SampleStorageAllocator.cpp src/NativeConversion.cpp)
 set(xtypes_headers_dynamic_data BulkAccess.hpp TypedBlock.hpp FixedScalarStorage.hpp NativeData.hpp NativeConversion.hpp SampleStorageAllocator.hpp)
 set(xtypes_deps_dynamic_data foundation model_ref type_view native_schema)
 set(xtypes_tests_dynamic_data native_loan_lease_test native_optional_compound_test native_staged_write_test native_nested_collection_test native_nested_structure_test native_structure_text_test native_structure_test native_scoped_block_test native_block_bytes_test native_typed_block_extended_test native_typed_block_test native_text_test native_fixed_scalar_test native_data_test scalar_sample_test loan_clone_allocation_test sample_index_view_test)
