@@ -158,6 +158,9 @@ int main() {
         d::VerifiedTypeEvidence evidence;
         d::OperationBudget work({100000,100000,64,1024*1024});
         check(d::verify_closure(input,policy,work,evidence)==d::Status::Ok && bool(evidence));
+        input.graph.records.front().canonical.clear();
+        check(d::finalize_identity(input,policy,4096,4096,work,evidence)==d::Status::Ok &&
+              input.graph.records.front().canonical==wire_alias);
         bool root=false;check(evidence.contains_root({aid},root)==d::Status::Ok && root);
         const auto* saved=evidence.graph();
         check(saved && saved->records.size()==1 && evidence.scope().ordering==d::OrderingEvidence::NotRequired);

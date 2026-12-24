@@ -129,6 +129,18 @@ public:
     Status describe(MemberId id,std::optional<MemberView>& out,OperationBudget& budget) const noexcept;
     Status member_by_index(std::uint64_t index,MemberId& out,OperationBudget& budget) const noexcept;
     Status item_count(std::size_t& out,OperationBudget& budget) const noexcept;
+    static Status convert_access_value(const TypeSpec& declared,ValueInput& value,Kind requested,
+                                       bool writing,OperationBudget& budget) noexcept;
+    Status select_union(MemberId id,const ValueInput& value,OperationBudget& budget) noexcept {
+        View view{};
+        auto st=inspect(view);if(st!=Status::Ok)return st;
+        if(view.kind!=Kind::Union)return Status::InvalidArgument;
+        const auto* record=NativeData::record_at(*view.payload,view.id);
+        if(!record || !record->choice)return Status::Precondition;
+        const auto& spec=std::get<UnionSpec>(NativeData::node_spec(*view.payload,record->node));
+        if(id!=discriminator_id(spec))return Status::InvalidArgument;
+        return write(id,value,budget);
+    }
     Status promote_scalar(MemberId id,ValueInput& value,Kind requested,bool writing,OperationBudget& budget) const noexcept;
     Status read(MemberId id,ValueInput& out,OperationBudget& budget) const noexcept {
         View view{};auto status=inspect(view);

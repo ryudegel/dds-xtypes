@@ -129,9 +129,15 @@ Status BindingDataReference::promote_scalar(MemberId id,ValueInput& value,Kind r
              (view.kind==Kind::String8 || view.kind==Kind::String16 || view.kind==Kind::Bitmask)))
         return writing?Status::Ok:Status::InvalidArgument;
     else spec=&p.resolved_type.spec();
+    return convert_access_value(*spec,value,requested,writing,budget);
+}
+
+Status BindingDataReference::convert_access_value(const TypeSpec& declaration,ValueInput& value,
+        Kind requested,bool writing,OperationBudget& budget) noexcept {
+    const auto* spec=&declaration;
     const auto declared=binding_kind(*spec);
     if(requested==declared)return Status::Ok;
-    status=budget.charge(1,1,0);if(status!=Status::Ok)return status;
+    const auto status=budget.charge(1,1,0);if(status!=Status::Ok)return status;
     const auto target=writing?declared:requested;
     if(declared==Kind::Enum || declared==Kind::Bitmask){
         const bool ok=declared==Kind::Enum?signed_width(requested)>=std::get<EnumSpec>(*spec).bound:
