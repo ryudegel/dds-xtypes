@@ -1,5 +1,7 @@
 #pragma once
 #include "TypeDiscoveryXcdr2.hpp"
+#include <dds/xtypes/detail/TypeRegistry.hpp>
+#include <dds/xtypes/detail/TypeLookupStore.hpp>
 #include <mutex>
 #include <cstdint>
 #include <new>
@@ -30,12 +32,25 @@ struct AssemblyProgress {
 };
 class LookupAdvertisementLease final {
     friend class TypeLookupService;
+    detail::TypeLookupStore::RecordLease records_;
     std::shared_ptr<const NativePublication> publication_;
     std::shared_ptr<const detail::TypeLookupStore> store_;
 public:
-    explicit operator bool() const noexcept {return publication_ && store_;}
+    explicit operator bool() const noexcept {return publication_ && store_ && records_;}
     const NativePublication* get() const & noexcept {return publication_.get();}
     const NativePublication* get() const && =delete;
+};
+
+class PairedEndpointLease final {
+    friend class TypeLookupService;
+    std::optional<detail::EndpointSupportLease> endpoint_;
+    LookupAdvertisementLease advertisement_;
+public:
+    explicit operator bool() const noexcept {return endpoint_ && advertisement_;}
+    const detail::EndpointSupportLease* endpoint() const & noexcept {return endpoint_?&*endpoint_:nullptr;}
+    const detail::EndpointSupportLease* endpoint() const && =delete;
+    const LookupAdvertisementLease& advertisement() const & noexcept {return advertisement_;}
+    const LookupAdvertisementLease& advertisement() const && =delete;
 };
 
 class TypeLookupService final {
@@ -105,6 +120,8 @@ public:
     TypeLookupService(std::shared_ptr<detail::TypeLookupStore> store,LookupLimits limits)
         :store_(std::move(store)),limits_(limits){}
     Status usage(LookupUsage& out) const noexcept;
+    Status pin_paired_endpoint(const detail::TypeRegistry& registry,detail::RegistrationToken token,
+            const LookupAdvertisementLease& advertisement,Budget& budget,PairedEndpointLease& out) const noexcept;
     Status pin_advertisement(const detail::TypeRef& type,cdr::Endianness endian,AdvertisementLimits policy,
             std::size_t bytes,std::size_t steps,Budget& budget,LookupAdvertisementLease& out) noexcept;
     Status get_types(const detail::TypeObjectQuery& query,Deadline deadline,Budget& budget,

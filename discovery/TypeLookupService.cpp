@@ -107,6 +107,24 @@ detail::Status TypeLookupService::usage(LookupUsage& out) const noexcept {
     }catch(...){return Status::Error;}
 }
 
+detail::Status TypeLookupService::pin_paired_endpoint(const detail::TypeRegistry& registry,
+        detail::RegistrationToken token,const LookupAdvertisementLease& advertisement,
+        Budget& budget,PairedEndpointLease& out) const noexcept {
+    if(!advertisement || advertisement.store_!=store_ || !advertisement.get()->information)
+        return Status::Precondition;
+    PairedEndpointLease next;
+    const auto st=registry.pin_endpoint(token,budget,next.endpoint_);
+    if(st!=Status::Ok)return st;
+    const auto& evidence=next.endpoint_->registration.evidence;
+    const auto minimal=evidence.paired_minimal();
+    const auto& info=*advertisement.get()->information;
+    if(!minimal || minimal->bytes!=info.minimal().id.bytes ||
+       evidence.root().bytes!=info.complete().id.bytes)return Status::Precondition;
+    next.advertisement_=advertisement;
+    out=std::move(next);
+    return Status::Ok;
+}
+
 detail::Status TypeLookupService::pin_advertisement(const detail::TypeRef& type,cdr::Endianness endian,AdvertisementLimits policy,
         std::size_t bytes,std::size_t steps,Budget& budget,LookupAdvertisementLease& out) noexcept {
     if(!store_)return Status::Precondition;
@@ -120,7 +138,24 @@ detail::Status TypeLookupService::pin_advertisement(const detail::TypeRef& type,
         auto next=std::make_shared<NativePublication>();
         st=project_objects(type,*store_,endian,policy,bytes,steps,budget,*next);
         if(st!=Status::Ok)return st;
+        if(!next->information)return Status::InsufficientInformation;
+        // The wire advertisement may carry only a prefix. Protect the full
+        // ordinary index used by both getDependencies and getTypes.
+        const auto& info=*next->information;
+        std::vector<TypeIdentifier> ids;
+        const auto nc=info.complete_dependencies().size(),nm=info.minimal_dependencies().size();
+        if(nc>ids.max_size()-2 || nm>ids.max_size()-2-nc)return Status::LimitExceeded;
+        const auto count=2+nc+nm;
+        st=budget.charge(count,1,count*sizeof(TypeIdentifier));if(st!=Status::Ok)return st;
+        ids.reserve(count);
+        ids.push_back({info.complete().id});
+        ids.push_back({info.minimal().id});
+        for(const auto& dep:info.complete_dependencies())ids.push_back({dep.id});
+        for(const auto& dep:info.minimal_dependencies())ids.push_back({dep.id});
+        detail::TypeLookupStore::RecordLease records;
+        st=store_->pin_ordinary(ids,budget,records);if(st!=Status::Ok)return st;
         pins_.push_back(next);
+        out.records_=std::move(records);
         out.store_=store_;out.publication_=std::move(next);return Status::Ok;
     });
 }

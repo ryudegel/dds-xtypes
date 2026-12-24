@@ -765,9 +765,30 @@ int main() {
             DependencyPage page;
             check(service.get_dependencies(peer,lease,DependencyQuery{{{paired_id}},{}},work,page)==Status::Ok &&
                   page.ids.size()==1 && std::get<w::CompleteHash>(page.ids[0].id.value).bytes==aid.bytes);
-            const std::vector<w::LookupAdvertisementLease> leases{lease,lease};
-            check(service.get_dependencies(peer,leases,DependencyQuery{{{paired_id},{min_id}},{}},work,page)==
-                  Status::InvalidArgument && page.ids.size()==1);
+            {
+                const std::vector<w::LookupAdvertisementLease> leases{lease,lease};
+                check(service.get_dependencies(peer,leases,DependencyQuery{{{paired_id},{min_id}},{}},work,page)==
+                      Status::InvalidArgument && page.ids.size()==1);
+            }
+            TypeRegistry endpoint_registry(41,42,2,64);
+            RegistrationToken endpoint_token{};
+            check(endpoint_registry.register_ordinary("endpoint",*paired_native,work,endpoint_token)==Status::Ok);
+            w::PairedEndpointLease endpoint_pin;
+            check(service.pin_paired_endpoint(endpoint_registry,endpoint_token,lease,work,endpoint_pin)==Status::Ok);
+            check(endpoint_registry.unregister_type(endpoint_token,work)==Status::Ok);
+            check(service.pin_paired_endpoint(endpoint_registry,endpoint_token,lease,work,endpoint_pin)==Status::NotFound);
+            lease={};
+            check(endpoint_pin && endpoint_pin.endpoint()->registration.name=="endpoint");
+            for(const auto& protected_id:all)check(target->erase(protected_id,work)==Status::Precondition);
+            check(service.get_dependencies(peer,endpoint_pin.advertisement(),DependencyQuery{{{paired_id}},{}},
+                  work,page)==Status::Ok && page.ids.size()==1);
+            check(target->get_types({all},work,part)==Status::Ok && part.objects.size()==4);
+            TypeLookupStore::RecordLease independent;
+            check(target->pin_ordinary(all,work,independent)==Status::Ok);
+            endpoint_pin={};
+            check(target->erase(all.front(),work)==Status::Precondition);
+            independent={};
+            check(service.usage(usage)==Status::Ok && usage.pinned_snapshots==0);
             check(service.usage(usage)==Status::Ok && usage.records==4);
             const auto before_erase=usage.retained_bytes;
             check(target->erase(all.front(),work)==Status::Ok);

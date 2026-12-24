@@ -11,6 +11,12 @@ namespace dds::xtypes::detail {
 // ordinary 본문 및 검증된 closed SCC 전체 group의 내부 저장소.
 // SCC sequence는 개별 TypeObject reply로 변환하지 않는다.
 class TypeLookupStore final {
+    struct Pin {};
+    struct Stored {
+        explicit Stored(const std::vector<std::uint8_t>& bytes):body(bytes){}
+        std::vector<std::uint8_t> body;
+        std::weak_ptr<const Pin> pin;
+    };
 public:
     TypeLookupStore(const TypeLookupStore&)=delete;
     TypeLookupStore& operator=(const TypeLookupStore&)=delete;
@@ -63,6 +69,46 @@ public:
         }catch(...){return Status::Error;}
     }
 
+    // Copies share the guard. A failed acquisition leaves only expired weak
+    // references on new records and never releases an existing output lease.
+    class RecordLease final {
+        friend class TypeLookupStore;
+        std::shared_ptr<const std::vector<std::shared_ptr<const Pin>>> guards_;
+    public:
+        explicit operator bool() const noexcept {return bool(guards_);}
+    };
+    Status pin_ordinary(const std::vector<TypeIdentifier>& ids,OperationBudget& budget,
+                        RecordLease& out) noexcept {
+        using Guards=std::vector<std::shared_ptr<const Pin>>;
+        if(ids.empty())return Status::InvalidArgument;
+        constexpr auto unit=sizeof(Guards::value_type)+sizeof(Pin);
+        if(ids.size()>max_records_ || ids.size()>((std::numeric_limits<std::size_t>::max)()-sizeof(Guards))/unit)
+            return Status::LimitExceeded;
+        const auto st=budget.charge(ids.size(),ids.size()+1,sizeof(Guards)+ids.size()*unit);
+        if(st!=Status::Ok)return st;
+        try{
+            auto guards=std::make_shared<Guards>();
+            if(ids.size()>guards->max_size())return Status::LimitExceeded;
+            guards->reserve(ids.size());
+            const std::lock_guard<std::mutex> lock(mutex_);
+            for(const auto& id:ids){
+                const auto key=ordinary_key(id);
+                if(!key)return Status::Unsupported;
+                const auto it=records_.find(*key);
+                if(it==records_.end())return Status::NotFound;
+                auto guard=it->second.pin.lock();
+                if(!guard){
+                    guard=std::make_shared<Pin>();
+                    it->second.pin=guard;
+                }
+                guards->push_back(std::move(guard));
+            }
+            out.guards_=std::move(guards);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
+    }
+
     // Component records use the group identifier. Never erase a member by index.
     Status erase(const TypeIdentifier& id,OperationBudget& budget) noexcept {
         auto key=ordinary_key(id);
@@ -74,6 +120,7 @@ public:
             const std::lock_guard<std::mutex> lock(mutex_);
             const auto found=records_.find(*key);
             if(found==records_.end())return Status::NotFound;
+            if(!found->second.pin.expired())return Status::Precondition;
             const auto& hash=std::get<1>(*key);
             if(std::get<0>(*key)==Domain::Complete)mappings_.erase(hash);
             if(std::get<0>(*key)==Domain::Minimal){
@@ -85,7 +132,7 @@ public:
                     else ++it;
                 }
             }
-            body_bytes_-=found->second.size();
+            body_bytes_-=found->second.body.size();
             records_.erase(found);
             return Status::Ok;
         }catch(...){return Status::Error;}
@@ -188,8 +235,8 @@ private:
                 if(!key && domain==QueryDomain::Mixed)key=component_key(root);
                 if(!key)return Status::Unsupported;
                 const auto found=records_.find(*key);if(found==records_.end())return Status::NotFound;
-                st=budget.charge(1,1,found->second.size());if(st!=Status::Ok)return st;
-                candidate.push_back({root,found->second});
+                st=budget.charge(1,1,found->second.body.size());if(st!=Status::Ok)return st;
+                candidate.push_back({root,found->second.body});
             }
             return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
@@ -205,7 +252,7 @@ private:
             auto bytes=max_bytes_-body_bytes_;
             // 같은 allocator의 별도 map에서 새 node를 완성한다. 실제 장부와
             // 조회 가능한 map은 모든 충돌·한도 검사 및 후보 할당이 끝난 뒤 변경한다.
-            std::map<Key,std::vector<std::uint8_t>> staged;
+            std::map<Key,Stored> staged;
             for(const auto& item:records){
                 const auto& object=*entry(item);
                 auto key=ordinary_key(object.id_);if(!key)key=component_key(object.id_);
@@ -215,11 +262,11 @@ private:
                 const auto present=records_.find(*key);
                 const auto pending=staged.find(*key);
                 if(present!=records_.end()){
-                    if(present->second!=object.body_)return Status::InvalidArgument;
+                    if(present->second.body!=object.body_)return Status::InvalidArgument;
                     continue;
                 }
                 if(pending!=staged.end()){
-                    if(pending->second!=object.body_)return Status::InvalidArgument;
+                    if(pending->second.body!=object.body_)return Status::InvalidArgument;
                     continue;
                 }
                 if(!capacity || object.body_.size()>bytes)return Status::LimitExceeded;
@@ -258,7 +305,7 @@ private:
         try {
             const std::lock_guard<std::mutex> lock(mutex_);
             const auto existing=records_.find(*key);
-            if(existing!=records_.end()) return existing->second==verified.body_?Status::Ok:Status::InvalidArgument;
+            if(existing!=records_.end()) return existing->second.body==verified.body_?Status::Ok:Status::InvalidArgument;
             if(records_.size()>=max_records_ || verified.body_.size()>max_bytes_-body_bytes_)
                 return Status::LimitExceeded;
             records_.emplace(*key,verified.body_);
@@ -325,7 +372,7 @@ private:
     mutable std::mutex clock_mutex_;
     mutable std::optional<std::uint64_t> last_tick_;
     mutable std::mutex mutex_;
-    std::map<Key,std::vector<std::uint8_t>> records_;
+    std::map<Key,Stored> records_;
     std::size_t body_bytes_=0;
 };
 } // namespace dds::xtypes::detail
