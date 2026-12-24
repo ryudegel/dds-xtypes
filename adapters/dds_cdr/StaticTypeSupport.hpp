@@ -436,6 +436,16 @@ public:
         return deserialize_bare(bytes,*value,budget);
     }
 
+    Status validate_decode_policy(const ValidatedProfile& candidate) const noexcept {
+        if(!candidate || !state_)return Status::Precondition;
+        if(!owner_matches(state_,candidate.static_binding_) || candidate.framing())return Status::Unsupported;
+        return validate_core_profile_support(candidate);
+    }
+    Status deserialize_bare(ByteView bytes,const ValidatedProfile& candidate,T& target,
+                            OperationBudget& budget) const noexcept {
+        const auto st=validate_decode_policy(candidate);
+        return st==Status::Ok?deserialize_bare(bytes,target,budget):st;
+    }
     Status deserialize_bare(ByteView bytes,T& target,OperationBudget& budget) const noexcept {
         auto* value=&target;
         // 기존 문자열 codec이 strict UTF 및 exact frame을 검증한 뒤에만 대상에 발행한다.

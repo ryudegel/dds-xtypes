@@ -42,6 +42,13 @@ inline std::optional<cdr::WireContext> sample_frame_context(SampleFraming f) noe
         return std::nullopt;
     }
 
+struct SampleProfile {
+    BarePrimitiveProfile body;
+    std::optional<SampleFraming> framing;
+    cdr::Encoding encoding;
+    std::optional<cdr::Xcdr2MapProfile> map;
+};
+
 // Construct nonempty profiles only from successfully bound plans.
 class ValidatedProfile final {
     friend class DynamicTypeSupport;
@@ -54,6 +61,18 @@ class ValidatedProfile final {
     std::optional<cdr::Xcdr2MapProfile> map_;
 public:
     ValidatedProfile() noexcept=default;
+    SampleProfile value() const noexcept {return {body_,frame_,encoding_,map_};}
+    // Only an admitted binding can witness declaration restrictions, map
+    // semantics and representation. Never mint authority from raw fields.
+    static Status validate(const SampleProfile& request,const ValidatedProfile& bound,
+                           ValidatedProfile& out) noexcept {
+        if(!bound)return Status::Precondition;
+        if(!request.body.valid())return Status::InvalidArgument;
+        if(!bound.body_.matches(request.body) || bound.frame_!=request.framing ||
+           bound.encoding_!=request.encoding || bound.map_!=request.map)return Status::Unsupported;
+        out=bound;
+        return Status::Ok;
+    }
     explicit operator bool() const noexcept {return body_.valid() && (layout_ || static_binding_);}
     ValueLayout layout() const noexcept;
     BarePrimitiveProfile body() const noexcept {return body_;}

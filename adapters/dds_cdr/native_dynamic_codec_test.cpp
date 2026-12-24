@@ -77,6 +77,13 @@ int main(){
                   bound_profile.body().max_bytes==profile.max_bytes && !bound_profile.framing());
             std::uint16_t header_id=77;
             check(resolve_header_id(bound_profile,header_id)==Status::Unsupported && header_id==77);
+            auto requested_profile=bound_profile.value();
+            ValidatedProfile confirmed;
+            check(ValidatedProfile::validate(requested_profile,bound_profile,confirmed)==Status::Ok);
+            requested_profile.body.max_bytes=0;
+            check(ValidatedProfile::validate(requested_profile,bound_profile,confirmed)==Status::InvalidArgument);
+            check(support->validate_decode_policy(confirmed)==Status::Ok &&
+                  other->validate_decode_policy(confirmed)==Status::Unsupported);
             const std::uint8_t zero_body[5]{};
             std::int32_t decoded=42,scratch=3;
             std::uint8_t output_bytes[4]{};

@@ -487,6 +487,7 @@ static detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupSt
             st=destination->insert_batch(sealed,budget,[](const auto& record){return &record;},&deadline,&pairs);
             if(st!=Status::Ok)return st;
         }
+        static_assert(std::is_nothrow_move_assignable_v<std::optional<MinimalOrdinaryWireEvidence>>);
         if(minimal_out)*minimal_out=std::move(m);
         out=std::move(next);
         return Status::Ok;

@@ -12,7 +12,6 @@
 namespace dds::xtypes::detail {
 using KeyHash = std::array<std::uint8_t,16>;
 
-// nullopt는 증명된 unbounded만 뜻한다. Unknown proof는 호출자가 거부한다.
 inline Status digest_md5(ByteView bytes,OperationBudget& budget,Md5Digest& out) noexcept {
     if(bytes.size && !bytes.data)return Status::InvalidArgument;
     const auto st=budget.charge(1+bytes.size/64,0,bytes.size);
@@ -21,6 +20,7 @@ inline Status digest_md5(ByteView bytes,OperationBudget& budget,Md5Digest& out) 
     return Status::Ok;
 }
 
+// nullopt는 증명된 unbounded만 뜻한다. Unknown proof는 호출자가 거부한다.
 inline constexpr bool key_hash_uses_md5(std::optional<std::size_t> schema_max) noexcept {
     return !schema_max || *schema_max>KeyHash{}.size();
 }
