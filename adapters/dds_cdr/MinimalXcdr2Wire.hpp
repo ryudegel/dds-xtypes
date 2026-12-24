@@ -55,6 +55,44 @@ public:
 
     // 의존 객체의 본문을 읽기 위한 wire-only 경계. 정규 바이트와 해시만
     // 확인하며 이 결과 자체로 ordinary closure 또는 등록 증거를 발행하지 않는다.
+    // Candidate DTOs only. No SCC, mapping or root identity proof is issued.
+    static MinimalTypeObject decode_object_prefix(const MinimalHash& id,std::string_view input,
+            std::size_t extent,std::size_t& consumed,std::size_t max_bytes,std::size_t steps) {
+        if(extent>input.size())throw std::invalid_argument("object transport extent");
+        auto object=decode_wire_object(id,input.substr(0,extent),max_bytes,steps);
+        consumed=extent;
+        return object;
+    }
+    static std::vector<std::uint8_t> encode_object_seq(const std::vector<MinimalTypeObject>& objects,
+            std::size_t max_bytes,std::size_t steps,const MinimalDependencies& dependencies={}) {
+        const MinimalComponents components;
+        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
+        for(const auto& object:objects)validator.object(object,0,nullptr);
+        return encode_component_metered(objects,nullptr,max_bytes,steps);
+    }
+    static std::vector<MinimalTypeObject> decode_object_seq_exact(std::string_view input,
+            std::size_t max_bytes,std::size_t steps) {
+        if(input.size()>max_bytes)throw std::length_error("object sequence byte limit");
+        MinimalXcdr2Wire reader(max_bytes);
+        require_valid_wire(reader.buffer_.borrow_input(
+            reinterpret_cast<const std::uint8_t*>(input.data()),input.size()));
+        std::vector<MinimalTypeObject> objects;
+        reader.read_frame([&] {
+            const auto count=reader.read_sequence_count(steps);
+            objects.reserve(count);
+            for(std::uint32_t i=0;i<count;++i)objects.push_back(reader.read_type_object(steps));
+        });
+        require_valid_wire(reader.buffer_.remaining()==0);
+        return objects;
+    }
+    static std::vector<MinimalTypeObject> decode_object_seq_prefix(std::string_view input,
+            std::size_t extent,std::size_t& consumed,std::size_t max_bytes,std::size_t steps) {
+        if(extent>input.size())throw std::invalid_argument("sequence transport extent");
+        auto objects=decode_object_seq_exact(input.substr(0,extent),max_bytes,steps);
+        consumed=extent;
+        return objects;
+    }
+
     static MinimalTypeObject decode_wire_object(const MinimalHash& id,std::string_view received,
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 

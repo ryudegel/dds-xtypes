@@ -275,6 +275,14 @@ public:
 
     // 입력 wire만 해석하며 TypeObject hash 일치나 의존성 완결을 인증하지 않는다.
     // known/unknown total과 부분 목록을 보존한다. SCC group은 광고일 뿐이다.
+    static TypeInformationAdvertisement decode_information_prefix(std::string_view input,
+            std::size_t extent,std::size_t& consumed,std::size_t max_bytes,std::size_t steps,
+            cdr::Endianness endian=cdr::Endianness::LITTLE) {
+        if(extent>input.size())throw std::invalid_argument("information transport extent");
+        auto result=decode(input.substr(0,extent),max_bytes,steps,endian);
+        consumed=extent;
+        return result;
+    }
     static TypeInformationAdvertisement decode(std::string_view received,
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000,
             cdr::Endianness endian=cdr::Endianness::LITTLE) {

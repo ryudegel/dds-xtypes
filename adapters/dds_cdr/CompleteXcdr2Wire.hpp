@@ -49,6 +49,48 @@ public:
     static CompleteTypeObject decode_object_candidate(std::string_view received,
             std::size_t max_bytes,std::size_t& steps);
 
+    // Candidate DTOs only. No SCC, mapping or root identity proof is issued.
+    static CompleteTypeObject decode_object_prefix(const CompleteHash& id,std::string_view input,
+            std::size_t extent,std::size_t& consumed,std::size_t max_bytes,std::size_t steps) {
+        if(extent>input.size())throw std::invalid_argument("object transport extent");
+        auto object=decode_wire_object(id,input.substr(0,extent),max_bytes,steps);
+        consumed=extent;
+        return object;
+    }
+    static std::vector<std::uint8_t> encode_object_seq(const std::vector<CompleteTypeObject>& objects,
+            std::size_t max_bytes,std::size_t steps) {
+        debit(steps,objects.size());
+        Wire writer(max_bytes);
+        writer.delimited([&] {
+            writer.count(objects.size());
+            for(const auto& object:objects){
+                detail::CompleteAggregateValidation::validate(object,detail::MemberIdRange::StrictV13,steps);
+                write_type_object(writer,object,steps);
+            }
+        });
+        return writer.output();
+    }
+    static std::vector<CompleteTypeObject> decode_object_seq_exact(std::string_view input,
+            std::size_t max_bytes,std::size_t steps) {
+        if(input.size()>max_bytes)throw std::length_error("object sequence byte limit");
+        Wire reader(max_bytes);borrow(reader,input,max_bytes);
+        std::vector<CompleteTypeObject> objects;
+        reader.read_frame([&] {
+            const auto count=reader.read_sequence_count(steps);
+            objects.reserve(count);
+            for(std::uint32_t i=0;i<count;++i)objects.push_back(read_body(reader,steps));
+        });
+        require(reader.buffer_.remaining()==0);
+        return objects;
+    }
+    static std::vector<CompleteTypeObject> decode_object_seq_prefix(std::string_view input,
+            std::size_t extent,std::size_t& consumed,std::size_t max_bytes,std::size_t steps) {
+        if(extent>input.size())throw std::invalid_argument("sequence transport extent");
+        auto objects=decode_object_seq_exact(input.substr(0,extent),max_bytes,steps);
+        consumed=extent;
+        return objects;
+    }
+
     static CompleteTypeObject decode_wire_object(const CompleteHash& id,std::string_view received,
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 

@@ -353,7 +353,8 @@ static detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupSt
         std::optional<VerifiedOrdinaryLookupSnapshot>& out,
         const std::vector<CompleteHash>& annotation_candidates={},
         const std::optional<detail::ArenaLimits>& annotation_limits={},
-        const detail::MixedLookupReply* assembled=nullptr,detail::TypeLookupStore* destination=nullptr) noexcept {
+        const detail::MixedLookupReply* assembled=nullptr,detail::TypeLookupStore* destination=nullptr,
+        std::optional<MinimalOrdinaryWireEvidence>* minimal_out=nullptr) noexcept {
     using detail::Status;
     if((assembled!=nullptr)!=(destination!=nullptr) || (destination && destination!=&store))
         return Status::InvalidArgument;
@@ -447,7 +448,7 @@ static detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupSt
         auto c=CompleteXcdr2Wire::decode_ordinary_evidence(*complete,body(reply.objects[0].body),
             cd,suboperation_bytes,suboperation_steps);
         st=reserve();if(st!=Status::Ok)return st;
-        const auto m=MinimalXcdr2Wire::decode_ordinary_evidence(*minimal,body(reply.objects[1].body),
+        auto m=MinimalXcdr2Wire::decode_ordinary_evidence(*minimal,body(reply.objects[1].body),
             md,suboperation_bytes,suboperation_steps);
         std::optional<OrdinaryTypeInformation> candidate;
         if(c.dependencies().size()!=cd.size() || m.dependencies().size()!=md.size())
@@ -486,6 +487,7 @@ static detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupSt
             st=destination->insert_batch(sealed,budget,[](const auto& record){return &record;},&deadline,&pairs);
             if(st!=Status::Ok)return st;
         }
+        if(minimal_out)*minimal_out=std::move(m);
         out=std::move(next);
         return Status::Ok;
     }catch(const std::length_error&){return Status::LimitExceeded;}
@@ -494,6 +496,106 @@ static detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupSt
     catch(...){return Status::Malformed;}
 }
 
+};
+
+// The mapping can only be issued by verifying both complete closures. It never
+// accepts the publicly constructible snapshot DTO as proof.
+class VerifiedOrdinaryMapping final {
+    using Status=detail::Status;
+    using Budget=detail::OperationBudget;
+    struct State {
+        std::optional<VerifiedOrdinaryLookupSnapshot> snapshot;
+        std::optional<MinimalOrdinaryWireEvidence> minimal;
+        std::map<EquivalenceHash,MinimalHash> pairs;
+    };
+    std::shared_ptr<const State> state_;
+public:
+    VerifiedOrdinaryMapping() noexcept=default;
+    explicit operator bool() const noexcept {return bool(state_);}
+    static Status verify_complete_minimal_mapping(const detail::TypeLookupStore& store,
+            detail::LookupDeadline deadline,const TypeInformationAdvertisement& advertisement,
+            const CompleteToMinimalIds& candidates,std::size_t bytes,std::size_t steps,
+            Budget& budget,VerifiedOrdinaryMapping& out) noexcept {
+        try{
+            auto st=budget.charge(1,1,sizeof(State));if(st!=Status::Ok)return st;
+            auto next=std::make_shared<State>();
+            st=OrdinarySnapshotVerifier::verify_ordinary_lookup_snapshot(store,deadline,advertisement,
+                candidates,bytes,steps,budget,next->snapshot,{}, {},nullptr,nullptr,&next->minimal);
+            if(st!=Status::Ok)return st;
+            if(!next->minimal || !next->snapshot)return Status::Error;
+            const auto& info=next->snapshot->information;
+            if(candidates.objects.size()>=next->pairs.max_size())return Status::LimitExceeded;
+            const auto count=candidates.objects.size()+1;
+            st=budget.charge(count,count,count*sizeof(decltype(next->pairs)::value_type));
+            if(st!=Status::Ok)return st;
+            next->pairs.emplace(info.complete().id.bytes,info.minimal().id);
+            for(const auto& pair:candidates.objects)
+                if(!next->pairs.emplace(pair.first,pair.second).second)return Status::InvalidArgument;
+            st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
+            out.state_=std::move(next);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
+    }
+    Status roots(Budget& budget,CompleteHash& complete,MinimalHash& minimal) const noexcept {
+        if(!state_)return Status::Precondition;
+        const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+        complete=state_->snapshot->information.complete().id;
+        minimal=state_->snapshot->information.minimal().id;
+        return Status::Ok;
+    }
+    Status evidence(std::shared_ptr<const CompleteOrdinaryWireEvidence>& complete,
+                    std::shared_ptr<const MinimalOrdinaryWireEvidence>& minimal) const noexcept {
+        if(!state_)return Status::Precondition;
+        complete={state_,&state_->snapshot->complete};
+        minimal={state_,&*state_->minimal};
+        return Status::Ok;
+    }
+    Status find_minimal(const TypeIdentifier& complete,Budget& budget,TypeIdentifier& out) const noexcept {
+        if(!state_)return Status::Precondition;
+        const auto* id=std::get_if<CompleteHash>(&complete.value);
+        if(!id)return Status::Unsupported;
+        const auto st=budget.charge(detail::binary_lookup_steps(state_->pairs.size()),0,0);
+        if(st!=Status::Ok)return st;
+        const auto it=state_->pairs.find(id->bytes);
+        if(it==state_->pairs.end())return Status::NotFound;
+        out=TypeIdentifier{it->second};
+        return Status::Ok;
+    }
+    Status describe_information(std::shared_ptr<const OrdinaryTypeInformation>& out) const noexcept {
+        if(!state_)return Status::Precondition;
+        out={state_,&state_->snapshot->information};
+        return Status::Ok;
+    }
+    Status project_static_type(detail::ArenaLimits limits,std::size_t steps,Budget& budget,
+                               detail::TypeRef& out) const noexcept {
+        if(!state_)return Status::Precondition;
+        if(!steps)return Status::InvalidArgument;
+        const auto st=budget.charge(steps,0,0);if(st!=Status::Ok)return st;
+        try{
+            limits.validation_steps=(std::min)(limits.validation_steps,steps);
+            const auto& snapshot=*state_->snapshot;
+            out=detail::CompleteObjectImport::import(snapshot.complete.root(),snapshot.catalog,limits,{},
+                {SccReferenceForm::Resolved,true,true,false});
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::InsufficientInformation;}
+    }
+    Status prepare_static_advertisement(std::size_t dependencies,std::size_t bytes,std::size_t steps,
+            Budget& budget,std::vector<std::uint8_t>& out) const noexcept {
+        if(!state_)return Status::Precondition;
+        const auto st=budget.charge(steps,1,bytes);if(st!=Status::Ok)return st;
+        try{
+            auto next=TypeInformationWire::encode_partial(state_->snapshot->information,
+                dependencies,dependencies,false,false,bytes,steps);
+            out.swap(next);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
+    }
 };
 
 inline detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupStore& store,

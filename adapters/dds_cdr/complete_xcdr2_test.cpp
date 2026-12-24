@@ -708,6 +708,32 @@ int main() {
         check(advertised_remote && advertised_remote->root_id().bytes==paired_id.bytes);
         // 한 조회의 전후 tick, pair 검증 후 tick, 최종 schema 발행 전 tick.
         check(clock->reads-reads==4);
+        {
+            OperationBudget pair_work({1000000,10000,64,4000000});
+            w::VerifiedOrdinaryMapping proof;
+            w::TypeIdentifier mid{min_id};
+            check(proof.find_minimal({aid},pair_work,mid)==Status::Precondition);
+            check(w::VerifiedOrdinaryMapping::verify_complete_minimal_mapping(store,deadline,announcement,
+                  mapping,4096,4096,pair_work,proof)==Status::Ok && proof);
+            check(proof.find_minimal({aid},pair_work,mid)==Status::Ok &&
+                  std::get<w::MinimalHash>(mid.value).bytes==min_aid.bytes);
+            std::vector<std::uint8_t> prefix;
+            check(proof.prepare_static_advertisement(0,4096,4096,pair_work,prefix)==Status::Ok);
+            std::size_t consumed_bytes=0;
+            const auto extent_bytes=prefix.size();
+            prefix.push_back(0xff);
+            const auto advertised_info=w::TypeInformationWire::decode_information_prefix(
+                range(prefix),extent_bytes,consumed_bytes,4096,4096);
+            check(consumed_bytes==extent_bytes && advertised_info.complete.dependent_typeids.empty());
+            auto sequence_bytes=w::CompleteXcdr2Wire::encode_object_seq({alias},4096,4096);
+            const auto sequence_extent=sequence_bytes.size();
+            sequence_bytes.push_back(0xff);
+            const auto objects_read=w::CompleteXcdr2Wire::decode_object_seq_prefix(
+                range(sequence_bytes),sequence_extent,consumed_bytes,4096,4096);
+            check(objects_read.size()==1 && consumed_bytes==sequence_extent);
+            const auto empty_seq=w::MinimalXcdr2Wire::encode_object_seq({},4096,4096);
+            check(w::MinimalXcdr2Wire::decode_object_seq_exact(range(empty_seq),4096,4096).empty());
+        }
         std::optional<OrdinaryRegistrationEvidence> paired_native;
         check(w::OrdinaryCompleteRegistration::resolve_with_minimal_identity(store,deadline,announcement,mapping,
             limits,4096,4096,lookup_budget,paired_native)==Status::Ok);
