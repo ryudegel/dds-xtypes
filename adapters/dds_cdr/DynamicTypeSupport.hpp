@@ -64,7 +64,10 @@ class DynamicTypeSupport final : public TypeSupport {
 public:
     // Explicit writer layout and reader layout. No TX profile or type-name
     // fallback is used to infer how incoming bytes should be decoded.
+    class DecodePolicy;
     class ReceivePlan final {
+        friend class DecodePolicy;
+        Status decode_body(ByteView,NativeData&,OperationBudget&) const noexcept;
     public:
         static Status bind(const ValueLayout& writer,const ValueLayout& reader,
                            const DynamicSupportOptions& receive,OperationBudget& budget,ReceivePlan& out) noexcept;
@@ -77,6 +80,22 @@ public:
         cdr::Encoding encoding_=cdr::Encoding::PLAIN;
         DynamicDecoder decoder_;
         NativeConversionPlan conversion_;
+    };
+
+    struct ReceiveProfile {
+        BarePrimitiveProfile body;
+        cdr::Xcdr2MapProfile map=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
+    };
+    // One explicit framing edition per writer. Empty lists disable that path.
+    class DecodePolicy final {
+        struct Entry {ReceivePlan plan; cdr::Xcdr2MapProfile map;};
+        std::vector<Entry> bare_,framed_;
+    public:
+        static Status bind(const ValueLayout& writer,const ValueLayout& reader,const DataAccessLimits& limits,
+                           const std::vector<ReceiveProfile>& bare,const std::vector<ReceiveProfile>& framed,
+                           SampleFraming framing,OperationBudget& budget,DecodePolicy& out) noexcept;
+        Status decode_bare_exact(ByteView,const ReceiveProfile&,NativeData&,OperationBudget&) const noexcept;
+        Status decode_framed_exact(ByteView,NativeData&,OperationBudget&) const noexcept;
     };
 
     DynamicTypeSupport() noexcept=default;

@@ -5,13 +5,9 @@
 namespace dds::xtypes::detail {
 
 namespace {
-Status inspect_sample_frame(ByteView frame,cdr::WireContext context,const BarePrimitiveProfile& rx,
-                            cdr::Encoding expected,OperationBudget& budget,ByteView& body) noexcept {
-    if(!frame.data || frame.size<4)return Status::Malformed;
+Status check_sample_frame(ByteView frame,cdr::WireContext context,const BarePrimitiveProfile& rx,
+                          cdr::Encoding expected,const cdr::Encapsulation& header,ByteView& body) noexcept {
     if(frame.size>rx.max_bytes)return Status::LimitExceeded;
-    const auto debit=budget.charge(1,0,4);if(debit!=Status::Ok)return debit;
-    cdr::Encapsulation header;
-    if(!cdr::inspect_encapsulation(frame.data,frame.size,context,header))return Status::Malformed;
     if(header.version!=rx.version || header.endian!=rx.endian || header.encoding!=expected)
         return Status::Unsupported;
     if(context==cdr::WireContext::RTPS && frame.size%4)return Status::Malformed;
@@ -20,6 +16,15 @@ Status inspect_sample_frame(ByteView frame,cdr::WireContext context,const BarePr
     for(std::size_t i=end;i<frame.size;++i)if(frame.data[i]!=0)return Status::Malformed;
     body={frame.data+4,end-4};
     return Status::Ok;
+}
+Status inspect_sample_frame(ByteView frame,cdr::WireContext context,const BarePrimitiveProfile& rx,
+                            cdr::Encoding expected,OperationBudget& budget,ByteView& body) noexcept {
+    if(!frame.data || frame.size<4)return Status::Malformed;
+    if(frame.size>rx.max_bytes)return Status::LimitExceeded;
+    const auto debit=budget.charge(1,0,4);if(debit!=Status::Ok)return debit;
+    cdr::Encapsulation header;
+    if(!cdr::inspect_encapsulation(frame.data,frame.size,context,header))return Status::Malformed;
+    return check_sample_frame(frame,context,rx,expected,header,body);
 }
 } // namespace
 
@@ -89,6 +94,11 @@ Status DynamicTypeSupport::ReceivePlan::decode_exact(ByteView input,NativeData& 
         if(input.size>rx_.max_bytes)return Status::LimitExceeded;
         if(input.size && !input.data)return Status::Malformed;
     }
+    return decode_body(body,target,budget);
+}
+
+Status DynamicTypeSupport::ReceivePlan::decode_body(ByteView body,NativeData& target,
+                                                    OperationBudget& budget) const noexcept {
     if(!conversion_)return decoder_.decode_exact(body,target,budget);
     // An invalid writer sample must never be repaired by reader try_construct.
     NativeData scratch;
@@ -97,6 +107,72 @@ Status DynamicTypeSupport::ReceivePlan::decode_exact(ByteView input,NativeData& 
     st=decoder_.decode_exact(body,scratch,budget);
     if(st!=Status::Ok)return st;
     return NativeConversion::execute(conversion_,target,scratch,budget);
+}
+
+Status DynamicTypeSupport::DecodePolicy::bind(const ValueLayout& writer,const ValueLayout& reader,
+        const DataAccessLimits& limits,const std::vector<ReceiveProfile>& bare,
+        const std::vector<ReceiveProfile>& framed,SampleFraming framing,
+        OperationBudget& budget,DecodePolicy& out) noexcept {
+    if(!writer || !reader)return Status::InvalidArgument;
+    if(bare.size()>32 || framed.size()>32)return Status::LimitExceeded;
+    const auto count=bare.size()+framed.size();
+    auto st=budget.charge(count+bare.size()*bare.size()+framed.size()*framed.size(),count,count*sizeof(Entry));
+    if(st!=Status::Ok)return st;
+    try{
+        DecodePolicy next;
+        const auto prepare=[&](const auto& profiles,bool encapsulated,std::vector<Entry>& entries)->Status{
+            entries.reserve(profiles.size());
+            for(const auto& profile:profiles){
+                if(encapsulated && profile.map!=profiles.front().map)return Status::InvalidArgument;
+                for(const auto& entry:entries)
+                    if(entry.plan.rx_.version==profile.body.version && entry.plan.rx_.endian==profile.body.endian)
+                        return Status::InvalidArgument;
+                DynamicSupportOptions options{profile.body,profile.body,limits,true};
+                options.rx_map=profile.map;
+                if(encapsulated)options.rx_frame=framing;
+                entries.push_back({ReceivePlan{},profile.map});
+                const auto result=ReceivePlan::bind(writer,reader,options,budget,entries.back().plan);
+                if(result!=Status::Ok)return result;
+            }
+            return Status::Ok;
+        };
+        st=prepare(bare,false,next.bare_);if(st!=Status::Ok)return st;
+        st=prepare(framed,true,next.framed_);if(st!=Status::Ok)return st;
+        out=std::move(next);
+        return Status::Ok;
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(...){return Status::Error;}
+}
+
+Status DynamicTypeSupport::DecodePolicy::decode_bare_exact(ByteView input,const ReceiveProfile& hint,
+        NativeData& target,OperationBudget& budget) const noexcept {
+    if(bare_.empty())return Status::Unsupported;
+    const auto st=budget.charge(bare_.size(),0,0);if(st!=Status::Ok)return st;
+    for(const auto& entry:bare_)
+        if(entry.map==hint.map && entry.plan.rx_.matches(hint.body))
+            return entry.plan.decode_exact(input,target,budget);
+    return Status::Unsupported;
+}
+
+Status DynamicTypeSupport::DecodePolicy::decode_framed_exact(ByteView input,NativeData& target,
+        OperationBudget& budget) const noexcept {
+    if(framed_.empty())return Status::Unsupported;
+    if(!input.data || input.size<4)return Status::Malformed;
+    const auto context=*framed_.front().plan.context_;
+    const auto debit=budget.charge(1+framed_.size(),0,4);if(debit!=Status::Ok)return debit;
+    cdr::Encapsulation header;
+    if(!cdr::inspect_encapsulation(input.data,input.size,context,header))return Status::Malformed;
+    for(const auto& entry:framed_){
+        const auto& plan=entry.plan;
+        if(header.version!=plan.rx_.version || header.endian!=plan.rx_.endian)continue;
+        if(!target || target.layout().identity()!=plan.reader_.identity())return Status::Precondition;
+        ByteView body;
+        const auto st=check_sample_frame(input,context,plan.rx_,plan.encoding_,header,body);
+        if(st!=Status::Ok)return st;
+        return plan.decode_body(body,target,budget);
+    }
+    return Status::Unsupported;
 }
 
 struct DynamicTypeSupport::State {

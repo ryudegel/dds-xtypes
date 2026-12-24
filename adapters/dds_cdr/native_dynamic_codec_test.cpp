@@ -272,6 +272,31 @@ int main(){
         std::vector<std::uint8_t> frame;
         check(framed->create_data(budget,sample)==Status::Ok &&
             to_cdr_buffer(*framed,sample,budget,frame)==Status::Ok && frame.size()==bound.bytes);
+        {
+            using Policy=DynamicTypeSupport::DecodePolicy;
+            const DynamicTypeSupport::ReceiveProfile little{profile};
+            auto big=little;
+            big.body.endian=dds::cdr::Endianness::BIG;
+            const auto rx_layout=framed->layout();
+            Policy policy;
+            NativeData received;
+            check(framed->create_sample(budget,received)==Status::Ok);
+            const ByteView packet{frame.data(),frame.size()};
+            check(policy.decode_framed_exact(packet,received,budget)==Status::Unsupported);
+            check(Policy::bind(rx_layout,rx_layout,options.limits,{little},{big,little},
+                  SampleFraming::CoreTable60,budget,policy)==Status::Ok);
+            check(Policy::bind(rx_layout,rx_layout,options.limits,{},{little,little},
+                  SampleFraming::CoreTable60,budget,policy)==Status::InvalidArgument);
+            check(policy.decode_framed_exact(packet,received,budget)==Status::Ok);
+            check(policy.decode_framed_exact({frame.data(),3},received,budget)==Status::Malformed);
+            const std::uint8_t boolean_value=1;
+            check(policy.decode_bare_exact({&boolean_value,1},big,received,budget)==Status::Unsupported);
+            check(policy.decode_bare_exact({&boolean_value,1},little,received,budget)==Status::Ok);
+            check(Policy::bind(rx_layout,rx_layout,options.limits,{},{big},
+                  SampleFraming::CoreTable60,budget,policy)==Status::Ok);
+            check(policy.decode_framed_exact(packet,received,budget)==Status::Unsupported);
+            check(policy.decode_bare_exact({&boolean_value,1},little,received,budget)==Status::Unsupported);
+        }
         check(bounded->maximum_serialized_size(budget,bound)==Status::Ok &&
             bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==37);
         check(legacy->maximum_serialized_size(budget,bound)==Status::Unsupported && bound.bytes==37);
