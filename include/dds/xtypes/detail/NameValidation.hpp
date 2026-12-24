@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -23,25 +24,38 @@ inline bool ascii_iequals(std::string_view a, std::string_view b) noexcept {
 }
 // UTF-8 scalar validation; reject embedded NUL, overlong encodings,
 // surrogate code points and values above U+10FFFF. Empty text is valid.
-inline bool valid_utf8_no_nul(std::string_view s) noexcept {
-    for (std::size_t i = 0; i < s.size();) {
-        const auto c = static_cast<unsigned char>(s[i++]);
-        if (c == 0) return false;
-        if (c < 0x80) continue;
-        unsigned n, cp, minimum;
-        if (c >= 0xc2 && c <= 0xdf) { n=1; cp=c&0x1f; minimum=0x80; }
-        else if (c >= 0xe0 && c <= 0xef) { n=2; cp=c&0x0f; minimum=0x800; }
-        else if (c >= 0xf0 && c <= 0xf4) { n=3; cp=c&0x07; minimum=0x10000; }
-        else return false;
-        if (n > s.size()-i) return false;
-        while (n--) {
-            const auto b=static_cast<unsigned char>(s[i++]);
-            if ((b&0xc0)!=0x80) return false;
-            cp=(cp<<6)|(b&0x3f);
-        }
-        if (cp<minimum || cp>0x10ffff || (cp>=0xd800 && cp<=0xdfff)) return false;
+inline bool next_utf8_no_nul(std::string_view s,std::size_t& i,std::uint32_t& scalar) noexcept {
+    if(i>=s.size())return false;
+    const auto c = static_cast<unsigned char>(s[i++]);
+    if (c == 0) return false;
+    if (c < 0x80) {scalar=c;return true;}
+    unsigned n, cp, minimum;
+    if (c >= 0xc2 && c <= 0xdf) { n=1; cp=c&0x1f; minimum=0x80; }
+    else if (c >= 0xe0 && c <= 0xef) { n=2; cp=c&0x0f; minimum=0x800; }
+    else if (c >= 0xf0 && c <= 0xf4) { n=3; cp=c&0x07; minimum=0x10000; }
+    else return false;
+    if (n > s.size()-i) return false;
+    while (n--) {
+        const auto b=static_cast<unsigned char>(s[i++]);
+        if ((b&0xc0)!=0x80) return false;
+        cp=(cp<<6)|(b&0x3f);
     }
+    if (cp<minimum || cp>0x10ffff || (cp>=0xd800 && cp<=0xdfff)) return false;
+    scalar=cp;
     return true;
+}
+inline bool valid_utf8_no_nul(std::string_view s) noexcept {
+    std::uint32_t scalar=0;
+    for(std::size_t i=0;i<s.size();)if(!next_utf8_no_nul(s,i,scalar))return false;
+    return true;
+}
+// Caller has checked scalar range and excluded surrogate code points.
+inline void append_utf8_scalar(std::string& out,std::uint32_t cp) {
+    if (cp<0x80) out.push_back(static_cast<char>(cp));
+    else if (cp<0x800) {out.push_back(static_cast<char>(0xc0|(cp>>6)));out.push_back(static_cast<char>(0x80|(cp&0x3f)));}
+    else if (cp<0x10000) {out.push_back(static_cast<char>(0xe0|(cp>>12)));out.push_back(static_cast<char>(0x80|((cp>>6)&0x3f)));out.push_back(static_cast<char>(0x80|(cp&0x3f)));}
+    else {out.push_back(static_cast<char>(0xf0|(cp>>18)));out.push_back(static_cast<char>(0x80|((cp>>12)&0x3f)));
+        out.push_back(static_cast<char>(0x80|((cp>>6)&0x3f)));out.push_back(static_cast<char>(0x80|(cp&0x3f)));}
 }
 // UTF-16 scalar validation for resolved string constants. A surrogate pair
 // is one scalar, isolated surrogates are invalid. Keep the existing local

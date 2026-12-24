@@ -219,11 +219,23 @@ int main(){
         check(copy_text_to_dynamic(*support,read,*dynamic,dyn_write,budget)==Status::Ok);
         {
             NativeData text_sample;
-            std::string text_result;
-            check(TextTypeSupportConversion::create_dynamic_sample(*support,std::string("A"),*dynamic,
+            Text text_result;
+            check(TextTypeSupportConversion::create_dynamic_sample(*support,Text(u"A"),*dynamic,
                   text_sample,budget)==Status::Ok);
             check(TextTypeSupportConversion::create_sample(*dynamic,text_sample,*support,text_result,budget)
-                  ==Status::Ok && text_result=="A");
+                  ==Status::Ok && text_result==u"A");
+            std::string encoded_text;
+            check(read_text(DataSyntax::Json,"\"\\ud83d\\ude00\"",text_sample,budget)==Status::Ok);
+            check(read_text(DataSyntax::Json,"\"\\ud83d\"",text_sample,budget)==Status::Malformed);
+            check(TextTypeSupportConversion::create_sample(*dynamic,text_sample,*support,text_result,budget)
+                  ==Status::Ok && text_result==pair);
+            check(write_text(DataSyntax::Json,text_sample,budget,encoded_text)==Status::Ok &&
+                  encoded_text=="\"\xf0\x9f\x98\x80\"");
+            check(read_text(DataSyntax::Xml," &amp;",text_sample,budget)==Status::Ok);
+            check(read_text(DataSyntax::Xml,"&unknown;",text_sample,budget)==Status::Malformed);
+            check(write_text(DataSyntax::Xml,text_sample,budget,encoded_text)==Status::Ok && encoded_text==" &amp;");
+            check(read_text(DataSyntax::Xml,"&#x1F600;",text_sample,budget)==Status::Ok);
+            check(read_text(DataSyntax::Json,"\"\\u0000\"",text_sample,budget)==Status::Malformed);
         }
         check(dynamic->get_text(dyn_read,budget,dyn_value)==Status::Ok && dyn_value==pair);
         check(support->set_text(write,u"A",budget)==Status::Ok);

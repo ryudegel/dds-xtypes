@@ -1,5 +1,6 @@
 #include <dds/xtypes/detail/NativeData.hpp>
 #include <dds/xtypes/detail/TypeEquality.hpp>
+#include <dds/xtypes/detail/NameValidation.hpp>
 #include <charconv>
 #include <cmath>
 #include <type_traits>
@@ -2140,10 +2141,159 @@ Status scalar_text_kind(const NativeData& sample,OperationBudget& budget,Kind& k
     case Kind::Boolean:case Kind::Byte:
     case Kind::Int8:case Kind::Int16:case Kind::Int32:case Kind::Int64:
     case Kind::UInt8:case Kind::UInt16:case Kind::UInt32:case Kind::UInt64:
-    case Kind::Float32:case Kind::Float64:return Status::Ok;
+    case Kind::Float32:case Kind::Float64:
+    case Kind::String8:case Kind::String16:return Status::Ok;
     default:return Status::Unsupported;
     }
 }
+bool xml_character(std::uint32_t cp) noexcept {
+    return cp==9 || cp==10 || cp==13 || (cp>=32 && cp<=0xd7ff) ||
+           (cp>=0xe000 && cp<=0xfffd) || (cp>=0x10000 && cp<=0x10ffff);
+}
+
+bool json_escape(std::string_view input,std::size_t& pos,std::uint32_t& cp) noexcept {
+    if(pos>=input.size())return false;
+    const auto digit4=[&](std::uint32_t& n){
+        if(input.size()-pos<4)return false;
+        const auto* begin=input.data()+pos;
+        const auto result=std::from_chars(begin,begin+4,n,16);
+        pos+=4;
+        return result.ec==std::errc{} && result.ptr==begin+4;
+    };
+    const auto c=input[pos++];
+    switch(c){
+    case '"':case '\\':case '/':cp=static_cast<unsigned char>(c);return true;
+    case 'b':cp=8;return true;
+    case 'f':cp=12;return true;
+    case 'n':cp=10;return true;
+    case 'r':cp=13;return true;
+    case 't':cp=9;return true;
+    case 'u':break;
+    default:return false;
+    }
+    if(!digit4(cp) || !cp)return false;
+    if(cp<0xd800 || cp>0xdfff)return true;
+    if(cp>0xdbff || input.substr(pos,2)!="\\u")return false;
+    pos+=2;
+    std::uint32_t low=0;
+    if(!digit4(low) || low<0xdc00 || low>0xdfff)return false;
+    cp=0x10000+((cp-0xd800)<<10)+(low-0xdc00);
+    return true;
+}
+
+bool xml_reference(std::string_view input,std::size_t& pos,std::uint32_t& cp) noexcept {
+    const auto end=input.find(';',pos);
+    if(end==std::string_view::npos)return false;
+    auto name=input.substr(pos,end-pos);
+    pos=end+1;
+    if(name=="amp")cp='&';
+    else if(name=="lt")cp='<';
+    else if(name=="gt")cp='>';
+    else if(name=="apos")cp='\'';
+    else if(name=="quot")cp='"';
+    else{
+        if(name.empty() || name.front()!='#')return false;
+        name.remove_prefix(1);
+        const bool hex=!name.empty() && name.front()=='x';
+        if(hex)name.remove_prefix(1);
+        if(name.empty())return false;
+        const auto* last=name.data()+name.size();
+        const auto result=std::from_chars(name.data(),last,cp,hex?16:10);
+        if(result.ec!=std::errc{} || result.ptr!=last)return false;
+    }
+    return xml_character(cp);
+}
+
+Status read_string_token(DataSyntax syntax,std::string_view input,Kind kind,
+                         NativeData& sample,OperationBudget& budget) noexcept {
+    const bool json=syntax==DataSyntax::Json;
+    if(json){
+        if(input.size()<2 || input.front()!='"' || input.back()!='"')return Status::Malformed;
+        input.remove_prefix(1);
+        input.remove_suffix(1);
+    }else if(input.find("]]>")!=std::string_view::npos)return Status::Malformed;
+    const bool wide=kind==Kind::String16;
+    const auto width=wide?sizeof(char16_t):sizeof(char);
+    if(input.size()>(std::numeric_limits<std::size_t>::max)()/width)return Status::LimitExceeded;
+    const auto st=budget.charge(input.size(),1,input.size()*width);if(st!=Status::Ok)return st;
+    try{
+        std::string narrow;
+        std::u16string units;
+        if(wide)units.reserve(input.size());else narrow.reserve(input.size());
+        for(std::size_t i=0;i<input.size();){
+            std::uint32_t cp=0;
+            if(!next_utf8_no_nul(input,i,cp))return Status::Malformed;
+            if(json){
+                if(cp=='"' || cp<32)return Status::Malformed;
+                if(cp=='\\' && !json_escape(input,i,cp))return Status::Malformed;
+            }else{
+                if(cp=='<' || !xml_character(cp))return Status::Malformed;
+                if(cp=='\r'){
+                    if(i<input.size() && input[i]=='\n')++i;
+                    cp='\n';
+                }else if(cp=='&' && !xml_reference(input,i,cp))return Status::Malformed;
+            }
+            if(!wide)append_utf8_scalar(narrow,cp);
+            else if(cp<=0xffff)units.push_back(static_cast<char16_t>(cp));
+            else{
+                cp-=0x10000;
+                units.push_back(static_cast<char16_t>(0xd800+(cp>>10)));
+                units.push_back(static_cast<char16_t>(0xdc00+(cp&1023)));
+            }
+        }
+        if(wide)return sample.write({},{kind,std::move(units)},budget);
+        return sample.write({},{kind,std::move(narrow)},budget);
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(...){return Status::Error;}
+}
+
+Status write_string_token(DataSyntax syntax,const ValueInput& value,OperationBudget& budget,std::string& out) {
+    const auto* narrow=std::get_if<std::string>(&value.scalar);
+    const auto* wide=std::get_if<std::u16string>(&value.scalar);
+    if((value.kind==Kind::String8 && !narrow) || (value.kind==Kind::String16 && !wide))return Status::Error;
+    const bool json=syntax==DataSyntax::Json;
+    const auto size=narrow?narrow->size():wide->size();
+    auto st=budget.charge(size,1,0);if(st!=Status::Ok)return st;
+    if(wide && !valid_utf16_no_nul(*wide))return Status::Malformed;
+    std::string next;
+    if(json){
+        st=budget.charge(1,0,2);if(st!=Status::Ok)return st;
+        next.push_back('"');
+    }
+    for(std::size_t i=0;i<size;){
+        std::uint32_t cp=0;
+        if(narrow){
+            if(!next_utf8_no_nul(*narrow,i,cp))return Status::Malformed;
+        }else{
+            cp=(*wide)[i++];
+            if(cp>=0xd800 && cp<=0xdbff)cp=0x10000+((cp-0xd800)<<10)+((*wide)[i++]-0xdc00);
+        }
+        std::string_view escaped;
+        char control[]="\\u0000";
+        if(json){
+            if(cp=='"')escaped="\\\"";
+            else if(cp=='\\')escaped="\\\\";
+            else if(cp<32){
+                constexpr char hex[]="0123456789abcdef";
+                control[4]=hex[cp>>4];control[5]=hex[cp&15];escaped={control,6};
+            }
+        }else{
+            if(!xml_character(cp))return Status::Unsupported;
+            if(cp=='&')escaped="&amp;";
+            else if(cp=='<')escaped="&lt;";
+            else if(cp=='>')escaped="&gt;";
+            else if(cp=='\r')escaped="&#13;";
+        }
+        const auto bytes=escaped.empty()?(cp<128?1u:cp<2048?2u:cp<65536?3u:4u):escaped.size();
+        st=budget.charge(1,0,bytes);if(st!=Status::Ok)return st;
+        if(escaped.empty())append_utf8_scalar(next,cp);else next.append(escaped);
+    }
+    if(json)next.push_back('"');
+    out.swap(next);
+    return Status::Ok;
+}
+
 bool json_number(std::string_view input) noexcept {
     std::size_t pos=0;
     const auto take=[&](char ch){
@@ -2169,11 +2319,15 @@ bool json_number(std::string_view input) noexcept {
 Status read_text(DataSyntax syntax,std::string_view input,NativeData& sample,OperationBudget& budget) noexcept {
     if(syntax!=DataSyntax::Json && syntax!=DataSyntax::Xml)return Status::Unsupported;
     auto st=budget.charge(input.size(),1,input.size());if(st!=Status::Ok)return st;
+    ValueInput value{};
+    st=scalar_text_kind(sample,budget,value.kind);if(st!=Status::Ok)return st;
+    if(syntax==DataSyntax::Xml && (value.kind==Kind::String8 || value.kind==Kind::String16))
+        return read_string_token(syntax,input,value.kind,sample,budget);
     const auto first=input.find_first_not_of(" \t\r\n");
     if(first==std::string_view::npos)return Status::Malformed;
     input=input.substr(first,input.find_last_not_of(" \t\r\n")-first+1);
-    ValueInput value{};
-    st=scalar_text_kind(sample,budget,value.kind);if(st!=Status::Ok)return st;
+    if(value.kind==Kind::String8 || value.kind==Kind::String16)
+        return read_string_token(syntax,input,value.kind,sample,budget);
     if(value.kind==Kind::Boolean){
         if(input=="true" || (syntax==DataSyntax::Xml && input=="1"))value.scalar=true;
         else if(input=="false" || (syntax==DataSyntax::Xml && input=="0"))value.scalar=false;
@@ -2213,6 +2367,7 @@ Status write_text(DataSyntax syntax,const NativeData& sample,OperationBudget& bu
     st=sample.read({},value,budget);if(st!=Status::Ok)return st;
     if(value.kind!=kind)return Status::Precondition;
     try{
+        if(kind==Kind::String8 || kind==Kind::String16)return write_string_token(syntax,value,budget,out);
         char buffer[64];
         std::string_view token;
         std::visit([&](const auto& number){
@@ -2230,6 +2385,7 @@ Status write_text(DataSyntax syntax,const NativeData& sample,OperationBudget& bu
         out.swap(next);
         return Status::Ok;
     }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
      catch(...){return Status::Error;}
 }
 } // namespace dds::xtypes::detail
