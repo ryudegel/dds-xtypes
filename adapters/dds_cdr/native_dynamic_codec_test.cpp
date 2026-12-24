@@ -70,6 +70,13 @@ int main(){
                   bound_profile.body().max_bytes==profile.max_bytes && !bound_profile.framing());
             std::uint16_t header_id=77;
             check(resolve_header_id(bound_profile,header_id)==Status::Unsupported && header_id==77);
+            const std::uint8_t zero_body[5]{};
+            std::int32_t decoded=42,scratch=3;
+            std::size_t used=77;
+            check(support->deserialize_bare_prefix({zero_body,5},4,decoded,budget,used)==Status::Ok &&
+                  decoded==0 && used==4);
+            check(support->decode_with_staging({zero_body,3},decoded,scratch,budget)!=Status::Ok && decoded==0);
+            check(support->decode_with_staging({zero_body,4},decoded,decoded,budget)==Status::InvalidArgument);
         }
         OwnedSample sample;
         check(support->create_data(budget,sample)==Status::Ok && other->delete_data(sample)==Status::Precondition);
@@ -298,6 +305,22 @@ int main(){
                   SampleFraming::CoreTable60,budget,policy)==Status::InvalidArgument);
             check(policy.decode_framed_exact(packet,received,budget)==Status::Ok);
             check(policy.validate_decode_policy(framed->profile())==Status::Ok);
+            CdrSampleAttachment attachment;
+            CdrBufferLease held;
+            check(CdrSampleAttachment::create({16,2},budget,attachment)==Status::Ok);
+            check(attachment.set_cdr_buffer(packet,framed->profile(),budget)==Status::Ok);
+            check(attachment.get_cdr_buffer(held)==Status::Ok && held.view().data!=packet.data);
+            check(attachment.set_cdr_buffer(packet,framed->profile(),budget)==Status::Ok);
+            check(attachment.set_cdr_buffer(packet,framed->profile(),budget)==Status::LimitExceeded);
+            attachment.clear();
+            check(attachment.get_cdr_buffer(held)==Status::NotFound && held.view().size==packet.size);
+            ValidatedProfile captured;
+            check(held.get_profile(captured)==Status::Ok && captured.framing()==SampleFraming::CoreTable60);
+            check(attachment.set_cdr_buffer(held.view(),captured,budget)==Status::Ok);
+            check(attachment.set_cdr_buffer(packet,captured,budget)==Status::LimitExceeded);
+            held={};
+            check(attachment.set_cdr_buffer({packet.data,3},captured,budget)==Status::Malformed);
+            check(attachment.set_cdr_buffer(packet,captured,budget)==Status::Ok);
             std::uint16_t header_id=0;
             check(resolve_header_id(framed->profile(),header_id)==Status::Ok &&
                   header_id==static_cast<std::uint16_t>((unsigned(frame[0])<<8)|frame[1]));

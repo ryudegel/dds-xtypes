@@ -399,6 +399,11 @@ public:
         const auto pin=lock_sample(sample);
         auto* value=static_cast<T*>(pin.get());
         if(!value)return Status::Precondition;
+        return deserialize_bare(bytes,*value,budget);
+    }
+
+    Status deserialize_bare(ByteView bytes,T& target,OperationBudget& budget) const noexcept {
+        auto* value=&target;
         // 기존 문자열 codec이 strict UTF 및 exact frame을 검증한 뒤에만 대상에 발행한다.
         if constexpr(text)return StaticTextCodec<typename T::value_type>::decode_bare_exact(bytes,
             state_->profile.max_units,state_->profile.wire,*value,budget);
@@ -410,6 +415,46 @@ public:
         }
         else if constexpr(final_struct)return FinalCodec::decode_exact(bytes,state_->profile,*value,budget,state_->framing);
         else return StaticScalarCodec<T>::decode_bare_exact(bytes,state_->profile,*value,budget);
+    }
+
+    // A transport extent delimits variable-size bodies without trial decoding.
+    Status deserialize_bare_prefix(ByteView bytes,std::size_t extent,T& target,OperationBudget& budget,
+                                   std::size_t& consumed) const noexcept {
+        if(extent>bytes.size || (extent && !bytes.data))return Status::Malformed;
+        const auto st=deserialize_bare({bytes.data,extent},target,budget);
+        if(st==Status::Ok)consumed=extent;
+        return st;
+    }
+
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && ReviewedStaticScalar<U>::supported,int> =0>
+    Status deserialize_bare_prefix(ByteView bytes,T& target,OperationBudget& budget,
+                                   std::size_t& consumed) const noexcept {
+        return StaticScalarCodec<T>::decode_bare_prefix(bytes,state_->profile,target,budget,consumed);
+    }
+
+    Status deserialize_framed_prefix(ByteView bytes,std::size_t extent,SampleFraming framing,T& target,
+                                     OperationBudget& budget,std::size_t& consumed) const noexcept {
+        const auto context=sample_frame_context(framing);
+        if(!context)return Status::Unsupported;
+        if(extent>bytes.size)return Status::Malformed;
+        ValidatedProfile bound;
+        auto st=get_profile(bound);if(st!=Status::Ok)return st;
+        ByteView body{};
+        st=inspect_sample_frame({bytes.data,extent},*context,bound.body(),bound.encoding(),budget,body);
+        if(st!=Status::Ok)return st;
+        st=deserialize_bare(body,target,budget);
+        if(st==Status::Ok)consumed=extent;
+        return st;
+    }
+
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && std::is_nothrow_swappable_v<U>,int> =0>
+    Status decode_with_staging(ByteView bytes,T& target,T& staging,OperationBudget& budget) const noexcept {
+        if(std::addressof(target)==std::addressof(staging))return Status::InvalidArgument;
+        const auto st=deserialize_bare(bytes,staging,budget);
+        if(st!=Status::Ok)return st;
+        using std::swap;
+        swap(target,staging);
+        return Status::Ok;
     }
 private:
     friend class CollectionTypeSupportConversion;

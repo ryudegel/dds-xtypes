@@ -4,29 +4,6 @@
 
 namespace dds::xtypes::detail {
 
-namespace {
-Status check_sample_frame(ByteView frame,cdr::WireContext context,const BarePrimitiveProfile& rx,
-                          cdr::Encoding expected,const cdr::Encapsulation& header,ByteView& body) noexcept {
-    if(frame.size>rx.max_bytes)return Status::LimitExceeded;
-    if(header.version!=rx.version || header.endian!=rx.endian || header.encoding!=expected)
-        return Status::Unsupported;
-    if(context==cdr::WireContext::RTPS && frame.size%4)return Status::Malformed;
-    if(header.padding>3 || header.padding>frame.size-4)return Status::Malformed;
-    const auto end=frame.size-header.padding;
-    for(std::size_t i=end;i<frame.size;++i)if(frame.data[i]!=0)return Status::Malformed;
-    body={frame.data+4,end-4};
-    return Status::Ok;
-}
-Status inspect_sample_frame(ByteView frame,cdr::WireContext context,const BarePrimitiveProfile& rx,
-                            cdr::Encoding expected,OperationBudget& budget,ByteView& body) noexcept {
-    if(!frame.data || frame.size<4)return Status::Malformed;
-    if(frame.size>rx.max_bytes)return Status::LimitExceeded;
-    const auto debit=budget.charge(1,0,4);if(debit!=Status::Ok)return debit;
-    cdr::Encapsulation header;
-    if(!cdr::inspect_encapsulation(frame.data,frame.size,context,header))return Status::Malformed;
-    return check_sample_frame(frame,context,rx,expected,header,body);
-}
-} // namespace
 
 // 동일 타입과 진화 수신 모두 writer의 실제 표현으로 decoder를 확정한다.
 // prepared_tx는 같은 layout의 불변 IR만 제공하며 RX 권한을 부여하지 않는다.
