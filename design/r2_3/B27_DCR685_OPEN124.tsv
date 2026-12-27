@@ -62,12 +62,12 @@ FRONT_SPI	5	resolve_source	DECL	688	ALT	include/dds/xtypes/detail/TypeParser.hpp
 FRONT_SPI	7	ExternalTypeSource	DECL	688	SOURCE	include/dds/xtypes/detail/ExternalTypeSource.hpp:26	protected 기본 생성	PENDING	NOT RUN
 FRONT_SPI	8	ExternalTypeSource	DELETE	688	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:28	외부 공급자 복사 금지	PENDING	NOT RUN
 FRONT_SPI	9	operator=	DELETE	688	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:29	외부 공급자 대입 금지	PENDING	NOT RUN
-GEN	1	GenerationPlan	DECL	699	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:139	제품 외부 host GenerationPlan 별칭과 빈 상태	PENDING	NOT RUN
-GEN	2	operator bool	DECL	699	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:158	동결한 호스트 계획 확인	PENDING	NOT RUN
-GEN	3	compile	DECL	718	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:169	FINAL 부모 우선 필드 펼침·중첩 구조체·배열·스칼라 union. 상속 ABI·복합 union 미지원	PENDING	NOT RUN
-GEN	4	emit	DECL	718	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:501	선택형 manifest.tsv와 Support 또는 Codec 발행. 등록 메타데이터 미지원	PENDING	NOT RUN
-GEN	5	generate_type	DECL	717	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:213	루트별 명시적 namespace 및 선언 scope 선택. 익명 루트 자동 매핑 제외	PENDING	NOT RUN
-GEN	6	generate	DECL	717	PARTIAL	tools/codegen/PrimitiveCodecGenerator.hpp:206	루트별 namespace 및 출력 보존. 두 PSM 전 기능 미충족	PENDING	NOT RUN
+GEN	1	GenerationPlan	DECL	699	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:146	호스트 계획 기본 생성. 제품 링크 대상에서 제외	PENDING	NOT RUN
+GEN	2	operator bool	DECL	699	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:232	동결한 호스트 계획 상태 조회	PENDING	NOT RUN
+GEN	3	compile	DECL	728	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:173	ParsedTypeDocument와 명시적 요청·binding 대조, FINAL 상속과 복합 union 분기	PENDING	NOT RUN
+GEN	4	emit	DECL	728	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:652	동결 파일과 manifest, 동일 snapshot의 Complete·Minimal 등록 ID	PENDING	NOT RUN
+GEN	5	generate_type	DECL	728	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:673	단일 루트 요청 및 scope·등록 정책	PENDING	NOT RUN
+GEN	6	generate	DECL	728	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:677	문서 순서별 생성, 실패 시 이전 결과 유지	PENDING	NOT RUN
 IR	4	projection	DECL	688	ALT	include/dds/xtypes/detail/SerializationIR.hpp:62	현재 IR은 FullSample. 키 투영은 별도 계획	PENDING	NOT RUN
 IR	8	nodes	DELETE	688	DELETE	include/dds/xtypes/detail/SerializationIR.hpp:64	임시 IR에서 entry 참조 금지	PENDING	NOT RUN
 IR	12	ir	DECL	688	SOURCE	adapters/dds_cdr/CanonicalKeyProjection.hpp:23	투영 당시 공유한 원본 IR	PENDING	NOT RUN
@@ -112,8 +112,8 @@ TW	7	decode_object_prefix	DECL	689	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:53
 TW	8	decode_object_seq_exact	DECL	689	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:73	각 domain의 후보 DTO만 반환. 뒤 바이트 거부	PENDING	NOT RUN
 TW	9	decode_object_seq_prefix	DECL	689	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:86	명시 extent 내부 exact 성공 시에만 소비량 발행	PENDING	NOT RUN
 TW	12	decode_information_prefix	DECL	689	ALT	adapters/dds_cdr/OrdinaryTypeInformation.hpp:278	기존 정보 decoder와 transport extent 공유	PENDING	NOT RUN
-TXT	1	read_text	DECL	716	PARTIAL	src/NativeDataText.cpp:1002	JSON Map·Union, 비한정 XML 구조체 및 스칼라 컬렉션 단일 stage. XML 한정 이름 미지원	PENDING	NOT RUN
-TXT	2	write_text	DECL	716	PARTIAL	src/NativeDataText.cpp:1016	JSON 복합 컬렉션·Map·Union 및 비한정 XML 구조체 출력. Float128 및 XML 복합 원소 미지원	PENDING	NOT RUN
+TXT	1	read_text	DECL	729	SOURCE	src/NativeDataText.cpp:1312	유한 Float128·한정 XML·컬렉션·Map·Union. 단일 후보에 기록	PENDING	NOT RUN
+TXT	2	write_text	DECL	729	SOURCE	src/NativeDataText.cpp:1327	공통 수치 변환, 모듈 URI·배열 차원·활성 분기별 출력	PENDING	NOT RUN
 TYPEID	11	finalize_identity	DECL	701	ALT	adapters/dds_cdr/TypeObjectWire.cpp:871	이미 계획된 ordinary Complete 또는 Minimal 단일 도메인. 실패 복구 및 기존 closure 재검증. SCC 별도	PENDING	NOT RUN
 TYPEID	12	VerifiedOrdinaryMapping	DECL	689	SOURCE	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:514	기본 빈 매핑	PENDING	NOT RUN
 TYPEID	13	operator bool	DECL	689	SOURCE	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:515	검증된 immutable state 확인	PENDING	NOT RUN

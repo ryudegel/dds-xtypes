@@ -30,7 +30,7 @@ U022	adapters/dds_cdr/PrimitiveSequenceXcdr2.hpp	adapters/dds_cdr/PrimitiveSeque
 U023	adapters/dds_cdr/PsmDynamicCodec.hpp	adapters/dds_cdr/PsmDynamicCodec.hpp	wire	1	0	-	0	ENTRY_REVIEW	4	-	ENTRY	두 PSM 동시 선택 전용	psm
 U024	adapters/dds_cdr/ScalarPrint.hpp	adapters/dds_cdr/ScalarPrint.hpp	wire	1	3	-	0	-	147	-	REFERENCED	-	value_codec
 U025	adapters/dds_cdr/ScalarTypeSupportConversion.hpp	adapters/dds_cdr/ScalarTypeSupportConversion.hpp	wire	1	2	SUP_CONVERT,DDS_COMPOSE	10	-	220	adapters/dds_cdr/native_dynamic_codec_test.cpp	REFERENCED	-	conversion
-U026	adapters/dds_cdr/StaticFinalStructCodec.hpp	adapters/dds_cdr/StaticFinalStructCodec.hpp	wire	1	2	SIZE,STAT,SUP_STATIC	7	-	916	adapters/dds_cdr/native_final_aggregate_codec_test.cpp	LARGE_REVIEW	-	static_codec
+U026	adapters/dds_cdr/StaticFinalStructCodec.hpp	adapters/dds_cdr/StaticFinalStructCodec.hpp	wire	1	2	SIZE,STAT,SUP_STATIC	7	-	931	adapters/dds_cdr/native_final_aggregate_codec_test.cpp	LARGE_REVIEW	-	static_codec
 U027	adapters/dds_cdr/StaticKeyProjection.hpp	adapters/dds_cdr/StaticKeyProjection.hpp	wire	1	1	-	0	-	139	adapters/dds_cdr/fixed_scalar_key_hash_test.cpp	REFERENCED	-	key_projection
 U028	adapters/dds_cdr/StaticScalarCodec.hpp	adapters/dds_cdr/StaticScalarCodec.hpp	wire	1	5	STAT	0	-	150	adapters/dds_cdr/native_final_aggregate_codec_test.cpp	REFERENCED	-	value_codec
 U029	adapters/dds_cdr/StaticTextCodec.hpp	adapters/dds_cdr/StaticTextCodec.hpp	wire	1	1	STAT	0	-	105	adapters/dds_cdr/native_final_aggregate_codec_test.cpp	REFERENCED	-	value_codec
@@ -119,7 +119,7 @@ U097	include/dds/xtypes/detail/NativeConversionPlan.hpp	src/NativeConversionPlan
 U098	include/dds/xtypes/detail/NativeData.hpp	include/dds/xtypes/detail/NativeData.hpp	dynamic_data	1	7	DAT,TXT	111	-	1535	-	LARGE_REVIEW	-	-
 U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeData.cpp	dynamic_data	0	0	DAT,TXT	0	-	3984	-	IMPLEMENTATION	-	-
 U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataAccess.cpp	dynamic_data	0	0	DAT	0	-	2141	-	IMPLEMENTATION	-	-
-U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataText.cpp	dynamic_data	0	0	TXT	2	-	1032	adapters/dds_cdr/native_dynamic_codec_test.cpp	IMPLEMENTATION	-	-
+U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataText.cpp	dynamic_data	0	0	TXT	2	-	1343	adapters/dds_cdr/native_dynamic_codec_test.cpp	IMPLEMENTATION	-	-
 U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataMutation.cpp	dynamic_data	0	0	DAT,TXT	0	-	396	-	IMPLEMENTATION	-	-
 U099	include/dds/xtypes/detail/NativeSchema.hpp	include/dds/xtypes/detail/NativeSchema.hpp	native_schema	1	4	COMP_NATIVE,SCHEMA_NATIVE	1	-	27	adapters/dds_cdr/native_dynamic_codec_extended_test.cpp	REFERENCED	-	-
 U099	include/dds/xtypes/detail/NativeSchema.hpp	src/NativeSchema.cpp	native_schema	0	0	COMP_NATIVE,SCHEMA_NATIVE	0	-	168	-	IMPLEMENTATION	-	-
@@ -173,14 +173,14 @@ U142	include/dds/xtypes/detail/TypedBlock.hpp	include/dds/xtypes/detail/TypedBlo
 U142	include/dds/xtypes/detail/TypedBlock.hpp	src/TypedBlock.cpp	dynamic_data	0	0	-	0	-	350	-	IMPLEMENTATION	-	-
 U143	include/dds/xtypes/detail/UnionCases.hpp	include/dds/xtypes/detail/UnionCases.hpp	foundation	1	4	-	0	-	171	-	REFERENCED	-	-
 U144	include/dds/xtypes/detail/UnionMemberIds.hpp	include/dds/xtypes/detail/UnionMemberIds.hpp	foundation	1	3	-	0	-	32	-	REFERENCED	-	-
-U145	include/dds/xtypes/detail/ValueLayout.hpp	include/dds/xtypes/detail/ValueLayout.hpp	native_schema	1	4	DAT	8	-	251	-	REFERENCED	-	-
+U145	include/dds/xtypes/detail/ValueLayout.hpp	include/dds/xtypes/detail/ValueLayout.hpp	native_schema	1	4	DAT	8	-	257	-	REFERENCED	-	-
 U145	include/dds/xtypes/detail/ValueLayout.hpp	src/ValueLayout.cpp	native_schema	0	0	DAT	0	-	341	-	IMPLEMENTATION	-	-
 U146	include/dds/xtypes/detail/WireAssignability.hpp	include/dds/xtypes/detail/WireAssignability.hpp	wire_schema	1	4	COMP_NATIVE	6	-	860	-	LARGE_REVIEW	-	-
 U147	include/dds/xtypes/detail/WireLeafAssignment.hpp	include/dds/xtypes/detail/WireLeafAssignment.hpp	wire_schema	1	1	-	0	-	19	-	REFERENCED	-	-
 U148	include/dds/xtypes/detail/WireSchema.hpp	include/dds/xtypes/detail/WireSchema.hpp	wire_schema	1	4	WIRE_SCHEMA	6	-	251	-	REFERENCED	-	-
 U149	include/dds/xtypes/extensions/BindingInterop.hpp	include/dds/xtypes/extensions/BindingInterop.hpp	interop	1	1	API_INTEROP,API_MODERN,API_TRAD	4	-	88	-	REFERENCED	-	-
 U150	include/dds/xtypes/frontend/XmlTypeSource.hpp	include/dds/xtypes/frontend/XmlTypeSource.hpp	xml	1	1	FRONT_XML	1	-	32	-	REFERENCED	-	-
-U150	include/dds/xtypes/frontend/XmlTypeSource.hpp	frontend/xml/XmlTypeSource.cpp	xml	0	0	FRONT_XML	0	-	751	-	IMPLEMENTATION	-	-
+U150	include/dds/xtypes/frontend/XmlTypeSource.hpp	frontend/xml/XmlTypeSource.cpp	xml	0	0	FRONT_XML	0	-	757	-	IMPLEMENTATION	-	-
 U151	include/dds/xtypes/traditional/DynamicData.hpp	include/dds/xtypes/traditional/DynamicData.hpp	traditional	1	1	API_TRAD	0	-	283	-	REFERENCED	-	-
 U152	include/dds/xtypes/traditional/DynamicType.hpp	include/dds/xtypes/traditional/DynamicType.hpp	traditional	1	2	API_TRAD	0	-	497	-	REFERENCED	-	-
 U154	adapters/dds_cdr/SampleProfile.hpp	adapters/dds_cdr/SampleProfile.hpp	wire	1	2	COMMON,DDS_COMPOSE	20	-	229	adapters/dds_cdr/native_dynamic_codec_test.cpp	REFERENCED	-	value_codec
