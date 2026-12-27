@@ -2125,4 +2125,17 @@ Status NativeData::equal_payload(const StorageState& left,const StorageState& ri
           catch(...) {return Status::Error;}
     }
 
+Status StagedWrite::insert_unique_map_entry(std::uint64_t instance,const MapKey& key,
+        const ValueInput* scalar,std::uint64_t* child,OperationBudget& budget) noexcept {
+    if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+    if(bool(scalar)==bool(child))return Status::InvalidArgument;
+    if(const auto ready=materialize(budget,instance);ready!=Status::Ok)return ready;
+    auto& candidate=*control_->staged_payload;
+    const auto st=scalar?NativeData::write_map_value(candidate,instance,key,*scalar,budget,true,true):
+        NativeData::prepare_map_child(candidate,instance,key,control_->limits.max_live_instances,
+                                      control_->account,budget,*child,false,true);
+    if(st!=Status::Ok)control_->stage_poisoned=true;
+    return st;
+}
+
 } // namespace dds::xtypes::detail

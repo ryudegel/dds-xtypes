@@ -1449,6 +1449,9 @@ public:
     Status reset_collection_element_for_conversion(std::uint64_t instance,std::size_t index,OperationBudget& budget) noexcept;
     Status insert_default_map_value_for_conversion(std::uint64_t instance,const MapKey& key,OperationBudget& budget) noexcept;
     Status prepare_collection(std::uint64_t instance,std::size_t count,OperationBudget& budget) noexcept;
+    // Insert once into an edit candidate. Supply either a scalar or a child destination.
+    Status insert_unique_map_entry(std::uint64_t instance,const MapKey& key,const ValueInput* scalar,
+                                   std::uint64_t* child,OperationBudget& budget) noexcept;
     // 미발행 compound map entry를 준비한다. 실패한 stage는 발행 금지.
     Status prepare_map_entry(std::uint64_t instance,const MapKey& key,std::uint64_t& out,
                              OperationBudget& budget) noexcept;
@@ -1524,8 +1527,8 @@ private:
 Status validate_map_key(const TypeRef& type,const MapKey& key,OperationBudget& budget) noexcept;
 Status parse_map_key(const TypeRef& type,std::string_view text,OperationBudget& budget,MapKey& out) noexcept;
 Status format_map_key(const TypeRef& type,const MapKey& key,OperationBudget& budget,std::string& out) noexcept;
-// JSON scalars and flat structures, or XML simple content. XML accepts
-// predefined and numeric references only. Structural writes use a DAT stage.
+// Typed JSON, XML simple content and unqualified structure documents.
+// JSON maps are arrays of [key,value] pairs. Structural writes use a DAT stage.
 enum class DataSyntax {Json,Xml};
 Status read_text(DataSyntax,std::string_view,NativeData&,OperationBudget&) noexcept;
 Status write_text(DataSyntax,const NativeData&,OperationBudget&,std::string&) noexcept;

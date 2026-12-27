@@ -1974,6 +1974,29 @@ int main(){
         check(target->convert_from(*support,readable,target_write,budget)==Status::Ok);
         check(target->serialize(target_read,budget,actual)==Status::Ok && actual==bytes);
     }
+    {
+        TypeArenaBuilder maps({{4,8},1000});
+        for(NodeId i=0;i<4;++i)maps.reserve_node();
+        maps.define_node(0,PrimitiveSpec{Kind::Int32});
+        maps.define_node(1,StructSpec{"Entry",AggregateExt::Final,{},{{1,"value",0}}});
+        maps.define_node(2,MapSpec{0,0,2});
+        maps.define_node(3,MapSpec{0,1,2});
+        const auto graph=maps.freeze();
+        for(NodeId id:{2u,3u}){
+            ValueLayout layout;
+            check(ValueLayout::compile(TypeRef(graph,id),budget,layout)==Status::Ok);
+            NativeData sample;
+            check(NativeData::create(layout,{},{16,8,0,65536},budget,sample)==Status::Ok);
+            const std::string json=id==2?"[[1,9]]":R"([[1,{"value":9}]])";
+            const auto duplicate=id==2?"[[0,1],[-0,2]]":R"([[1,{"value":2}],[1,{"value":3}]])";
+            check(read_text(DataSyntax::Json,json,sample,budget)==Status::Ok);
+            check(read_text(DataSyntax::Json,duplicate,sample,budget)==Status::Malformed);
+            std::string encoded;
+            check(write_text(DataSyntax::Json,sample,budget,encoded)==Status::Ok && encoded==json);
+            check(read_text(DataSyntax::Json,"[]",sample,budget)==Status::Ok);
+            check(write_text(DataSyntax::Json,sample,budget,encoded)==Status::Ok && encoded=="[]");
+        }
+    }
     ValueLayout layouts[7];
     for(NodeId i=0;i<7;++i)
         check(ValueLayout::compile(TypeRef(arena,i),budget,layouts[i])==Status::Ok);
