@@ -99,8 +99,14 @@ Status DynamicTypeSupport::DecodePolicy::bind(const ValueLayout& writer,const Va
         DecodePolicy next;
         const auto prepare=[&](const auto& profiles,bool encapsulated,std::vector<Entry>& entries)->Status{
             entries.reserve(profiles.size());
+            // Only XCDR2 has a map edition. The frame carries no edition bit,
+            // so all framed XCDR2 entries for this writer must agree.
+            std::optional<cdr::Xcdr2MapProfile> framed_map;
             for(const auto& profile:profiles){
-                if(encapsulated && profile.map!=profiles.front().map)return Status::InvalidArgument;
+                if(encapsulated && profile.body.version==cdr::CdrVersion::XCDR2){
+                    if(framed_map && *framed_map!=profile.map)return Status::InvalidArgument;
+                    framed_map=profile.map;
+                }
                 for(const auto& entry:entries)
                     if(entry.plan.rx_.version==profile.body.version && entry.plan.rx_.endian==profile.body.endian)
                         return Status::InvalidArgument;
@@ -143,8 +149,11 @@ Status DynamicTypeSupport::DecodePolicy::decode_bare_exact(ByteView input,const 
         NativeData& target,OperationBudget& budget) const noexcept {
     if(bare_.empty())return Status::Unsupported;
     const auto st=budget.charge(bare_.size(),0,0);if(st!=Status::Ok)return st;
+    if(hint.map!=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED && hint.map!=cdr::Xcdr2MapProfile::COUNTED)
+        return Status::Unsupported;
     for(const auto& entry:bare_)
-        if(entry.map==hint.map && entry.plan.rx_.matches(hint.body))
+        if(entry.plan.rx_.matches(hint.body) &&
+           (hint.body.version==cdr::CdrVersion::XCDR1 || entry.map==hint.map))
             return entry.plan.decode_exact(input,target,budget);
     return Status::Unsupported;
 }

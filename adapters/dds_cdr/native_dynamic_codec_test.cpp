@@ -373,6 +373,28 @@ int main(){
                   SampleFraming::CoreTable60,budget,policy)==Status::InvalidArgument);
             check(policy.decode_framed_exact(packet,received,budget)==Status::Ok);
             check(policy.validate_decode_policy(framed->profile())==Status::Ok);
+            {
+                auto v1=little;
+                v1.body.version=dds::cdr::CdrVersion::XCDR1;
+                v1.map=dds::cdr::Xcdr2MapProfile::COUNTED;
+                auto counted=big;
+                counted.map=dds::cdr::Xcdr2MapProfile::COUNTED;
+                Policy mixed;
+                check(Policy::bind(rx_layout,rx_layout,options.limits,{v1,little},{v1,little},
+                      SampleFraming::CoreTable60,budget,mixed)==Status::Ok);
+                check(Policy::bind(rx_layout,rx_layout,options.limits,{},{v1,little,counted},
+                      SampleFraming::CoreTable60,budget,mixed)==Status::InvalidArgument);
+                check(mixed.validate_decode_policy(framed->profile())==Status::Ok);
+                check(mixed.decode_framed_exact(packet,received,budget)==Status::Ok);
+                const std::uint8_t one[]{1};
+                auto hint=v1;
+                hint.map=little.map;
+                check(mixed.decode_bare_exact({one,1},hint,received,budget)==Status::Ok);
+                hint=little;hint.map=counted.map;
+                check(mixed.decode_bare_exact({one,1},hint,received,budget)==Status::Unsupported);
+                check(Policy::bind(rx_layout,rx_layout,options.limits,{},{little,v1},
+                      SampleFraming::CoreTable60,budget,mixed)==Status::Ok);
+            }
             CdrSampleAttachment attachment;
             CdrBufferLease held;
             check(CdrSampleAttachment::create({16,2},budget,attachment)==Status::Ok);
