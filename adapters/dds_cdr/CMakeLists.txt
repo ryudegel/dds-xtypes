@@ -126,6 +126,26 @@ if(NOT XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
   target_link_libraries(xtypes_dynamic_primitive_xcdr2 INTERFACE xtypes_dynamic_type_runtime)
 endif()
 if(XTYPES_BUILD_TESTS AND "dynamic_data" IN_LIST selected_modules)
+  # Only native test builds can execute a target-built generator on the host.
+  if(NOT CMAKE_CROSSCOMPILING AND "type_support_contract" IN_LIST selected_modules)
+    add_executable(generate_static_fixture "${PROJECT_SOURCE_DIR}/tests/generate_static_fixture.cpp")
+    target_link_libraries(generate_static_fixture PRIVATE dds::xtypes_dynamic_primitive_xcdr2)
+    xtypes_strict(generate_static_fixture)
+    set(fixture_dir "${CMAKE_CURRENT_BINARY_DIR}/generated_static")
+    set(fixture_headers "${fixture_dir}/Type_Classic.hpp" "${fixture_dir}/Type_Modern.hpp"
+                        "${fixture_dir}/Type_Choice.hpp")
+    add_custom_command(OUTPUT ${fixture_headers}
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "${fixture_dir}"
+      COMMAND generate_static_fixture ${fixture_headers}
+      DEPENDS generate_static_fixture VERBATIM)
+    add_executable(generated_static_consumer "${PROJECT_SOURCE_DIR}/tests/generated_static_consumer.cpp"
+                   ${fixture_headers})
+    target_include_directories(generated_static_consumer PRIVATE "${fixture_dir}")
+    target_link_libraries(generated_static_consumer PRIVATE dds::xtypes_static_primitive_xcdr2)
+    xtypes_strict(generated_static_consumer)
+    add_test(NAME generated_static_consumer COMMAND generated_static_consumer)
+    set_tests_properties(generated_static_consumer PROPERTIES LABELS "type_support_contract;wire;integration")
+  endif()
   # Build-only DYN fixture. 기존 pinned wire_core를 그대로 링크한다.
   add_executable(native_final_aggregate_codec_test native_final_aggregate_codec_test.cpp)
   target_link_libraries(native_final_aggregate_codec_test PRIVATE dds::xtypes_dynamic_primitive_xcdr2 dds::xtypes_dynamic_type)
