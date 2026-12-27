@@ -614,6 +614,12 @@ class Session {
             else if(t=="annotation")annotation_type(child,owner);
             else if(t=="enum")enumeration(child,owner);
             else if(t=="bitmask")bitmask(child,owner);
+            else if(t=="bitset"){
+                // XTypes 1.3 Annex A moduleElements has no bitset declaration.
+                // Keep the exception API and report the exact source site to TypeParser.
+                if(options_)throw XmlParseFailure{Status::Unsupported};
+                invalid("bitset declaration unavailable in XTypes 1.3 XML");
+            }
             else invalid("unsupported XML declaration");});});
     }
     void include_source(std::string_view uri,std::string_view ref,std::size_t depth,ScopeSymbolId owner) {

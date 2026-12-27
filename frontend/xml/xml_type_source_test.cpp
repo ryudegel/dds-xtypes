@@ -74,6 +74,14 @@ int main(){
         const model::ParserSourceText input{"app:root",R"(<types><include file="model.xml"/></types>)"};
         check(parser.load_document(input,options,work,document)==model::Status::Ok && document.roots.size()==1);
         const auto saved=document.roots.front();
+        {
+            model::OperationBudget isolated({10000,10000,64,65536});
+            model::ParseFailure unsupported{};
+            check(parser.load_document({"app:root","<types><module name='M'>\n<bitset name='B'/></module></types>"},
+                options,isolated,document,&unsupported)==model::Status::Unsupported);
+            check(unsupported.status==model::Status::Unsupported && unsupported.line==2 &&
+                  document.roots.size()==1 && document.roots.front().same_snapshot(saved));
+        }
         model::ParseFailure failure{};
         model::OperationBudget diagnostics({10000,10000,64,65536});
         check(parser.load_document({"app:root",R"(<types><include file="bad.xml"/></types>)"},options,
@@ -289,6 +297,7 @@ int main(){
         "<types><forward_dcl name='X' kind='struct'/><union name='X'/></types>",
         "<types><union name='U'><discriminator type='uint8'/><case><caseDiscriminator value='256'/><member name='x' type='int32'/></case></union></types>",
         "<types><union name='U'><discriminator type='int32'/><case><caseDiscriminator value='1'/><member name='x' type='int32'/></case><case><caseDiscriminator value='1'/><member name='y' type='int32'/></case></union></types>","<types><struct name='Bad'><annotate name='X'/></struct></types>",
+        "<types><bitset name='B'/></types>",
         "<types xmlns='http://example.invalid'/>","<types><struct xmlns='http://example.invalid' name='A'/></types>",
         "<types><struct name='A'>text</struct></types>","<types><struct name='A'","<!DOCTYPE types SYSTEM 'file:///etc/passwd'><types/>"}) {
         bool failed=false;try{(void)source.load_document(bad,{},limits);}catch(const std::exception&){failed=true;}check(failed);
