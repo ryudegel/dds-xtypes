@@ -7,7 +7,7 @@ COMMON	16	validate	DECL	694	ALT	adapters/dds_cdr/SampleProfile.hpp:67	원시 필
 COMMON	18	value	DECL	694	SOURCE	adapters/dds_cdr/SampleProfile.hpp:64	프레임·map과 본문 상한 포함	PENDING	NOT RUN
 COMMON	19	resolve_header_id	DECL	686	SOURCE	adapters/dds_cdr/SampleProfile.hpp:92	Core writer가 생성한 4바이트 헤더에서 ID 확인. standalone 미지원	PENDING	NOT RUN
 COMMON	20	validate_core_profile_support	DECL	686	ALT	adapters/dds_cdr/SampleProfile.hpp:84	결속된 프로필과 Core context만 허용	PENDING	NOT RUN
-COMMON	22	validate_decode_policy	DECL	686	ALT	adapters/dds_cdr/DynamicTypeSupport.cpp:125	동적 writer identity 및 표현 비교. 정적은 DCR-694 owner 비교	PENDING	NOT RUN
+COMMON	22	validate_decode_policy	DECL	686	ALT	adapters/dds_cdr/DynamicTypeSupport.cpp:131	동적 writer identity 및 표현 비교. 정적은 DCR-694 owner 비교	PENDING	NOT RUN
 COMMON	23	digest_md5	DECL	688	SOURCE	include/dds/xtypes/detail/KeyHash.hpp:15	기존 MemberId digest 재사용. 입력 범위와 예산 검사	PENDING	NOT RUN
 COMP_EVIDENCE	1	TargetEvidence	DELETE	691	ALT	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:94	TargetEvidence lvalue 전용. 원장 한 줄 내 정상 생성자와 삭제 선언 분리	PENDING	NOT RUN
 COMP_EVIDENCE	2	TargetEvidence	DELETE	691	DELETE	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:96	target 임시 증거 금지	PENDING	NOT RUN
@@ -51,7 +51,7 @@ DDS_COMPOSE	32	create	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:179	양
 DDS_COMPOSE	33	set_cdr_buffer	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:190	복사 전 peak 예약. payload 의미는 미검증	PENDING	NOT RUN
 DDS_COMPOSE	34	get_cdr_buffer	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:221	공유 불변 스냅숏. 비어 있으면 출력 보존	PENDING	NOT RUN
 DDS_COMPOSE	35	clear	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:226	최종 참조까지 계정 유지	PENDING	NOT RUN
-DDS_COMPOSE	38	register_builtin_types	DECL	692	ALT	adapters/dds_cdr/DynamicTypeSupport.cpp:929	검토한 4개 형태의 메타데이터 일괄 등록. 실행 enable 별도	PENDING	NOT RUN
+DDS_COMPOSE	38	register_builtin_types	DECL	692	ALT	adapters/dds_cdr/DynamicTypeSupport.cpp:938	검토한 4개 형태의 메타데이터 일괄 등록. 실행 enable 별도	PENDING	NOT RUN
 DYN	10	encode_direct	DECL	692	ALT	adapters/dds_cdr/DynamicCodec.hpp:729	span에 원자적 복사. 임시 저장 없는 직접 쓰기 아님	PENDING	NOT RUN
 DYN	15	BoundKeyHash	DECL	688	SOURCE	adapters/dds_cdr/CanonicalKeyProjection.hpp:46	빈 binding	PENDING	NOT RUN
 FRONT_SPI	1	~SourceResolver	DECL	688	SOURCE	include/dds/xtypes/detail/TypeParser.hpp:106	기존 가상 소멸	PENDING	NOT RUN
@@ -62,12 +62,12 @@ FRONT_SPI	5	resolve_source	DECL	688	ALT	include/dds/xtypes/detail/TypeParser.hpp
 FRONT_SPI	7	ExternalTypeSource	DECL	688	SOURCE	include/dds/xtypes/detail/ExternalTypeSource.hpp:26	protected 기본 생성	PENDING	NOT RUN
 FRONT_SPI	8	ExternalTypeSource	DELETE	688	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:28	외부 공급자 복사 금지	PENDING	NOT RUN
 FRONT_SPI	9	operator=	DELETE	688	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:29	외부 공급자 대입 금지	PENDING	NOT RUN
-GEN	1	GenerationPlan	DECL	699	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:146	호스트 계획 기본 생성. 제품 링크 대상에서 제외	PENDING	NOT RUN
-GEN	2	operator bool	DECL	699	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:232	동결한 호스트 계획 상태 조회	PENDING	NOT RUN
-GEN	3	compile	DECL	728	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:173	ParsedTypeDocument와 명시적 요청·binding 대조, FINAL 상속과 복합 union 분기	PENDING	NOT RUN
-GEN	4	emit	DECL	728	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:652	동결 파일과 manifest, 동일 snapshot의 Complete·Minimal 등록 ID	PENDING	NOT RUN
-GEN	5	generate_type	DECL	728	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:673	단일 루트 요청 및 scope·등록 정책	PENDING	NOT RUN
-GEN	6	generate	DECL	728	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:677	문서 순서별 생성, 실패 시 이전 결과 유지	PENDING	NOT RUN
+GEN	1	GenerationPlan	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:152	빈 계획 기본 생성	PENDING	NOT RUN
+GEN	2	operator bool	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:234	계획 동결 상태 조회	PENDING	NOT RUN
+GEN	3	compile	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:207	문서와 루트별 프로파일 및 바인딩 대조	PENDING	NOT RUN
+GEN	4	emit	DECL	731	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:673	등록 헤더 분리 선택과 공통 파일·바이트 한도	PENDING	NOT RUN
+GEN	5	generate_type	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:714	단일 루트와 프로파일 및 바인딩 각 1건	PENDING	NOT RUN
+GEN	6	generate	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:706	문서 순서별 프로파일 검사 후 성공 시에만 출력 교체	PENDING	NOT RUN
 IR	4	projection	DECL	688	ALT	include/dds/xtypes/detail/SerializationIR.hpp:62	현재 IR은 FullSample. 키 투영은 별도 계획	PENDING	NOT RUN
 IR	8	nodes	DELETE	688	DELETE	include/dds/xtypes/detail/SerializationIR.hpp:64	임시 IR에서 entry 참조 금지	PENDING	NOT RUN
 IR	12	ir	DECL	688	SOURCE	adapters/dds_cdr/CanonicalKeyProjection.hpp:23	투영 당시 공유한 원본 IR	PENDING	NOT RUN

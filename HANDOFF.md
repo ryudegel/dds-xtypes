@@ -1,3 +1,7 @@
+## 2026-12-27 · B27 DCR-731~734
+
+소스 63e3fa47f539b3a049901e2280c953d4b8716440. [변경 근거](design/r2_3/B27_DCR734.ko.md) · [GEN 호스트 6건](design/r2_3/B27_GEN_HOST.tsv). 별도 등록 헤더 선택, 혼합 XCDR 수신 정책과 프로파일 지정 생성 진입점을 반영했다. B18은 사용자 지시로 현 상태 유지. 다음은 독립 검토에서 GEN 범위와 AR-008의 잔여 조건 대조. B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 독립 판정 0/32 · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용, 공개 전환은 사용자 결정. NOT RUN.
+
 ## 2026-12-27 · B18 및 B27 DCR-720~730 · GEN·TXT 구현과 기준 대조
 
 소스 30aec213d76b464700b5de53ab9431bc51d472dd. [변경 근거 및 재개 조건](design/r2_3/B27_DCR730.ko.md) · [124건 추적](design/r2_3/B27_DCR685_OPEN124.tsv). GEN의 문서·프로파일·등록 증거·상속 경로와 TXT의 유한 Float128·XML 컬렉션·네임스페이스·Union을 추가했다. NAME 371 / RELATED 162 / 제품 OPEN 6 (호스트 GEN 6) / BOUNDARY 4. 제품 154단위·185파일. H18-1은 XTypes 1.3 Annex A에 bitset 선언이 없어 미지원 진단만 보강했다. B18·B27 PARTIAL, B28~33 HOLD. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions, 공개 전환은 사용자 결정. B06, H13-1~3, H15-1 유지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 독립 판정 0/32 / 제품 NO-GO.
