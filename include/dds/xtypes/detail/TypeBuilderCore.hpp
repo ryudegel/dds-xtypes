@@ -61,6 +61,13 @@ public:
             result.push_back(AnnotationDescriptorCore::from_attachment(std::move(item.application),std::move(item.schema)));
         return result;
     }
+    // Materialize only the declared field dependency. The effective index
+    // may differ from the declaring slot after base-first insertion.
+    TypeRef structure_field_type() const {
+        const auto graph=graph_.lock();
+        if (!graph || epoch_.expired()) throw std::logic_error("expired draft member");
+        return graph->annotation_constant_type(owner_,AnnotationSiteKind::StructMember,local_);
+    }
     std::shared_ptr<const AnnotationValue> explicit_default() const {
         auto graph=graph_.lock();
         if (!graph || epoch_.expired()) throw std::logic_error("expired draft member");

@@ -2,6 +2,8 @@
 #include <dds/xtypes/detail/BindingCalls.hpp>
 #include <dds/xtypes/detail/DescriptorComparison.hpp>
 #include <dds/xtypes/detail/BuiltinApplication.hpp>
+#include <dds/xtypes/detail/AnnotationLiteral.hpp>
+#include <limits>
 #include <new>
 
 namespace dds::xtypes::detail {
@@ -934,7 +936,35 @@ MemberView DynamicTypeMember::current() const {
 }
 
 Status DynamicTypeMember::get_descriptor(MemberDescriptorProperties& out,MemberConstructionOptions& flags) const noexcept {
-    return boundary([&]{const auto member=current();const auto d=member.get_descriptor();
+    return boundary([&]{
+        if (!frozen_) {
+            const auto owner=builder_.lock();
+            if (!owner) return Status::Precondition;
+            if (!owner->cached_view_ && owner->core_->get_kind()==Kind::Structure) {
+                const auto draft=owner->core_->effective_member_by_name(name_,owner->limits_.validation_steps);
+                if (!draft) return Status::Precondition;
+                const auto type=draft->structure_field_type();
+                // Alias defaults need the declaring metadata lookup in MemberView.
+                if (!std::holds_alternative<AliasSpec>(type.spec())) {
+                    if (draft->index()>(std::numeric_limits<std::uint32_t>::max)())
+                        throw std::overflow_error("member descriptor index");
+                    const auto field=std::get<StructMember>(draft->definition());
+                    MemberDescriptorProperties next;
+                    next.name=field.name;
+                    next.id=field.id;
+                    next.index=static_cast<std::uint32_t>(draft->index());
+                    next.type.type=type;
+                    if (const auto value=draft->explicit_default()) {
+                        std::size_t steps=3000000;
+                        next.default_value=AnnotationLiteral::format(*type.arena(),type.node(),*value,steps);
+                    }
+                    out=std::move(next);
+                    flags={field.key,field.optional,field.must_understand,field.external,field.try_construct};
+                    return Status::Ok;
+                }
+            }
+        }
+        const auto member=current();const auto d=member.get_descriptor();
         if (d.site.kind!=AnnotationSiteKind::StructMember && d.site.kind!=AnnotationSiteKind::UnionBranch &&
             d.site.kind!=AnnotationSiteKind::EnumLiteral && d.site.kind!=AnnotationSiteKind::BitFlag &&
             d.site.kind!=AnnotationSiteKind::AnnotationParameter) return Status::Unsupported;

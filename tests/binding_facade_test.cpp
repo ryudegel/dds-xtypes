@@ -22,6 +22,21 @@ int main() {
     m.name="first";m.index=0;m.default_value.reset();check(b->add_member(&m)==S::Ok && c->add_member(m)==S::Ok);
     MemberDescriptorProperties desc;MemberConstructionOptions flags;
     check(live->get_descriptor(&desc,&flags)==S::Ok && desc.index==1 && desc.name=="value");
+    check(desc.default_value=="10" && desc.type.type.arena()->size()==1);
+    const auto retained=desc.type.type;
+    bc::BuilderHandle edits;
+    check(bc::modern::DynamicTypeBuilderFactory::create_type(td,edits,limits)==S::Ok);
+    auto original=m;original.name="value";original.default_value="10";
+    check(edits->add_member(original)==S::Ok);
+    bc::MemberRef field;
+    check(edits->get_member_by_name(field,"value")==S::Ok);
+    for (std::uint32_t i=0;i<4;++i) {
+        auto inserted=m;
+        inserted.name="prefix"+std::to_string(i);
+        check(edits->add_member(inserted)==S::Ok);
+        check(field->get_descriptor(desc,flags)==S::Ok && desc.index==i+1 &&
+              desc.default_value=="10" && desc.type.type.arena()->size()==1);
+    }
     check(live->get_descriptor(nullptr,&flags)==S::BadParameter);
     check(b->add_member(&m)==S::BadParameter && b->get_member_count()==2);
     bc::TypeHandle current;check(b->build(current)==S::Ok && c->build(&other)==S::Ok);
@@ -33,6 +48,7 @@ int main() {
     bc::BuilderHandle copy;check(bc::modern::DynamicTypeBuilderFactory::create_type_copy(current,copy,limits)==S::Ok);
     check(copy->build(other)==S::Ok && current->same_resolved_type(*other));
     b.reset();check(live->get_descriptor(desc,flags)==S::Precondition);
+    check(std::get<PrimitiveSpec>(retained.spec()).kind==Kind::Int32);
     current.reset();check(frozen->get_descriptor(desc,flags)==S::Ok && desc.name=="value");
     TypeDescriptorProperties ud;ud.kind=Kind::Union;ud.name="Choice";ud.discriminator_type.type=p->model_type();
     check(bc::modern::DynamicTypeBuilderFactory::create_type(ud,b,limits)==S::Ok);
