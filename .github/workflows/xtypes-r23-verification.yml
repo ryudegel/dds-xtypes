@@ -107,3 +107,44 @@ jobs:
             build/results.xml
             build/Testing/Temporary/LastTest.log
           retention-days: 14
+
+  shapes:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch only the historical interoperability inputs
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: omg-dds/dds-xtypes
+          ref: 46581e53a72374cbe0eb6061eb478a403c32f9b1
+          path: _shapes
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /ShapeType.idl
+            /ShapeType.xml
+            /compatibility_matrix.xlsx
+      - run: sudo apt-get update && sudo apt-get install -y libxml2-dev
+      - name: Configure independent Shapes regression
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
+          -DXTYPES_BUILD_TESTS=ON -DXTYPES_ENABLE_XML_FRONTEND=ON
+          -DXTYPES_OMG_SHAPES_DIR="$GITHUB_WORKSPACE/_shapes"
+      - run: ctest --test-dir build -R '^omg_shapes_prepare$' --no-tests=error --output-on-failure
+      - run: cmake --build build --target omg_shapes_test --parallel 4 -- -k
+      - run: ctest --test-dir build -R '^omg_shapes_625$' -FS omg_shapes_input --no-tests=error --output-on-failure --output-junit shapes.xml
+      - name: Retain matrix and diagnostics
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: shapes-${{ github.sha }}
+          path: |
+            build/omg_shapes/results.tsv
+            build/shapes.xml
+            build/Testing/Temporary/LastTest.log
+          retention-days: 14
