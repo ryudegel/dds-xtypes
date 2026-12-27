@@ -92,7 +92,7 @@ Status read_string_token(DataSyntax syntax,std::string_view input,Kind kind,
         if(input.size()<2 || input.front()!='"' || input.back()!='"')return Status::Malformed;
         input.remove_prefix(1);
         input.remove_suffix(1);
-    }else if(input.find("]]>")!=std::string_view::npos)return Status::Malformed;
+    }
     const bool wide=kind==Kind::String16;
     const auto width=wide?sizeof(char16_t):sizeof(char);
     if(input.size()>(std::numeric_limits<std::size_t>::max)()/width)return Status::LimitExceeded;
@@ -101,18 +101,32 @@ Status read_string_token(DataSyntax syntax,std::string_view input,Kind kind,
         std::string narrow;
         std::u16string units;
         if(wide)units.reserve(input.size());else narrow.reserve(input.size());
+        bool literal=false;
         for(std::size_t i=0;i<input.size();){
+            if(!json){
+                if(!literal && input.substr(i,9)=="<![CDATA["){
+                    literal=true;
+                    i+=9;
+                    continue;
+                }
+                if(input.substr(i,3)=="]]>"){
+                    if(!literal)return Status::Malformed;
+                    literal=false;
+                    i+=3;
+                    continue;
+                }
+            }
             std::uint32_t cp=0;
             if(!next_utf8_no_nul(input,i,cp))return Status::Malformed;
             if(json){
                 if(cp=='"' || cp<32)return Status::Malformed;
                 if(cp=='\\' && !json_escape(input,i,cp))return Status::Malformed;
             }else{
-                if(cp=='<' || !xml_character(cp))return Status::Malformed;
+                if((!literal && cp=='<') || !xml_character(cp))return Status::Malformed;
                 if(cp=='\r'){
                     if(i<input.size() && input[i]=='\n')++i;
                     cp='\n';
-                }else if(cp=='&' && !xml_reference(input,i,cp))return Status::Malformed;
+                }else if(!literal && cp=='&' && !xml_reference(input,i,cp))return Status::Malformed;
             }
             if(!wide)append_utf8_scalar(narrow,cp);
             else if(cp<=0xffff)units.push_back(static_cast<char16_t>(cp));
@@ -122,6 +136,7 @@ Status read_string_token(DataSyntax syntax,std::string_view input,Kind kind,
                 units.push_back(static_cast<char16_t>(0xdc00+(cp&1023)));
             }
         }
+        if(literal)return Status::Malformed;
         value.kind=kind;
         if(wide)value.scalar=std::move(units);
         else value.scalar=std::move(narrow);
@@ -202,6 +217,15 @@ Status parse_text_value(DataSyntax syntax,std::string_view input,ValueInput& val
     if(admit_text_scalar(value.kind)!=Status::Ok)return Status::Unsupported;
     if(syntax==DataSyntax::Xml && (value.kind==Kind::String8 || value.kind==Kind::String16))
         return read_string_token(syntax,input,value.kind,value,budget);
+    // XML character references and CDATA precede lexical conversion, including for numbers.
+    ValueInput decoded{};
+    if(syntax==DataSyntax::Xml && input.find_first_of("<&")!=std::string_view::npos){
+        const auto st=read_string_token(syntax,input,Kind::String8,decoded,budget);
+        if(st!=Status::Ok)return st;
+        const auto* text=std::get_if<std::string>(&decoded.scalar);
+        if(!text)return Status::Error;
+        input=*text;
+    }
     const auto first=input.find_first_not_of(" \t\r\n");
     if(first==std::string_view::npos)return Status::Malformed;
     input=input.substr(first,input.find_last_not_of(" \t\r\n")-first+1);

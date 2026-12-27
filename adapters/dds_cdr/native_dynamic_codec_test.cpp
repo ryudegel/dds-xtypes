@@ -234,6 +234,11 @@ int main(){
             check(read_text(DataSyntax::Xml," &amp;",text_sample,budget)==Status::Ok);
             check(read_text(DataSyntax::Xml,"&unknown;",text_sample,budget)==Status::Malformed);
             check(write_text(DataSyntax::Xml,text_sample,budget,encoded_text)==Status::Ok && encoded_text==" &amp;");
+            check(read_text(DataSyntax::Xml,"<![CDATA[<&]]>&amp;",text_sample,budget)==Status::Ok);
+            check(read_text(DataSyntax::Xml,"<![CDATA[abc",text_sample,budget)==Status::Malformed);
+            check(read_text(DataSyntax::Xml,"]]>",text_sample,budget)==Status::Malformed);
+            check(write_text(DataSyntax::Xml,text_sample,budget,encoded_text)==Status::Ok &&
+                  encoded_text=="&lt;&amp;&amp;");
             check(read_text(DataSyntax::Xml,"&#x1F600;",text_sample,budget)==Status::Ok);
             check(read_text(DataSyntax::Json,"\"\\u0000\"",text_sample,budget)==Status::Malformed);
         }
@@ -346,6 +351,10 @@ int main(){
             std::string token_text;
             check(read_text(DataSyntax::Json,"1",converted_value,budget)==Status::Malformed);
             check(write_text(DataSyntax::Json,converted_value,budget,token_text)==Status::Ok && token_text=="true");
+            check(read_text(DataSyntax::Xml,"<![CDATA[tr]]>&#117;e",converted_value,budget)==Status::Ok);
+            check(read_text(DataSyntax::Xml,"&amp;#49;",converted_value,budget)==Status::Malformed);
+            check(read_text(DataSyntax::Xml,"&#x30;",converted_value,budget)==Status::Ok);
+            check(write_text(DataSyntax::Xml,converted_value,budget,token_text)==Status::Ok && token_text=="false");
             check(read_text(DataSyntax::Xml," 0 ",converted_value,budget)==Status::Ok);
             check(write_text(DataSyntax::Xml,converted_value,budget,token_text)==Status::Ok && token_text=="false");
             const DynamicTypeSupport::ReceiveProfile little{profile};
