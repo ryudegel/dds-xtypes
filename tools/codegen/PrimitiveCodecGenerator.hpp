@@ -21,7 +21,7 @@
 namespace dds::xtypes::detail {class ValidatedProfile;struct SampleProfile;}
 namespace dds::xtypes::codegen {
 
-enum class GeneratedFileKind {Codec,Manifest};
+enum class GeneratedFileKind {Codec,Manifest,RegistrationMetadata};
 struct GeneratedPrimitiveHeader {
     std::string relative_path;
     std::string text;
@@ -163,6 +163,7 @@ public:
         std::size_t types,files,output_bytes,identifier_bytes,path_bytes;
         bool emit_manifest=false;
         bool public_inheritance=false;
+        bool separate_registration=false;
     };
     struct GeneratorOptions {
         std::vector<RootOptions> roots;
@@ -233,9 +234,9 @@ public:
 
     static Status compile(const std::vector<Request>& requests,Limits limits,
                           detail::OperationBudget& budget,PrimitiveGenerationPlan& out) noexcept {
-        return prepare(requests.size(),limits,budget,out,
+        return prepare(requests.size(),0,limits,budget,out,
             [&](std::size_t i)->const Request& {return requests[i];},
-            [&](std::size_t i){const auto& r=requests[i];return PrimitiveCodecGenerator::generate(r.ir,r.stem,r.max_elements);});
+            [&](std::size_t i,const auto& add){const auto& r=requests[i];add(PrimitiveCodecGenerator::generate(r.ir,r.stem,r.max_elements));});
     }
 
     // The parser owns roots in document order. Explicit stems keep filesystem
@@ -245,9 +246,14 @@ public:
         if(roots.size()!=options.size())return Status::InvalidArgument;
         if(roots.size()>limits.types)return Status::LimitExceeded;
         auto remaining=limits.types-roots.size();
-        return prepare(roots.size(),limits,budget,out,
+        std::size_t extra=0;
+        if(limits.separate_registration){
+            const auto st=budget.charge(options.size(),0,0);if(st!=Status::Ok)return st;
+            for(const auto& option:options)if(option.registration)++extra;
+        }
+        return prepare(roots.size(),extra,limits,budget,out,
             [&](std::size_t i)->const RootOptions& {return options[i];},
-            [&](std::size_t i){
+            [&](std::size_t i,const auto& add){
                 const auto& r=options[i];
                 if(!roots[i] || !r.type_steps || (r.mapping!=CppMapping::Traditional && r.mapping!=CppMapping::Modern))
                     throw Status::InvalidArgument;
@@ -296,8 +302,16 @@ public:
                     file=PrimitiveCodecGenerator::generate_collection(roots[i],
                         PrimitiveCodecGenerator::identifier(r.stem),r.max_elements,r.type_steps,scope);
                 }
-                if(r.registration)append_registration(file,roots[i],r,scope,limits,budget);
-                return file;
+                if(r.registration && limits.separate_registration){
+                    add(std::move(file));
+                    GeneratedPrimitiveHeader metadata{"Registration_"+r.stem+".hpp",
+                        "#pragma once\n#include <cstdint>\n",GeneratedFileKind::RegistrationMetadata};
+                    append_registration(metadata,roots[i],r,scope,limits,budget);
+                    add(std::move(metadata));
+                }else{
+                    if(r.registration)append_registration(file,roots[i],r,scope,limits,budget);
+                    add(std::move(file));
+                }
             });
     }
 
@@ -371,7 +385,7 @@ private:
             if(part.size()>limits.identifier_bytes || part.size()>128)throw Status::LimitExceeded;
             (void)PrimitiveCodecGenerator::identifier(part);
             if(reserved.find(" "+std::string(part)+" ")!=std::string_view::npos ||
-               part.substr(0,5)=="Type_")throw Status::InvalidArgument;
+               part.substr(0,5)=="Type_" || part.substr(0,13)=="Registration_")throw Status::InvalidArgument;
             if(end==std::string_view::npos)break;
             rest.remove_prefix(end+2);
         }
@@ -589,14 +603,15 @@ private:
     }
 
     template<class At,class Render>
-    static Status prepare(std::size_t count,Limits limits,detail::OperationBudget& budget,
+    static Status prepare(std::size_t count,std::size_t extra,Limits limits,detail::OperationBudget& budget,
                           PrimitiveGenerationPlan& out,At at,Render render) noexcept {
         if(!count)return Status::InvalidArgument;
-        if(count>limits.types || count>limits.files)return Status::LimitExceeded;
+        if(count>limits.types || count>limits.files || extra>limits.files-count)return Status::LimitExceeded;
+        const auto headers=count+extra;
         constexpr std::string_view inventory="manifest.tsv";
-        if(limits.emit_manifest && (count==limits.files || inventory.size()>limits.path_bytes))
+        if(limits.emit_manifest && (headers==limits.files || inventory.size()>limits.path_bytes))
             return Status::LimitExceeded;
-        const auto total=count+std::size_t(limits.emit_manifest);
+        const auto total=headers+std::size_t(limits.emit_manifest);
         try{
             auto st=budget.charge(1,1,sizeof(State));if(st!=Status::Ok)return st;
             auto next=std::make_shared<State>();
@@ -605,22 +620,27 @@ private:
             if(st!=Status::Ok)return st;
             next->files.reserve(total);
             std::set<std::string> paths;
-            for(std::size_t i=0;i<count;++i){
-                const auto& request=at(i);
-                const auto n=request.stem.size();
-                if(n>128 || n+5>limits.identifier_bytes || n+9>limits.path_bytes)return Status::LimitExceeded;
-                // Fixed template plus a bounded ASCII name and decimal extent.
+            const auto add=[&](GeneratedPrimitiveHeader file){
+                if(file.relative_path.size()>limits.path_bytes || file.text.size()>limits.output_bytes-next->bytes)
+                    throw Status::LimitExceeded;
+                const auto n=file.relative_path.size();
                 std::size_t levels=1;
                 for(auto size=paths.size();size;size>>=1)++levels;
-                st=budget.charge((n+9)*(2*levels+1),4,1024+2*(n+9)+sizeof(std::string));if(st!=Status::Ok)return st;
-                auto file=render(i);
-                if(file.text.size()>limits.output_bytes-next->bytes)return Status::LimitExceeded;
+                const auto work=budget.charge(n*(2*levels+1),3,2*n+sizeof(std::string));
+                if(work!=Status::Ok)throw work;
                 auto key=file.relative_path;
                 for(char& ch:key)if(ch>='A' && ch<='Z')ch=static_cast<char>(ch-'A'+'a');
-                if(!paths.insert(std::move(key)).second)return Status::InvalidArgument;
+                if(!paths.insert(std::move(key)).second)throw Status::InvalidArgument;
                 next->bytes+=file.text.size();
                 next->files.push_back(std::move(file));
+            };
+            for(std::size_t i=0;i<count;++i){
+                const auto n=at(i).stem.size();
+                if(n>128 || n+5>limits.identifier_bytes || n+9>limits.path_bytes)return Status::LimitExceeded;
+                st=budget.charge(1,1,1024);if(st!=Status::Ok)return st;
+                render(i,add);
             }
+            if(next->files.size()!=headers)return Status::Error;
             if(limits.emit_manifest){
                 // Paths are controlled ASCII stems. Inventory covers headers only, in root order.
                 constexpr std::string_view heading="path\tbytes\n";

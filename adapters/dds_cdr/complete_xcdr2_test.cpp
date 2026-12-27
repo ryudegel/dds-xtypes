@@ -771,6 +771,21 @@ int main() {
             const auto& header=files.front().text;
             check(header.find("struct Registration_Registered")!=std::string::npos &&
                   header.find("complete[14]")!=std::string::npos && header.find("minimal[14]")!=std::string::npos);
+            options.roots.front().registration=paired_native;
+            options.limits.separate_registration=true;
+            check(Host::compile(document,options,generation,plan)==Status::LimitExceeded);
+            check(plan.emit(generation,files)==Status::Ok && files.size()==2);
+            options.limits.files=3;
+            check(Host::generate(document,options,generation,files)==Status::Ok && files.size()==3);
+            check(files[0].text.find("Registration_Registered")==std::string::npos &&
+                  files[1].kind==dds::xtypes::codegen::GeneratedFileKind::RegistrationMetadata &&
+                  files[1].relative_path=="Registration_Registered.hpp" &&
+                  files[1].text.find("minimal[14]")!=std::string::npos &&
+                  files[2].text.find("Registration_Registered.hpp\t")!=std::string::npos);
+            options.limits.path_bytes=files[1].relative_path.size()-1;
+            check(Host::generate(document,options,generation,files)==Status::LimitExceeded && files.size()==3);
+            options.limits.path_bytes=64;
+            options.roots.front().registration.reset();
             options.mode=Mode::CodecOnly;
             check(Host::generate(document,options,generation,files)==Status::Ok &&
                   files.front().text.find("Registration_Registered")==std::string::npos);
