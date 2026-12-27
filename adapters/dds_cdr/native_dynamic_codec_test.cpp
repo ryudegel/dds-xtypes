@@ -1960,6 +1960,36 @@ int main(){
     ValueLayout layouts[7];
     for(NodeId i=0;i<7;++i)
         check(ValueLayout::compile(TypeRef(arena,i),budget,layouts[i])==Status::Ok);
+    {
+        NativeData matrix;
+        check(NativeData::create(layouts[4],{},cap,budget,matrix)==Status::Ok);
+        const std::string json="[[1,2],[3,4]]";
+        check(read_text(DataSyntax::Json,json,matrix,budget)==Status::Ok);
+        check(read_text(DataSyntax::Json,"[[9,8],[7]]",matrix,budget)==Status::Malformed);
+        check(read_text(DataSyntax::Json,"[1,2,3,4]",matrix,budget)==Status::Malformed);
+        std::string encoded;
+        check(write_text(DataSyntax::Json,matrix,budget,encoded)==Status::Ok && encoded==json);
+    }
+    {
+        TypeArenaBuilder records({{3,8},1000});
+        for(NodeId i=0;i<3;++i)records.reserve_node();
+        records.define_node(0,StringSpec{Kind::String8,16});
+        records.define_node(1,StructSpec{"Entry",AggregateExt::Final,{},{{1,"label",0}}});
+        records.define_node(2,SequenceSpec{1,2});
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(records.freeze(),2),budget,layout)==Status::Ok);
+        NativeData list;
+        check(NativeData::create(layout,{},{16,8,0,65536},budget,list)==Status::Ok);
+        const std::string json=R"([{"label":"a,]},{"},{"label":"b"}])";
+        check(read_text(DataSyntax::Json,json,list,budget)==Status::Ok);
+        check(read_text(DataSyntax::Json,R"([{"label":"x"},{}])",list,budget)==Status::Malformed);
+        check(read_text(DataSyntax::Json,"[{]}",list,budget)==Status::Malformed);
+        check(read_text(DataSyntax::Json,"[{},{},{}]",list,budget)==Status::LimitExceeded);
+        std::string encoded;
+        check(write_text(DataSyntax::Json,list,budget,encoded)==Status::Ok && encoded==json);
+        check(read_text(DataSyntax::Json,"[]",list,budget)==Status::Ok);
+        check(write_text(DataSyntax::Json,list,budget,encoded)==Status::Ok && encoded=="[]");
+    }
     for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
         const BarePrimitiveProfile profile{endian,1024*1024,100000};
         PrimitiveWirePlan plan;

@@ -352,43 +352,121 @@ bool json_token(std::string_view& input,std::string_view& token) noexcept {
     return true;
 }
 
-Status element_kind(const ValueLayout& layout,const LayoutNode& node,OperationBudget& budget,Kind& kind) {
-    if(!node.element || (node.kind==Kind::Array && node.dimensions.size()!=1))return Status::Unsupported;
-    auto element=*node.element;
+Status json_element(const ValueLayout& layout,const LayoutNode& node,OperationBudget& budget,
+        std::uint32_t& element,Kind& kind) {
+    if(!node.element)return Status::Unsupported;
+    element=*node.element;
     auto st=layout.resolve_alias(element,budget);if(st!=Status::Ok)return st;
     kind=(*layout.nodes())[element].kind;
-    return admit_text_scalar(kind);
+    return json_container(kind)?Status::Ok:admit_text_scalar(kind);
 }
 
-Status read_json_array(std::string_view& input,const ValueLayout& layout,const LayoutNode& node,
-        StagedWrite& stage,std::uint64_t root,OperationBudget& budget) {
-    Kind kind{};
-    auto st=element_kind(layout,node,budget,kind);if(st!=Status::Ok)return st;
-    if(!json_take(input,'['))return Status::Malformed;
-    // Count without retaining token views or resizing the destination for each item.
-    auto scan=input;
-    std::size_t count=0;
-    if(!json_take(scan,']')){
-        do{
-            std::string_view token;
-            if(!json_token(scan,token))return Status::Malformed;
-            st=budget.charge(token.size()+1,0,0);if(st!=Status::Ok)return st;
-            ++count;
-        }while(json_take(scan,','));
-        if(!json_take(scan,']'))return Status::Malformed;
-    }
-    if(node.kind==Kind::Array && count!=node.dimensions.front())return Status::Malformed;
-    if(node.kind==Kind::Sequence && node.bound && count>node.bound)return Status::LimitExceeded;
-    st=stage.prepare_collection(root,count,budget);if(st!=Status::Ok)return st;
-    for(std::size_t i=0;i<count;++i){
+// Size a variable collection before materializing it. Only the typed pass accepts
+// a value. This scan treats quoted delimiters and nested aggregates as opaque.
+Status sequence_size(std::string_view scan,std::uint64_t bound,unsigned level,
+        OperationBudget& budget,std::size_t& count) {
+    if(!json_take(scan,'['))return Status::Malformed;
+    count=0;
+    if(json_take(scan,']'))return Status::Ok;
+    do{
+        skip_json_space(scan);
+        if(scan.empty())return Status::Malformed;
+        if(bound && count>=bound)return Status::LimitExceeded;
+        ++count;
         std::string_view token;
-        if((i && !json_take(input,',')) || !json_token(input,token))return Status::Malformed;
+        if(scan.front()=='[' || scan.front()=='{'){
+            char close[64];
+            unsigned depth=0;
+            do{
+                if(scan.empty())return Status::Malformed;
+                const char ch=scan.front();
+                if(ch=='"'){
+                    if(!json_token(scan,token))return Status::Malformed;
+                    auto st=budget.charge(token.size(),0,0);if(st!=Status::Ok)return st;
+                    continue;
+                }
+                auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                scan.remove_prefix(1);
+                if(ch=='[' || ch=='{'){
+                    if(level+1+depth>=64)return Status::LimitExceeded;
+                    close[depth++]=ch=='['?']':'}';
+                }else if(ch==']' || ch=='}'){
+                    if(!depth || close[--depth]!=ch)return Status::Malformed;
+                }
+            }while(depth);
+        }else{
+            if(!json_token(scan,token))return Status::Malformed;
+            auto st=budget.charge(token.size()+1,0,0);if(st!=Status::Ok)return st;
+        }
+    }while(json_take(scan,','));
+    return json_take(scan,']')?Status::Ok:Status::Malformed;
+}
+
+// Both directions visit the same row-major indexes and exact dimension boundaries.
+template<class Punctuation,class Item>
+Status json_dimension(const LayoutNode& shape,std::size_t count,std::size_t axis,
+        std::size_t& index,OperationBudget& budget,Punctuation& punctuation,Item& item) {
+    const bool fixed=shape.kind==Kind::Array;
+    const auto width=fixed?shape.dimensions[axis]:count;
+    auto st=punctuation('[');if(st!=Status::Ok)return st;
+    for(std::size_t i=0;i<width;++i){
+        if(i){st=punctuation(',');if(st!=Status::Ok)return st;}
+        if(fixed && axis+1<shape.dimensions.size()){
+            DepthGuard guard(budget);if(guard.status()!=Status::Ok)return guard.status();
+            st=json_dimension(shape,count,axis+1,index,budget,punctuation,item);
+        }else{
+            if(index>=count)return Status::Error;
+            st=item(index++);
+        }
+        if(st!=Status::Ok)return st;
+    }
+    return punctuation(']');
+}
+
+Status json_extent(const LayoutNode& shape,unsigned level,std::size_t& count,unsigned& rank) {
+    rank=1;
+    if(shape.kind==Kind::Sequence)return Status::Ok;
+    if(shape.kind!=Kind::Array || shape.dimensions.empty())return Status::Unsupported;
+    if(shape.dimensions.size()>64-level)return Status::LimitExceeded;
+    rank=static_cast<unsigned>(shape.dimensions.size());
+    std::uint64_t extent=0;
+    try{extent=checked_array_extent(shape.dimensions);}
+    catch(const std::overflow_error&){return Status::LimitExceeded;}
+    if(extent>(std::numeric_limits<std::size_t>::max)())return Status::LimitExceeded;
+    count=static_cast<std::size_t>(extent);
+    return Status::Ok;
+}
+
+Status read_json_node(std::string_view&,const ValueLayout&,std::uint32_t,StagedWrite&,
+        std::uint64_t,OperationBudget&,unsigned);
+
+Status read_json_array(std::string_view& input,const ValueLayout& layout,const LayoutNode& node,
+        StagedWrite& stage,std::uint64_t root,OperationBudget& budget,unsigned level) {
+    Kind kind{};
+    std::uint32_t element=0;
+    auto st=json_element(layout,node,budget,element,kind);if(st!=Status::Ok)return st;
+    std::size_t count=0,index=0;
+    unsigned rank=0;
+    st=json_extent(node,level,count,rank);if(st!=Status::Ok)return st;
+    if(node.kind==Kind::Sequence){
+        st=sequence_size(input,node.bound,level,budget,count);if(st!=Status::Ok)return st;
+    }
+    st=stage.prepare_collection(root,count,budget);if(st!=Status::Ok)return st;
+    auto punctuation=[&](char c){return json_take(input,c)?Status::Ok:Status::Malformed;};
+    auto item=[&](std::size_t i){
+        if(json_container(kind)){
+            std::uint64_t child=0;
+            auto result=stage.collection_child(root,i,child,budget);
+            return result==Status::Ok?read_json_node(input,layout,element,stage,child,budget,level+rank):result;
+        }
+        std::string_view token;
+        if(!json_token(input,token))return Status::Malformed;
         ValueInput value{};
         value.kind=kind;
-        st=parse_text_value(DataSyntax::Json,token,value,budget);if(st!=Status::Ok)return st;
-        st=stage.write_collection_value(root,i,value,budget);if(st!=Status::Ok)return st;
-    }
-    return json_take(input,']')?Status::Ok:Status::Malformed;
+        auto result=parse_text_value(DataSyntax::Json,token,value,budget);
+        return result==Status::Ok?stage.write_collection_value(root,i,value,budget):result;
+    };
+    return json_dimension(node,count,0,index,budget,punctuation,item);
 }
 
 Status read_json_node(std::string_view& input,const ValueLayout& layout,std::uint32_t node,
@@ -396,7 +474,7 @@ Status read_json_node(std::string_view& input,const ValueLayout& layout,std::uin
     if(level>=64)return Status::LimitExceeded;
     DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
     const auto& shape=(*layout.nodes())[node];
-    if(shape.kind!=Kind::Structure)return read_json_array(input,layout,shape,stage,root,budget);
+    if(shape.kind!=Kind::Structure)return read_json_array(input,layout,shape,stage,root,budget,level);
     if(!json_take(input,'{'))return Status::Malformed;
     std::vector<TextField> fields;
     auto st=text_fields(layout,node,budget,fields);if(st!=Status::Ok)return st;
@@ -466,22 +544,35 @@ Status write_json_node(const ValueLayout& layout,std::uint32_t node,ConstBoundAc
     const auto& shape=(*layout.nodes())[node];
     if(shape.kind!=Kind::Structure){
         Kind kind{};
-        st=element_kind(layout,shape,budget,kind);if(st!=Status::Ok)return st;
-        std::size_t count=0;
+        std::uint32_t element=0;
+        st=json_element(layout,shape,budget,element,kind);if(st!=Status::Ok)return st;
+        std::size_t count=0,index=0;
         st=access.collection_count(root,count,budget);if(st!=Status::Ok)return st;
-        next+='[';
-        for(std::size_t i=0;i<count;++i){
+        std::size_t expected=count;
+        unsigned rank=0;
+        st=json_extent(shape,level,expected,rank);if(st!=Status::Ok)return st;
+        if(expected!=count)return Status::Error;
+        auto punctuation=[&](char c){
+            const auto result=budget.charge(1,0,1);
+            if(result==Status::Ok)next+=c;
+            return result;
+        };
+        auto item=[&](std::size_t i){
+            if(json_container(kind)){
+                std::uint64_t child=0;
+                auto result=access.collection_child(root,i,child,budget);
+                return result==Status::Ok?
+                    write_json_node(layout,element,access,child,budget,next,level+rank):result;
+            }
             ValueInput value{};
-            st=access.collection_value(root,i,value,budget);if(st!=Status::Ok)return st;
+            auto result=access.collection_value(root,i,value,budget);if(result!=Status::Ok)return result;
             if(value.kind!=kind)return Status::Error;
             std::string token;
-            st=render_text_value(DataSyntax::Json,value,budget,token);if(st!=Status::Ok)return st;
-            st=budget.charge(1,0,token.size()+1);if(st!=Status::Ok)return st;
-            if(i)next+=',';
-            next+=token;
-        }
-        next+=']';
-        return Status::Ok;
+            result=render_text_value(DataSyntax::Json,value,budget,token);if(result!=Status::Ok)return result;
+            result=budget.charge(1,0,token.size());if(result==Status::Ok)next+=token;
+            return result;
+        };
+        return json_dimension(shape,count,0,index,budget,punctuation,item);
     }
     std::vector<TextField> fields;
     st=text_fields(layout,node,budget,fields);if(st!=Status::Ok)return st;
