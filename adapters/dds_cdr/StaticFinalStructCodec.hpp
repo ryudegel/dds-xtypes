@@ -251,9 +251,24 @@ class StaticFinalStructCodec final {
 
     // 현재 내부 descriptor는 직접 member pointer와 strict XTypes 1.3 ID만 허용한다.
     // 필드 목록이 IDL 전체와 일치하는지까지 자동 reflection으로 증명하지는 않는다.
+    // Only generated (or explicitly opted-in) public, unambiguous base chains
+    // may contribute inherited fields. An arbitrary base member remains rejected.
+    template<class U,class Owner,class=void> struct DeclaredBase : std::false_type {};
+    template<class U,class Owner>
+    struct DeclaredBase<U,Owner,std::void_t<typename U::XTypesDirectBase>> {
+        static constexpr bool accepts() noexcept {
+            using B=typename U::XTypesDirectBase;
+            if constexpr(std::is_same_v<U,B> || !std::is_base_of_v<B,U> ||
+                         !std::is_convertible_v<U*,B*>)return false;
+            else if constexpr(std::is_same_v<B,Owner>)return true;
+            else return DeclaredBase<B,Owner>::value;
+        }
+        static constexpr bool value=accepts();
+    };
     template<class V,class Owner>
     static constexpr bool direct_member(V Owner::* pointer) noexcept {
-        return std::is_same_v<T,Owner> && pointer!=nullptr;
+        if constexpr(std::is_same_v<T,Owner>)return pointer!=nullptr;
+        else return DeclaredBase<T,Owner>::value && std::is_convertible_v<T*,Owner*> && pointer!=nullptr;
     }
     template<class A,class B>
     static constexpr bool distinct_fields() noexcept {

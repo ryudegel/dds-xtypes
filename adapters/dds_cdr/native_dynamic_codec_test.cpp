@@ -814,6 +814,10 @@ int main(){
         struct Base {std::int32_t value;};
         struct Derived:Base {std::int32_t extra;};
         using Inherited=StaticFinalStructCodec<Derived,StaticField<1,&Base::value>>;
+        struct GeneratedDerived:Base {using XTypesDirectBase=Base;std::int32_t extra;};
+        using OptedIn=StaticFinalStructCodec<GeneratedDerived,StaticField<1,&Base::value>,
+            StaticField<2,&GeneratedDerived::extra>>;
+        static_assert(OptedIn::reviewed);
         static_assert(Good::reviewed && Good::member_ids[0]==7 && Good::member_ids[1]==2);
         static_assert(!DuplicateId::reviewed && !DuplicatePointer::reviewed && !InvalidId::reviewed &&
             !NullPointer::reviewed && !Inherited::reviewed);

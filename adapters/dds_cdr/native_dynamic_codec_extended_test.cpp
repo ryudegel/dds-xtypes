@@ -155,6 +155,16 @@ int main(){
                       inherited_union.find("StaticArrayField<12u,&Type_ExtendedChoice::field_ids>")!=std::string::npos &&
                       inherited_union.find("case 4ull: return 11u;")!=std::string::npos &&
                       inherited_union.find("default: return 9u;")!=std::string::npos);
+                auto inheritance=model_caps;
+                inheritance.public_inheritance=true;
+                check(HostPlan::generate_type(extended,{"Extended",3,64},inheritance,work,model_files)
+                      ==Status::Precondition);
+                check(HostPlan::generate({extended,event_root},{{"Extended",3,64},{"Event",2,64}},
+                      inheritance,work,model_files)==Status::Ok);
+                check(model_files.at(0).text.find("#include \"Type_Event.hpp\"")!=std::string::npos &&
+                      model_files[0].text.find("public ::dds::xtypes::generated::traditional::Type_Event")!=std::string::npos &&
+                      model_files[0].text.find("bool field_flag{}")==std::string::npos &&
+                      model_files[1].text.find("struct Type_Event {")!=std::string::npos);
                 auto scoped_caps=model_caps;
                 check(HostPlan::generate({extended,gen_root},
                     {{"Extended",3,64,Mapping::Modern,"fleet::v1"},{"Ids",2,64,Mapping::Traditional,"fleet::v1"}},

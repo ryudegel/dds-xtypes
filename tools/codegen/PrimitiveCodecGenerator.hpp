@@ -158,6 +158,7 @@ public:
     struct Limits {
         std::size_t types,files,output_bytes,identifier_bytes,path_bytes;
         bool emit_manifest=false;
+        bool public_inheritance=false;
     };
     struct GeneratorOptions {
         std::vector<RootOptions> roots;
@@ -231,8 +232,27 @@ public:
                 debit_walk(r.type_steps,budget);
                 const auto type=roots[i].resolve_alias(r.type_steps);
                 GeneratedPrimitiveHeader file;
-                if(const auto* def=std::get_if<detail::StructSpec>(&type.spec()))
-                    file=render_structure(type,*def,r,limits,budget,remaining,scope);
+                if(const auto* def=std::get_if<detail::StructSpec>(&type.spec())){
+                    std::string base_header,base_name;
+                    if(limits.public_inheritance && def->base){
+                        debit_walk(r.type_steps,budget);
+                        const auto base=type.related(*def->base).resolve_alias(r.type_steps);
+                        for(std::size_t j=0;j<roots.size();++j){
+                            const auto& candidate=options[j];
+                            const auto charged=budget.charge(1,0,0);if(charged!=Status::Ok)throw charged;
+                            if(!base.same_snapshot(roots[j]) || candidate.mapping!=r.mapping)continue;
+                            if(!base_header.empty())throw Status::InvalidArgument;
+                            const auto& parent=std::get<detail::StructSpec>(base.spec());
+                            auto ns=validated_scope(candidate.namespace_prefix,limits,budget);
+                            if(candidate.use_declared_scope)append_declared_scope(ns,parent.name,limits,budget);
+                            const auto id=PrimitiveCodecGenerator::identifier(candidate.stem);
+                            base_header=id+".hpp";
+                            base_name="::"+ns+(r.mapping==CppMapping::Modern?"::modern::":"::traditional::")+id;
+                        }
+                        if(base_header.empty())throw Status::Precondition;
+                    }
+                    file=render_structure(type,*def,r,limits,budget,remaining,scope,base_header,base_name);
+                }
                 else if(const auto* choice=std::get_if<detail::UnionSpec>(&type.spec()))
                     file=render_union(type,*choice,r,limits,budget,scope,remaining);
                 else{
@@ -340,14 +360,15 @@ private:
 
     static GeneratedPrimitiveHeader render_structure(const detail::TypeRef& type,const detail::StructSpec& def,
             const RootOptions& options,Limits limits,detail::OperationBudget& budget,std::size_t& remaining,
-            const std::string& scope) {
+            const std::string& scope,const std::string& base_header,const std::string& base_name) {
         const auto name=PrimitiveCodecGenerator::identifier(options.stem);
         const bool modern=options.mapping==CppMapping::Modern;
         std::string source="#pragma once\n#include <dds/xtypes/wire/StaticTypeSupport.hpp>\n"
             "#include <array>\n#include <cstdint>\n#include <optional>\n\nnamespace "+scope+"::";
         source+=modern?"modern":"traditional";
         source+=" {\n";
-        render_record(type,def,options,limits,budget,remaining,name,name,source,0);
+        if(!base_header.empty())source.insert(source.find("#include"),"#include \""+base_header+"\"\n");
+        render_record(type,def,options,limits,budget,remaining,name,name,source,0,base_name);
         source+="}\n";
         return {name+".hpp",std::move(source)};
     }
@@ -469,10 +490,11 @@ private:
 
     static std::string render_record(const detail::TypeRef& type,const detail::StructSpec& def,
             const RootOptions& options,Limits limits,detail::OperationBudget& budget,std::size_t& remaining,
-            const std::string& local,const std::string& name,std::string& source,unsigned level) {
+            const std::string& local,const std::string& name,std::string& source,unsigned level,
+            const std::string& base_name={}) {
         if(level>=64)return Status::LimitExceeded;
         // The frozen arena has checked inherited name/id collisions. Preserve base-first
-        // wire order in a single aggregate, with no base subobject or extra delimiter.
+        // wire order independently of whether the C++ aggregate uses a base subobject.
         const detail::StructSpec* chain[64];
         std::size_t layers=0,member_count=0;
         for(const auto* part=&def;;){
@@ -491,7 +513,9 @@ private:
         if(!member_count)throw Status::Unsupported;
         detail::DepthGuard depth(budget);if(depth.status()!=Status::Ok)throw depth.status();
         const bool modern=options.mapping==CppMapping::Modern;
-        source+="struct "+local+" final {\n";
+        source+="struct "+local;
+        if(!base_name.empty())source+=" : public "+base_name+" {\n    using XTypesDirectBase="+base_name+";\n";
+        else source+=(limits.public_inheritance && !level)?" {\n":" final {\n";
         std::string fields;
         std::string manifest;
         while(layers)for(const auto& member:chain[--layers]->members){
@@ -505,10 +529,14 @@ private:
             debit_walk(options.type_steps,budget);
             const auto resolved=type.related(member.type).resolve_alias(options.type_steps);
             const auto id=std::to_string(member.id);
-            auto [cpp,children,descriptor]=render_field(member,resolved,options,limits,budget,remaining,name,source,level);
+            const bool inherited=!base_name.empty() && layers!=0;
+            std::string discarded;
+            auto local_limit=limits.types;
+            auto [cpp,children,descriptor]=render_field(member,resolved,options,limits,budget,
+                inherited?local_limit:remaining,name,inherited?discarded:source,level);
             const auto field="field_"+member.name;
-            source+="    "+cpp+" "+field+"{};\n";
-            if(modern){
+            if(!inherited)source+="    "+cpp+" "+field+"{};\n";
+            if(modern && !inherited){
                 source+="    const "+cpp+"& get_"+member.name+"() const noexcept {return "+field+";}\n";
                 source+="    void set_"+member.name+"("+cpp+" v) noexcept {"+field+"=v;}\n";
             }
