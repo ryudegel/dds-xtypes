@@ -950,6 +950,9 @@ int main(){
             check(StructureTypeSupportConversion::create_sample(*dynamic_record,created,*support,created_result,budget)==Status::Ok &&
                   created_result.flag && created_result.value==19);
             std::string json_output;
+            check(read_text(DataSyntax::Xml,"<Final><flag>1</flag><value>19</value></Final>",created,budget)==Status::Ok);
+            check(read_text(DataSyntax::Xml,"<Final><flag>0</flag><flag>1</flag></Final>",created,budget)
+                  ==Status::Malformed);
             check(write_text(DataSyntax::Json,created,budget,json_output)==Status::Ok &&
                   json_output=="{\"flag\":true,\"value\":19}");
             check(read_text(DataSyntax::Json,"{\"flag\":false,\"\\u0066lag\":true}",created,budget)
@@ -1021,6 +1024,13 @@ int main(){
             check(read_text(DataSyntax::Json,R"({"required":{"count":0},"missing":{"count":2}}x)",document,budget)==Status::Malformed);
             std::string encoded;
             check(write_text(DataSyntax::Json,document,budget,encoded)==Status::Ok && encoded==json);
+            const std::string xml="<Parent><required><count>5</count></required><missing><count>7</count></missing></Parent>";
+            check(write_text(DataSyntax::Xml,document,budget,encoded)==Status::Ok && encoded==xml);
+            check(read_text(DataSyntax::Xml,xml,document,budget)==Status::Ok);
+            check(read_text(DataSyntax::Xml,"<Parent><required><count>9</count></required></Wrong>",document,budget)==Status::Malformed);
+            check(read_text(DataSyntax::Xml,"<!DOCTYPE Parent>"+xml,document,budget)==Status::Malformed);
+            check(read_text(DataSyntax::Xml,xml+xml,document,budget)==Status::Malformed);
+            check(write_text(DataSyntax::Xml,document,budget,encoded)==Status::Ok && encoded==xml);
         }
         OwnedSample sample;
         SampleRef write;ConstSampleRef read;
@@ -1056,6 +1066,13 @@ int main(){
             check(read_text(DataSyntax::Json,R"({"flags":[false,false],"numbers":[3,]})",document,budget)==Status::Malformed);
             std::string encoded;
             check(write_text(DataSyntax::Json,document,budget,encoded)==Status::Ok && encoded==json);
+            const std::string xml="<Collections><flags><item>true</item><item>false</item></flags><numbers><item>1</item><item>-2</item></numbers></Collections>";
+            check(write_text(DataSyntax::Xml,document,budget,encoded)==Status::Ok && encoded==xml);
+            check(read_text(DataSyntax::Xml,xml,document,budget)==Status::Ok);
+            check(read_text(DataSyntax::Xml,"<Collections><flags><item>0</item></flags><numbers/></Collections>",document,budget)==Status::Malformed);
+            check(read_text(DataSyntax::Xml,"<!DOCTYPE Collections>"+xml,document,budget)==Status::Malformed);
+            check(read_text(DataSyntax::Xml,xml+xml,document,budget)==Status::Malformed);
+            check(write_text(DataSyntax::Xml,document,budget,encoded)==Status::Ok && encoded==xml);
         }
         OwnedSample sample;
         SampleRef write;ConstSampleRef read;

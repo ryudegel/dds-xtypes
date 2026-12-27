@@ -288,7 +288,7 @@ Status render_text_value(DataSyntax syntax,const ValueInput& value,OperationBudg
      catch(...){return Status::Error;}
 }
 
-bool json_container(Kind kind) noexcept {
+bool text_container(Kind kind) noexcept {
     return kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence;
 }
 struct TextField {
@@ -316,23 +316,23 @@ Status text_fields(const ValueLayout& layout,std::uint32_t root,OperationBudget&
         auto child=slot.child;
         st=layout.resolve_alias(child,budget);if(st!=Status::Ok)return st;
         const auto kind=(*layout.nodes())[child].kind;
-        if(!json_container(kind) && admit_text_scalar(kind)!=Status::Ok)return Status::Unsupported;
+        if(!text_container(kind) && admit_text_scalar(kind)!=Status::Ok)return Status::Unsupported;
         out.push_back({child,address,kind,member.name,slot.optional,false});
     }
     return Status::Ok;
 }
-void skip_json_space(std::string_view& input) noexcept {
+void skip_text_space(std::string_view& input) noexcept {
     const auto n=input.find_first_not_of(" \t\r\n");
     input.remove_prefix(n==std::string_view::npos?input.size():n);
 }
 bool json_take(std::string_view& input,char delimiter) noexcept {
-    skip_json_space(input);
+    skip_text_space(input);
     if(input.empty() || input.front()!=delimiter)return false;
     input.remove_prefix(1);
     return true;
 }
 bool json_token(std::string_view& input,std::string_view& token) noexcept {
-    skip_json_space(input);
+    skip_text_space(input);
     if(input.empty())return false;
     if(input.front()=='"'){
         for(std::size_t i=1;i<input.size();++i){
@@ -352,13 +352,13 @@ bool json_token(std::string_view& input,std::string_view& token) noexcept {
     return true;
 }
 
-Status json_element(const ValueLayout& layout,const LayoutNode& node,OperationBudget& budget,
+Status text_element(const ValueLayout& layout,const LayoutNode& node,OperationBudget& budget,
         std::uint32_t& element,Kind& kind) {
     if(!node.element)return Status::Unsupported;
     element=*node.element;
     auto st=layout.resolve_alias(element,budget);if(st!=Status::Ok)return st;
     kind=(*layout.nodes())[element].kind;
-    return json_container(kind)?Status::Ok:admit_text_scalar(kind);
+    return text_container(kind)?Status::Ok:admit_text_scalar(kind);
 }
 
 // Size a variable collection before materializing it. Only the typed pass accepts
@@ -369,7 +369,7 @@ Status sequence_size(std::string_view scan,std::uint64_t bound,unsigned level,
     count=0;
     if(json_take(scan,']'))return Status::Ok;
     do{
-        skip_json_space(scan);
+        skip_text_space(scan);
         if(scan.empty())return Status::Malformed;
         if(bound && count>=bound)return Status::LimitExceeded;
         ++count;
@@ -444,7 +444,7 @@ Status read_json_array(std::string_view& input,const ValueLayout& layout,const L
         StagedWrite& stage,std::uint64_t root,OperationBudget& budget,unsigned level) {
     Kind kind{};
     std::uint32_t element=0;
-    auto st=json_element(layout,node,budget,element,kind);if(st!=Status::Ok)return st;
+    auto st=text_element(layout,node,budget,element,kind);if(st!=Status::Ok)return st;
     std::size_t count=0,index=0;
     unsigned rank=0;
     st=json_extent(node,level,count,rank);if(st!=Status::Ok)return st;
@@ -454,7 +454,7 @@ Status read_json_array(std::string_view& input,const ValueLayout& layout,const L
     st=stage.prepare_collection(root,count,budget);if(st!=Status::Ok)return st;
     auto punctuation=[&](char c){return json_take(input,c)?Status::Ok:Status::Malformed;};
     auto item=[&](std::size_t i){
-        if(json_container(kind)){
+        if(text_container(kind)){
             std::uint64_t child=0;
             auto result=stage.collection_child(root,i,child,budget);
             return result==Status::Ok?read_json_node(input,layout,element,stage,child,budget,level+rank):result;
@@ -495,11 +495,11 @@ Status read_json_node(std::string_view& input,const ValueLayout& layout,std::uin
             if(found==index.end() || found->second->seen)return Status::Malformed;
             auto& field=*found->second;
             field.seen=true;
-            skip_json_space(input);
+            skip_text_space(input);
             if(field.optional && input.substr(0,4)=="null"){
                 input.remove_prefix(4);
                 st=stage.clear_optional(root,field.address,budget);
-            }else if(json_container(field.kind)){
+            }else if(text_container(field.kind)){
                 std::uint64_t child=0;
                 st=stage.prepare_child(root,field.address,child,budget);
                 if(st==Status::Ok)st=read_json_node(input,layout,field.child,stage,child,budget,level+1);
@@ -523,7 +523,193 @@ Status read_json_node(std::string_view& input,const ValueLayout& layout,std::uin
     return Status::Ok;
 }
 
-Status read_json_record(std::string_view input,NativeData& sample,OperationBudget& budget) {
+// DDS-XTypes 1.3 7.4.4.2, unqualified elements. Reject attributes, DTDs
+// and processing instructions rather than passing them to an entity resolver.
+bool xml_local_name(std::string_view name) noexcept {
+    if(name.empty())return false;
+    bool first=true;
+    for(char c:name){
+        if(!((c>='a' && c<='z') || (c>='A' && c<='Z') || c=='_' ||
+             (!first && ((c>='0' && c<='9') || c=='-' || c=='.'))))return false;
+        first=false;
+    }
+    return true;
+}
+
+Status xml_root_name(const ValueLayout& layout,std::string_view& name) {
+    const auto type=layout.model_type();
+    const auto* def=std::get_if<StructSpec>(&type.spec());
+    if(!def)return Status::Unsupported;
+    name=def->name;
+    const auto scope=name.rfind("::");
+    if(scope!=std::string_view::npos)name.remove_prefix(scope+2);
+    return xml_local_name(name)?Status::Ok:Status::Unsupported;
+}
+
+bool xml_open(std::string_view& input,std::string_view name,bool& empty) noexcept {
+    auto rest=input;
+    skip_text_space(rest);
+    if(rest.empty() || rest.front()!='<' || rest.substr(1,name.size())!=name)return false;
+    rest.remove_prefix(name.size()+1);
+    skip_text_space(rest);
+    empty=rest.substr(0,2)=="/>";
+    if(!empty && (rest.empty() || rest.front()!='>'))return false;
+    rest.remove_prefix(empty?2:1);
+    input=rest;
+    return true;
+}
+bool xml_close(std::string_view& input,std::string_view name) noexcept {
+    if(input.substr(0,2)!="</" || input.substr(2,name.size())!=name)return false;
+    input.remove_prefix(name.size()+2);
+    return json_take(input,'>');
+}
+bool xml_content(std::string_view& input,std::string_view name,bool empty,std::string_view& token) noexcept {
+    token={};
+    if(empty)return true;
+    std::size_t at=0;
+    for(;;){
+        at=input.find('<',at);
+        if(at==std::string_view::npos)return false;
+        if(input.substr(at,9)!="<![CDATA[")break;
+        at=input.find("]]>",at+9);
+        if(at==std::string_view::npos)return false;
+        at+=3;
+    }
+    token=input.substr(0,at);
+    input.remove_prefix(at);
+    return xml_close(input,name);
+}
+
+Status read_xml_items(std::string_view& input,const ValueLayout& layout,const LayoutNode& shape,
+        StagedWrite& stage,std::uint64_t instance,OperationBudget& budget) {
+    Kind kind{};
+    std::uint32_t element=0;
+    auto st=text_element(layout,shape,budget,element,kind);if(st!=Status::Ok)return st;
+    if(text_container(kind) || (shape.kind==Kind::Array && shape.dimensions.size()!=1))
+        return Status::Unsupported;
+    auto scan=input;
+    std::size_t count=0;
+    bool empty=false;
+    std::string_view token;
+    while(xml_open(scan,"item",empty)){
+        if(!xml_content(scan,"item",empty,token))return Status::Malformed;
+        st=budget.charge(token.size()+1,0,0);if(st!=Status::Ok)return st;
+        ++count;
+        if(shape.kind==Kind::Sequence && shape.bound && count>shape.bound)return Status::LimitExceeded;
+    }
+    if(shape.kind==Kind::Array && count!=shape.dimensions.front())return Status::Malformed;
+    st=stage.prepare_collection(instance,count,budget);if(st!=Status::Ok)return st;
+    for(std::size_t i=0;i<count;++i){
+        if(!xml_open(input,"item",empty) || !xml_content(input,"item",empty,token))return Status::Malformed;
+        ValueInput value{};
+        value.kind=kind;
+        st=parse_text_value(DataSyntax::Xml,token,value,budget);if(st!=Status::Ok)return st;
+        st=stage.write_collection_value(instance,i,value,budget);if(st!=Status::Ok)return st;
+    }
+    return Status::Ok;
+}
+
+Status read_xml_body(std::string_view& input,const ValueLayout& layout,std::uint32_t node,
+        StagedWrite& stage,std::uint64_t root,OperationBudget& budget,unsigned level) {
+    if(level>=64)return Status::LimitExceeded;
+    DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+    const auto& shape=(*layout.nodes())[node];
+    if(shape.kind!=Kind::Structure)return read_xml_items(input,layout,shape,stage,root,budget);
+    std::vector<TextField> fields;
+    auto st=text_fields(layout,node,budget,fields);if(st!=Status::Ok)return st;
+    for(const auto& field:fields){
+        if(!xml_local_name(field.name))return Status::Unsupported;
+        bool empty=false;
+        if(!xml_open(input,field.name,empty)){
+            if(!field.optional)return Status::Malformed;
+            st=stage.clear_optional(root,field.address,budget);
+        }else if(text_container(field.kind)){
+            std::uint64_t child=0;
+            st=stage.prepare_child(root,field.address,child,budget);if(st!=Status::Ok)return st;
+            std::string_view blank;
+            st=read_xml_body(empty?blank:input,layout,field.child,stage,child,budget,level+1);
+            if(st!=Status::Ok)return st;
+            skip_text_space(input);
+            if(!empty && !xml_close(input,field.name))return Status::Malformed;
+        }else{
+            std::string_view token;
+            if(!xml_content(input,field.name,empty,token))return Status::Malformed;
+            ValueInput value{};
+            value.kind=field.kind;
+            st=parse_text_value(DataSyntax::Xml,token,value,budget);
+            if(st==Status::Ok)st=stage.write_slot(root,field.address,value,budget);
+        }
+        if(st!=Status::Ok)return st;
+    }
+    return Status::Ok;
+}
+
+Status xml_tag(std::string& next,std::string_view name,bool closing,OperationBudget& budget) {
+    auto st=budget.charge(name.size()+1,1,name.size()+3);if(st!=Status::Ok)return st;
+    next+=closing?"</":"<";
+    next+=name;
+    next+='>';
+    return Status::Ok;
+}
+
+Status write_xml_scalar(std::string& next,const ValueInput& value,OperationBudget& budget) {
+    std::string token;
+    auto st=render_text_value(DataSyntax::Xml,value,budget,token);if(st!=Status::Ok)return st;
+    st=budget.charge(1,0,token.size());if(st==Status::Ok)next+=token;
+    return st;
+}
+
+Status write_xml_body(const ValueLayout& layout,std::uint32_t node,ConstBoundAccess& access,
+        std::uint64_t root,OperationBudget& budget,std::string& next,unsigned level) {
+    if(level>=64)return Status::LimitExceeded;
+    DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+    const auto& shape=(*layout.nodes())[node];
+    if(shape.kind!=Kind::Structure){
+        Kind kind{};
+        std::uint32_t element=0;
+        auto st=text_element(layout,shape,budget,element,kind);if(st!=Status::Ok)return st;
+        if(text_container(kind) || (shape.kind==Kind::Array && shape.dimensions.size()!=1))
+            return Status::Unsupported;
+        std::size_t count=0;
+        st=access.collection_count(root,count,budget);if(st!=Status::Ok)return st;
+        for(std::size_t i=0;i<count;++i){
+            ValueInput value{};
+            st=access.collection_value(root,i,value,budget);if(st!=Status::Ok)return st;
+            if(value.kind!=kind)return Status::Error;
+            st=xml_tag(next,"item",false,budget);if(st!=Status::Ok)return st;
+            st=write_xml_scalar(next,value,budget);if(st!=Status::Ok)return st;
+            st=xml_tag(next,"item",true,budget);if(st!=Status::Ok)return st;
+        }
+        return Status::Ok;
+    }
+    std::vector<TextField> fields;
+    auto st=text_fields(layout,node,budget,fields);if(st!=Status::Ok)return st;
+    for(const auto& field:fields){
+        if(!xml_local_name(field.name))return Status::Unsupported;
+        if(field.optional){
+            bool present=false;
+            st=access.slot_present(root,field.address,present,budget);if(st!=Status::Ok)return st;
+            if(!present)continue;
+        }
+        st=xml_tag(next,field.name,false,budget);if(st!=Status::Ok)return st;
+        if(text_container(field.kind)){
+            std::optional<std::uint64_t> child;
+            st=access.resolve_child(root,field.address,child,budget);if(st!=Status::Ok)return st;
+            if(!child)return Status::Precondition;
+            st=write_xml_body(layout,field.child,access,*child,budget,next,level+1);
+        }else{
+            ValueInput value{};
+            st=access.read_slot(root,field.address,value,budget);if(st!=Status::Ok)return st;
+            if(value.kind!=field.kind)return Status::Error;
+            st=write_xml_scalar(next,value,budget);
+        }
+        if(st!=Status::Ok)return st;
+        st=xml_tag(next,field.name,true,budget);if(st!=Status::Ok)return st;
+    }
+    return Status::Ok;
+}
+
+Status read_record(DataSyntax syntax,std::string_view input,NativeData& sample,OperationBudget& budget) {
     const auto layout=sample.layout();
     auto node=layout.root();
     auto st=layout.resolve_alias(node,budget);if(st!=Status::Ok)return st;
@@ -531,8 +717,19 @@ Status read_json_record(std::string_view input,NativeData& sample,OperationBudge
     st=sample.begin_write(layout,stage,budget);if(st!=Status::Ok)return st;
     std::uint64_t root=0;
     st=stage.root_instance(root);if(st!=Status::Ok)return st;
-    st=read_json_node(input,layout,node,stage,root,budget,0);if(st!=Status::Ok)return st;
-    skip_json_space(input);
+    if(syntax==DataSyntax::Xml){
+        std::string_view name,blank;
+        st=xml_root_name(layout,name);if(st!=Status::Ok)return st;
+        bool empty=false;
+        if(!xml_open(input,name,empty))return Status::Malformed;
+        st=read_xml_body(empty?blank:input,layout,node,stage,root,budget,0);
+        if(st!=Status::Ok)return st;
+        skip_text_space(input);
+        if(!empty && !xml_close(input,name))return Status::Malformed;
+    }else{
+        st=read_json_node(input,layout,node,stage,root,budget,0);if(st!=Status::Ok)return st;
+    }
+    skip_text_space(input);
     return input.empty()?stage.commit_checked(budget):Status::Malformed;
 }
 
@@ -545,7 +742,7 @@ Status write_json_node(const ValueLayout& layout,std::uint32_t node,ConstBoundAc
     if(shape.kind!=Kind::Structure){
         Kind kind{};
         std::uint32_t element=0;
-        st=json_element(layout,shape,budget,element,kind);if(st!=Status::Ok)return st;
+        st=text_element(layout,shape,budget,element,kind);if(st!=Status::Ok)return st;
         std::size_t count=0,index=0;
         st=access.collection_count(root,count,budget);if(st!=Status::Ok)return st;
         std::size_t expected=count;
@@ -558,7 +755,7 @@ Status write_json_node(const ValueLayout& layout,std::uint32_t node,ConstBoundAc
             return result;
         };
         auto item=[&](std::size_t i){
-            if(json_container(kind)){
+            if(text_container(kind)){
                 std::uint64_t child=0;
                 auto result=access.collection_child(root,i,child,budget);
                 return result==Status::Ok?
@@ -591,7 +788,7 @@ Status write_json_node(const ValueLayout& layout,std::uint32_t node,ConstBoundAc
         if(!first)next+=',';
         first=false;
         next+=key;next+=':';
-        if(present && json_container(field.kind)){
+        if(present && text_container(field.kind)){
             std::optional<std::uint64_t> child;
             st=access.resolve_child(root,field.address,child,budget);if(st!=Status::Ok)return st;
             if(!child)return Status::Precondition;
@@ -612,7 +809,7 @@ Status write_json_node(const ValueLayout& layout,std::uint32_t node,ConstBoundAc
     return Status::Ok;
 }
 
-Status write_json_record(const NativeData& sample,OperationBudget& budget,std::string& out) {
+Status write_record(DataSyntax syntax,const NativeData& sample,OperationBudget& budget,std::string& out) {
     const auto layout=sample.layout();
     auto node=layout.root();
     auto st=layout.resolve_alias(node,budget);if(st!=Status::Ok)return st;
@@ -621,7 +818,13 @@ Status write_json_record(const NativeData& sample,OperationBudget& budget,std::s
     std::uint64_t root=0;
     st=access.root_instance(root);if(st!=Status::Ok)return st;
     std::string next;
-    st=write_json_node(layout,node,access,root,budget,next,0);
+    if(syntax==DataSyntax::Xml){
+        std::string_view name;
+        st=xml_root_name(layout,name);if(st!=Status::Ok)return st;
+        st=xml_tag(next,name,false,budget);if(st!=Status::Ok)return st;
+        st=write_xml_body(layout,node,access,root,budget,next,0);if(st!=Status::Ok)return st;
+        st=xml_tag(next,name,true,budget);
+    }else st=write_json_node(layout,node,access,root,budget,next,0);
     if(st==Status::Ok)out.swap(next);
     return st;
 }
@@ -632,8 +835,8 @@ Status read_text(DataSyntax syntax,std::string_view input,NativeData& sample,Ope
     auto st=budget.charge(input.size(),1,input.size());if(st!=Status::Ok)return st;
     ValueInput value{};
     st=scalar_text_kind(sample,budget,value.kind);if(st!=Status::Ok)return st;
-    if(json_container(value.kind) && syntax==DataSyntax::Json){
-        try{return read_json_record(input,sample,budget);}
+    if(text_container(value.kind)){
+        try{return read_record(syntax,input,sample,budget);}
         catch(const std::bad_alloc&){return Status::NoMemory;}
         catch(const std::length_error&){return Status::LimitExceeded;}
         catch(...){return Status::Error;}
@@ -645,8 +848,8 @@ Status write_text(DataSyntax syntax,const NativeData& sample,OperationBudget& bu
     if(syntax!=DataSyntax::Json && syntax!=DataSyntax::Xml)return Status::Unsupported;
     Kind kind{};
     auto st=scalar_text_kind(sample,budget,kind);if(st!=Status::Ok)return st;
-    if(json_container(kind) && syntax==DataSyntax::Json){
-        try{return write_json_record(sample,budget,out);}
+    if(text_container(kind)){
+        try{return write_record(syntax,sample,budget,out);}
         catch(const std::bad_alloc&){return Status::NoMemory;}
         catch(const std::length_error&){return Status::LimitExceeded;}
         catch(...){return Status::Error;}
