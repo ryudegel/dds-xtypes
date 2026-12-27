@@ -132,3 +132,7 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 ## 2026-12-27 · B27 DCR-741~742 · Gemini 독립 검토 회신
 
 [판정 및 후속 조치](design/r2_3/B27_DCR742.ko.md) · 검토 대상 c43088155fedc8f6f2e2a7d4ae07e89d07d97110. 32건 회신 중 소스상 해결 9, 부분 해결 21, 보류 수용 2. 후속 소스 451ba0a15694d4a7b33e3c5c9cc229a68f295b44는 재검토 전이다. NEW-05와 기존 미결, 특히 P0-01~03을 계속 추적한다. B18 현 상태와 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
+
+## 2026-12-27 · B27 DCR-743 · Gemini 재검토 회신
+
+[누적 판정과 후속 조치](design/r2_3/B27_DCR743.ko.md). 소스 451ba0a15694d4a7b33e3c5c9cc229a68f295b44. AR-P3-02가 소스상 해결로 변경되어 AR-008 누적 해결 10, 부분 20, 보류 수용 2건이다. 별도 신규 지적은 소스상 해결 6건, NEW-04 PARTIAL, NEW-05 OPEN이다. P0-01~03과 두 신규 미결을 유지한다. B18 현 상태와 기존 HOLD 유지. B27 PARTIAL / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO. B28~33 HOLD. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지.
