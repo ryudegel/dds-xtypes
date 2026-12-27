@@ -2019,6 +2019,27 @@ int main(){
             check(write_text(DataSyntax::Json,sample,budget,encoded)==Status::Ok && encoded=="[42]");
         }
     }
+    {
+        TypeArenaBuilder quad({{1,1},1000});
+        quad.reserve_node();
+        quad.define_node(0,PrimitiveSpec{Kind::Float128});
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(quad.freeze(),0),budget,layout)==Status::Ok);
+        NativeData number;
+        check(NativeData::create(layout,{},cap,budget,number)==Status::Ok);
+        std::string token;
+        check(read_text(DataSyntax::Json,"-0",number,budget)==Status::Ok);
+        check(write_text(DataSyntax::Xml,number,budget,token)==Status::Ok && token=="-0.0");
+        check(read_text(DataSyntax::Xml,"1.00000000000000000000000000000000019",number,budget)==Status::Ok);
+        ValueInput before{},after{};
+        check(number.read({},before,budget)==Status::Ok);
+        const auto bits=std::get<Binary128>(before.scalar).bits;
+        check(bits[0]==0x3f && bits[1]==0xff && bits[15]==1);
+        check(write_text(DataSyntax::Json,number,budget,token)==Status::Ok);
+        check(read_text(DataSyntax::Json,token,number,budget)==Status::Ok);
+        check(read_text(DataSyntax::Json,"1e9999",number,budget)==Status::Malformed);
+        check(number.read({},after,budget)==Status::Ok && std::get<Binary128>(after.scalar).bits==bits);
+    }
     ValueLayout layouts[7];
     for(NodeId i=0;i<7;++i)
         check(ValueLayout::compile(TypeRef(arena,i),budget,layouts[i])==Status::Ok);

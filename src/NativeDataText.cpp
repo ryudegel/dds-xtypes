@@ -1,5 +1,6 @@
 #include <dds/xtypes/detail/NativeData.hpp>
 #include <dds/xtypes/detail/NameValidation.hpp>
+#include <dds/xtypes/detail/Binary128Literal.hpp>
 #include <charconv>
 #include <cmath>
 #include <limits>
@@ -22,7 +23,7 @@ Status admit_text_scalar(Kind kind) noexcept {
     case Kind::Boolean:case Kind::Byte:
     case Kind::Int8:case Kind::Int16:case Kind::Int32:case Kind::Int64:
     case Kind::UInt8:case Kind::UInt16:case Kind::UInt32:case Kind::UInt64:
-    case Kind::Float32:case Kind::Float64:
+    case Kind::Float32:case Kind::Float64:case Kind::Float128:
     case Kind::String8:case Kind::String16:return Status::Ok;
     default:return Status::Unsupported;
     }
@@ -213,6 +214,21 @@ bool json_number(std::string_view input) noexcept {
     return pos==input.size();
 }
 
+// Shared exact decimal conversion. Settle consumed arithmetic steps even on failure.
+template<class Convert>
+Status binary128_text(OperationBudget& budget,Convert convert) noexcept {
+    const auto initial=budget.remaining().steps;
+    auto steps=initial;
+    Status result=Status::Ok;
+    try{convert(steps);}
+    catch(const std::length_error&){result=Status::BudgetExceeded;}
+    catch(const std::invalid_argument&){result=Status::Malformed;}
+    catch(const std::bad_alloc&){result=Status::NoMemory;}
+    catch(...){result=Status::Error;}
+    const auto charged=budget.charge(initial-steps,0,0);
+    return charged==Status::Ok?result:charged;
+}
+
 Status parse_text_value(DataSyntax syntax,std::string_view input,ValueInput& value,OperationBudget& budget) noexcept {
     if(admit_text_scalar(value.kind)!=Status::Ok)return Status::Unsupported;
     if(syntax==DataSyntax::Xml && (value.kind==Kind::String8 || value.kind==Kind::String16))
@@ -241,6 +257,21 @@ Status parse_text_value(DataSyntax syntax,std::string_view input,ValueInput& val
             input.remove_prefix(1);
             if(input.empty() || input.front()=='-')return Status::Malformed;
         }
+        if(value.kind==Kind::Float128){
+            if(input.size()>256)return Status::LimitExceeded;
+            // The annotation parser requires a decimal point or exponent, including for zero.
+            std::array<char,256> normalized{};
+            if(input.find_first_of(".eE")==std::string_view::npos){
+                if(input.size()>normalized.size()-2)return Status::LimitExceeded;
+                input.copy(normalized.data(),input.size());
+                normalized[input.size()]='.';
+                normalized[input.size()+1]='0';
+                input={normalized.data(),input.size()+2};
+            }
+            return binary128_text(budget,[&](std::size_t& steps){
+                value.scalar=Binary128{Binary128Literal::parse(input,steps)};
+            });
+        }
         const auto parse=[&](auto number){
             const auto end=input.data()+input.size();
             const auto result=std::from_chars(input.data(),end,number);
@@ -267,6 +298,19 @@ Status render_text_value(DataSyntax syntax,const ValueInput& value,OperationBudg
     Status st=admit_text_scalar(kind);if(st!=Status::Ok)return st;
     try{
         if(kind==Kind::String8 || kind==Kind::String16)return write_string_token(syntax,value,budget,out);
+        if(kind==Kind::Float128){
+            const auto* exact=std::get_if<Binary128>(&value.scalar);
+            if(!exact)return Status::Error;
+            if((exact->bits[0]&0x7f)==0x7f && exact->bits[1]==0xff)return Status::Unsupported;
+            std::string next;
+            st=binary128_text(budget,[&](std::size_t& steps){
+                next=Binary128Literal::format(exact->bits,steps);
+            });
+            if(st!=Status::Ok)return st;
+            st=budget.charge(next.size(),1,next.size());
+            if(st==Status::Ok)out.swap(next);
+            return st;
+        }
         char buffer[64];
         std::string_view token;
         std::visit([&](const auto& number){
