@@ -448,7 +448,7 @@ Status sequence_size(std::string_view scan,std::uint64_t bound,unsigned level,
 
 // Both directions visit the same row-major indexes and exact dimension boundaries.
 template<class Punctuation,class Item>
-Status json_dimension(const LayoutNode& shape,std::size_t count,std::size_t axis,
+Status text_dimension(const LayoutNode& shape,std::size_t count,std::size_t axis,
         std::size_t& index,OperationBudget& budget,Punctuation& punctuation,Item& item) {
     const bool fixed=shape.kind==Kind::Array;
     const auto width=fixed?shape.dimensions[axis]:count;
@@ -457,7 +457,7 @@ Status json_dimension(const LayoutNode& shape,std::size_t count,std::size_t axis
         if(i){st=punctuation(',');if(st!=Status::Ok)return st;}
         if(fixed && axis+1<shape.dimensions.size()){
             DepthGuard guard(budget);if(guard.status()!=Status::Ok)return guard.status();
-            st=json_dimension(shape,count,axis+1,index,budget,punctuation,item);
+            st=text_dimension(shape,count,axis+1,index,budget,punctuation,item);
         }else{
             if(index>=count)return Status::Error;
             st=item(index++);
@@ -467,7 +467,7 @@ Status json_dimension(const LayoutNode& shape,std::size_t count,std::size_t axis
     return punctuation(']');
 }
 
-Status json_extent(const LayoutNode& shape,unsigned level,std::size_t& count,unsigned& rank) {
+Status text_extent(const LayoutNode& shape,unsigned level,std::size_t& count,unsigned& rank) {
     rank=1;
     if(shape.kind==Kind::Sequence)return Status::Ok;
     if(shape.kind!=Kind::Array || shape.dimensions.empty())return Status::Unsupported;
@@ -588,7 +588,7 @@ Status read_json_array(std::string_view& input,const ValueLayout& layout,const L
     auto st=text_element(layout,node,budget,element,kind);if(st!=Status::Ok)return st;
     std::size_t count=0,index=0;
     unsigned rank=0;
-    st=json_extent(node,level,count,rank);if(st!=Status::Ok)return st;
+    st=text_extent(node,level,count,rank);if(st!=Status::Ok)return st;
     if(node.kind==Kind::Sequence){
         st=sequence_size(input,node.bound,level,budget,count);if(st!=Status::Ok)return st;
     }
@@ -607,7 +607,7 @@ Status read_json_array(std::string_view& input,const ValueLayout& layout,const L
         auto result=parse_text_value(DataSyntax::Json,token,value,budget);
         return result==Status::Ok?stage.write_collection_value(root,i,value,budget):result;
     };
-    return json_dimension(node,count,0,index,budget,punctuation,item);
+    return text_dimension(node,count,0,index,budget,punctuation,item);
 }
 
 Status read_json_node(std::string_view& input,const ValueLayout& layout,std::uint32_t node,
@@ -839,7 +839,7 @@ Status read_xml_items(std::string_view& input,const ValueLayout& layout,const La
     auto st=map?map_types(layout,shape,budget,key_kind,element,kind):
         text_element(layout,shape,budget,element,kind);
     if(st!=Status::Ok)return st;
-    if(shape.kind==Kind::Array && shape.dimensions.size()!=1)return Status::Unsupported;
+    unsigned rank=1;
     const std::string_view tag=map?"value":"item";
     auto scan=input;
     std::size_t count=0;
@@ -847,6 +847,9 @@ Status read_xml_items(std::string_view& input,const ValueLayout& layout,const La
     std::string_view token;
     if(map){
         st=stage.reset_map_for_conversion(instance,budget);if(st!=Status::Ok)return st;
+    }else if(shape.kind==Kind::Array){
+        st=text_extent(shape,level,count,rank);if(st!=Status::Ok)return st;
+        st=stage.prepare_collection(instance,count,budget);if(st!=Status::Ok)return st;
     }else{
         while(xml_open(scan,tag,empty)){
             if(!empty){
@@ -856,20 +859,9 @@ Status read_xml_items(std::string_view& input,const ValueLayout& layout,const La
             ++count;
             if(shape.kind==Kind::Sequence && shape.bound && count>shape.bound)return Status::LimitExceeded;
         }
-        if(shape.kind==Kind::Array && count!=shape.dimensions.front())return Status::Malformed;
         st=stage.prepare_collection(instance,count,budget);if(st!=Status::Ok)return st;
     }
-    for(std::size_t i=0;map || i<count;++i){
-        MapKey key{};
-        if(map){
-            if(!xml_open(input,"key",empty))break;
-            if(shape.bound && i>=shape.bound)return Status::LimitExceeded;
-            if(!xml_content(input,"key",empty,token))return Status::Malformed;
-            ValueInput parsed{};
-            parsed.kind=key_kind;
-            st=parse_text_value(DataSyntax::Xml,token,parsed,budget);if(st!=Status::Ok)return st;
-            key={key_kind,std::move(parsed.scalar)};
-        }
+    auto item=[&](std::size_t i,const MapKey& key){
         if(!xml_open(input,tag,empty))return Status::Malformed;
         if(text_container(kind)){
             std::uint64_t child=0;
@@ -877,7 +869,7 @@ Status read_xml_items(std::string_view& input,const ValueLayout& layout,const La
                 stage.collection_child(instance,i,child,budget);
             if(st!=Status::Ok)return st==Status::InvalidArgument?Status::Malformed:st;
             std::string_view blank;
-            st=read_xml_body(empty?blank:input,layout,element,stage,child,budget,level+1);
+            st=read_xml_body(empty?blank:input,layout,element,stage,child,budget,level+rank);
             if(st!=Status::Ok)return st;
             skip_text_space(input);
             if(!empty && !xml_close(input,tag))return Status::Malformed;
@@ -890,6 +882,37 @@ Status read_xml_items(std::string_view& input,const ValueLayout& layout,const La
                 stage.write_collection_value(instance,i,value,budget);
             if(st!=Status::Ok)return st==Status::InvalidArgument?Status::Malformed:st;
         }
+        return Status::Ok;
+    };
+    if(shape.kind==Kind::Array){
+        unsigned axis=0;
+        std::size_t index=0;
+        auto punctuation=[&](char c){
+            if(c=='[' && axis++!=0){
+                bool blank=false;
+                if(!xml_open(input,"item",blank) || blank)return Status::Malformed;
+            }
+            if(c==']' && --axis!=0){
+                skip_text_space(input);
+                if(!xml_close(input,"item"))return Status::Malformed;
+            }
+            return Status::Ok;
+        };
+        auto leaf=[&](std::size_t i){return item(i,MapKey{});};
+        return text_dimension(shape,count,0,index,budget,punctuation,leaf);
+    }
+    for(std::size_t i=0;map || i<count;++i){
+        MapKey key{};
+        if(map){
+            if(!xml_open(input,"key",empty))break;
+            if(shape.bound && i>=shape.bound)return Status::LimitExceeded;
+            if(!xml_content(input,"key",empty,token))return Status::Malformed;
+            ValueInput parsed{};
+            parsed.kind=key_kind;
+            st=parse_text_value(DataSyntax::Xml,token,parsed,budget);if(st!=Status::Ok)return st;
+            key={key_kind,std::move(parsed.scalar)};
+        }
+        st=item(i,key);if(st!=Status::Ok)return st;
     }
     return Status::Ok;
 }
@@ -995,10 +1018,10 @@ Status write_xml_body(const ValueLayout& layout,std::uint32_t node,ConstBoundAcc
         auto st=map?map_types(layout,shape,budget,key_kind,element,kind):
             text_element(layout,shape,budget,element,kind);
         if(st!=Status::Ok)return st;
-        if(shape.kind==Kind::Array && shape.dimensions.size()!=1)return Status::Unsupported;
+        unsigned rank=1;
         std::size_t count=0;
         st=access.collection_count(root,count,budget);if(st!=Status::Ok)return st;
-        for(std::size_t i=0;i<count;++i){
+        auto item=[&](std::size_t i){
             ValueInput value{};
             std::uint64_t child=0;
             if(map){
@@ -1016,13 +1039,29 @@ Status write_xml_body(const ValueLayout& layout,std::uint32_t node,ConstBoundAcc
                 if(st!=Status::Ok)return st;
             }
             st=xml_tag(next,tag,false,budget);if(st!=Status::Ok)return st;
-            if(text_container(kind))st=write_xml_body(layout,element,access,child,budget,next,level+1);
+            if(text_container(kind))st=write_xml_body(layout,element,access,child,budget,next,level+rank);
             else{
                 if(value.kind!=kind)return Status::Error;
                 st=write_xml_scalar(next,value,budget);
             }
             if(st!=Status::Ok)return st;
             st=xml_tag(next,tag,true,budget);if(st!=Status::Ok)return st;
+            return Status::Ok;
+        };
+        if(shape.kind==Kind::Array){
+            std::size_t expected=0,index=0;
+            st=text_extent(shape,level,expected,rank);if(st!=Status::Ok)return st;
+            if(count!=expected)return Status::Error;
+            unsigned axis=0;
+            auto punctuation=[&](char c){
+                if(c=='[' && axis++!=0)return xml_tag(next,"item",false,budget);
+                if(c==']' && --axis!=0)return xml_tag(next,"item",true,budget);
+                return Status::Ok;
+            };
+            return text_dimension(shape,count,0,index,budget,punctuation,item);
+        }
+        for(std::size_t i=0;i<count;++i){
+            st=item(i);if(st!=Status::Ok)return st;
         }
         return Status::Ok;
     }
@@ -1180,7 +1219,7 @@ Status write_json_node(const ValueLayout& layout,std::uint32_t node,ConstBoundAc
         st=access.collection_count(root,count,budget);if(st!=Status::Ok)return st;
         std::size_t expected=count;
         unsigned rank=0;
-        st=json_extent(shape,level,expected,rank);if(st!=Status::Ok)return st;
+        st=text_extent(shape,level,expected,rank);if(st!=Status::Ok)return st;
         if(expected!=count)return Status::Error;
         auto punctuation=[&](char c){
             const auto result=budget.charge(1,0,1);
@@ -1202,7 +1241,7 @@ Status write_json_node(const ValueLayout& layout,std::uint32_t node,ConstBoundAc
             result=budget.charge(1,0,token.size());if(result==Status::Ok)next+=token;
             return result;
         };
-        return json_dimension(shape,count,0,index,budget,punctuation,item);
+        return text_dimension(shape,count,0,index,budget,punctuation,item);
     }
     std::vector<TextField> fields;
     st=text_fields(layout,node,budget,fields);if(st!=Status::Ok)return st;

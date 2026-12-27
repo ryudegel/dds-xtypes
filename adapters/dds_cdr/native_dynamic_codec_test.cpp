@@ -2097,6 +2097,25 @@ int main(){
         check(read_text(DataSyntax::XmlQualified,"<p:Report xmlns:p='ddstype://www.omg.org/Plant'>"
             "<p:rows/><p:table/></p:Report>",sample,budget)==Status::Ok);
     }
+    {
+        TypeArenaBuilder matrix_type({{3,8},1000});
+        for(NodeId i=0;i<3;++i)matrix_type.reserve_node();
+        matrix_type.define_node(0,PrimitiveSpec{Kind::Int32});
+        matrix_type.define_node(1,ArraySpec{0,{2,2}});
+        matrix_type.define_node(2,AliasSpec{"Matrix",1});
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(matrix_type.freeze(),2),budget,layout)==Status::Ok);
+        NativeData matrix;
+        check(NativeData::create(layout,{},cap,budget,matrix)==Status::Ok);
+        const std::string xml="<Matrix><item><item>1</item><item>2</item></item>"
+            "<item><item>3</item><item>4</item></item></Matrix>";
+        check(read_text(DataSyntax::Xml,xml,matrix,budget)==Status::Ok);
+        check(read_text(DataSyntax::Xml,"<Matrix><item><item>1</item></item></Matrix>",matrix,budget)
+              ==Status::Malformed);
+        std::string out;
+        check(write_text(DataSyntax::Json,matrix,budget,out)==Status::Ok && out=="[[1,2],[3,4]]");
+        check(write_text(DataSyntax::Xml,matrix,budget,out)==Status::Ok && out==xml);
+    }
     ValueLayout layouts[7];
     for(NodeId i=0;i<7;++i)
         check(ValueLayout::compile(TypeRef(arena,i),budget,layouts[i])==Status::Ok);
