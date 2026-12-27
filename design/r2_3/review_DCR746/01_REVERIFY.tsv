@@ -1,0 +1,5 @@
+item_id	source_sha	previous_verdict	reviewer	verdict	code_evidence	counterexample_or_remaining	followup	execution_status
+NEW-04	9ba43e1183239860da1307dca6c1895c9cb866d5	PARTIAL						NOT RUN
+NEW-05	9ba43e1183239860da1307dca6c1895c9cb866d5	OPEN						NOT RUN
+AR-P1-11	9ba43e1183239860da1307dca6c1895c9cb866d5	PARTIAL						NOT RUN
+AR-P1-04	9ba43e1183239860da1307dca6c1895c9cb866d5	PARTIAL						NOT RUN

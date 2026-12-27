@@ -1,3 +1,7 @@
+## 2026-12-27 · B27 DCR-744~746 · Gemini 재검토 대기
+
+[소스 변경 및 재검토 범위](design/r2_3/B27_DCR746.ko.md) · [판정 양식](design/r2_3/review_DCR746/01_REVERIFY.tsv) · 대상 9ba43e1183239860da1307dca6c1895c9cb866d5. NEW-05 구조체 필드 직접 조회, NEW-04 프로파일 지정 생성물의 실행 시 불일치 거부를 반영했다. 직전 독립 판정 NEW-05 OPEN / NEW-04 PARTIAL 및 AR-008 해결 10, 부분 20, 보류 수용 2건을 유지한다. B18 및 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO. B28~33 HOLD. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
+
 ## 2026-12-27 · B27 DCR-743 · Gemini 재검토 회신
 
 [누적 판정과 후속 조치](design/r2_3/B27_DCR743.ko.md). 소스 451ba0a15694d4a7b33e3c5c9cc229a68f295b44. AR-P3-02가 소스상 해결로 변경되어 AR-008 누적 해결 10, 부분 20, 보류 수용 2건이다. 별도 신규 지적은 소스상 해결 6건, NEW-04 PARTIAL, NEW-05 OPEN이다. P0-01~03과 두 신규 미결을 유지한다. B18 현 상태와 기존 HOLD 유지. B27 PARTIAL / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO. B28~33 HOLD. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지.

@@ -62,12 +62,12 @@ FRONT_SPI	5	resolve_source	DECL	688	ALT	include/dds/xtypes/detail/TypeParser.hpp
 FRONT_SPI	7	ExternalTypeSource	DECL	688	SOURCE	include/dds/xtypes/detail/ExternalTypeSource.hpp:26	protected 기본 생성	PENDING	NOT RUN
 FRONT_SPI	8	ExternalTypeSource	DELETE	688	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:28	외부 공급자 복사 금지	PENDING	NOT RUN
 FRONT_SPI	9	operator=	DELETE	688	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:29	외부 공급자 대입 금지	PENDING	NOT RUN
-GEN	1	GenerationPlan	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:152	빈 계획 기본 생성	PENDING	NOT RUN
-GEN	2	operator bool	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:235	계획 동결 상태 조회	PENDING	NOT RUN
-GEN	3	compile	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:208	문서와 루트별 프로파일 및 바인딩 대조	PENDING	NOT RUN
-GEN	4	emit	DECL	731	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:677	등록 헤더 분리 선택과 공통 파일·바이트 한도	PENDING	NOT RUN
-GEN	5	generate_type	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:718	단일 루트와 프로파일 및 바인딩 각 1건	PENDING	NOT RUN
-GEN	6	generate	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:710	문서 순서별 프로파일 검사 후 성공 시에만 출력 교체	PENDING	NOT RUN
+GEN	1	GenerationPlan	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:167	빈 계획 기본 생성	PENDING	NOT RUN
+GEN	2	operator bool	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:262	계획 동결 상태 조회	PENDING	NOT RUN
+GEN	3	compile	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:230	문서와 루트별 프로파일 및 바인딩 대조	PENDING	NOT RUN
+GEN	4	emit	DECL	731	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:722	등록 헤더 분리 선택과 공통 파일·바이트 한도	PENDING	NOT RUN
+GEN	5	generate_type	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:763	단일 루트와 프로파일 및 바인딩 각 1건	PENDING	NOT RUN
+GEN	6	generate	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:755	문서 순서별 프로파일 검사 후 성공 시에만 출력 교체	PENDING	NOT RUN
 IR	4	projection	DECL	688	ALT	include/dds/xtypes/detail/SerializationIR.hpp:62	현재 IR은 FullSample. 키 투영은 별도 계획	PENDING	NOT RUN
 IR	8	nodes	DELETE	688	DELETE	include/dds/xtypes/detail/SerializationIR.hpp:64	임시 IR에서 entry 참조 금지	PENDING	NOT RUN
 IR	12	ir	DECL	688	SOURCE	adapters/dds_cdr/CanonicalKeyProjection.hpp:23	투영 당시 공유한 원본 IR	PENDING	NOT RUN
