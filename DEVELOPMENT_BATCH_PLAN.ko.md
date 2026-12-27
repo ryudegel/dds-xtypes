@@ -116,3 +116,7 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 ## 2026-12-27 · B27 DCR-731~734
 
 소스 63e3fa47f539b3a049901e2280c953d4b8716440. [변경 근거](design/r2_3/B27_DCR734.ko.md) · [GEN 호스트 6건](design/r2_3/B27_GEN_HOST.tsv). 별도 등록 헤더 선택, 혼합 XCDR 수신 정책과 프로파일 지정 생성 진입점을 반영했다. B18은 사용자 지시로 현 상태 유지. 다음은 독립 검토에서 GEN 범위와 AR-008의 잔여 조건 대조. B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 독립 판정 0/32 · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용, 공개 전환은 사용자 결정. NOT RUN.
+
+## 2026-12-27 · B27 DCR-735~737
+
+소스 86b83d6627ba457e8b0f23a36b9ced8798b49ca5. [GEN 중첩 타입과 소비 시험](design/r2_3/B27_DCR737.ko.md). render_record의 깊이 오류 전달과 중첩 타입명 충돌을 수정했다. generated_static_consumer는 두 매핑의 헤더와 Union 왕복을 다루는 미실행 시험이다. B18 현 상태 유지. B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 독립 판정 0/32 · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용. 공개 전환은 사용자 결정.
