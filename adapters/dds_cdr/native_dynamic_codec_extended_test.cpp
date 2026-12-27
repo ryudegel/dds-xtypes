@@ -118,6 +118,25 @@ int main(){
                 check(saved.find("StaticStructField<1,&Type_Envelope::field_event,")!=std::string::npos &&
                       saved.find("&Type_Envelope::Child_1::field_flag")!=std::string::npos &&
                       saved.find("StaticArrayField<2,&Type_Envelope::field_ids>")!=std::string::npos);
+                {
+                    TypeArenaBuilder repeated({{4,8},2000});
+                    for(NodeId i=0;i<4;++i)repeated.reserve_node();
+                    repeated.define_node(0,PrimitiveSpec{Kind::Int32});
+                    repeated.define_node(1,StructSpec{"Leaf",AggregateExt::Final,std::nullopt,{{1,"n",0}}});
+                    repeated.define_node(2,StructSpec{"Middle",AggregateExt::Final,std::nullopt,{{1,"leaf",1}}});
+                    repeated.define_node(3,StructSpec{"Outer",AggregateExt::Final,std::nullopt,{{1,"middle",2}}});
+                    const TypeRef outer(repeated.freeze(),3);
+                    auto caps3=model_caps;
+                    caps3.types=3;
+                    std::vector<dds::xtypes::codegen::GeneratedFile> nested;
+                    check(HostPlan::generate_type(outer,{"Outer",2,64},caps3,work,nested)==Status::Ok &&
+                          nested.size()==1 && nested.front().text.find(
+                              "&Type_Outer::Child_1::Child_1_1::field_n")!=std::string::npos);
+                    const auto prior=nested.front().text;
+                    OperationBudget shallow({100000,10000,2,1024*1024});
+                    check(HostPlan::generate_type(outer,{"Outer",2,64},caps3,shallow,nested)==Status::BudgetExceeded &&
+                          nested.size()==1 && nested.front().text==prior);
+                }
                 auto tight=model_caps;
                 tight.types=1;
                 check(HostPlan::generate_type(envelope,{"Envelope",4,64},tight,work,model_files)==Status::LimitExceeded &&

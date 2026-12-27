@@ -446,6 +446,9 @@ private:
             if(!remaining)throw Status::LimitExceeded;
             --remaining;
             cpp="Child_"+id;
+            // Member IDs are local to each record. A nested class cannot reuse
+            // its enclosing class name when adjacent records use the same ID.
+            if(level)cpp+="_"+std::to_string(level);
             if(cpp.size()>limits.identifier_bytes)throw Status::LimitExceeded;
             children=render_record(resolved,*record,options,limits,budget,remaining,cpp,
                 name+"::"+cpp,source,level+1);
@@ -541,7 +544,7 @@ private:
             const RootOptions& options,Limits limits,detail::OperationBudget& budget,std::size_t& remaining,
             const std::string& local,const std::string& name,std::string& source,unsigned level,
             const std::string& base_name={}) {
-        if(level>=64)return Status::LimitExceeded;
+        if(level>=64)throw Status::LimitExceeded;
         // The frozen arena has checked inherited name/id collisions. Preserve base-first
         // wire order independently of whether the C++ aggregate uses a base subobject.
         const detail::StructSpec* chain[64];
