@@ -185,12 +185,16 @@ public:
                         append_declared_scope(scope,alias->name,limits,budget);
                     else if(const auto* record=std::get_if<detail::StructSpec>(&spec))
                         append_declared_scope(scope,record->name,limits,budget);
+                    else if(const auto* choice=std::get_if<detail::UnionSpec>(&spec))
+                        append_declared_scope(scope,choice->name,limits,budget);
                     else throw Status::Unsupported;
                 }
                 debit_walk(r.type_steps,budget);
                 const auto type=roots[i].resolve_alias(r.type_steps);
                 if(const auto* def=std::get_if<detail::StructSpec>(&type.spec()))
                     return render_structure(type,*def,r,limits,budget,remaining,scope);
+                if(const auto* choice=std::get_if<detail::UnionSpec>(&type.spec()))
+                    return render_union(type,*choice,r,limits,budget,scope);
                 if(!std::holds_alternative<detail::ArraySpec>(type.spec()) &&
                    !std::holds_alternative<detail::SequenceSpec>(type.spec()))throw Status::Unsupported;
                 for(unsigned walk=0;walk<4;++walk)debit_walk(r.type_steps,budget);
@@ -284,6 +288,69 @@ private:
         if(!scalar || scalar->kind==Kind::Byte)throw Status::Unsupported;
         return scalar->kind==Kind::Boolean?"bool":scalar->kind==Kind::UInt8?"std::uint8_t":
             PrimitiveCodecGenerator::element_name(scalar->kind);
+    }
+
+    static GeneratedPrimitiveHeader render_union(const detail::TypeRef& type,const detail::UnionSpec& def,
+            const RootOptions& options,Limits limits,detail::OperationBudget& budget,const std::string& scope) {
+        if(def.base || def.ext!=detail::AggregateExt::Final ||
+           def.discriminator_try_construct!=detail::TryConstruct::Discard)throw Status::Unsupported;
+        if(def.branches.size()>options.max_elements)throw Status::LimitExceeded;
+        debit_walk(options.type_steps,budget);
+        const auto disc=type.related(def.discriminator).resolve_alias(options.type_steps);
+        const auto cpp=scalar_name(disc);
+        const auto domain=detail::DiscriminatorDomain::primitive(std::get<detail::PrimitiveSpec>(disc.spec()).kind);
+        const auto name=PrimitiveCodecGenerator::identifier(options.stem);
+        const bool modern=options.mapping==CppMapping::Modern;
+        std::string source="#pragma once\n#include <dds/xtypes/wire/StaticTypeSupport.hpp>\n"
+            "#include <cstdint>\n#include <optional>\n\nnamespace "+scope+"::";
+        source+=modern?"modern":"traditional";
+        source+=" {\nstruct "+name+" final {\n    "+cpp+" discriminator{};\n";
+        std::string fields,cases,ids;
+        std::string fallback="std::nullopt";
+        std::size_t labels=0;
+        bool default_only=false;
+        for(const auto& branch:def.branches){
+            if(branch.external || branch.must_understand || branch.try_construct!=detail::TryConstruct::Discard)
+                throw Status::Unsupported;
+            if(branch.name.size()>128 || branch.name.size()+6>limits.identifier_bytes)
+                throw Status::LimitExceeded;
+            auto st=budget.charge(branch.name.size()+1,10,1024+branch.name.size()*8+name.size());
+            if(st!=Status::Ok)throw st;
+            (void)PrimitiveCodecGenerator::identifier(branch.name);
+            debit_walk(options.type_steps,budget);
+            const auto value=scalar_name(type.related(branch.type).resolve_alias(options.type_steps));
+            const auto id=std::to_string(branch.id)+"u";
+            const auto field="field_"+branch.name;
+            source+="    "+value+" "+field+"{};\n";
+            if(modern)source+="    const "+value+"& get_"+branch.name+"() const noexcept {return "+field+";}\n";
+            fields+=",\n        dds::xtypes::detail::StaticField<"+id+",&"+name+"::"+field+">";
+            if(branch.cases.is_default){
+                fallback=id;
+                default_only=branch.cases.labels.empty();
+            }
+            for(const auto& label:branch.cases.labels){
+                if(labels>=options.max_elements)throw Status::LimitExceeded;
+                ++labels;
+                st=budget.charge(1,3,128);if(st!=Status::Ok)throw st;
+                cases+="            case "+std::to_string(domain.normalize(label))+"ull: return "+id+";\n";
+                if(cases.size()>limits.output_bytes)throw Status::LimitExceeded;
+            }
+            if(!branch.cases.labels.empty())ids+="            case "+id+": return true;\n";
+            if(source.size()>limits.output_bytes || fields.size()>limits.output_bytes ||
+               ids.size()>limits.output_bytes)throw Status::LimitExceeded;
+        }
+        if(default_only && !domain.all_values_covered(labels))ids+="            case "+fallback+": return true;\n";
+        source+="    struct Selector {\n        static constexpr bool discriminator_key=";
+        source+=def.discriminator_key?"true;\n":"false;\n";
+        source+="        static constexpr std::optional<std::uint32_t> select("+cpp+" d) noexcept {\n"
+            "            switch(static_cast<std::uint64_t>(d)){\n"+cases+
+            "            default: return "+fallback+";\n            }\n        }\n"
+            "        static constexpr bool reachable(std::uint32_t id) noexcept {\n"
+            "            switch(id){\n"+ids+"            default: return false;\n            }\n        }\n    };\n";
+        source+="    using Codec=dds::xtypes::detail::StaticUnionCodec<"+name+",&"+name+
+            "::discriminator,Selector"+fields+">;\n};\n}\n";
+        if(source.size()>limits.output_bytes)throw Status::LimitExceeded;
+        return {name+".hpp",std::move(source)};
     }
 
     static std::string render_record(const detail::TypeRef& type,const detail::StructSpec& def,

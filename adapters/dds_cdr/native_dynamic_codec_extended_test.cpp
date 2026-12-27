@@ -79,8 +79,8 @@ int main(){
             using HostPlan=dds::xtypes::codegen::PrimitiveGenerationPlan;
             {
                 using Mapping=dds::xtypes::codegen::CppMapping;
-                TypeArenaBuilder model_builder({{6,16},1000});
-                for(NodeId i=0;i<6;++i)model_builder.reserve_node();
+                TypeArenaBuilder model_builder({{7,24},1000});
+                for(NodeId i=0;i<7;++i)model_builder.reserve_node();
                 model_builder.define_node(0,PrimitiveSpec{Kind::Boolean});
                 model_builder.define_node(1,PrimitiveSpec{Kind::Int32});
                 model_builder.define_node(2,StructSpec{"Event",AggregateExt::Final,std::nullopt,
@@ -89,6 +89,9 @@ int main(){
                 model_builder.define_node(4,StructSpec{"Envelope",AggregateExt::Final,std::nullopt,
                     {{1,"event",2},{2,"ids",3}}});
                 model_builder.define_node(5,StructSpec{"Telemetry::Events::Extended",AggregateExt::Final,2,{{1,"stamp",1}}});
+                model_builder.define_node(6,UnionSpec{"Telemetry::Choice",AggregateExt::Final,1,{
+                    {7,"flag",0,{{std::int64_t{-1},std::int64_t{2}},false}},
+                    {9,"value",1,{{},true}}}});
                 const auto graph=model_builder.freeze();
                 const TypeRef event_root(graph,2),envelope(graph,4);
                 HostPlan frozen_model;
@@ -129,6 +132,16 @@ int main(){
                 check(HostPlan::generate_type(extended,declared,model_caps,work,model_files)==Status::Ok &&
                       model_files.at(0).text.find("namespace fleet::Telemetry::Events::modern {")!=std::string::npos &&
                       model_files.at(0).relative_path=="Type_Extended.hpp");
+                const TypeRef choice(graph,6);
+                check(HostPlan::generate_type(choice,{"Choice",2,64,Mapping::Traditional,"fleet",true},
+                      model_caps,work,model_files)==Status::Ok);
+                const auto generated_choice=model_files.at(0).text;
+                check(generated_choice.find("namespace fleet::Telemetry::traditional")!=std::string::npos &&
+                      generated_choice.find("case 18446744073709551615ull: return 7u;")!=std::string::npos &&
+                      generated_choice.find("case 2ull: return 7u;")!=std::string::npos &&
+                      generated_choice.find("default: return 9u;")!=std::string::npos &&
+                      generated_choice.find("StaticUnionCodec<Type_Choice,&Type_Choice::discriminator,Selector")
+                          !=std::string::npos);
                 auto scoped_caps=model_caps;
                 check(HostPlan::generate({extended,gen_root},
                     {{"Extended",3,64,Mapping::Modern,"fleet::v1"},{"Ids",2,64,Mapping::Traditional,"fleet::v1"}},
