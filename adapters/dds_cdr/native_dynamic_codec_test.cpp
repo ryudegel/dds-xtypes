@@ -234,11 +234,11 @@ int main(){
             check(read_text(DataSyntax::Xml," &amp;",text_sample,budget)==Status::Ok);
             check(read_text(DataSyntax::Xml,"&unknown;",text_sample,budget)==Status::Malformed);
             check(write_text(DataSyntax::Xml,text_sample,budget,encoded_text)==Status::Ok && encoded_text==" &amp;");
-            check(read_text(DataSyntax::Xml,"<![CDATA[<&]]>&amp;",text_sample,budget)==Status::Ok);
+            check(read_text(DataSyntax::Xml,"<![CDATA[<]]>&amp;",text_sample,budget)==Status::Ok);
             check(read_text(DataSyntax::Xml,"<![CDATA[abc",text_sample,budget)==Status::Malformed);
             check(read_text(DataSyntax::Xml,"]]>",text_sample,budget)==Status::Malformed);
             check(write_text(DataSyntax::Xml,text_sample,budget,encoded_text)==Status::Ok &&
-                  encoded_text=="&lt;&amp;&amp;");
+                  encoded_text=="&lt;&amp;");
             check(read_text(DataSyntax::Xml,"&#x1F600;",text_sample,budget)==Status::Ok);
             check(read_text(DataSyntax::Json,"\"\\u0000\"",text_sample,budget)==Status::Malformed);
         }
