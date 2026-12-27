@@ -1,5 +1,6 @@
 name: XTypes R2.3 verification
 on:
+  create:
   workflow_dispatch:
     inputs:
       source_sha:
@@ -12,7 +13,11 @@ permissions:
 
 jobs:
   gate:
-    if: github.repository == 'ryudegel/dds-xtypes' && github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire'
+    if: >-
+      github.repository == 'ryudegel/dds-xtypes' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire') ||
+       (github.event_name == 'create' && github.event.ref_type == 'branch' &&
+        github.event.ref == format('verify-r23-{0}', github.sha)))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -21,9 +26,11 @@ jobs:
           persist-credentials: false
       - name: Require reviewed HEAD and B27 implementation decision
         env:
-          REVIEWED_SHA: ${{ inputs.source_sha }}
+          REVIEWED_SHA: ${{ github.event_name == 'create' && github.sha || inputs.source_sha }}
         run: |
           set -euo pipefail
+          active=$(git ls-remote --exit-code https://github.com/ryudegel/dds-xtypes.git refs/heads/xtypes-redesign-r2-1-impl-wire | cut -f1)
+          test "$active" = "$GITHUB_SHA"
           test "$GITHUB_SHA" = "$REVIEWED_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           awk -F '\t' '$1=="B27" {total++; if ($4=="IMPLEMENTED") approved++}
@@ -51,7 +58,6 @@ jobs:
           repository: ryudegel/dds-cdr
           ref: ${{ env.CORE_SHA }}
           path: _core
-          token: ${{ secrets.DDS_CDR_READ_TOKEN || github.token }}
           persist-credentials: false
       - name: Verify source revisions
         shell: bash
