@@ -22,7 +22,7 @@ int main() {
     TypeBuilderCore child(limits);auto bc=child.import_type(base_type),cp=child.import_type(i);
     child.define_type(StructSpec{"Child",AggregateExt::Appendable,child.local_id(bc),{{3,"own",child.local_id(cp)}}},{bc,cp});
     const auto frozen=child.build();MemberDescriptorProperties m;m.name="next";m.type.type=i;m.index=100;
-    auto plan=assess_member_insertion(frozen,m);check(plan.status==C::ValidSubset && plan.id==10 && plan.local_index==1 && plan.effective_index==2);
+    auto plan=assess_member_insertion(frozen,m);check(plan.status==C::ValidSubset && plan.id==10u && plan.local_index==1 && plan.effective_index==2);
     m.index=1;plan=assess_member_insertion(frozen,m);check(plan.status==C::ValidSubset && plan.local_index==0 && plan.effective_index==1);
     m.index=0;check(assess_member_insertion(frozen,m).status==C::Unsupported);
     m.index=2;m.id=9;check(assess_member_insertion(frozen,m).status==C::Invalid);
@@ -30,20 +30,20 @@ int main() {
     m.id=7;m.name="base_member";check(assess_member_insertion(frozen,m).status==C::Invalid);
     m.name="own";check(assess_member_insertion(frozen,m).status==C::Invalid);
     m.name="next";m.default_value="2+3";check(assess_member_insertion(frozen,m).status==C::Invalid);
-    m.default_value="42";check(assess_member_insertion(frozen,m).id==7);
+    m.default_value="42";check(assess_member_insertion(frozen,m).id==7u);
     check(frozen.get_member_count()==2 && !frozen.get_member(7));
     rejects<std::length_error>([&]{assess_member_insertion(frozen,m,0);});
     TypeBuilderCore empty(limits);empty.define_type(StructSpec{"Empty",AggregateExt::Final,{},{}});
-    m.id.reset();m.default_value.reset();plan=assess_member_insertion(empty.build(),m);check(plan.status==C::ValidSubset && plan.id==0 && plan.effective_index==0);
+    m.id.reset();m.default_value.reset();plan=assess_member_insertion(empty.build(),m);check(plan.status==C::ValidSubset && plan.id==0u && plan.effective_index==0);
     TypeBuilderCore full(limits);auto fp=full.import_type(i);
     full.define_type(StructSpec{"Full",AggregateExt::Final,{},{{max_application_member_id,"last",full.local_id(fp)}}},{fp});
     check(assess_member_insertion(full.build(),m).status==C::Invalid);
-    m.id=1;check(assess_member_insertion(full.build(),m).id==1);
+    m.id=1;check(assess_member_insertion(full.build(),m).id==1u);
     TypeBuilderCore union_builder(limits);auto disc=union_builder.import_type(u8),value=union_builder.import_type(i);
     UnionSpec u{"Choice",AggregateExt::Final,union_builder.local_id(disc),{{5,"first",union_builder.local_id(value),{{std::uint64_t{1}}}}}};
     u.id_policy=UnionIdPolicy::ReserveZero;
     union_builder.define_type(u,{disc,value});const auto choice=union_builder.build();
-    m.id.reset();m.label={2};plan=assess_member_insertion(choice,m);check(plan.status==C::ValidSubset && plan.id==6);
+    m.id.reset();m.label={2};plan=assess_member_insertion(choice,m);check(plan.status==C::ValidSubset && plan.id==6u);
     m.label={1};check(assess_member_insertion(choice,m).status==C::Invalid);
     m.label={256};check(assess_member_insertion(choice,m).status==C::Invalid);
     m.label={-1};check(assess_member_insertion(choice,m).status==C::Invalid);
@@ -69,7 +69,7 @@ int main() {
     m.label={3};m.id=11;check(assess_member_insertion(derived,m).status==C::Invalid);
     m.id.reset();m.default_label=true;check(assess_member_insertion(derived,m).status==C::Invalid);
     m.default_label=false;plan=assess_member_insertion(derived,m);
-    check(plan.status==C::ValidSubset && plan.id==12 && plan.local_index==1);
+    check(plan.status==C::ValidSubset && plan.id==12u && plan.local_index==1);
     m.index=0;check(assess_member_insertion(derived,m).status==C::Unsupported);
     // Enum/Bitmask insertion assessment shares the actual builder's value
     // progression, holder/bound, duplicate and owner checks.
@@ -98,7 +98,7 @@ int main() {
     const auto alias_before=alias_builder->build();
     m={};m.name="next";m.type.type=i;m.index=100;
     plan=assess_member_insertion(alias_before,m);
-    check(plan.status==C::ValidSubset && plan.id==10 && plan.local_index==1 && plan.effective_index==2);
+    check(plan.status==C::ValidSubset && plan.id==10u && plan.local_index==1 && plan.effective_index==2);
     add_descriptor_member(*alias_builder,m,limits);
     check(alias_builder->build().get_member(10)->get_name()=="next" && alias_before.get_member_count()==2);
     m.index=0;check(assess_member_insertion(alias_before,m).status==C::Unsupported);
@@ -112,18 +112,18 @@ int main() {
     // Annotation insertion preserves IDs and defaults when declarations shift.
     TypeDescriptorProperties ad;ad.kind=Kind::Annotation;ad.name="Tag";
     auto ann=create_descriptor_builder(ad,limits);m={};m.name="First";m.type.type=i;m.id=9;m.default_value="12";
-    plan=assess_member_insertion(ann->build(),m);check(plan.status==C::ValidSubset && plan.id==9 && plan.local_index==0);
+    plan=assess_member_insertion(ann->build(),m);check(plan.status==C::ValidSubset && plan.id==9u && plan.local_index==0);
     add_descriptor_member(*ann,m,limits);const auto before=ann->build();
     m.name="Second";m.id.reset();m.default_value="34";m.index=0;
-    plan=assess_member_insertion(before,m);check(plan.status==C::ValidSubset && plan.id==10 && plan.local_index==0);
+    plan=assess_member_insertion(before,m);check(plan.status==C::ValidSubset && plan.id==10u && plan.local_index==0);
     add_descriptor_member(*ann,m,limits);const auto after=ann->build();
-    check(after.get_member_by_index(0)->get_id()==10 && after.get_member_by_index(1)->get_id()==9);
+    check(after.get_member_by_index(0)->get_id()==10u && after.get_member_by_index(1)->get_id()==9u);
     check(MemberDescriptorProperties::from(*after.get_member(9)).default_value=="12" && before.get_member_count()==1);
     m.name="FIRST";check(assess_member_insertion(after,m).status==C::Invalid);
     rejects<std::invalid_argument>([&]{add_descriptor_member(*ann,m,limits);});
     m.name="Third";m.id=9;check(assess_member_insertion(after,m).status==C::Invalid);
     m.id.reset();m.default_value="bad";check(assess_member_insertion(after,m).status==C::Invalid);
-    m.default_value.reset();m.index=100;plan=assess_member_insertion(after,m);check(plan.id==11 && plan.local_index==2);
+    m.default_value.reset();m.index=100;plan=assess_member_insertion(after,m);check(plan.id==11u && plan.local_index==2);
     rejects<std::length_error>([&]{assess_member_insertion(after,m,0);});
     m.id=max_application_member_id;add_descriptor_member(*ann,m,limits);
     m.id.reset();m.name="Exhausted";check(assess_member_insertion(ann->build(),m).status==C::Invalid);

@@ -106,15 +106,17 @@ void transfer(const Model& reader,const Model& writer,const NativeConversionPlan
 }
 char compare_pair(const Model& reader,const Model& writer,bool same){
     auto budget=work();
+    // Use writer-aware evolution, not the same-shape local copy contract.
+    constexpr auto encoding=RepresentationId::Xcdr2;
     WireAssignment result;
-    checked(WireAssignability::compare(TargetSchema(reader.schema),SourceSchema(writer.schema),budget,result),
+    checked(WireAssignability::compare(TargetSchema(reader.schema),SourceSchema(writer.schema),budget,result,encoding),
             "assignability");
     require(result.verdict!=WireAssignmentVerdict::Indeterminate,"indeterminate");
     const bool allowed=result.verdict==WireAssignmentVerdict::Assignable;
     require(!same || allowed,"identity rejected");
     require(!allowed || root(reader).extensibility==root(writer).extensibility,"mixed extensibility");
     NativeConversionPlan plan;
-    const auto status=NativeConversionPlan::make(reader.layout,writer.layout,budget,plan);
+    const auto status=NativeConversionPlan::make(reader.layout,writer.layout,budget,plan,encoding);
     if(!allowed){
         require(status==Status::Unsupported,"rejected pair admitted or unexpected error");
         return 'N';

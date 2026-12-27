@@ -535,19 +535,19 @@ int main(){
             {1,"number",0,{{std::int64_t{0}}}},
             {2,"values",1,{{std::int64_t{1}}}}}});
         b.define_node(3,SequenceSpec{2,4});
-        const auto arena=b.freeze();
+        const auto unionArena=b.freeze();
         ValueLayout writer,reader;
-        check(ValueLayout::compile(TypeRef(arena,3),work,writer)==Status::Ok);
-        check(ValueLayout::compile(TypeRef(arena,3),work,reader)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(unionArena,3),work,writer)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(unionArena,3),work,reader)==Status::Ok);
         NativeData from,to;
         check(NativeData::create(writer,{},composite_limits,work,from)==Status::Ok);
         check(NativeData::create(reader,{},composite_limits,work,to)==Status::Ok);
         const ValueSelector u0{{IndexSelector{0}}},u1{{IndexSelector{1}}};
-        const ValueSelector values{{IndexSelector{0},MemberSelector{2}}};
+        const ValueSelector branchValues{{IndexSelector{0},MemberSelector{2}}};
         const ValueSelector first_value{{IndexSelector{0},MemberSelector{2},IndexSelector{0}}};
         check(from.resize({},2,work)==Status::Ok);
         check(from.select_union(u0,{Kind::Int32,std::int64_t{1}},work)==Status::Ok);
-        check(from.resize(values,2,work)==Status::Ok);
+        check(from.resize(branchValues,2,work)==Status::Ok);
         check(from.write(first_value,{Kind::Int32,std::int64_t{42}},work)==Status::Ok);
         check(from.select_union(u1,{Kind::Int32,std::int64_t{8}},work)==Status::Ok);
         check(to.resize({},1,work)==Status::Ok);
@@ -555,7 +555,7 @@ int main(){
         check(NativeConversionPlan::make(reader,writer,work,plan)==Status::Ok);
         check(NativeConversion::execute(plan,to,from,work)==Status::Ok);
         check(to.item_count({},count,work)==Status::Ok && count==2);
-        check(to.item_count(values,count,work)==Status::Ok && count==2);
+        check(to.item_count(branchValues,count,work)==Status::Ok && count==2);
         check(to.read(first_value,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==42);
         check(to.item_count(u1,count,work)==Status::Ok && count==1);
         ConstBoundAccess prior;
@@ -575,10 +575,10 @@ int main(){
         b.define_node(0,PrimitiveSpec{Kind::Int32});
         b.define_node(1,StructSpec{"Node",AggregateExt::Mutable,{},{
             {1,"value",0},{2,"next",1,false,true,false,true}}});
-        const auto arena=b.freeze();
+        const auto mapArena=b.freeze();
         ValueLayout reader,writer;
-        check(ValueLayout::compile(TypeRef(arena,1),work,reader)==Status::Ok);
-        check(ValueLayout::compile(TypeRef(arena,1),work,writer)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(mapArena,1),work,reader)==Status::Ok);
+        check(ValueLayout::compile(TypeRef(mapArena,1),work,writer)==Status::Ok);
         NativeData src,dst;
         check(NativeData::create(writer,{},composite_limits,work,src)==Status::Ok);
         check(NativeData::create(reader,{},composite_limits,work,dst)==Status::Ok);
@@ -733,11 +733,11 @@ int main(){
         check(NativeConversionPlan::make(reader,writer,work,plan,RepresentationId::Xcdr2)==Status::Ok);
         check(NativeConversion::execute(plan,dst,src,work)==Status::Ok);
         check(src.insert_map(member(1),bad,{Kind::Int32,std::int64_t{8}},work)==Status::Ok);
-        const auto result=NativeConversion::execute(plan,dst,src,work);
+        const auto conversionStatus=NativeConversion::execute(plan,dst,src,work);
         if(policy==TryConstruct::UseDefault){
-            check(result==Status::Ok && dst.item_count(member(1),count,work)==Status::Ok && count==0);
+            check(conversionStatus==Status::Ok && dst.item_count(member(1),count,work)==Status::Ok && count==0);
         }else{
-            check(result==Status::LimitExceeded);
+            check(conversionStatus==Status::LimitExceeded);
             check(dst.read(ValueSelector{{MemberSelector{1},good}},value,work)==Status::Ok &&
                   std::get<std::int64_t>(value.scalar)==7);
         }
@@ -762,15 +762,15 @@ int main(){
             b->define_node(6,MapSpec{1,5,4,{},use_default});
         }
         const auto ra=rb.freeze(),wa=wb.freeze();
-        MemberDefaultBuilder defaults(ra);
-        defaults.add_alias(5,AnnotationValue{std::string("ok")});
-        DeclarationMetadataParts parts;parts.defaults=defaults.freeze();
-        const auto metadata=std::make_shared<const DeclarationMetadata>(ra,parts);
+        MemberDefaultBuilder readerDefaults(ra);
+        readerDefaults.add_alias(5,AnnotationValue{std::string("ok")});
+        DeclarationMetadataParts readerParts;readerParts.defaults=readerDefaults.freeze();
+        const auto readerMetadata=std::make_shared<const DeclarationMetadata>(ra,readerParts);
         const MapKey key{Kind::Int32,std::int64_t{7}};
         const ValueSelector map_value{{key}},at0{{IndexSelector{0}}};
         for(NodeId node:{2u,3u,6u}){
             ValueLayout reader,writer;
-            check(ValueLayout::compile(TypeRef(ra,node,metadata),work,reader)==Status::Ok);
+            check(ValueLayout::compile(TypeRef(ra,node,readerMetadata),work,reader)==Status::Ok);
             check(ValueLayout::compile(TypeRef(wa,node),work,writer)==Status::Ok);
             NativeData src,dst;
             check(NativeData::create(writer,{},composite_limits,work,src)==Status::Ok);
@@ -915,15 +915,15 @@ int main(){
     // branch+discriminator 명시 원자 쓰기, 불일치와 잘못된 값은 기존 root 보존.
     check(NativeData::create(ul,{},composite_limits,ub,root)==Status::Ok);
     std::optional<MemberId> active_branch;
-    check(root.union_active_member({},active_branch,ub)==Status::Ok && active_branch==1);
+    check(root.union_active_member({},active_branch,ub)==Status::Ok && active_branch==1u);
     check(root.write_union_branch({},2,{Kind::Int32,std::int64_t{1}},
         {Kind::String8,std::string("wrong")},ub)==Status::InvalidArgument);
     check(root.write_union_branch({},2,{Kind::Int32,std::int64_t{2}},
         {Kind::String8,std::string(33,'x')},ub)==Status::LimitExceeded);
-    check(root.union_active_member({},active_branch,ub)==Status::Ok && active_branch==1);
+    check(root.union_active_member({},active_branch,ub)==Status::Ok && active_branch==1u);
     check(root.write_union_branch({},2,{Kind::Int32,std::int64_t{2}},
         {Kind::String8,std::string("explicit")},ub)==Status::Ok);
-    check(root.union_active_member({},active_branch,ub)==Status::Ok && active_branch==2);
+    check(root.union_active_member({},active_branch,ub)==Status::Ok && active_branch==2u);
     check(root.read(member(2),value,ub)==Status::Ok && std::get<std::string>(value.scalar)=="explicit");
     check(root.begin_write(ul,stage,ub)==Status::Ok);
     check(stage.write_union_branch(1,1,{Kind::Int32,std::int64_t{1}},
@@ -1029,29 +1029,29 @@ int main(){
     // 독립 registry/선언 snapshot의 값 비교, 차이 및 실패 시 out 보존.
     {
         auto eq_budget=enough();
-        NativeData first,second;
-        check(NativeData::create(layout,{},option_limits,eq_budget,first)==Status::Ok);
-        check(first.resize(seq,2,eq_budget)==Status::Ok);
-        check(first.clone(eq_budget,second)==Status::Ok);
+        NativeData leftSample,second;
+        check(NativeData::create(layout,{},option_limits,eq_budget,leftSample)==Status::Ok);
+        check(leftSample.resize(seq,2,eq_budget)==Status::Ok);
+        check(leftSample.clone(eq_budget,second)==Status::Ok);
         bool equal_result=false;
         DataStorageUsage before_compare{},after_compare{};
-        check(first.storage_usage(before_compare)==Status::Ok);
-        check(first.equals(second,equal_result,eq_budget)==Status::Ok && equal_result);
-        check(first.storage_usage(after_compare)==Status::Ok &&
+        check(leftSample.storage_usage(before_compare)==Status::Ok);
+        check(leftSample.equals(second,equal_result,eq_budget)==Status::Ok && equal_result);
+        check(leftSample.storage_usage(after_compare)==Status::Ok &&
               after_compare.charged_bytes==before_compare.charged_bytes &&
               after_compare.peak_charged_bytes==before_compare.peak_charged_bytes);
         OperationBudget no_queue({1000,1000,64,0});
-        check(first.equals(second,equal_result,no_queue)==Status::BudgetExceeded && equal_result);
+        check(leftSample.equals(second,equal_result,no_queue)==Status::BudgetExceeded && equal_result);
         {FailAllocation fail(0);
-            check(first.equals(second,equal_result,eq_budget)==Status::NoMemory && equal_result);
+            check(leftSample.equals(second,equal_result,eq_budget)==Status::NoMemory && equal_result);
         }
         check(second.write(element(seq,1),{Kind::Int32,std::int64_t{91}},eq_budget)==Status::Ok);
-        check(first.equals(second,equal_result,eq_budget)==Status::Ok && !equal_result);
-        check(first.write_complex_copy(member(2),independent,eq_budget)==Status::Ok);
-        check(first.clone(eq_budget,second)==Status::Ok);
-        check(first.equals(second,equal_result,eq_budget)==Status::Ok && equal_result);
+        check(leftSample.equals(second,equal_result,eq_budget)==Status::Ok && !equal_result);
+        check(leftSample.write_complex_copy(member(2),independent,eq_budget)==Status::Ok);
+        check(leftSample.clone(eq_budget,second)==Status::Ok);
+        check(leftSample.equals(second,equal_result,eq_budget)==Status::Ok && equal_result);
         check(second.ensure_optional(member(3),eq_budget)==Status::Ok);
-        check(first.equals(second,equal_result,eq_budget)==Status::Ok && !equal_result);
+        check(leftSample.equals(second,equal_result,eq_budget)==Status::Ok && !equal_result);
     }
     // Loan phase 및 ancestor 회수: 다른 root/권한의 반환 금지, 이동 후 phase.
     {

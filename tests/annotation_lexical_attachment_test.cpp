@@ -45,15 +45,15 @@ int main() {
     auto stored=frozen.custom_annotation(1).value();
     check(stored.declaration()->arena()==frozen_ref.arena());
     // Dynamic member identity survives both pending and imported declaration remapping.
-    for (const auto& item:frozen.custom_annotations()) check(item.declaration->parameters()[0].member_id==17);
-    check(frozen.get_member(7)->custom_annotation(0)->declaration()->parameters()[0].member_id==17);
+    for (const auto& item:frozen.custom_annotations()) check(item.declaration->parameters()[0].member_id==17u);
+    check(frozen.get_member(7)->custom_annotation(0)->declaration()->parameters()[0].member_id==17u);
     auto restored=AnnotationStringDescriptor::restore(stored.declaration(),*stored.lexical_values());
     check(restored.check()==AnnotationStringCheck::Consistent && restored.values().at("value")=="0xA");
     check(frozen.custom_annotation(0)->lexical_values()->empty() && !frozen.custom_annotation(2)->lexical_values());
     auto clone=TypeBuilderFactoryCore::create_type_copy(frozen_ref,limits);
     auto copied=clone->build();check(copied.same_resolved_type(frozen));
-    for (const auto& item:copied.custom_annotations()) check(item.declaration->parameters()[0].member_id==17);
-    check(copied.get_member(7)->custom_annotation(0)->declaration()->parameters()[0].member_id==17);
+    for (const auto& item:copied.custom_annotations()) check(item.declaration->parameters()[0].member_id==17u);
+    check(copied.get_member(7)->custom_annotation(0)->declaration()->parameters()[0].member_id==17u);
     check(copied.get_member(7)->custom_annotation(0)->lexical_values()->at("value")=="0xA");
     clone->apply_annotation(stored);check(clone->custom_annotations()[3].lexical_values()->at("value")=="0xA");
     auto changed=stored;changed.set_parameter(0,std::int64_t{12});

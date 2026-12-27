@@ -137,9 +137,11 @@ template<class E,std::size_t N> struct StaticFixedArray<std::array<E,N>> {
         const auto st=budget.charge(N,N,0);if(st!=Status::Ok)return st;
         if constexpr(!std::is_same_v<E,bool> && !std::is_enum_v<E>)
             return cdr::ValueCodec::write_primitive_array(buffer,field.data(),N,sizeof(E))?Status::Ok:Status::Error;
-        for(const auto& element:field)
-            if(!Scalar::write(buffer,element))return Status::Error;
-        return Status::Ok;
+        else {
+            for(const auto& element:field)
+                if(!Scalar::write(buffer,element))return Status::Error;
+            return Status::Ok;
+        }
     }
     // 상위 typed candidate의 inline 배열에만 기록한다. 실패한 후보는 발행하지 않는다.
     static Status read(cdr::CdrBuffer& buffer,std::array<E,N>& field,OperationBudget& budget) {
@@ -147,9 +149,11 @@ template<class E,std::size_t N> struct StaticFixedArray<std::array<E,N>> {
         const auto st=budget.charge(N,N,0);if(st!=Status::Ok)return st;
         if constexpr(!std::is_same_v<E,bool> && !std::is_enum_v<E>)
             return cdr::ValueCodec::read_primitive_array(buffer,field.data(),N,sizeof(E))?Status::Ok:Status::Malformed;
-        for(auto& element:field)
-            if(!Scalar::read(buffer,element))return Status::Malformed;
-        return Status::Ok;
+        else {
+            for(auto& element:field)
+                if(!Scalar::read(buffer,element))return Status::Malformed;
+            return Status::Ok;
+        }
     }
 };
 
@@ -272,8 +276,8 @@ class StaticFinalStructCodec final {
     }
     template<class A,class B>
     static constexpr bool distinct_fields() noexcept {
-        if(A::id==B::id)return false;
-        if constexpr(std::is_same_v<decltype(A::pointer),decltype(B::pointer)>)
+        if constexpr(A::id==B::id)return false;
+        else if constexpr(std::is_same_v<decltype(A::pointer),decltype(B::pointer)>)
             return A::pointer!=B::pointer;
         else return true;
     }

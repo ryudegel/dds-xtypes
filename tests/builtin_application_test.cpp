@@ -63,7 +63,7 @@ int main() {
     rejects<std::invalid_argument>([&]{apply_builtin_annotation(pending,Site::Type,0,"bit_bound",{{0,std::uint64_t{0}}},limits);});
     rejects<std::invalid_argument>([&]{apply_builtin_annotation(pending,Site::Type,0,"bit_bound",{{0,std::uint64_t{33}}},limits);});
     apply_builtin_annotation(pending,Site::Type,0,"bit_bound",{{0,std::uint64_t{8}}},limits);
-    check(std::get<EnumSpec>(*pending.descriptor()).bound==8);
+    check(std::get<EnumSpec>(*pending.descriptor()).bound==8u);
     rejects<std::invalid_argument>([&]{(void)pending.build();});
     pending.add_member(EnumLiteral{"Max",127});
     auto pending_snapshot=pending.build();
@@ -97,7 +97,7 @@ int main() {
     apply_builtin_annotation(enumeration,Site::EnumLiteral,1,"default_literal",{},limits);
     apply_builtin_annotation(enumeration,Site::Type,0,"ignore_literal_names",{},limits);
     apply_builtin_annotation(enumeration,Site::Type,0,"bit_bound",{{0,std::uint64_t{8}}},limits);
-    check(std::get<EnumSpec>(*enumeration.descriptor()).bound==8 && enumeration.enum_setting().present());
+    check(std::get<EnumSpec>(*enumeration.descriptor()).bound==8u && enumeration.enum_setting().present());
     check(std::get<EnumLiteral>(enumeration.effective_member_by_index(1)->definition()).is_default);
     rejects<std::invalid_argument>([&]{apply_builtin_annotation(enumeration,Site::Type,0,"bit_bound",{{0,std::uint64_t{0}}},limits);});
     check(enumeration.build().get_kind()==Kind::Enum);
@@ -125,23 +125,23 @@ int main() {
     mask->add_member(BitFlag{"Ready",7});
     apply_builtin_annotation(*mask,Site::Type,0,"bit_bound",{{0,std::uint64_t{8}}},limits);
     rejects<std::invalid_argument>([&]{apply_builtin_annotation(*mask,Site::Type,0,"bit_bound",{{0,std::uint64_t{7}}},limits);});
-    check(std::get<BitmaskSpec>(*mask->descriptor()).bound==8 && mask->build().get_member_count()==1);
+    check(std::get<BitmaskSpec>(*mask->descriptor()).bound==8u && mask->build().get_member_count()==1);
     // Resolved edits keep local sites/handles and frozen snapshots unchanged.
     auto identity=TypeBuilderFactoryCore::create_type_copy(snapshot.model_type(),limits);
     auto live=identity->effective_member_by_id(7).value();
     apply_builtin_annotation(*identity,Site::StructMember,0,"id",{{0,std::uint64_t{8}}},limits);
-    check(live.valid() && live.id()==8 && !identity->effective_member_by_id(7));
+    check(live.valid() && live.id()==8u && !identity->effective_member_by_id(7));
     auto id_snapshot=identity->build();
     check(id_snapshot.get_member(8)->builtin_text()->unit()=="m" && snapshot.get_member(7));
     check(std::get<std::int64_t>(*live.explicit_default())==15);
     rejects<std::invalid_argument>([&]{apply_builtin_annotation(*identity,Site::StructMember,0,"id",{{0,std::uint64_t{max_application_member_id}+1}},limits);});
-    check(live.id()==8);
+    check(live.id()==8u);
     apply_builtin_annotation(*identity,Site::StructMember,0,"hashid",{},limits);
     check(live.id()==hash_member_id("value"));
     apply_builtin_annotation(*identity,Site::StructMember,0,"hashid",{{0,std::string("old_name")}},limits);
     check(live.id()==hash_member_id("old_name"));
     rejects<std::invalid_argument>([&]{apply_builtin_annotation(child,Site::StructMember,0,"id",{{0,std::uint64_t{1}}},limits);});
-    check(child.effective_member_by_index(1)->id()==2);
+    check(child.effective_member_by_index(1)->id()==2u);
     apply_builtin_annotation(child,Site::StructMember,0,"id",{{0,std::uint64_t{6}}},limits);
     check(child.build().get_member(6) && child.build().get_member(1));
     apply_builtin_annotation(choice,Site::UnionBranch,0,"id",{{0,std::uint64_t{9}}},limits);
@@ -154,7 +154,7 @@ int main() {
     apply_builtin_annotation(aliased_choice,Site::UnionBranch,0,"range",{{0,std::int64_t{2}},{1,std::int64_t{8}}},limits);
     apply_builtin_annotation(aliased_choice,Site::UnionBranch,0,"default",{{0,std::int64_t{5}}},limits);
     const auto live_branch=aliased_choice.effective_member_by_index(0).value();
-    check(live_branch.id()==11 && std::get<std::int64_t>(*live_branch.explicit_default())==5);
+    check(live_branch.id()==11u && std::get<std::int64_t>(*live_branch.explicit_default())==5);
     check(std::get<std::int64_t>(*live_branch.declared_range()->max)==8);
     rejects<std::invalid_argument>([&] {
         apply_builtin_annotation(aliased_choice,Site::StructMember,0,"id",{{0,std::uint64_t{12}}},limits);
@@ -174,7 +174,7 @@ int main() {
     const auto child_target=aliased_child.import_type(child.build().model_type());
     aliased_child.define_type(AliasSpec{"ChildAlias",aliased_child.local_id(child_target)},{child_target});
     rejects<std::invalid_argument>([&] {aliased_child.set_member_id(0,1);});
-    check(aliased_child.effective_member_by_index(1)->id()==6);
+    check(aliased_child.effective_member_by_index(1)->id()==6u);
     aliased_child.set_member_default(0,std::int64_t{25});
     check(!aliased_child.effective_member_by_index(0)->explicit_default());
     check(std::get<std::int64_t>(*aliased_child.effective_member_by_index(1)->explicit_default())==25);

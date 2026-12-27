@@ -70,7 +70,7 @@ int main() {
     TypeBuilderCore st(limits);auto sp=st.import_type(i);st.define_type(StructSpec{"M::Record",AggregateExt::Final,{},{{7,"number",st.local_id(sp)}}},{sp});
     st.set_member_default(0,std::int64_t{15});auto record=st.build();
     auto sd=TypeDescriptorProperties::from(record.get_descriptor());check(sd.name=="M::Record" && sd.check_properties()==C::ValidSubset);
-    auto md=MemberDescriptorProperties::from(*record.get_member(7));check(md.default_value=="15" && md.id==7 && md.index==0 && md.check_properties(Kind::Structure,false)==C::ValidSubset);
+    auto md=MemberDescriptorProperties::from(*record.get_member(7));check(md.default_value=="15" && md.id==7u && md.index==0 && md.check_properties(Kind::Structure,false)==C::ValidSubset);
     auto copy=md;check(md.compare_properties(&copy)==E::Equal);copy.default_value="0xf";check(md.compare_properties(&copy)==E::NotEqual && copy.check_properties(Kind::Structure,false)==C::ValidSubset);
     copy.default_value="1+2";check(copy.check_properties(Kind::Structure,false)==C::Invalid);
     copy=md;copy.id.reset();check(copy.check_properties(Kind::Structure,true)==C::ValidSubset && copy.check_properties(Kind::Structure,false)==C::Invalid);

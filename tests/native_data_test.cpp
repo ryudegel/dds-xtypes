@@ -652,8 +652,8 @@ int main() {
             during.charged_bytes>stable_usage.charged_bytes &&
              during.peak_charged_bytes>=during.charged_bytes &&
              during.peak_charged_bytes>=stable_usage.peak_charged_bytes);
-        const auto failing_fill=[](void*,void* values,std::size_t count,OperationBudget&) noexcept {
-            check(count==4 && values);
+        const auto failing_fill=[](void*,void* values,std::size_t fillCount,OperationBudget&) noexcept {
+            check(fillCount==4 && values);
             static_cast<std::int32_t*>(values)[0]=23;
             return Status::Malformed;
         };

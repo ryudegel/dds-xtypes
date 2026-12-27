@@ -11,7 +11,7 @@ int main() {
     const auto i=p::primitive_type<std::int32_t>(limits),u=p::primitive_type<std::uint64_t>(limits);
     using U=p::UnionReference<std::int32_t>;
     const U a("Choice",i,{{-3,{"negative",i}},{2,{"positive",u}}},limits);
-    check(a.cases().size()==2 && a.cases()[0].discriminator==-3 && a.member("positive").get_id()==1);
+    check(a.cases().size()==2 && a.cases()[0].discriminator==-3 && a.member("positive").get_id()==1u);
     check(a.discriminator_type().compare_projection(i)==EqualityDecision::Equal);
     const auto extended=a.add_member({4,{"extra",i}},limits);
     check(a.cases().size()==2 && extended.cases().size()==3);
@@ -42,7 +42,7 @@ int main() {
     rejects<std::invalid_argument>([&]{(void)p::with_member_annotation(key,1,p::AnnotationInput::id(0),limits);});
     rejects<std::invalid_argument>([&]{(void)p::with_annotation(st,p::AnnotationInput::key(),limits);});
     const U annotated_case(p::with_member_annotation(a,1,p::AnnotationInput::id(7),limits).model_type());
-    check(annotated_case.cases()[1].member.get_id()==7);
+    check(annotated_case.cases()[1].member.get_id()==7u);
     const auto annotated_member=annotated_case.cases()[1].member;
     check(annotated_member.builtin_occurrences().size()==1);
     const auto final=p::with_annotation(a,p::AnnotationInput::final_type(),limits);
@@ -63,7 +63,7 @@ int main() {
     const p::TypeReference e(en.build().model_type());
     const auto bound=p::with_annotation(e,p::AnnotationInput::bit_bound(8),limits);
     const auto bound_ref=bound.model_type();
-    check(std::get<EnumSpec>(bound_ref.spec()).bound==8);
+    check(std::get<EnumSpec>(bound_ref.spec()).bound==8u);
     rejects<std::invalid_argument>([&]{(void)p::with_annotation(e,p::AnnotationInput::bit_bound(33),limits);});
     const bc::modern::TypeReference modern(std::make_shared<const bc::DynamicType>(final.model_type()));
     check(modern.annotation_count()==1 && modern.member_count()==2);

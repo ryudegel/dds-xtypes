@@ -99,7 +99,7 @@ class AnnotationApplicationStorage final {
 public:
     using List=std::vector<AppliedAnnotation>;
     using Entries=std::map<Site,List>;
-    explicit AnnotationApplicationStorage(AttachmentLimits limits):remaining_(limits) {}
+    explicit AnnotationApplicationStorage(AttachmentLimits quota):remaining_(quota) {}
     AnnotationApplicationStorage(const AnnotationApplicationStorage&)=delete;
     AnnotationApplicationStorage& operator=(const AnnotationApplicationStorage&)=delete;
     template<class Apply>

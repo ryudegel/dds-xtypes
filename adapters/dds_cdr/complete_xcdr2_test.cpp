@@ -1,3 +1,4 @@
+#include <dds/xtypes/detail/TypeBuilderCore.hpp>
 #include "CompleteXcdr2.hpp"
 #include "../../tools/codegen/PrimitiveCodecGenerator.hpp"
 #include <dds/xtypes/detail/TypeLookupDto.hpp>
@@ -289,8 +290,9 @@ int main() {
         check(store.deadline_after(10,deadline)==Status::Ok);
         OperationBudget resolution({2048,64,16,4096});
         TypeRef resolved;
+        const auto decodedAlias=X::decode_type_ref(aid,range(wire_alias),limits);
         check(w::resolve_ordinary_complete(store,deadline,aid,{},limits,256,256,resolution,resolved)==Status::Ok &&
-              binding_name(resolved.spec())==binding_name(X::decode_type_ref(aid,range(wire_alias),limits).spec()));
+              binding_name(resolved.spec())==binding_name(decodedAlias.spec()));
         const auto saved=resolved;
         OperationBudget insufficient({16,16,8,4096});
         check(w::resolve_ordinary_complete(store,deadline,aid,{},limits,256,256,insufficient,resolved)==Status::BudgetExceeded &&
@@ -683,7 +685,7 @@ int main() {
         const auto schema=remote->schema();
         const auto& nodes=*schema.nodes();
         const auto& root_node=nodes[schema.root()];
-        check(root_node.kind==Kind::Sequence && root_node.bound==5 &&
+        check(root_node.kind==Kind::Sequence && root_node.bound==5u &&
               root_node.element_flags.try_construct==TryConstruct::Discard &&
               root_node.element_flags.external==false);
         const auto& alias_node=nodes[*root_node.element];
@@ -991,7 +993,7 @@ int main() {
         const auto schema=remote->schema();
         const auto& n=(*schema.nodes())[schema.root()];
         check(n.kind==Kind::Structure && n.extensibility==WireAggregateExt::Final && n.members.size()==1 &&
-              n.members.front().name=="value" && n.members.front().id==1 &&
+              n.members.front().name=="value" && n.members.front().id==1u &&
               !n.members.front().source_declaration_index);
         const auto native=X::decode_type_ref(id,range(bytes),limits);
         OperationBudget compare_budget({20000,2000,32,65536});
@@ -1088,7 +1090,7 @@ int main() {
         using namespace dds::xtypes::detail;
         // APPENDABLE/MUTABLE: 공통 label, 추가 case와 default 대응 및 거부.
         for(const auto flags:{2,4}){
-            auto r=u;r.flags=flags;r.members={{1,1,integer,{1},"first"},{2,0x41,integer,{},"fallback"}};
+            auto r=u;r.flags=static_cast<std::uint16_t>(flags);r.members={{1,1,integer,{1},"first"},{2,0x41,integer,{},"fallback"}};
             auto wobj=r;wobj.members.push_back({3,1,integer,{2},"extra"});
             OperationBudget budget({50000,5000,32,65536});
             const auto make=[&](const w::CompleteUnionType& obj){
@@ -1212,10 +1214,10 @@ int main() {
             else builder.define_node(disc,PrimitiveSpec{Kind::Boolean});
             builder.define_node(number,PrimitiveSpec{Kind::Int32});
             builder.define_node(text,StringSpec{Kind::String8,bound});
-            UnionSpec u{"M::Choice",AggregateExt::Mutable,disc,
+            UnionSpec keyChoice{"M::Choice",AggregateExt::Mutable,disc,
                 {{1,"a",number,{{std::uint64_t{0}},false}}}};
-            if(fallback)u.branches.push_back({2,"b",text,{{},true}});
-            builder.define_node(choice,std::move(u));
+            if(fallback)keyChoice.branches.push_back({2,"b",text,{{},true}});
+            builder.define_node(choice,std::move(keyChoice));
             builder.define_node(root,StructSpec{"M::Key",AggregateExt::Final,{},{{1,"value",choice,true,false,true}}});
             return TypeRef(builder.freeze(),root);
         };
@@ -1693,7 +1695,9 @@ int main() {
         std::optional<w::OrdinaryRemoteSchema> remote;
         check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,10000,work,remote)==d::Status::Unsupported && !remote);
         check(w::OrdinaryRemoteSchema::resolve_advertised_with_annotations(store,deadline,ad,{}, {},limits,4096,10000,
-            work,remote)==d::Status::Ok && remote && remote->schema().nodes()->at(remote->schema().root()).members.size()==1);
+            work,remote)==d::Status::Ok && remote);
+        const auto advertisedSchema=remote->schema();
+        check(advertisedSchema.nodes()->at(advertisedSchema.root()).members.size()==1);
     }
     // Complete-only annotation 의존성과 Minimal data closure는 별도 count를 가진다.
     {

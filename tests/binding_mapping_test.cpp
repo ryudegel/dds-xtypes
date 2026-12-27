@@ -54,8 +54,8 @@ int main() {
     check(td.check_subset());auto b=m::ReferenceFactory::create_type(td,limits);auto alias=b;check(alias.same_reference(b));
     m::MemberDescriptorValue md;md.properties.name="field";md.properties.id=7;md.properties.type.type=primitive.native()->model_type();
     check(md.check_subset(Kind::Structure,true));b.add_member(md);
-    auto live=alias.member(7);check(live.name()=="field" && live.id()==7 && live.descriptor().compare(md)==C::EqualSubset);
-    auto before=b.build();check(before.member_count()==1 && before.all_members().at(7).name()=="field" && before.all_members_by_name().at("field").id()==7);
+    auto live=alias.member(7);check(live.name()=="field" && live.id()==7u && live.descriptor().compare(md)==C::EqualSubset);
+    auto before=b.build();check(before.member_count()==1 && before.all_members().at(7).name()=="field" && before.all_members_by_name().at("field").id()==7u);
     AnnotationStringDescriptor nested(make_builtin_declaration("nested",limits));b.apply_annotation(nested);
     AnnotationStringDescriptor id(make_builtin_declaration("id",limits));id.set_value("value","10");b.apply_annotation_to_member(7,id);
     check(b.annotation_count()==1 && alias.annotation(0).type()->name()=="nested");
@@ -408,7 +408,7 @@ int main() {
     });
     std::cout<<"incomplete descriptor query allocation sites="<<query_allocations<<"\n";
     auto branch=md;branch.properties.name="A";branch.properties.label={1};union_builder.add_member(branch);
-    check(union_builder.all_members().at(7).name()=="A" && union_builder.all_members_by_name().at("A").id()==7);
+    check(union_builder.all_members().at(7).name()=="A" && union_builder.all_members_by_name().at("A").id()==7u);
     const auto union_source=union_builder.build();
     auto empty_union=m::ReferenceFactory::create_type(union_desc,limits);
     check(!empty_union.equals(union_source) && !empty_union.equals(primitive));
@@ -469,7 +469,7 @@ int main() {
     chained.apply_annotation_to_member(7,def);
     const auto alias_default=live_alias.annotation(2);check(alias_default.values().at("value")=="15");
     check(chained.native()->apply_annotation_to_member(7,&id)==S::Ok);
-    check(live_alias.id()==10 && live_alias.annotation_count()==4);
+    check(live_alias.id()==10u && live_alias.annotation_count()==4);
     check(chained.native()->apply_annotation_to_member(7,&tag)==S::BadParameter);
     chained.apply_annotation(tag);
     const auto chained_after=chained.build();
@@ -563,9 +563,9 @@ int main() {
             const auto prior=editing.build();
             check(editing.native()->apply_annotation_to_member(7,&duplicate)==S::BadParameter);
             const auto after_failure=editing.build();check(after_failure.native()->same_resolved_type(*prior.native()));
-            check(live_inherited.annotation_count()==3 && live_inherited.id()==7);
+            check(live_inherited.annotation_count()==3 && live_inherited.id()==7u);
             check(t::return_code(editing.native()->apply_annotation_to_member(7,&id))==0);
-            check(live_inherited.id()==10 && live_inherited.annotation_count()==4);
+            check(live_inherited.id()==10u && live_inherited.annotation_count()==4);
             check(editing.native()->apply_annotation_to_member(7,&tag)==S::BadParameter);
             check(editing.native()->apply_annotation_to_member(10,static_cast<const AnnotationStringDescriptor*>(nullptr))==S::BadParameter);
             editing.apply_annotation_to_member(8,tag);

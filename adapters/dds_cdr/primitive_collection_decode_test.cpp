@@ -55,8 +55,11 @@ void publication(Kind kind,bool sequence,Endianness endian){
     InitialValues initial;
     const std::size_t count=sequence?1:4;
     for(std::size_t i=0;i<count;++i){
-        const ScalarValue value=kind==Kind::Boolean?ScalarValue{false}:ScalarValue{std::int64_t(17+i)};
-        initial.push_back({at(i),{kind,value}});
+        auto& entry=initial.emplace_back();
+        entry.selector=at(i);
+        entry.value.kind=kind;
+        if(kind==Kind::Boolean)entry.value.scalar=false;
+        else entry.value.scalar=static_cast<std::int64_t>(17+i);
     }
     NativeData root;
     check(NativeData::create(layout,initial,cap,budget,root)==Status::Ok);

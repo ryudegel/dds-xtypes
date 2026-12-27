@@ -48,8 +48,8 @@ private:
             const DynamicTypeSupport& target_support,NativeData& target,OperationBudget& budget) noexcept {
         constexpr auto kind=collection_kind<Element>();
         std::size_t measured=0;
-        const auto cap=source_support.array_size(source_support.state_->profile,budget,measured);
-        if(cap!=Status::Ok)return cap;
+        const auto arrayStatus=source_support.array_size(source_support.state_->profile,budget,measured);
+        if(arrayStatus!=Status::Ok)return arrayStatus;
         const auto* input=std::addressof(source);
         auto* output=std::addressof(target);
         const auto st=check_collection(target_support.layout(),Kind::Array,kind,N,budget);
@@ -88,8 +88,8 @@ private:
             const StaticTypeSupport<std::array<Element,N>>& target_support,std::array<Element,N>& target,OperationBudget& budget) noexcept {
         constexpr auto kind=collection_kind<Element>();
         std::size_t measured=0;
-        const auto cap=target_support.array_size(target_support.state_->profile,budget,measured);
-        if(cap!=Status::Ok)return cap;
+        const auto arrayStatus=target_support.array_size(target_support.state_->profile,budget,measured);
+        if(arrayStatus!=Status::Ok)return arrayStatus;
         const auto* input=std::addressof(source);
         auto* output=std::addressof(target);
         const auto st=check_collection(source_support.layout(),Kind::Array,kind,N,budget);

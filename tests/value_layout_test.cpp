@@ -52,7 +52,7 @@ int main() {
         schema=WireSchema{};
         nodes.clear();
         const auto retained=ir.schema();
-        check(!(*retained.nodes())[1].bound && (*retained.nodes())[2].bound==0 &&
+        check(!(*retained.nodes())[1].bound && (*retained.nodes())[2].bound==0u &&
             (*retained.nodes())[2].element==1);
         OperationBudget denied({0,0,0,0});
         check(SerializationIR::lower_full_sample(retained,denied,ir)==Status::BudgetExceeded &&
@@ -107,8 +107,8 @@ int main() {
         check(NativeSchema::from_type(TypeRef(arena,2),budget,schema)==Status::Ok);
         const auto& nodes=*schema.nodes();
         const auto& seq=nodes[*nodes[schema.root()].related];
-        check(seq.kind==Kind::Sequence && seq.bound && *seq.bound==0 && seq.element_flags.external==false &&
-            nodes[*seq.element].bound==8);
+        check(seq.kind==Kind::Sequence && seq.bound && *seq.bound==0u && seq.element_flags.external==false &&
+            nodes[*seq.element].bound==8u);
         const auto saved=schema;
         auto incorrect=nodes;
         incorrect[schema.root()].related=schema.root();
@@ -130,8 +130,8 @@ int main() {
         WireSchema schema;
         check(NativeSchema::from_layout(layout,work,schema)==Status::Ok);
         const auto& members=(*schema.nodes())[schema.root()].members;
-        check(members.size()==2 && members[0].id==7 && members[0].source_declaration_index==0 &&
-            members[1].id==4 && members[1].source_declaration_index==2);
+        check(members.size()==2 && members[0].id==7u && members[0].source_declaration_index==0 &&
+            members[1].id==4u && members[1].source_declaration_index==2);
         LayoutAddress address{};
         check(layout.resolve_declared(4,address)==Status::Ok && address.slot==2);
         const auto& slot=(*layout.nodes())[address.node].slots[address.slot];
@@ -484,18 +484,18 @@ int main() {
     check(layout.resolve_declared(99,address)==Status::NotFound);
     check(address.layout_id==saved.layout_id && address.node==saved.node && address.slot==saved.slot);
     const auto& sequence=nodes.at(root.slots[1].child);
-    check(sequence.kind==Kind::Sequence && sequence.bound==0 && sequence.element);
+    check(sequence.kind==Kind::Sequence && sequence.bound==0u && sequence.element);
     const auto& recursive=nodes.at(*sequence.element);
     check(recursive.kind==Kind::Structure && recursive.slots.size()==2);
     check(recursive.slots[1].child==root.slots[1].child);
     check(recursive.slots[0].child==root.slots[0].child);
     const auto& text=nodes.at(root.slots[2].child);
-    check(text.kind==Kind::String16 && text.bound==64);
+    check(text.kind==Kind::String16 && text.bound==64u);
     const auto& array=nodes.at(root.slots[3].child);
-    check(array.kind==Kind::Array && array.bound==6 &&
+    check(array.kind==Kind::Array && array.bound==6u &&
         array.dimensions==std::vector<std::uint32_t>({2,3}));
     const auto& map=nodes.at(*array.element);
-    check(map.kind==Kind::Map && map.bound==16 && map.key==root.slots[0].child);
+    check(map.kind==Kind::Map && map.bound==16u && map.key==root.slots[0].child);
     check(map.element==sequence.element);
     check(nodes.size()==8); // 도달 가능한 값 노드만 등록하고 재귀/공유 노드 중복 없음
     check(budget.remaining().depth==64 && budget.remaining().steps<100000);
@@ -513,8 +513,8 @@ int main() {
     check(choice.kind==Kind::Union && choice.discriminator && choice.slots.size()==2);
     check(choice.slots[0].member==7 && choice.slots[1].member==4);
     check(second.nodes()->at(*choice.discriminator).kind==Kind::Int32);
-    check(second.nodes()->at(choice.slots[0].child).bound==16);
-    check(second.nodes()->at(choice.slots[1].child).bound==32);
+    check(second.nodes()->at(choice.slots[0].child).bound==16u);
+    check(second.nodes()->at(choice.slots[1].child).bound==32u);
     check(second.resolve_declared(4,address)==Status::Ok && address.slot==1);
 
     // 실패는 기존 결과를 보존하고 차감된 누적 작업량을 되돌리지 않는다.
@@ -532,7 +532,7 @@ int main() {
     check(ValueLayout::compile(TypeRef{},invalid_budget,layout)==Status::InvalidArgument);
     auto bitset_budget=enough();
     check(ValueLayout::compile(TypeRef(arena,10),bitset_budget,layout)==Status::Ok);
-    check(layout.nodes()->at(layout.root()).bound==1);
+    check(layout.nodes()->at(layout.root()).bound==1u);
     check(layout.nodes()->at(layout.root()).bitfields.empty()); // MemberId 미확정
     check(layout.resolve_declared(0,address)==Status::NotFound);
 

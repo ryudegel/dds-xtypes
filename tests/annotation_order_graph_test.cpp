@@ -94,7 +94,7 @@ int main() {
     graph.insert_resolved_member(root,0,StructMember{8,"first",0},f.scalar);
     check_live(graph,root,1,after_key);
     const auto shifted=TypeView(graph.build(root));check_frozen(shifted,after_key);
-    check(shifted.get_member_by_index(0)->get_id()==8 && shifted.get_member_by_index(1)->get_id()==7);
+    check(shifted.get_member_by_index(0)->get_id()==8u && shifted.get_member_by_index(1)->get_id()==7u);
     check(shifted.get_member(8)->custom_annotations().empty());
     graph.apply_custom(root,member_site,1,f.tag);
     const std::vector<AnnotationOrder> extended{{},{},2,10,11,12,13};

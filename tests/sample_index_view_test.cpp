@@ -39,8 +39,8 @@ int main() {
     check(sample.size()==2);
     check(sample.slot_at({0}).value==2 && sample.slot_at({1}).value==0);
     check(sample.find_index({2})->value==0 && sample.find_index({0})->value==1 && !sample.find_index({1}));
-    check(layout.member_at(sample.slot_at({0})).get_id()==1);
-    check(layout.member_at(sample.slot_at({1})).get_id()==7);
+    check(layout.member_at(sample.slot_at({0})).get_id()==1u);
+    check(layout.member_at(sample.slot_at({1})).get_id()==7u);
     check(SampleView(layout,{{1}},1,1).find_index({1})->value==0);
     check(SampleView(layout,{},0,0).size()==0);
     rejects<std::out_of_range>([&]{sample.slot_at({(std::numeric_limits<std::uint64_t>::max)()});});

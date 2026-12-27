@@ -66,7 +66,7 @@ static void map_bits_union(){
     check(BindingDataReference::create(TypeRef(arena,1),quota,budget,map)==Status::Ok);
     check(map.insert_map({Kind::Int32,std::int64_t{7}},{Kind::Int32,std::int64_t{12}},budget)==Status::Ok);
     MemberId id=0;
-    check(map.member_by_name("7",id,budget)==Status::Ok && id==0);
+    check(map.member_by_name("7",id,budget)==Status::Ok && id==0u);
     std::int32_t number=0;
     check(binding_read(map,id,number,budget)==Status::Ok && number==12);
     check(map.clear(ClearMode::Value,id,budget)==Status::Ok);
@@ -96,7 +96,7 @@ static void map_bits_union(){
     check(binding_write(pending,removed,std::int32_t{1},budget)==Status::NotFound);
     check(binding_read(pending,kept,number,budget)==Status::Ok && number==41);
     check(BindingDataReference::create(TypeRef(arena,2),quota,budget,bits)==Status::Ok);
-    check(bits.member_by_name("part",id,budget)==Status::Ok && id==6);
+    check(bits.member_by_name("part",id,budget)==Status::Ok && id==6u);
     check(bits.describe_element(id,info,budget)==Status::Ok && info.index==6 &&
           binding_kind(info.type.spec())==Kind::UInt16);
     check(binding_write(bits,id,std::uint16_t{19},budget)==Status::Ok);
@@ -105,7 +105,7 @@ static void map_bits_union(){
     check(bits.clear(ClearMode::Value,id,budget)==Status::Ok);
     check(binding_read(bits,id,part,budget)==Status::Ok && part==0);
     check(BindingDataReference::create(TypeRef(arena,3),quota,budget,mask)==Status::Ok);
-    check(mask.member_by_name("ready",id,budget)==Status::Ok && id==3);
+    check(mask.member_by_name("ready",id,budget)==Status::Ok && id==3u);
     check(mask.describe_element(id,info,budget)==Status::Ok && info.index==3 &&
           binding_kind(info.type.spec())==Kind::Boolean);
     check(binding_write(mask,id,true,budget)==Status::Ok);
@@ -113,10 +113,10 @@ static void map_bits_union(){
     check(mask.clear(ClearMode::Value,id,budget)==Status::Ok);
     check(mask.item_count(count,budget)==Status::Ok && count==0);
     check(BindingDataReference::create(TypeRef(arena,4),quota,budget,choice)==Status::Ok);
-    check(choice.member_by_name("discriminator",id,budget)==Status::Ok && id==0);
+    check(choice.member_by_name("discriminator",id,budget)==Status::Ok && id==0u);
     std::optional<MemberView> descriptor;
-    check(choice.describe(0,descriptor,budget)==Status::Ok && descriptor && descriptor->get_id()==0);
-    check(choice.describe(1,descriptor,budget)==Status::Ok && descriptor && descriptor->get_id()==1);
+    check(choice.describe(0,descriptor,budget)==Status::Ok && descriptor && descriptor->get_id()==0u);
+    check(choice.describe(1,descriptor,budget)==Status::Ok && descriptor && descriptor->get_id()==1u);
     check(binding_write(choice,1,std::int16_t{19},budget)==Status::Ok);
     check(binding_read(choice,0,number,budget)==Status::Ok && number==1);
     double wider=0;
@@ -124,7 +124,7 @@ static void map_bits_union(){
     float narrow=3;
     check(binding_read(choice,1,narrow,budget)==Status::InvalidArgument && narrow==3);
     check(binding_write(choice,id,std::int32_t{1},budget)==Status::Ok);
-    check(choice.member_by_index(1,id,budget)==Status::Ok && id==1);
+    check(choice.member_by_index(1,id,budget)==Status::Ok && id==1u);
     check(binding_write(choice,id,std::int32_t{42},budget)==Status::Ok);
     check(binding_read(choice,id,number,budget)==Status::Ok && number==42);
     BindingDataReference separate;
@@ -214,7 +214,7 @@ int main(){
     OperationBudget budget({100000,100000,64,4*1024*1024});
     BindingDataReference root;
     check(BindingDataReference::create(TypeRef(arena,3),{2,0,2,1024*1024},budget,root)==Status::Ok);
-    MemberId id=0;check(root.member_by_name("id",id,budget)==Status::Ok && id==9);
+    MemberId id=0;check(root.member_by_name("id",id,budget)==Status::Ok && id==9u);
     {
         FailAllocation fail(0);
         check(binding_write(root,id,std::int32_t{17},budget)==Status::Ok);
@@ -233,15 +233,15 @@ int main(){
     check(binding_read(moved,9,out,budget)==Status::Ok && out==17);
     std::optional<MemberView> member;
     check(root.describe(9,member,budget)==Status::Ok && member && member->declaring_type().node()==2);
-    check(member->get_name()=="id" && member->get_id()==9);
-    check(root.describe(8,member,budget)==Status::Ok && member && member->get_id()==8);
-    check(root.describe(999,member,budget)==Status::NotFound && member->get_id()==8);
-    check(root.member_by_index(1,id,budget)==Status::Ok && id==7);
-    check(root.member_by_index(2,id,budget)==Status::NotFound && id==7);
-    check(root.member_by_name("optional",id,budget)==Status::Ok && id==8);
-    check(root.member_by_name("missing",id,budget)==Status::NotFound && id==8);
+    check(member->get_name()=="id" && member->get_id()==9u);
+    check(root.describe(8,member,budget)==Status::Ok && member && member->get_id()==8u);
+    check(root.describe(999,member,budget)==Status::NotFound && member->get_id()==8u);
+    check(root.member_by_index(1,id,budget)==Status::Ok && id==7u);
+    check(root.member_by_index(2,id,budget)==Status::NotFound && id==7u);
+    check(root.member_by_name("optional",id,budget)==Status::Ok && id==8u);
+    check(root.member_by_name("missing",id,budget)==Status::NotFound && id==8u);
     OperationBudget no_name_work({0,0,64,0});
-    check(root.member_by_name("id",id,no_name_work)==Status::BudgetExceeded && id==8);
+    check(root.member_by_name("id",id,no_name_work)==Status::BudgetExceeded && id==8u);
     static_assert(binary_lookup_steps(0)==1 && binary_lookup_steps(1)==2 &&
         binary_lookup_steps(64)==8,"shared lookup work upper bound");
     // 소유 경로는 byte budget 및 allocation 실패 시 기존 root를 변경하지 않는다.

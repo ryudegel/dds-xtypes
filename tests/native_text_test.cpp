@@ -166,7 +166,7 @@ int main() {
         const auto kind=id==0?Kind::String8:Kind::String16;
         const std::size_t units=70000,bytes=units*(id==0?1:sizeof(char16_t));
         const ValueInput input=id==0?ValueInput{kind,std::string(units,'k')}:
-            ValueInput{kind,std::u16string(units,u'한')};
+            ValueInput{kind,std::u16string(units,u'\uD55C')};
         auto work=enough();NativeData src,dst,next;
         check(NativeData::create(layouts[id],{{{},input}},cap,work,src)==Status::Ok);
         check(NativeData::create(layouts[id],{},cap,work,dst)==Status::Ok);

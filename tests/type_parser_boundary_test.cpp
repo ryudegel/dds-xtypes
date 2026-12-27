@@ -451,9 +451,9 @@ int main() {
     // 인자 없는 확장성 marker의 빈 괄호도 실제 enum 정책에 연결한다.
     {
         ParsedTypeDocument document;
-        const auto parse=[&](const char* source){
+        const auto parse=[&](const char* enumSource){
             OperationBudget work({100000,100000,64,1024*1024});
-            return idl.load_document({"local:enum-marker.idl",source},options,work,document);
+            return idl.load_document({"local:enum-marker.idl",enumSource},options,work,document);
         };
         check(parse("@final() enum E { A, B };")==Status::Ok);
         const auto final=document.roots.front();

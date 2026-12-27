@@ -1,3 +1,4 @@
+#include <dds/xtypes/detail/Binary128Literal.hpp>
 #include <dds/xtypes/detail/TypeBuilderCore.hpp>
 #include <dds/xtypes/detail/TypeParser.hpp>
 #include <dds/xtypes/detail/IdlLexer.hpp>
@@ -264,8 +265,8 @@ int main() {
                 options,annotation_budget,applied)==Status::Ok && applied.roots.size()==3);
             const auto base=applied.roots[1],derived=applied.roots[2];
             for(std::size_t i=0;i<2;++i){
-                const auto& records=base.custom_annotations({base.node(),AnnotationSiteKind::StructMember,i});
-                check(records.size()==1 && std::get<std::int64_t>(records[0].values[0])==2);
+                const auto& baseRecords=base.custom_annotations({base.node(),AnnotationSiteKind::StructMember,i});
+                check(baseRecords.size()==1 && std::get<std::int64_t>(baseRecords[0].values[0])==2);
             }
             check(std::get<std::int64_t>(derived.custom_annotations(
                 {derived.node(),AnnotationSiteKind::StructMember,0})[0].values[0])==4);
@@ -274,13 +275,13 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@annotation Rank { long value; }; @Rank(1) union Choice switch (long) { case 1: case 2: @Rank(8) long x; default: @Rank(9) long y; };"},
                 options,annotation_budget,applied)==Status::Ok && applied.roots.size()==2);
-            const auto choice=applied.roots[1];
-            check(std::get<std::int64_t>(choice.custom_annotations({choice.node(),AnnotationSiteKind::Type,0})[0].values[0])==1);
-            check(std::get<std::int64_t>(choice.custom_annotations({choice.node(),AnnotationSiteKind::UnionBranch,0})[0].values[0])==8);
-            check(std::get<std::int64_t>(choice.custom_annotations({choice.node(),AnnotationSiteKind::UnionBranch,1})[0].values[0])==9);
+            const auto appliedChoice=applied.roots[1];
+            check(std::get<std::int64_t>(appliedChoice.custom_annotations({appliedChoice.node(),AnnotationSiteKind::Type,0})[0].values[0])==1);
+            check(std::get<std::int64_t>(appliedChoice.custom_annotations({appliedChoice.node(),AnnotationSiteKind::UnionBranch,0})[0].values[0])==8);
+            check(std::get<std::int64_t>(appliedChoice.custom_annotations({appliedChoice.node(),AnnotationSiteKind::UnionBranch,1})[0].values[0])==9);
             check(idl.load_document({"local:model.idl",
                 "@annotation Rank { long value; }; @Rank(1) union Choice;"},
-                options,annotation_budget,applied)==Status::Unsupported && applied.roots[1].same_snapshot(choice));
+                options,annotation_budget,applied)==Status::Unsupported && applied.roots[1].same_snapshot(appliedChoice));
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; @Tag(3) @bit_bound(8) enum Code { @Tag(4) @value(5) A, @Tag(6) @default_literal B };"},
                 options,annotation_budget,applied)==Status::Ok && applied.roots.size()==2);
@@ -309,11 +310,11 @@ int main() {
                 "@annotation Tag { long value; }; @Tag(3) typedef long Plain, Matrix[2][3];"},
                 options,annotation_budget,applied)==Status::Ok && applied.roots.size()==3);
             for(std::size_t i=1;i<3;++i){
-                const auto alias=applied.roots[i];
-                const auto& records=alias.custom_annotations({alias.node(),AnnotationSiteKind::Type,0});
-                check(records.size()==1 && std::get<std::int64_t>(records[0].values[0])==3);
-                const auto base=alias.related(std::get<AliasSpec>(alias.spec()).base);
-                check(base.custom_annotations({base.node(),AnnotationSiteKind::Type,0}).empty());
+                const auto fieldAlias=applied.roots[i];
+                const auto& aliasRecords=fieldAlias.custom_annotations({fieldAlias.node(),AnnotationSiteKind::Type,0});
+                check(aliasRecords.size()==1 && std::get<std::int64_t>(aliasRecords[0].values[0])==3);
+                const auto aliasBase=fieldAlias.related(std::get<AliasSpec>(fieldAlias.spec()).base);
+                check(aliasBase.custom_annotations({aliasBase.node(),AnnotationSiteKind::Type,0}).empty());
             }
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value default 1; }; @Tag @final @Tag(2) struct Sample { long x; };"},
@@ -500,19 +501,19 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; typedef @Tag(1) long A,B[2]; typedef sequence<@Tag(2) long,4> S;"},
                 options,annotation_budget,applied)==Status::Ok && applied.roots.size()==4);
-            const auto alias=applied.roots[1],array_alias=applied.roots[2],seq_alias=applied.roots[3];
-            check(alias.custom_annotations({alias.node(),AnnotationSiteKind::AliasBase,0}).size()==1);
-            const auto array=array_alias.related(std::get<AliasSpec>(array_alias.spec()).base);
-            const auto seq=seq_alias.related(std::get<AliasSpec>(seq_alias.spec()).base);
-            check(array.custom_annotations({array.node(),AnnotationSiteKind::CollectionElement,0}).size()==1);
-            check(std::get<std::int64_t>(seq.custom_annotations({seq.node(),AnnotationSiteKind::CollectionElement,0})[0].values[0])==2);
+            const auto namedAlias=applied.roots[1],array_alias=applied.roots[2],seq_alias=applied.roots[3];
+            check(namedAlias.custom_annotations({namedAlias.node(),AnnotationSiteKind::AliasBase,0}).size()==1);
+            const auto arrayType=array_alias.related(std::get<AliasSpec>(array_alias.spec()).base);
+            const auto sequenceType=seq_alias.related(std::get<AliasSpec>(seq_alias.spec()).base);
+            check(arrayType.custom_annotations({arrayType.node(),AnnotationSiteKind::CollectionElement,0}).size()==1);
+            check(std::get<std::int64_t>(sequenceType.custom_annotations({sequenceType.node(),AnnotationSiteKind::CollectionElement,0})[0].values[0])==2);
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; typedef map<@Tag(3) long,@Tag(4) long,2> M;"},
                 options,annotation_budget,applied)==Status::Ok);
             const auto map_alias=applied.roots[1];
-            const auto map=map_alias.related(std::get<AliasSpec>(map_alias.spec()).base);
-            check(std::get<std::int64_t>(map.custom_annotations({map.node(),AnnotationSiteKind::MapKey,0})[0].values[0])==3);
-            check(std::get<std::int64_t>(map.custom_annotations({map.node(),AnnotationSiteKind::CollectionElement,0})[0].values[0])==4);
+            const auto mapType=map_alias.related(std::get<AliasSpec>(map_alias.spec()).base);
+            check(std::get<std::int64_t>(mapType.custom_annotations({mapType.node(),AnnotationSiteKind::MapKey,0})[0].values[0])==3);
+            check(std::get<std::int64_t>(mapType.custom_annotations({mapType.node(),AnnotationSiteKind::CollectionElement,0})[0].values[0])==4);
             // annotation parameter 자체의 occurrence는 declaration type과 분리된 site다.
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; @annotation Rule { @Tag(5) long n default 3; boolean enabled default TRUE; };"},

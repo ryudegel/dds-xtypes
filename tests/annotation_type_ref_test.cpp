@@ -69,7 +69,7 @@ int main() {
     check(traditional->build(l)==S::Ok && modern->build(&rh)==S::Ok && l->same_resolved_type(*rh));
     check(l->compare_properties(*rh)==DescriptorComparisonResult::EqualSubset);
     bc::MemberRef live;check(traditional->get_member(&live,9)==S::Ok);MemberConstructionOptions flags;
-    check(live->get_descriptor(&md,&flags)==S::Ok && md.index==0 && md.id==9 && md.default_value=="abc");
+    check(live->get_descriptor(&md,&flags)==S::Ok && md.index==0 && md.id==9u && md.default_value=="abc");
     check(traditional->apply_custom_annotation_to_member(9,descriptor)==S::Ok);
     check(traditional->build(l)==S::Ok);auto annotation_ref=l->model_type();
     // A metadata-bearing schema is retained as a full TypeRef. The old

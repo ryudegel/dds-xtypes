@@ -146,7 +146,7 @@ int main() {
     rejects<std::invalid_argument>([&]{identified.bind_definition(d1,id_decl({}));});
     check(identified.bind_definition(d1,id_decl(42))==known);
     check(identified.bind_definition(d2,id_decl(42))==known);
-    check(identified.freeze()->at(d0.annotation())->parameters()[0].member_id==42);
+    check(identified.freeze()->at(d0.annotation())->parameters()[0].member_id==42u);
 
     // Resolved floating constants must have reflexive, width-consistent
     // redefinition equality, without modifying retained values.
@@ -237,7 +237,7 @@ int main() {
     check(binding_kind(annotation.spec())==Kind::Annotation);
     check(data_ref.custom_annotations({data_ref.node(),AnnotationSiteKind::Type})[0].declaration==canonical_decl);
     canonical_model.reset();
-    check(std::get<AnnotationSpec>(annotation.spec()).parameters[0].member_id==17);
+    check(std::get<AnnotationSpec>(annotation.spec()).parameters[0].member_id==17u);
     check(model->type_ref(tag).node()==b.local_id(tag_node));
 
 }

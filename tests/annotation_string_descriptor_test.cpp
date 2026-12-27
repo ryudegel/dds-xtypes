@@ -106,7 +106,7 @@ int main() {
     const auto binary=[](std::string_view text){std::size_t steps=1000000;return Binary128Literal::parse(text,steps);};
     const auto binary_text=[](const Bits& bits){std::size_t steps=3000000;return Binary128Literal::format(bits,steps);};
     Bits neg_zero={0x80},min_normal={0,1},min_subnormal={},max_finite={0x7f,0xfe};
-    min_subnormal.back()=1;std::fill(max_finite.begin()+2,max_finite.end(),0xff);
+    min_subnormal.back()=1;std::fill(max_finite.begin()+2,max_finite.end(),std::uint8_t{0xff});
     Bits two={0x40,0},next=one;next.back()=2;
     check(binary("-0.0")==neg_zero && binary("2.0")==two);
     check(binary("1.00000000000000000000000000000000009629649721936179265279889712924636592690508241076940976199693977832794189453125")==one);

@@ -495,7 +495,7 @@ private:
         using Nested=StaticNestedCodec<V,F>;
         constexpr auto kind=StaticFieldIsArray<F>::value?Kind::Array:
             Nested::nested?Kind::Structure:ScalarValueTransfer::kind<V>();
-        if(kind==Kind::None)return Status::Unsupported;
+        if constexpr(kind==Kind::None)return Status::Unsupported;
         LayoutAddress address{};
         LayoutMemberDeclaration declaration;
         const StructSpec* owner=nullptr;
@@ -530,7 +530,7 @@ private:
             auto index=*shape.element;
             st=resolve_declared_node(layout,element,index,budget);if(st!=Status::Ok)return st;
             constexpr auto expected=ScalarValueTransfer::kind<typename V::value_type>();
-            if(expected==Kind::None)return Status::Unsupported;
+            if constexpr(expected==Kind::None)return Status::Unsupported;
             if((*layout.nodes())[index].kind!=expected)return Status::InvalidArgument;
         }else if constexpr(Nested::nested){
             st=map_nested<V>(layout,type,child,native_graph,budget,mapping.children,typename Nested::Fields{},registration);

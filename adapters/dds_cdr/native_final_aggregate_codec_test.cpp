@@ -125,14 +125,14 @@ static void exact_union_replacement_cost(){
             std::vector<std::uint8_t> wire;check(support.serialize(src,budget,wire)==Status::Ok);
             check(support.deserialize_bare_exact({wire.data(),wire.size()-1},p,dst,budget)==Status::Malformed);
             check(dst.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
-            std::optional<MemberId> active;check(stable.union_active_member(1,active,budget)==Status::Ok && active==2);
+            std::optional<MemberId> active;check(stable.union_active_member(1,active,budget)==Status::Ok && active==2u);
             const auto faults=sweep([&](std::size_t n){
                 OperationBudget attempt({200000,200000,64,1024*1024});Status status;
                 {FailAllocation fail(n);status=support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,attempt);}
                 if(status==Status::Ok)return false;
                 check(status==Status::NoMemory || status==Status::Error || status==Status::Malformed ||
                     status==Status::LimitExceeded);
-                check(stable.union_active_member(1,active,budget)==Status::Ok && active==2);
+                check(stable.union_active_member(1,active,budget)==Status::Ok && active==2u);
                 check(dst.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
                 ValueInput v{};check(dst.read(member(2),v,budget)==Status::Ok &&
                     std::get<std::string>(v.scalar)==std::get<std::string>(large.scalar));
@@ -195,7 +195,7 @@ static void exact_collection_replacement_cost(){
     for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
     for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE})
     for(auto map_profile:{dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,dds::cdr::Xcdr2MapProfile::COUNTED}){
-        const bool map=id==7 || id==8;
+        const bool map=id==7u || id==8u;
         if(!map && map_profile==dds::cdr::Xcdr2MapProfile::COUNTED) continue;
         OperationBudget budget({20000000,20000000,64,128*1024*1024});
         const BarePrimitiveProfile p{endian,1024*1024,100000,version};
@@ -207,15 +207,15 @@ static void exact_collection_replacement_cost(){
         const MapKey old_key{Kind::Int32,std::int64_t{2}},new_key{Kind::Int32,std::int64_t{1}};
         const ValueInput large{Kind::String8,std::string(70000,'x')},small{Kind::String8,std::string("a")};
         const auto selector=[&](const MapKey& key){
-            ValueSelector value=map?ValueSelector{{key}}:at(id==9?member(1):ValueSelector{},0);
-            if(id==5 || id==6 || id==8 || id==9)value.path.emplace_back(MemberSelector{1});
+            ValueSelector value=map?ValueSelector{{key}}:at(id==9u?member(1):ValueSelector{},0);
+            if(id==5u || id==6u || id==8u || id==9u)value.path.emplace_back(MemberSelector{1});
             return value;
         };
         const auto populate=[&](NativeData& data,const MapKey& key,const ValueInput& value){
-            if(id==7) return data.insert_map({},key,value,budget);
-            if(id==8){const auto st=data.insert_map_child({},key,budget);if(st!=Status::Ok)return st;}
-            if(id==4 || id==6){const auto st=data.resize({},1,budget);if(st!=Status::Ok)return st;}
-            if(id==9){
+            if(id==7u) return data.insert_map({},key,value,budget);
+            if(id==8u){const auto st=data.insert_map_child({},key,budget);if(st!=Status::Ok)return st;}
+            if(id==4u || id==6u){const auto st=data.resize({},1,budget);if(st!=Status::Ok)return st;}
+            if(id==9u){
                 auto st=data.resize(member(1),1,budget);if(st!=Status::Ok)return st;
                 st=data.write(at(member(2),1),{Kind::Int32,std::int64_t{42}},budget);
                 if(st!=Status::Ok)return st;
@@ -259,7 +259,7 @@ static void exact_collection_replacement_cost(){
         check(dst.storage_usage(after)==Status::Ok && after.charged_bytes<before.charged_bytes);
         ValueInput v{};check(dst.read(selector(new_key),v,budget)==Status::Ok && std::get<std::string>(v.scalar)=="a");
         if(map)check(dst.read(selector(old_key),v,budget)==Status::NotFound);
-        if(id==9)check(dst.read(at(member(2),1),v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==42);
+        if(id==9u)check(dst.read(at(member(2),1),v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==42);
     }
 }
 // Unknown alias default가 있어도 wire가 모든 text 원소를 제공하는 exact RX는 성공한다.
@@ -656,7 +656,7 @@ static void exact_receive_nested_text(bool deep=false){
         check(output.write(path,previous,budget)==Status::Ok);
         std::vector<std::uint8_t> wire;
         check(writer.serialize(input,budget,wire)==Status::Ok);
-        const bool discard=bound==2 && policy==TryConstruct::Discard;
+        const bool discard=bound==2u && policy==TryConstruct::Discard;
         const auto status=receive.decode_exact({wire.data(),wire.size()},output,budget);
         check(status==(discard?Status::LimitExceeded:Status::Ok));
         if(optional){
@@ -669,12 +669,12 @@ static void exact_receive_nested_text(bool deep=false){
         if(kind==Kind::String8){
             auto expected=std::get<std::string>(source.scalar);
             if(policy==TryConstruct::UseDefault)expected.clear();
-            else if(bound==2)expected=discard?"Q":"A";
+            else if(bound==2u)expected=discard?"Q":"A";
             check(std::get<std::string>(value.scalar)==expected);
         }else{
             auto expected=std::get<std::u16string>(source.scalar);
             if(policy==TryConstruct::UseDefault)expected.clear();
-            else if(bound==2)expected=discard?u"Q":u"A";
+            else if(bound==2u)expected=discard?u"Q":u"A";
             check(std::get<std::u16string>(value.scalar)==expected);
         }
     }
@@ -888,10 +888,10 @@ int main(){
     }
     // APPENDABLE: XCDR1은 PLAIN, XCDR2는 DHEADER.
     {
-        TypeArenaBuilder b({{2,2},1000});b.reserve_node();b.reserve_node();
-        b.define_node(0,PrimitiveSpec{Kind::Int32});
-        b.define_node(1,StructSpec{"Append",AggregateExt::Appendable,{},{{1,"value",0}}});
-        const auto a=b.freeze();
+        TypeArenaBuilder recordBuilder({{2,2},1000});recordBuilder.reserve_node();recordBuilder.reserve_node();
+        recordBuilder.define_node(0,PrimitiveSpec{Kind::Int32});
+        recordBuilder.define_node(1,StructSpec{"Append",AggregateExt::Appendable,{},{{1,"value",0}}});
+        const auto a=recordBuilder.freeze();
         for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}) {
             OperationBudget ab({100000,100000,64,1024*1024});
             const BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32,version};
@@ -943,10 +943,10 @@ int main(){
     }
     // MUTABLE required/optional omission, LC compact 및 XCDR1 sentinel.
     {
-        TypeArenaBuilder b({{2,3},1000});b.reserve_node();b.reserve_node();
-        b.define_node(0,PrimitiveSpec{Kind::Int32});
-        b.define_node(1,StructSpec{"MutableGraph",AggregateExt::Mutable,{},{{1,"value",0},{2,"optional",0,false,true,false}}});
-        const auto a=b.freeze();
+        TypeArenaBuilder recordBuilder({{2,3},1000});recordBuilder.reserve_node();recordBuilder.reserve_node();
+        recordBuilder.define_node(0,PrimitiveSpec{Kind::Int32});
+        recordBuilder.define_node(1,StructSpec{"MutableGraph",AggregateExt::Mutable,{},{{1,"value",0},{2,"optional",0,false,true,false}}});
+        const auto a=recordBuilder.freeze();
         for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}) {
             OperationBudget mb({100000,100000,64,1024*1024});
             BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32,version};
@@ -1248,9 +1248,9 @@ int main(){
         OperationBudget gb({4000,4000,16,65536});
         Outside sample{Key{42},Box{Child{19}}},target{Key{1},Box{Child{2}}};
         const Outside old=target;
-        std::vector<std::uint8_t> a,b;
+        std::vector<std::uint8_t> a,inlineBytes;
         check(External::encode_atomic(sample,p,gb,a)==Status::Ok);
-        check(Inline::encode_atomic(Inside{42,Child{19}},p,gb,b)==Status::Ok && a==b);
+        check(Inline::encode_atomic(Inside{42,Child{19}},p,gb,inlineBytes)==Status::Ok && a==inlineBytes);
         KeyHash kh{},ki{};
         check(External::calculate_key_hash(sample,4,gb,kh)==Status::Ok);
         check(Inline::calculate_key_hash(Inside{42,{}},4,gb,ki)==Status::Ok && kh==ki);
@@ -1390,10 +1390,10 @@ int main(){
         kb.define_node(0,PrimitiveSpec{Kind::Int32});
         kb.define_node(1,StructSpec{"InlineKey",AggregateExt::Final,{},{{1,"id",0,true,false,true,false}}});
         kb.define_node(2,StructSpec{"ExternalKey",AggregateExt::Final,{},{{1,"id",0,true,false,true,true}}});
-        auto arena=kb.freeze();
+        auto keyArena=kb.freeze();
         for(NodeId id:{1u,2u}){
             OperationBudget gb({100000,100000,64,1024*1024});
-            ValueLayout layout;check(ValueLayout::compile(TypeRef(arena,id),gb,layout)==Status::Ok);
+            ValueLayout layout;check(ValueLayout::compile(TypeRef(keyArena,id),gb,layout)==Status::Ok);
             NativeData sample;check(NativeData::create(layout,{}, {4,0,0,65536},gb,sample)==Status::Ok);
             check(sample.write(member(1),{Kind::Int32,std::int64_t{42}},gb)==Status::Ok);
             CanonicalKeyProjection projection;check(CanonicalKeyProjection::lower(layout,1024,gb,projection)==Status::Ok);
@@ -1420,9 +1420,9 @@ int main(){
             check(sample.write(member(9),{Kind::Int64,std::int64_t{2}},gb)==Status::Ok);
             CanonicalKeyProjection projection;check(CanonicalKeyProjection::lower(l,1024,gb,projection)==Status::Ok);
             BoundKeyHash hash;check(BoundKeyHash::bind(projection,l,gb,hash)==Status::Ok);
-            check(hash.maximum_size()==(id==2?16u:17u) && hash.uses_md5()==(id==3));
+            check(hash.maximum_size()==(id==2u?16u:17u) && hash.uses_md5()==(id==3u));
             std::string expected(16,'\0');expected[7]=1;expected[15]=2;
-            if(id==3)expected.push_back('\0');
+            if(id==3u)expected.push_back('\0');
             KeyHash result{};check(hash.calculate(sample,gb,result)==Status::Ok);
             check(result==finish_key_hash(expected,expected.size()));
         }
@@ -1655,7 +1655,7 @@ int main(){
             bytes==std::vector<std::uint8_t>({1,0,0,0,0,0,0,7,1}));
         Sample target{3,false};bytes.back()=2;
         check(Codec::decode_bare_exact({bytes.data(),bytes.size()},p,target,gb)==Status::Malformed &&
-            target.id==3 && !target.tail);
+            target.id==3u && !target.tail);
         check(Codec::encode_atomic({std::nullopt,true},p,gb,bytes)==Status::Ok &&
             bytes==std::vector<std::uint8_t>({0,1}));
         check(Codec::decode_bare_exact({bytes.data(),bytes.size()},p,target,gb)==Status::Ok &&
@@ -1676,9 +1676,9 @@ int main(){
         std::size_t ss=0,ds=0;
         check(StaticScalarCodec<std::int64_t>::size(value,sp,gb,ss)==Status::Ok &&
             support.size(sample,gb,ds)==Status::Ok && ss==ds && ds==8);
-        std::vector<std::uint8_t> a,b;
+        std::vector<std::uint8_t> a,dynamicBytes;
         check(StaticScalarCodec<std::int64_t>::encode_atomic(value,sp,gb,a)==Status::Ok &&
-            support.serialize(sample,gb,b)==Status::Ok && a==b);
+            support.serialize(sample,gb,dynamicBytes)==Status::Ok && a==dynamicBytes);
         std::string x,y;
         check(StaticScalarCodec<std::int64_t>::print_data(value,20,gb,x)==Status::Ok &&
             support.print_data(sample,20,gb,y)==Status::Ok && x==y && y=="-9223372036854775808");
@@ -1694,8 +1694,8 @@ int main(){
             for(NodeId id:{1u,2u,5u}){
                 DynamicTypeSupport support;check(DynamicTypeSupport::create(TypeRef(arena,id),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
                 GraphSizeBound bound;check(support.maximum_size(gb,bound)==Status::Ok);
-                if(id==1)check(bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==8);
-                else if(id==2)check(bound.knowledge==GraphSizeBound::Knowledge::Unknown);
+                if(id==1u)check(bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==8);
+                else if(id==2u)check(bound.knowledge==GraphSizeBound::Knowledge::Unknown);
                 else check(bound.knowledge==GraphSizeBound::Knowledge::Exact &&
                     bound.bytes==(version==dds::cdr::CdrVersion::XCDR1?88u:84u));
             }
@@ -1825,7 +1825,7 @@ int main(){
             for(NodeId id:{0u,1u}){
                 DynamicTypeSupport support;check(DynamicTypeSupport::create(TypeRef(sa,id),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
                 GraphSizeBound bound;check(support.maximum_size(gb,bound)==Status::Ok);
-                check(bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==(id==0?13u:20u));
+                check(bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==(id==0u?13u:20u));
             }
         }
     }

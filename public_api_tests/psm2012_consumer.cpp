@@ -1,5 +1,14 @@
+// The two negative template instantiations below always throw before the
+// base initializer completes. MSVC reports their generated epilogues as C4702.
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable:4702)
+#endif
 #include <dds/core/xtypes/PrimitiveTypes.hpp>
 #include <dds/core/xtypes/CollectionTypes.hpp>
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 #include <stdexcept>
 #include <type_traits>
 using namespace dds::core::xtypes;

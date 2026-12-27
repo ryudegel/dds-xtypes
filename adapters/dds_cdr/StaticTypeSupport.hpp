@@ -300,9 +300,9 @@ public:
 
     Status get_key_hash(const ConstSampleRef& sample,OperationBudget& budget,KeyHash& out) const noexcept override {
         if constexpr(final_struct && FinalCodec::root_keyed){
-            const auto cap=budget.remaining().bytes;
-            if(!cap)return Status::BudgetExceeded;
-            return calculate_key_hash(sample,cap,budget,out);
+            const auto byteLimit=budget.remaining().bytes;
+            if(!byteLimit)return Status::BudgetExceeded;
+            return calculate_key_hash(sample,byteLimit,budget,out);
         }else return Status::Precondition;
     }
 

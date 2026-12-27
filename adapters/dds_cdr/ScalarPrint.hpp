@@ -116,7 +116,7 @@ Status append_text_token(const std::basic_string<Char>& value,std::string& candi
     if(status!=Status::Ok)return status;
     constexpr char hex[]="0123456789abcdef";
     for(const Char code:value){
-        const auto unit=static_cast<std::make_unsigned_t<Char>>(code);
+        const auto unit=static_cast<std::uint32_t>(static_cast<std::make_unsigned_t<Char>>(code));
         if(unit=='"' || unit=='\\'){
             const char escaped[]={'\\',static_cast<char>(unit)};
             status=append_diagnostic_text(candidate,{escaped,sizeof(escaped)},max_chars,budget,1);

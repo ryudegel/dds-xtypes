@@ -366,10 +366,10 @@ int main() {
     // canonical writer의 strict UTF-16이 올바른 supplementary scalar를 보존한다.
     const auto wide_object=annotation({w::StringIdentifier{0x72,4}},Kind::String16,std::u16string(u"\U0001f642"));
     const auto wide_bytes=w::MinimalXcdr2Wire::encode_object(wide_object);
-    const std::string_view wide_wire(reinterpret_cast<const char*>(wide_bytes.data()),wide_bytes.size());
-    const w::MinimalHash wide_id{w::equivalence_hash_bytes(wide_wire)};
-    const auto decoded_wide=w::MinimalXcdr2Wire::decode_object(wide_id,wide_wire);
-    check(w::MinimalXcdr2Wire::encode_object(decoded_wide)==wide_bytes);
+    const std::string_view supplementaryWire(reinterpret_cast<const char*>(wide_bytes.data()),wide_bytes.size());
+    const w::MinimalHash wide_id{w::equivalence_hash_bytes(supplementaryWire)};
+    const auto supplementaryDecoded=w::MinimalXcdr2Wire::decode_object(wide_id,supplementaryWire);
+    check(w::MinimalXcdr2Wire::encode_object(supplementaryDecoded)==wide_bytes);
     rejects<std::invalid_argument>([&] {
         (void)w::MinimalXcdr2Wire::encode_object(annotation({w::StringIdentifier{0x72,4}},
             Kind::String16,std::u16string(1,static_cast<char16_t>(0xd800u))));
@@ -575,11 +575,11 @@ int main() {
         LookupDeadline deadline;check(store.deadline_after(10,deadline)==Status::Ok);
         check(store.insert(lookup->first,lookup_budget)==Status::InvalidArgument);
         check(store.insert_component(lookup->first,lookup_budget)==Status::Ok);
-        w::TypeInformationAdvertisement advertisement;
-        advertisement.complete.root=ca;advertisement.minimal.root=ma;
-        std::optional<w::ClosedSccPairEvidence> resolved;
-        check(w::resolve_closed_scc_pair(store,deadline,advertisement,witness_limits,4096,4096,
-            lookup_budget,resolved)==Status::NotFound && !resolved);
+        w::TypeInformationAdvertisement pairAdvertisement;
+        pairAdvertisement.complete.root=ca;pairAdvertisement.minimal.root=ma;
+        std::optional<w::ClosedSccPairEvidence> pairEvidence;
+        check(w::resolve_closed_scc_pair(store,deadline,pairAdvertisement,witness_limits,4096,4096,
+            lookup_budget,pairEvidence)==Status::NotFound && !pairEvidence);
         // 용량 실패 시 첫 group도 남지 않는다. 기존 single insert와 혼용 가능.
         TypeLookupStore tiny(1,received.size()+witness_resolved.size(),2,2,
             {{},[](const void*) noexcept -> std::uint64_t{return 1;}});
@@ -590,13 +590,13 @@ int main() {
         check(store.insert_component_pair(lookup->second,lookup->first,lookup_budget)==Status::InvalidArgument);
         check(store.insert_component_pair(lookup->first,lookup->second,lookup_budget)==Status::Ok);
         check(store.insert_component_pair(lookup->first,lookup->second,lookup_budget)==Status::Ok);
-        check(w::resolve_closed_scc_pair(store,deadline,advertisement,witness_limits,4096,4096,
-            lookup_budget,resolved)==Status::Ok && resolved && resolved->all_received() &&
-            resolved->minimal_group().component.bytes==witness_hash.bytes);
+        check(w::resolve_closed_scc_pair(store,deadline,pairAdvertisement,witness_limits,4096,4096,
+            lookup_budget,pairEvidence)==Status::Ok && pairEvidence && pairEvidence->all_received() &&
+            pairEvidence->minimal_group().component.bytes==witness_hash.bytes);
         {
             OperationBudget work({1000000,10000,64,10000000});
             VerifiedTypeEvidence paired;
-            check(resolved->closed_identity(1,4096,4096,work,paired)==Status::Ok);
+            check(pairEvidence->closed_identity(1,4096,4096,work,paired)==Status::Ok);
             check(paired.scope().selection==EquivalenceSelection::Both && paired.graph()->records.size()==4);
             SccExtentEvidence extent;
             check(paired.scc_extents(ca.id,work,extent)==Status::Ok &&
@@ -619,15 +619,15 @@ int main() {
             grouped.graph.records[1].canonical.back()^=1;
             check(verify_closure(grouped,profile,witness_limits,4096,4096,work,paired)==Status::Malformed &&
                   paired.graph()==prior);
-            check(resolved->closed_identity(0,4096,4096,work,paired)==Status::InvalidArgument && paired.graph()==prior);
+            check(pairEvidence->closed_identity(0,4096,4096,work,paired)==Status::InvalidArgument && paired.graph()==prior);
         }
         WireSchema from_lookup;
         const w::CompleteComponentMemberId selected{digest,2,2};
-        check(w::OrdinaryRemoteSchema::resolve_closed_component(store,deadline,advertisement,selected,
+        check(w::OrdinaryRemoteSchema::resolve_closed_component(store,deadline,pairAdvertisement,selected,
             witness_limits,4096,4096,lookup_budget,from_lookup)==Status::Ok);
         check(from_lookup.nodes()->at(from_lookup.root()).kind==Kind::Sequence);
         const auto before_lookup_failure=from_lookup;
-        check(w::OrdinaryRemoteSchema::resolve_closed_component(store,tiny_deadline,advertisement,selected,
+        check(w::OrdinaryRemoteSchema::resolve_closed_component(store,tiny_deadline,pairAdvertisement,selected,
             witness_limits,4096,4096,lookup_budget,from_lookup)==Status::Precondition &&
             from_lookup.same_snapshot(before_lookup_failure));
         TypeLookupStore mixed_store(3,received.size()+witness_resolved.size()+alias_wire.size(),3,3,
@@ -645,11 +645,11 @@ int main() {
         w::CompleteToMinimalIds looked_up_ids;
         looked_up_ids.components.emplace(digest.bytes,witness_hash);
         check(w::resolve_mixed_scc_pair(mixed_store,mixed_deadline,{{ca.id,ma.id}},ca,ma,looked_up_ids,
-            witness_limits,4096,4096,lookup_budget,resolved)==Status::Ok && resolved->all_received());
+            witness_limits,4096,4096,lookup_budget,pairEvidence)==Status::Ok && pairEvidence->all_received());
         check(w::resolve_mixed_scc_pair(mixed_store,mixed_deadline,{{ca.id,ma.id,{sequence_id}}},ca,ma,looked_up_ids,
-            witness_limits,4096,4096,lookup_budget,resolved)==Status::NotFound && resolved->all_received());
+            witness_limits,4096,4096,lookup_budget,pairEvidence)==Status::NotFound && pairEvidence->all_received());
         check(w::resolve_mixed_scc_pair(mixed_store,deadline,{{ca.id,ma.id}},ca,ma,looked_up_ids,
-            witness_limits,4096,4096,lookup_budget,resolved)==Status::Precondition && resolved->all_received());
+            witness_limits,4096,4096,lookup_budget,pairEvidence)==Status::Precondition && pairEvidence->all_received());
         check(mixed_store.get_mixed_before({{ca.id,{sequence_id}}},mixed_deadline,lookup_budget,mixed_reply)
             ==Status::NotFound && mixed_reply.records.size()==3);
         SccGroupReply groups;
@@ -658,9 +658,9 @@ int main() {
             ==Status::Unsupported && groups.groups.size()==2);
         check(store.get_components_before({{{w::CompleteComponentMemberId{digest,3,0}}}},deadline,lookup_budget,groups)
             ==Status::NotFound && groups.groups.size()==2);
-        advertisement.complete.dependent_typeid_count=-1;
-        check(w::resolve_closed_scc_pair(store,deadline,advertisement,witness_limits,4096,4096,
-            lookup_budget,resolved)==Status::InsufficientInformation && resolved);
+        pairAdvertisement.complete.dependent_typeid_count=-1;
+        check(w::resolve_closed_scc_pair(store,deadline,pairAdvertisement,witness_limits,4096,4096,
+            lookup_budget,pairEvidence)==Status::InsufficientInformation && pairEvidence);
         auto changed=received;changed.back()^=1;
         check(w::ClosedSccPairEvidence::verify(ca,as_range(changed),ma,witness_minimal,
             witness_limits,4096,4096,budget,proof)==Status::Malformed);
@@ -1061,13 +1061,13 @@ int main() {
         };
         w::CompleteUnionType choice{1,{"M::RecursiveChoice"},1,{Kind::Boolean},{{1,1,{complete_sequence_id},{0},"items"}}};
         auto elements=complete_sequence;
-        const auto zero=w::CompleteXcdr2Wire::encode_closed_component_for_hash({complete_hash,2,0},{choice,elements});
-        const w::CompleteHash id{w::equivalence_hash_bytes(body(zero))};
-        const w::CompleteComponentMemberId group{id,2,0};
+        const auto zeroTwo=w::CompleteXcdr2Wire::encode_closed_component_for_hash({complete_hash,2,0},{choice,elements});
+        const w::CompleteHash id{w::equivalence_hash_bytes(body(zeroTwo))};
+        const w::CompleteComponentMemberId pairGroup{id,2,0};
         choice.members.front().type={w::CompleteComponentMemberId{id,2,2}};
         elements.element={w::CompleteComponentMemberId{id,2,1}};
         const std::vector<w::CompleteTypeObject> objects{choice,elements};
-        const auto received=w::CompleteXcdr2Wire::encode_closed_component(group,objects);
+        const auto received=w::CompleteXcdr2Wire::encode_closed_component(pairGroup,objects);
         w::CompleteToMinimalIds ids;
         ids.components.emplace(id.bytes,witness_hash);
         const w::MinimalComponents provisional{{witness_hash.bytes,w::MinimalProjection::project_ordered_component(objects,ids)}};
@@ -1076,7 +1076,7 @@ int main() {
         ids.components.at(id.bytes)=min_hash;
         const w::MinimalComponents paired{{min_hash.bytes,w::MinimalProjection::project_ordered_component(objects,ids)}};
         const auto min_body=w::MinimalXcdr2Wire::encode_ordered_component_resolved({min_hash,2,1},{},paired);
-        const TypeIdentifierWithSize complete{{group},1},minimal{{w::MinimalComponentMemberId{min_hash,2,0}},1};
+        const TypeIdentifierWithSize complete{{pairGroup},1},minimal{{w::MinimalComponentMemberId{min_hash,2,0}},1};
         WireSchema schema;
         OperationBudget budget({300000,3000,64,1000000});
         check(w::OrdinaryRemoteSchema::project_closed_component(complete,body(received),minimal,body(min_body),1,
@@ -1097,14 +1097,14 @@ int main() {
         aggregate.members.front().type={w::CompleteComponentMemberId{complete_hash,3,3}};
         auto elements=complete_sequence;
         elements.element={w::CompleteComponentMemberId{complete_hash,3,1}};
-        const auto zero=w::CompleteXcdr2Wire::encode_closed_component_for_hash({complete_hash,3,0},{cycle_alias,aggregate,elements});
-        const w::CompleteHash id{w::equivalence_hash_bytes(body(zero))};
-        const w::CompleteComponentMemberId group{id,3,0};
+        const auto zeroThree=w::CompleteXcdr2Wire::encode_closed_component_for_hash({complete_hash,3,0},{cycle_alias,aggregate,elements});
+        const w::CompleteHash id{w::equivalence_hash_bytes(body(zeroThree))};
+        const w::CompleteComponentMemberId tripleGroup{id,3,0};
         cycle_alias.related_type={w::CompleteComponentMemberId{id,3,2}};
         aggregate.members.front().type={w::CompleteComponentMemberId{id,3,3}};
         elements.element={w::CompleteComponentMemberId{id,3,1}};
         const std::vector<w::CompleteTypeObject> objects{cycle_alias,aggregate,elements};
-        const auto received=w::CompleteXcdr2Wire::encode_closed_component(group,objects);
+        const auto received=w::CompleteXcdr2Wire::encode_closed_component(tripleGroup,objects);
         w::CompleteToMinimalIds ids;
         ids.components.emplace(id.bytes,witness_hash);
         const w::MinimalComponents provisional{{witness_hash.bytes,w::MinimalProjection::project_ordered_component(objects,ids)}};
@@ -1113,7 +1113,7 @@ int main() {
         ids.components.at(id.bytes)=min_hash;
         const w::MinimalComponents paired{{min_hash.bytes,w::MinimalProjection::project_ordered_component(objects,ids)}};
         const auto min_body=w::MinimalXcdr2Wire::encode_ordered_component_resolved({min_hash,3,1},{},paired);
-        const TypeIdentifierWithSize complete{{group},1},minimal{{w::MinimalComponentMemberId{min_hash,3,0}},1};
+        const TypeIdentifierWithSize complete{{tripleGroup},1},minimal{{w::MinimalComponentMemberId{min_hash,3,0}},1};
         WireSchema schema;
         OperationBudget budget({300000,3000,64,1000000});
         check(w::OrdinaryRemoteSchema::project_closed_component(complete,body(received),minimal,body(min_body),1,

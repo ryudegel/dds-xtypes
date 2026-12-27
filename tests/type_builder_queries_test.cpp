@@ -54,7 +54,7 @@ int main() {
     TypeBuilderCore s(limits);auto t=s.import_type(p);
     s.define_type(StructSpec{"Sample",AggregateExt::Final,{}, {}});
     s.add_member(StructMember{7,"x",s.local_id(t)},t);
-    check(std::get<StructMember>(*s.declared_member_by_index(0)).id==7);
+    check(std::get<StructMember>(*s.declared_member_by_index(0)).id==7u);
     check(s.declared_member_index_by_id(7)==0 && !s.declared_member_index_by_id(8));
     rejects<std::length_error>([&]{s.declared_member_index_by_id(7,0);});
     rejects<std::invalid_argument>([&]{s.set_bound(1);});
@@ -68,7 +68,7 @@ int main() {
         });
         check(old && old->valid() && transaction->build().get_member_count()==1);
         transaction->insert_aggregate_member(0,StructMember{8,"first",0},other);
-        check(!old->valid() && transaction->effective_member_by_index(1)->id()==7);
+        check(!old->valid() && transaction->effective_member_by_index(1)->id()==7u);
     }
     {
         const auto snapshot=s.build().model_type();
@@ -100,7 +100,7 @@ int main() {
     auto base=derived.import_type(base_alias.build().model_type());
     derived.define_type(StructSpec{"Derived",AggregateExt::Final,derived.local_id(base),{}},{base});
     auto inherited=derived.effective_member_by_name("x");
-    check(inherited && inherited->id()==7 && inherited->index()==0);
+    check(inherited && inherited->id()==7u && inherited->index()==0);
     check(derived.effective_member_count()==1 && derived.declared_member_count()==0);
     check(inherited->same_location(*derived.effective_member_by_id(7)));
     auto dp=derived.import_type(p);
@@ -165,7 +165,7 @@ int main() {
     ub.define_node(u0,UnionSpec{"BaseUnion",AggregateExt::Appendable,up,{{2,"a",up,{{std::int64_t{1}}}}}});
     ub.define_node(u1,UnionSpec{"ChildUnion",AggregateExt::Appendable,up,{{4,"b",up,{{std::int64_t{2}}}}},false,false,AutoId::Sequential,TryConstruct::Discard,u0});
     TypeBuilderCore union_copy(limits,TypeRef(ub.freeze(),u1));
-    check(union_copy.effective_member_count()==2 && union_copy.effective_member_by_index(0)->id()==2);
+    check(union_copy.effective_member_count()==2 && union_copy.effective_member_by_index(0)->id()==2u);
     check(union_copy.effective_member_by_id(4)->name()=="b");
     auto annotation=std::make_shared<const AnnotationDeclaration>(p.arena(),"Tag",
         std::vector<AnnotationParameter>{{"value",p.node(),AnnotationValue{std::int64_t{1}}}});

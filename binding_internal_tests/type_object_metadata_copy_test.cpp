@@ -113,9 +113,9 @@ int main() {
         const auto view=n::TypeView(ref);
         const auto selected=view.select_union_member(std::int64_t{-3});
         const auto fallback=view.select_union_member(std::int64_t{0});
-        if (!selected || selected->get_id()!=7 || selected->index()!=0 ||
+        if (!selected || selected->get_id()!=7u || selected->index()!=0 ||
             selected->default_selection().kind!=n::MemberDefaultKind::Unknown ||
-            !fallback || fallback->get_id()!=2 || fallback->index()!=1) std::abort();
+            !fallback || fallback->get_id()!=2u || fallback->index()!=1) std::abort();
     }
     const w::CompleteArrayType array{0,{2,3,4},{},1,{Kind::Int32}};
     const auto array_ref=n::CompleteObjectImport::import(array,{},limits);
@@ -144,7 +144,7 @@ int main() {
         const n::StructureSampleIndexView visible(layout,{*number});
         const auto number_index=visible.find_index(*number);
         if (!number_index || visible.find_index(*optional_flag) ||
-            layout.member_at(visible.slot_at(*number_index)).get_id()!=11) std::abort();
+            layout.member_at(visible.slot_at(*number_index)).get_id()!=11u) std::abort();
     }
     const auto sequence=n::CompleteObjectImport::import(seq,deps,limits);
     check_copy(sequence);

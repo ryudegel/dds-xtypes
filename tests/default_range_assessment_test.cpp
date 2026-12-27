@@ -98,7 +98,7 @@ int main() {
     expect(r->assess_default({8,0},unknown_snapshot.get()),K::Unknown,S::Unknown);
     expect(r->assess_default({8,1},unknown_snapshot.get()),K::Absent,S::Absent);
     expect(r->assess_default({8,2},unknown_snapshot.get()),K::Unknown,S::Unknown);
-    check(unknown_snapshot->lookup({8,0}).declaring_alias==2);
+    check(unknown_snapshot->lookup({8,0}).declaring_alias==2u);
     unknown.mark_unknown_member({8,7});
     rejects<std::length_error>([&]{unknown.mark_unknown_member({8,6});});
     expect(r->assess_default({8,7},unknown.freeze().get()),K::Unknown,S::Unknown);

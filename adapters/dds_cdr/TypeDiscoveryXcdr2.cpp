@@ -94,13 +94,13 @@ public:
             st=annotation_sites(s->element_ann_custom);if(st!=Status::Ok)return st;
             node.kind=Kind::Sequence;node.bound=s->bound;
             st=element(node,s->element,s->element_flags);if(st!=Status::Ok)return st;
-        }else if(const auto* a=std::get_if<CompleteArrayType>(&input)){
-            if(a->detail.ann_builtin || a->element_ann_builtin)return Status::Unsupported;
-            st=annotation_sites(a->ann_custom);if(st!=Status::Ok)return st;
-            st=annotation_sites(a->element_ann_custom);if(st!=Status::Ok)return st;
+        }else if(const auto* arrayType=std::get_if<CompleteArrayType>(&input)){
+            if(arrayType->detail.ann_builtin || arrayType->element_ann_builtin)return Status::Unsupported;
+            st=annotation_sites(arrayType->ann_custom);if(st!=Status::Ok)return st;
+            st=annotation_sites(arrayType->element_ann_custom);if(st!=Status::Ok)return st;
             node.kind=Kind::Array;
-            st=dimensions(node,a->dimensions);if(st!=Status::Ok)return st;
-            st=element(node,a->element,a->element_flags);if(st!=Status::Ok)return st;
+            st=dimensions(node,arrayType->dimensions);if(st!=Status::Ok)return st;
+            st=element(node,arrayType->element,arrayType->element_flags);if(st!=Status::Ok)return st;
         }else if(const auto* m=std::get_if<CompleteMapType>(&input)){
             if((m->detail && m->detail->ann_builtin) || !m->ann_custom.empty() ||
                m->element_ann_builtin || m->key_ann_builtin)return Status::Unsupported;

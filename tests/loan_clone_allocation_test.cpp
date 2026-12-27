@@ -180,13 +180,13 @@ int main(){
         large.define_node(2,SequenceSpec{1,4});
         auto work=enough();ValueLayout shape;
         check(ValueLayout::compile(TypeRef(large.freeze(),2),work,shape)==Status::Ok);
-        const ValueSelector first{{IndexSelector{0},MemberSelector{7}}};
+        const ValueSelector firstText{{IndexSelector{0},MemberSelector{7}}};
         const ValueSelector second_text{{IndexSelector{1},MemberSelector{7}}};
         DataAccessLimits small_owner{3,0,0,120*1024};
         NativeData target,replacement;
-        check(NativeData::create(shape,{{first,{Kind::String8,std::string(70000,'a')}},
+        check(NativeData::create(shape,{{firstText,{Kind::String8,std::string(70000,'a')}},
             {second_text,{Kind::String8,std::string("old")}}},small_owner,work,target)==Status::Ok);
-        check(NativeData::create(shape,{{first,{Kind::String8,std::string("new")}}},
+        check(NativeData::create(shape,{{firstText,{Kind::String8,std::string("new")}}},
             small_owner,work,replacement)==Status::Ok);
         ConstBoundAccess stable;
         check(target.bind_read(shape,stable)==Status::Ok);
@@ -213,9 +213,9 @@ int main(){
         check(stable.collection_child(1,0,new_id,copy_work)==Status::Ok && new_id>old_second);
         check(target.storage_usage(after)==Status::Ok && after.live_instances==2);
         ValueInput read{};
-        check(target.read(first,read,copy_work)==Status::Ok && std::get<std::string>(read.scalar)=="new");
+        check(target.read(firstText,read,copy_work)==Status::Ok && std::get<std::string>(read.scalar)=="new");
         check(target.read(second_text,read,copy_work)==Status::NotFound);
-        check(replacement.read(first,read,copy_work)==Status::Ok && std::get<std::string>(read.scalar)=="new");
+        check(replacement.read(firstText,read,copy_work)==Status::Ok && std::get<std::string>(read.scalar)=="new");
     }
     std::cout<<"clone allocation failures="<<clone_failures<<", construction="<<construction_failures
         <<", replacement="<<replacement_failures<<", selector="<<selector_failures<<", index="<<index_failures<<'\n';

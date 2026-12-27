@@ -31,7 +31,7 @@ int main() {
     auto old=b.build();auto member=old.get_member_by_index(0).value();
     check(member.get_name()=="number" && member.get_type().arena()==old.model_type().arena());
     check(TypeView(member.get_type()).get_kind()==Kind::Alias);
-    check(member.get_id()==0 && old.get_member(0)->get_name()=="number");
+    check(member.get_id()==0u && old.get_member(0)->get_name()=="number");
     check(!member.default_selection().value && std::get<std::int64_t>(default_value(member))==0);
     b.insert_annotation_member(0,"text",{},text,AnnotationValue{std::string(40,'a')});
     auto current=b.build();check(current.get_member_count()==2 && old.get_member_count()==1);
@@ -151,7 +151,7 @@ int main() {
     check(!editable.build().get_member_by_index(0)->get_id());
     const auto live=editable.effective_member_by_index(0).value();
     editable.assign_missing_annotation_member_ids();auto assigned=editable.build();
-    check(live.valid() && live.id()==21);
+    check(live.valid() && live.id()==21u);
     check(assigned.get_member(21)->index()==0 && assigned.get_member(22)->index()==2);
     check(assigned.get_member(20)->index()==1 && !source_view.get_member_by_index(0)->get_id());
     const auto assigned_spec=editable.descriptor();editable.assign_missing_annotation_member_ids();check(editable.descriptor()==assigned_spec);

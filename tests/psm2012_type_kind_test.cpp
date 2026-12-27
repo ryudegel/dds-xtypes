@@ -46,7 +46,7 @@ int main() {
     const auto seq=TypeBuilderFactoryCore::create_sequence_type(primitive,0,limits);
     check(project_type(seq)==C::Sequence);
     check(project_bound(std::get<SequenceSpec>(seq.spec()).bound)==unbounded);
-    check(project_bound(0)==unbounded && resolve_bound(unbounded)==0);
+    check(project_bound(0)==unbounded && resolve_bound(unbounded)==0u);
     check(!project_bound(unbounded) && !resolve_bound(0));
     for (auto n:{1u,17u,unbounded-1u}) check(project_bound(n)==n && resolve_bound(n)==n);
 }
