@@ -246,6 +246,12 @@ private:
     // 최종 단일 라이브러리 packaging에서 DSO별 중복 권한 방지 검증이 필요하다.
     static std::uint64_t next_identity();
     std::shared_ptr<const State> state_;
+public:
+    // Preserve the original declaration snapshot for named text representations.
+    TypeRef model_type_at(std::uint32_t node) const {
+        if(!state_ || node>=state_->model_nodes.size())return {};
+        return state_->model.related(state_->model_nodes[node]);
+    }
 };
 
 } // namespace dds::xtypes::detail

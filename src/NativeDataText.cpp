@@ -679,11 +679,16 @@ bool xml_local_name(std::string_view name) noexcept {
     return true;
 }
 
-Status xml_root_name(const ValueLayout& layout,std::string_view& name) {
+std::string_view xml_type_name(const ValueLayout& layout) {
     const auto type=layout.model_type();
-    const auto* def=std::get_if<StructSpec>(&type.spec());
-    if(!def)return Status::Unsupported;
-    name=def->name;
+    if(const auto* def=std::get_if<StructSpec>(&type.spec()))return def->name;
+    if(const auto* def=std::get_if<UnionSpec>(&type.spec()))return def->name;
+    if(const auto* def=std::get_if<AliasSpec>(&type.spec()))return def->name;
+    return {};
+}
+
+Status xml_root_name(const ValueLayout& layout,std::string_view& name) {
+    name=xml_type_name(layout);
     const auto scope=name.rfind("::");
     if(scope!=std::string_view::npos)name.remove_prefix(scope+2);
     return xml_local_name(name)?Status::Ok:Status::Unsupported;
@@ -691,10 +696,7 @@ Status xml_root_name(const ValueLayout& layout,std::string_view& name) {
 
 // XTypes 1.3 7.4.4.1 implied namespace for a scoped type without an XSD override.
 Status xml_namespace(const ValueLayout& layout,OperationBudget& budget,std::string& uri) {
-    const auto type=layout.model_type();
-    const auto* def=std::get_if<StructSpec>(&type.spec());
-    if(!def)return Status::Unsupported;
-    std::string_view path=def->name;
+    auto path=xml_type_name(layout);
     if(path.substr(0,2)=="::")path.remove_prefix(2);
     if(path.find("::")==std::string_view::npos)return Status::Unsupported;
     auto st=budget.charge(path.size(),1,path.size()+24);if(st!=Status::Ok)return st;
@@ -892,15 +894,52 @@ Status read_xml_items(std::string_view& input,const ValueLayout& layout,const La
     return Status::Ok;
 }
 
+Status xml_union_field(const ValueLayout& layout,std::uint32_t node,MemberId active,
+        OperationBudget& budget,std::vector<TextField>& fields) {
+    const auto type=layout.model_type_at(node);
+    if(!type || !std::holds_alternative<UnionSpec>(type.spec()))return Status::Error;
+    const auto arena=type.arena();
+    TextField field{};
+    auto st=union_text_slot(layout,node,active,budget,field);if(st!=Status::Ok)return st;
+    const auto count=arena->union_branch_count(type.node());
+    for(std::size_t i=0;i<count;++i){
+        st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+        const auto& branch=arena->union_branch_at(type.node(),i);
+        if(branch.id!=active)continue;
+        if(branch.external)return Status::Unsupported;
+        st=budget.charge(branch.name.size(),1,sizeof(TextField));if(st!=Status::Ok)return st;
+        field.name=branch.name;
+        fields.push_back(field);
+        return Status::Ok;
+    }
+    return Status::Error;
+}
+
 Status read_xml_body(std::string_view& input,const ValueLayout& layout,std::uint32_t node,
         StagedWrite& stage,std::uint64_t root,OperationBudget& budget,unsigned level) {
     if(level>=64)return Status::LimitExceeded;
     DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
     const auto& shape=(*layout.nodes())[node];
-    if(shape.kind==Kind::Union)return Status::Unsupported;
-    if(shape.kind!=Kind::Structure)return read_xml_items(input,layout,shape,stage,root,budget,level);
     std::vector<TextField> fields;
-    auto st=text_fields(layout,node,budget,fields);if(st!=Status::Ok)return st;
+    Status st=Status::Ok;
+    if(shape.kind==Kind::Union){
+        if(!shape.discriminator)return Status::Error;
+        auto disc=*shape.discriminator;
+        st=layout.resolve_alias(disc,budget);if(st!=Status::Ok)return st;
+        bool empty=false;
+        std::string_view token;
+        if(!xml_open(input,"discriminator",empty) ||
+           !xml_content(input,"discriminator",empty,token))return Status::Malformed;
+        ValueInput value{};
+        value.kind=(*layout.nodes())[disc].kind;
+        st=parse_text_value(DataSyntax::Xml,token,value,budget);if(st!=Status::Ok)return st;
+        std::optional<MemberId> active;
+        st=stage.projected_union_member(root,value,active,budget);if(st!=Status::Ok)return st;
+        st=stage.select_union(root,value,budget);if(st!=Status::Ok || !active)return st;
+        st=xml_union_field(layout,node,*active,budget,fields);
+    }else if(shape.kind==Kind::Structure)st=text_fields(layout,node,budget,fields);
+    else return read_xml_items(input,layout,shape,stage,root,budget,level);
+    if(st!=Status::Ok)return st;
     for(const auto& field:fields){
         if(!xml_local_name(field.name))return Status::Unsupported;
         bool empty=false;
@@ -948,8 +987,7 @@ Status write_xml_body(const ValueLayout& layout,std::uint32_t node,ConstBoundAcc
     if(level>=64)return Status::LimitExceeded;
     DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
     const auto& shape=(*layout.nodes())[node];
-    if(shape.kind==Kind::Union)return Status::Unsupported;
-    if(shape.kind!=Kind::Structure){
+    if(shape.kind!=Kind::Structure && shape.kind!=Kind::Union){
         const bool map=shape.kind==Kind::Map;
         const std::string_view tag=map?"value":"item";
         Kind kind{},key_kind{};
@@ -989,7 +1027,18 @@ Status write_xml_body(const ValueLayout& layout,std::uint32_t node,ConstBoundAcc
         return Status::Ok;
     }
     std::vector<TextField> fields;
-    auto st=text_fields(layout,node,budget,fields);if(st!=Status::Ok)return st;
+    Status st=Status::Ok;
+    if(shape.kind==Kind::Union){
+        ValueInput disc{};
+        st=access.union_discriminator(root,disc,budget);if(st!=Status::Ok)return st;
+        st=xml_tag(next,"discriminator",false,budget);if(st!=Status::Ok)return st;
+        st=write_xml_scalar(next,disc,budget);if(st!=Status::Ok)return st;
+        st=xml_tag(next,"discriminator",true,budget);if(st!=Status::Ok)return st;
+        std::optional<MemberId> active;
+        st=access.union_active_member(root,active,budget);if(st!=Status::Ok || !active)return st;
+        st=xml_union_field(layout,node,*active,budget,fields);
+    }else st=text_fields(layout,node,budget,fields);
+    if(st!=Status::Ok)return st;
     for(const auto& field:fields){
         if(!xml_local_name(field.name))return Status::Unsupported;
         if(field.optional){

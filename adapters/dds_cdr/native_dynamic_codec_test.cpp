@@ -2022,6 +2022,15 @@ int main(){
             check(read_text(DataSyntax::Json,bad,sample,budget)==Status::Malformed);
             check(write_text(DataSyntax::Json,sample,budget,encoded)==Status::Ok && encoded=="[42]");
         }
+        for(const auto* xml:{"<Choice><discriminator>2</discriminator><number>7</number></Choice>",
+                            "<Choice><discriminator>3</discriminator><record><n>9</n></record></Choice>",
+                            "<Choice><discriminator>42</discriminator></Choice>"}){
+            check(read_text(DataSyntax::Xml,xml,sample,budget)==Status::Ok);
+            check(write_text(DataSyntax::Xml,sample,budget,encoded)==Status::Ok && encoded==xml);
+        }
+        check(read_text(DataSyntax::Xml,"<Choice><discriminator>3</discriminator><number>1</number></Choice>",
+              sample,budget)==Status::Malformed);
+        check(write_text(DataSyntax::Json,sample,budget,encoded)==Status::Ok && encoded=="[42]");
     }
     {
         TypeArenaBuilder quad({{1,1},1000});
