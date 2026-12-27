@@ -124,3 +124,7 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 ## 2026-12-27 · B27 DCR-738~739 · 독립 검토 대기
 
 대상 소스 2e407abcd0fec6b1e47675dbb292b823d0a6ec35. [독립 검토 자료 32건](design/r2_3/B27_INDEPENDENT_REVIEW_DCR739.ko.md) · [판정 원장](design/r2_3/B27_AR008.tsv). 프레임 헤더보다 작은 송수신 한도와 실패 시 출력 보존을 반영했다. 다음은 작성자와 독립된 검토자의 항목별 판정이다. B18과 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 독립 판정 0/32 · 제품 NO-GO. B28~33 HOLD. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용. 공개 전환은 사용자 결정.
+
+## 2026-12-27 · B27 DCR-740 · 독립 검토 인계
+
+검토 대상 HEAD c43088155fedc8f6f2e2a7d4ae07e89d07d97110 (제품 소스 DCR-738). [검토 지시서](design/r2_3/review_DCR740/00_REVIEW_REQUEST.ko.md) · [32건 판정 양식](design/r2_3/review_DCR740/01_REVIEW_RESULTS.tsv) · [신규 결함 양식](design/r2_3/review_DCR740/02_NEW_FINDINGS.tsv) · [표준 출처](design/r2_3/review_DCR740/03_STANDARD_REFERENCES.md). 검토 자료와 양식만 추가했다. 검토자는 작성자와 구분하며 독립 판정 0/32. B18 현 상태 및 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO. B28~33 HOLD, configure/build/compile/link/install/시험/CI/benchmark NOT RUN. 검토 완료 후 구현 판정을 별도로 처리한다.
