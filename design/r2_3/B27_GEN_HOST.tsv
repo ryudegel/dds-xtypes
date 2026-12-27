@@ -1,7 +1,7 @@
 contract	ordinal	method	host_source	test_source	mapping	remaining	independent_review	execution
 GEN	1	GenerationPlan	tools/codegen/PrimitiveCodecGenerator.hpp:152	adapters/dds_cdr/native_dynamic_codec_test.cpp:1172	빈 계획 기본 생성	빈 계획 emit 거부	PENDING	NOT RUN
-GEN	2	operator bool	tools/codegen/PrimitiveCodecGenerator.hpp:234	adapters/dds_cdr/native_dynamic_codec_test.cpp:1173	계획 동결 상태 조회	실패 후 기존 계획 유지	PENDING	NOT RUN
-GEN	3	compile	tools/codegen/PrimitiveCodecGenerator.hpp:207	adapters/dds_cdr/native_dynamic_codec_test.cpp:1174	문서와 루트별 프로파일 및 바인딩 대조	ModelDocument 대신 ParsedTypeDocument 사용. 프로파일은 별도 인자	PENDING	NOT RUN
-GEN	4	emit	tools/codegen/PrimitiveCodecGenerator.hpp:676	adapters/dds_cdr/complete_xcdr2_test.cpp:781	등록 헤더 분리 선택과 공통 파일·바이트 한도	Types 및 Traits 별도 파일은 없음. 생성물 소비 확인	PENDING	NOT RUN
-GEN	5	generate_type	tools/codegen/PrimitiveCodecGenerator.hpp:717	adapters/dds_cdr/native_dynamic_codec_test.cpp:1185	단일 루트와 프로파일 및 바인딩 각 1건	기존 무프로파일 경로는 wire 승인 근거에서 제외	PENDING	NOT RUN
-GEN	6	generate	tools/codegen/PrimitiveCodecGenerator.hpp:709	adapters/dds_cdr/native_dynamic_codec_test.cpp:1181;tests/generate_static_fixture.cpp:26;tests/generated_static_consumer.cpp:6	문서 순서별 프로파일 검사 후 성공 시에만 출력 교체	두 매핑의 중첩 구조체와 Modern Union 소비 시험 작성. 실행과 전체 모델 확인 대기	PENDING	NOT RUN
+GEN	2	operator bool	tools/codegen/PrimitiveCodecGenerator.hpp:235	adapters/dds_cdr/native_dynamic_codec_test.cpp:1173	계획 동결 상태 조회	실패 후 기존 계획 유지	PENDING	NOT RUN
+GEN	3	compile	tools/codegen/PrimitiveCodecGenerator.hpp:208	adapters/dds_cdr/native_dynamic_codec_test.cpp:1174	문서와 루트별 프로파일 및 바인딩 대조	ModelDocument 대신 ParsedTypeDocument 사용. 프로파일은 별도 인자	PENDING	NOT RUN
+GEN	4	emit	tools/codegen/PrimitiveCodecGenerator.hpp:677	adapters/dds_cdr/complete_xcdr2_test.cpp:781	등록 헤더 분리 선택과 공통 파일·바이트 한도	Types 및 Traits 별도 파일은 없음. 생성물 소비 확인	PENDING	NOT RUN
+GEN	5	generate_type	tools/codegen/PrimitiveCodecGenerator.hpp:718	adapters/dds_cdr/native_dynamic_codec_test.cpp:1185	단일 루트와 프로파일 및 바인딩 각 1건	기존 무프로파일 경로는 wire 승인 근거에서 제외	PENDING	NOT RUN
+GEN	6	generate	tools/codegen/PrimitiveCodecGenerator.hpp:710	adapters/dds_cdr/native_dynamic_codec_test.cpp:1181;tests/generate_static_fixture.cpp:26;tests/generated_static_consumer.cpp:6	문서 순서별 프로파일 검사 후 성공 시에만 출력 교체	두 매핑의 중첩 구조체와 Modern Union 소비 시험 작성. 실행과 전체 모델 확인 대기	PENDING	NOT RUN

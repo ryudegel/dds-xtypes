@@ -23,7 +23,7 @@ U016	adapters/dds_cdr/MinimalXcdr2Wire.hpp	adapters/dds_cdr/TypeObjectWire.cpp	w
 U017	adapters/dds_cdr/ModernDynamicCodec.hpp	adapters/dds_cdr/ModernDynamicCodec.hpp	wire	1	1	API_MODERN	1	-	49	adapters/dds_cdr/psm_dynamic_codec_test.cpp	REFERENCED	-	psm
 U018	adapters/dds_cdr/OrdinaryLeafIdentifierMapping.hpp	adapters/dds_cdr/OrdinaryLeafIdentifierMapping.hpp	wire	1	1	-	0	-	41	-	REFERENCED	-	object_wire
 U019	adapters/dds_cdr/OrdinaryTypeInformation.hpp	adapters/dds_cdr/OrdinaryTypeInformation.hpp	wire	1	2	DDS_COMPOSE,SCHEMA_EVIDENCE,TOBJ_PROJECT,TW,TYPEID	6	-	603	adapters/dds_cdr/minimal_xcdr2_test.cpp;adapters/dds_cdr/complete_xcdr2_test.cpp	REFERENCED	-	object_wire
-U019	adapters/dds_cdr/OrdinaryTypeInformation.hpp	adapters/dds_cdr/OrdinaryTypeInformation.cpp	wire	0	0	DDS_COMPOSE,SCHEMA_EVIDENCE,TOBJ_PROJECT,TW,TYPEID	0	-	1130	-	IMPLEMENTATION	-	object_native
+U019	adapters/dds_cdr/OrdinaryTypeInformation.hpp	adapters/dds_cdr/OrdinaryTypeInformation.cpp	wire	0	0	DDS_COMPOSE,SCHEMA_EVIDENCE,TOBJ_PROJECT,TW,TYPEID	0	-	1132	-	IMPLEMENTATION	-	object_native
 U020	adapters/dds_cdr/OrdinaryWireEvidence.hpp	adapters/dds_cdr/OrdinaryWireEvidence.hpp	wire	1	1	TYPEID	0	-	86	-	REFERENCED	-	object_wire
 U021	adapters/dds_cdr/PrimitiveArrayXcdr2.hpp	adapters/dds_cdr/PrimitiveArrayXcdr2.hpp	wire	1	3	-	0	-	181	adapters/dds_cdr/native_dynamic_codec_test.cpp	REFERENCED	-	value_codec
 U022	adapters/dds_cdr/PrimitiveSequenceXcdr2.hpp	adapters/dds_cdr/PrimitiveSequenceXcdr2.hpp	wire	1	3	-	0	-	179	adapters/dds_cdr/native_dynamic_codec_test.cpp	REFERENCED	-	value_codec
@@ -122,7 +122,7 @@ U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataAccess.cpp	dynamic_d
 U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataText.cpp	dynamic_data	0	0	TXT	2	-	1343	adapters/dds_cdr/native_dynamic_codec_test.cpp	IMPLEMENTATION	-	-
 U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataMutation.cpp	dynamic_data	0	0	DAT,TXT	0	-	396	-	IMPLEMENTATION	-	-
 U099	include/dds/xtypes/detail/NativeSchema.hpp	include/dds/xtypes/detail/NativeSchema.hpp	native_schema	1	4	COMP_NATIVE,SCHEMA_NATIVE	1	-	27	adapters/dds_cdr/native_dynamic_codec_extended_test.cpp	REFERENCED	-	-
-U099	include/dds/xtypes/detail/NativeSchema.hpp	src/NativeSchema.cpp	native_schema	0	0	COMP_NATIVE,SCHEMA_NATIVE	0	-	168	-	IMPLEMENTATION	-	-
+U099	include/dds/xtypes/detail/NativeSchema.hpp	src/NativeSchema.cpp	native_schema	0	0	COMP_NATIVE,SCHEMA_NATIVE	0	-	183	-	IMPLEMENTATION	-	-
 U100	include/dds/xtypes/detail/NativeTypeObjectProjection.hpp	include/dds/xtypes/detail/NativeTypeObjectProjection.hpp	type_object	1	1	TOBJ_PROJECT,TYPEID	1	-	171	-	REFERENCED	-	-
 U101	include/dds/xtypes/detail/NumericRanges.hpp	include/dds/xtypes/detail/NumericRanges.hpp	annotations	1	1	-	0	-	269	-	REFERENCED	-	-
 U102	include/dds/xtypes/detail/OperationBudget.hpp	include/dds/xtypes/detail/OperationBudget.hpp	foundation	1	30	COMMON	14	-	267	-	REFERENCED	-	-
@@ -170,7 +170,7 @@ U139	include/dds/xtypes/detail/TypeSupport.hpp	include/dds/xtypes/detail/TypeSup
 U140	include/dds/xtypes/detail/TypeUsage.hpp	include/dds/xtypes/detail/TypeUsage.hpp	annotations	1	2	-	0	-	91	-	REFERENCED	-	-
 U141	include/dds/xtypes/detail/TypeView.hpp	include/dds/xtypes/detail/TypeView.hpp	type_view	1	6	VIEW	0	-	572	-	REFERENCED	-	-
 U142	include/dds/xtypes/detail/TypedBlock.hpp	include/dds/xtypes/detail/TypedBlock.hpp	dynamic_data	1	2	-	0	-	241	-	REFERENCED	-	-
-U142	include/dds/xtypes/detail/TypedBlock.hpp	src/TypedBlock.cpp	dynamic_data	0	0	-	0	-	350	-	IMPLEMENTATION	-	-
+U142	include/dds/xtypes/detail/TypedBlock.hpp	src/TypedBlock.cpp	dynamic_data	0	0	-	0	-	351	-	IMPLEMENTATION	-	-
 U143	include/dds/xtypes/detail/UnionCases.hpp	include/dds/xtypes/detail/UnionCases.hpp	foundation	1	4	-	0	-	171	-	REFERENCED	-	-
 U144	include/dds/xtypes/detail/UnionMemberIds.hpp	include/dds/xtypes/detail/UnionMemberIds.hpp	foundation	1	3	-	0	-	32	-	REFERENCED	-	-
 U145	include/dds/xtypes/detail/ValueLayout.hpp	include/dds/xtypes/detail/ValueLayout.hpp	native_schema	1	4	DAT	8	-	257	-	REFERENCED	-	-
@@ -183,4 +183,4 @@ U150	include/dds/xtypes/frontend/XmlTypeSource.hpp	include/dds/xtypes/frontend/X
 U150	include/dds/xtypes/frontend/XmlTypeSource.hpp	frontend/xml/XmlTypeSource.cpp	xml	0	0	FRONT_XML	0	-	757	-	IMPLEMENTATION	-	-
 U151	include/dds/xtypes/traditional/DynamicData.hpp	include/dds/xtypes/traditional/DynamicData.hpp	traditional	1	1	API_TRAD	0	-	283	-	REFERENCED	-	-
 U152	include/dds/xtypes/traditional/DynamicType.hpp	include/dds/xtypes/traditional/DynamicType.hpp	traditional	1	2	API_TRAD	0	-	497	-	REFERENCED	-	-
-U154	adapters/dds_cdr/SampleProfile.hpp	adapters/dds_cdr/SampleProfile.hpp	wire	1	2	COMMON,DDS_COMPOSE	20	-	229	adapters/dds_cdr/native_dynamic_codec_test.cpp	REFERENCED	-	value_codec
+U154	adapters/dds_cdr/SampleProfile.hpp	adapters/dds_cdr/SampleProfile.hpp	wire	1	2	COMMON,DDS_COMPOSE	20	-	230	adapters/dds_cdr/native_dynamic_codec_test.cpp	REFERENCED	-	value_codec

@@ -49,8 +49,8 @@ DDS_COMPOSE	30	CdrSampleAttachment	DELETE	687	DELETE	adapters/dds_cdr/SampleProf
 DDS_COMPOSE	31	operator=	DELETE	687	DELETE	adapters/dds_cdr/SampleProfile.hpp:178	소유자 대입 금지	PENDING	NOT RUN
 DDS_COMPOSE	32	create	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:179	양수 상한 및 단일 초기화	PENDING	NOT RUN
 DDS_COMPOSE	33	set_cdr_buffer	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:190	복사 전 peak 예약. payload 의미는 미검증	PENDING	NOT RUN
-DDS_COMPOSE	34	get_cdr_buffer	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:221	공유 불변 스냅숏. 비어 있으면 출력 보존	PENDING	NOT RUN
-DDS_COMPOSE	35	clear	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:226	최종 참조까지 계정 유지	PENDING	NOT RUN
+DDS_COMPOSE	34	get_cdr_buffer	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:222	공유 불변 스냅숏. 비어 있으면 출력 보존	PENDING	NOT RUN
+DDS_COMPOSE	35	clear	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:227	최종 참조까지 계정 유지	PENDING	NOT RUN
 DDS_COMPOSE	38	register_builtin_types	DECL	692	ALT	adapters/dds_cdr/DynamicTypeSupport.cpp:943	검토한 4개 형태의 메타데이터 일괄 등록. 실행 enable 별도	PENDING	NOT RUN
 DYN	10	encode_direct	DECL	692	ALT	adapters/dds_cdr/DynamicCodec.hpp:729	span에 원자적 복사. 임시 저장 없는 직접 쓰기 아님	PENDING	NOT RUN
 DYN	15	BoundKeyHash	DECL	688	SOURCE	adapters/dds_cdr/CanonicalKeyProjection.hpp:46	빈 binding	PENDING	NOT RUN
@@ -63,11 +63,11 @@ FRONT_SPI	7	ExternalTypeSource	DECL	688	SOURCE	include/dds/xtypes/detail/Externa
 FRONT_SPI	8	ExternalTypeSource	DELETE	688	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:28	외부 공급자 복사 금지	PENDING	NOT RUN
 FRONT_SPI	9	operator=	DELETE	688	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:29	외부 공급자 대입 금지	PENDING	NOT RUN
 GEN	1	GenerationPlan	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:152	빈 계획 기본 생성	PENDING	NOT RUN
-GEN	2	operator bool	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:234	계획 동결 상태 조회	PENDING	NOT RUN
-GEN	3	compile	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:207	문서와 루트별 프로파일 및 바인딩 대조	PENDING	NOT RUN
-GEN	4	emit	DECL	731	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:676	등록 헤더 분리 선택과 공통 파일·바이트 한도	PENDING	NOT RUN
-GEN	5	generate_type	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:717	단일 루트와 프로파일 및 바인딩 각 1건	PENDING	NOT RUN
-GEN	6	generate	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:709	문서 순서별 프로파일 검사 후 성공 시에만 출력 교체	PENDING	NOT RUN
+GEN	2	operator bool	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:235	계획 동결 상태 조회	PENDING	NOT RUN
+GEN	3	compile	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:208	문서와 루트별 프로파일 및 바인딩 대조	PENDING	NOT RUN
+GEN	4	emit	DECL	731	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:677	등록 헤더 분리 선택과 공통 파일·바이트 한도	PENDING	NOT RUN
+GEN	5	generate_type	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:718	단일 루트와 프로파일 및 바인딩 각 1건	PENDING	NOT RUN
+GEN	6	generate	DECL	733	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:710	문서 순서별 프로파일 검사 후 성공 시에만 출력 교체	PENDING	NOT RUN
 IR	4	projection	DECL	688	ALT	include/dds/xtypes/detail/SerializationIR.hpp:62	현재 IR은 FullSample. 키 투영은 별도 계획	PENDING	NOT RUN
 IR	8	nodes	DELETE	688	DELETE	include/dds/xtypes/detail/SerializationIR.hpp:64	임시 IR에서 entry 참조 금지	PENDING	NOT RUN
 IR	12	ir	DECL	688	SOURCE	adapters/dds_cdr/CanonicalKeyProjection.hpp:23	투영 당시 공유한 원본 IR	PENDING	NOT RUN
