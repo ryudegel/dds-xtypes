@@ -1,4 +1,5 @@
 #include "CompleteXcdr2.hpp"
+#include "../../tools/codegen/PrimitiveCodecGenerator.hpp"
 #include <dds/xtypes/detail/TypeLookupDto.hpp>
 #include <dds/xtypes/detail/TypeConsistency.hpp>
 #include <dds/xtypes/detail/Representation.hpp>
@@ -754,6 +755,26 @@ int main() {
             limits,4096,4096,lookup_budget,paired_native)==Status::Ok);
         check(paired_native && paired_native->paired_minimal() &&
               paired_native->paired_minimal()->bytes==min_id.bytes);
+        {
+            using Host=dds::xtypes::codegen::GenerationPlan;
+            using Mode=dds::xtypes::codegen::GenerationMode;
+            OperationBudget generation({100000,10000,64,1024*1024});
+            ParsedTypeDocument document{{paired_native->native()},{}};
+            Host::GeneratorOptions options{{{"Registered",5,128}},{1,2,8192,64,64,true},Mode::WithTypeMetadata};
+            Host plan;
+            check(Host::compile(document,options,generation,plan)==Status::Precondition && !plan);
+            options.roots.front().registration=paired_native;
+            check(Host::compile(document,options,generation,plan)==Status::Ok);
+            options.roots.front().registration.reset();
+            std::vector<dds::xtypes::codegen::GeneratedPrimitiveHeader> files;
+            check(plan.emit(generation,files)==Status::Ok && files.size()==2);
+            const auto& header=files.front().text;
+            check(header.find("struct Registration_Registered")!=std::string::npos &&
+                  header.find("complete[14]")!=std::string::npos && header.find("minimal[14]")!=std::string::npos);
+            options.mode=Mode::CodecOnly;
+            check(Host::generate(document,options,generation,files)==Status::Ok &&
+                  files.front().text.find("Registration_Registered")==std::string::npos);
+        }
         {
             std::shared_ptr<TypeLookupStore> target;
             OperationBudget init_work({1000,100,64,65536});

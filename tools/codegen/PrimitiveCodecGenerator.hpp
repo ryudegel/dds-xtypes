@@ -2,6 +2,8 @@
 
 #include <dds/xtypes/detail/TypeView.hpp>
 #include <dds/xtypes/detail/SerializationIR.hpp>
+#include <dds/xtypes/detail/TypeParser.hpp>
+#include <dds/xtypes/detail/TypeRegistry.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -23,6 +25,7 @@ struct GeneratedPrimitiveHeader {
 };
 
 enum class CppMapping {Traditional,Modern};
+enum class GenerationMode {CodecOnly,WithTypeMetadata};
 
 class PrimitiveCodecGenerator final {
     friend class PrimitiveGenerationPlan;
@@ -150,11 +153,47 @@ public:
         CppMapping mapping=CppMapping::Traditional;
         std::string namespace_prefix{};
         bool use_declared_scope=false;
+        std::optional<detail::OrdinaryRegistrationEvidence> registration{};
     };
     struct Limits {
         std::size_t types,files,output_bytes,identifier_bytes,path_bytes;
         bool emit_manifest=false;
     };
+    struct GeneratorOptions {
+        std::vector<RootOptions> roots;
+        Limits limits;
+        GenerationMode mode=GenerationMode::CodecOnly;
+    };
+
+    static Status compile(const detail::ParsedTypeDocument& document,const GeneratorOptions& options,
+                          detail::OperationBudget& budget,PrimitiveGenerationPlan& out) noexcept {
+        if(document.roots.size()!=options.roots.size() ||
+           (options.mode!=GenerationMode::CodecOnly && options.mode!=GenerationMode::WithTypeMetadata))
+            return Status::InvalidArgument;
+        if(document.roots.size()>options.limits.types)return Status::LimitExceeded;
+        const auto st=budget.charge(document.roots.size(),0,0);if(st!=Status::Ok)return st;
+        for(const auto& request:options.roots)
+            if(bool(request.registration)!=(options.mode==GenerationMode::WithTypeMetadata))
+                return Status::Precondition;
+        return compile(document.roots,options.roots,options.limits,budget,out);
+    }
+
+    static Status generate(const detail::ParsedTypeDocument& document,const GeneratorOptions& options,
+                           detail::OperationBudget& budget,Files& out) noexcept {
+        PrimitiveGenerationPlan plan;
+        const auto st=compile(document,options,budget,plan);
+        return st==Status::Ok?plan.emit(budget,out):st;
+    }
+
+    static Status generate_type(const detail::TypeRef& root,const GeneratorOptions& options,
+                                detail::OperationBudget& budget,Files& out) noexcept {
+        if(options.roots.size()!=1)return Status::InvalidArgument;
+        const auto st=budget.charge(1,1,sizeof(detail::TypeRef));if(st!=Status::Ok)return st;
+        try{return generate(detail::ParsedTypeDocument{{root},{}},options,budget,out);}
+        catch(const std::bad_alloc&){return Status::NoMemory;}
+        catch(...){return Status::Error;}
+    }
+
     explicit operator bool() const noexcept {return bool(state_);}
 
     static Status compile(const std::vector<Request>& requests,Limits limits,
@@ -191,15 +230,20 @@ public:
                 }
                 debit_walk(r.type_steps,budget);
                 const auto type=roots[i].resolve_alias(r.type_steps);
+                GeneratedPrimitiveHeader file;
                 if(const auto* def=std::get_if<detail::StructSpec>(&type.spec()))
-                    return render_structure(type,*def,r,limits,budget,remaining,scope);
-                if(const auto* choice=std::get_if<detail::UnionSpec>(&type.spec()))
-                    return render_union(type,*choice,r,limits,budget,scope,remaining);
-                if(!std::holds_alternative<detail::ArraySpec>(type.spec()) &&
-                   !std::holds_alternative<detail::SequenceSpec>(type.spec()))throw Status::Unsupported;
-                for(unsigned walk=0;walk<4;++walk)debit_walk(r.type_steps,budget);
-                return PrimitiveCodecGenerator::generate_collection(roots[i],
-                    PrimitiveCodecGenerator::identifier(r.stem),r.max_elements,r.type_steps,scope);
+                    file=render_structure(type,*def,r,limits,budget,remaining,scope);
+                else if(const auto* choice=std::get_if<detail::UnionSpec>(&type.spec()))
+                    file=render_union(type,*choice,r,limits,budget,scope,remaining);
+                else{
+                    if(!std::holds_alternative<detail::ArraySpec>(type.spec()) &&
+                       !std::holds_alternative<detail::SequenceSpec>(type.spec()))throw Status::Unsupported;
+                    for(unsigned walk=0;walk<4;++walk)debit_walk(r.type_steps,budget);
+                    file=PrimitiveCodecGenerator::generate_collection(roots[i],
+                        PrimitiveCodecGenerator::identifier(r.stem),r.max_elements,r.type_steps,scope);
+                }
+                if(r.registration)append_registration(file,roots[i],r,scope,limits,budget);
+                return file;
             });
     }
 
@@ -221,6 +265,32 @@ public:
         catch(...){return Status::Error;}
     }
 private:
+    // Metadata is an immutable copy of the two verified IDs, never registration authority.
+    static void append_registration(GeneratedPrimitiveHeader& file,const detail::TypeRef& root,
+            const RootOptions& request,const std::string& scope,Limits limits,detail::OperationBudget& budget) {
+        const auto& proof=*request.registration;
+        const auto minimal=proof.paired_minimal();
+        if(!minimal || !proof.native().same_snapshot(root))throw Status::Precondition;
+        if(request.stem.size()+13>limits.identifier_bytes)throw Status::LimitExceeded;
+        const auto st=budget.charge(28+scope.size(),4,1024+scope.size()+request.stem.size());
+        if(st!=Status::Ok)throw st;
+        auto& text=file.text;
+        text+="\nnamespace "+scope+" {\nstruct Registration_"+request.stem+" final {\n";
+        auto emit_hash=[&](const char* name,const auto& bytes){
+            constexpr char digits[]="0123456789abcdef";
+            text+="    inline static constexpr std::uint8_t ";
+            text+=name;
+            text+="[14]={";
+            for(const auto byte:bytes){
+                text+="0x";text+=digits[byte>>4];text+=digits[byte&15];text+=',';
+            }
+            text+="};\n";
+        };
+        emit_hash("complete",proof.root().bytes);
+        emit_hash("minimal",minimal->bytes);
+        text+="};\n}\n";
+    }
+
     static void debit_walk(std::size_t steps,detail::OperationBudget& budget) {
         const auto st=budget.charge(steps,0,0);
         if(st!=Status::Ok)throw st;
@@ -535,4 +605,5 @@ public:
 };
 
 using GenerationPlan=PrimitiveGenerationPlan;
+using GeneratorOptions=GenerationPlan::GeneratorOptions;
 } // namespace dds::xtypes::codegen
