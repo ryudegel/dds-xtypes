@@ -7,7 +7,7 @@ COMMON	16	validate	DECL	694	ALT	adapters/dds_cdr/SampleProfile.hpp:67	원시 필
 COMMON	18	value	DECL	694	SOURCE	adapters/dds_cdr/SampleProfile.hpp:64	프레임·map과 본문 상한 포함	PENDING	NOT RUN
 COMMON	19	resolve_header_id	DECL	686	SOURCE	adapters/dds_cdr/SampleProfile.hpp:92	Core writer가 생성한 4바이트 헤더에서 ID 확인. standalone 미지원	PENDING	NOT RUN
 COMMON	20	validate_core_profile_support	DECL	686	ALT	adapters/dds_cdr/SampleProfile.hpp:84	결속된 프로필과 Core context만 허용	PENDING	NOT RUN
-COMMON	22	validate_decode_policy	DECL	686	ALT	adapters/dds_cdr/DynamicTypeSupport.cpp:131	동적 writer identity 및 표현 비교. 정적은 DCR-694 owner 비교	PENDING	NOT RUN
+COMMON	22	validate_decode_policy	DECL	686	ALT	adapters/dds_cdr/DynamicTypeSupport.cpp:132	동적 writer identity 및 표현 비교. 정적은 DCR-694 owner 비교	PENDING	NOT RUN
 COMMON	23	digest_md5	DECL	688	SOURCE	include/dds/xtypes/detail/KeyHash.hpp:15	기존 MemberId digest 재사용. 입력 범위와 예산 검사	PENDING	NOT RUN
 COMP_EVIDENCE	1	TargetEvidence	DELETE	691	ALT	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:94	TargetEvidence lvalue 전용. 원장 한 줄 내 정상 생성자와 삭제 선언 분리	PENDING	NOT RUN
 COMP_EVIDENCE	2	TargetEvidence	DELETE	691	DELETE	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:96	target 임시 증거 금지	PENDING	NOT RUN
@@ -51,7 +51,7 @@ DDS_COMPOSE	32	create	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:179	양
 DDS_COMPOSE	33	set_cdr_buffer	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:190	복사 전 peak 예약. payload 의미는 미검증	PENDING	NOT RUN
 DDS_COMPOSE	34	get_cdr_buffer	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:221	공유 불변 스냅숏. 비어 있으면 출력 보존	PENDING	NOT RUN
 DDS_COMPOSE	35	clear	DECL	687	SOURCE	adapters/dds_cdr/SampleProfile.hpp:226	최종 참조까지 계정 유지	PENDING	NOT RUN
-DDS_COMPOSE	38	register_builtin_types	DECL	692	ALT	adapters/dds_cdr/DynamicTypeSupport.cpp:938	검토한 4개 형태의 메타데이터 일괄 등록. 실행 enable 별도	PENDING	NOT RUN
+DDS_COMPOSE	38	register_builtin_types	DECL	692	ALT	adapters/dds_cdr/DynamicTypeSupport.cpp:943	검토한 4개 형태의 메타데이터 일괄 등록. 실행 enable 별도	PENDING	NOT RUN
 DYN	10	encode_direct	DECL	692	ALT	adapters/dds_cdr/DynamicCodec.hpp:729	span에 원자적 복사. 임시 저장 없는 직접 쓰기 아님	PENDING	NOT RUN
 DYN	15	BoundKeyHash	DECL	688	SOURCE	adapters/dds_cdr/CanonicalKeyProjection.hpp:46	빈 binding	PENDING	NOT RUN
 FRONT_SPI	1	~SourceResolver	DECL	688	SOURCE	include/dds/xtypes/detail/TypeParser.hpp:106	기존 가상 소멸	PENDING	NOT RUN

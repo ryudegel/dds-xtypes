@@ -13,7 +13,7 @@ U009	adapters/dds_cdr/DynamicCodec.hpp	adapters/dds_cdr/DynamicCodec.cpp	wire	0	
 U009	adapters/dds_cdr/DynamicCodec.hpp	adapters/dds_cdr/DynamicDecode.cpp	wire	0	0	CDR,COMMON,DYN,SIZE	0	-	343	-	IMPLEMENTATION	-	dynamic_codec
 U010	adapters/dds_cdr/DynamicExecutionTypeSupport.hpp	adapters/dds_cdr/DynamicExecutionTypeSupport.hpp	wire	1	0	-	0	ENTRY_REVIEW	3	adapters/dds_cdr/native_final_aggregate_codec_test.cpp;adapters/dds_cdr/native_dynamic_codec_test.cpp;adapters/dds_cdr/complete_xcdr2_test.cpp	ENTRY	DynamicTypeSupport 호환명	compat
 U011	adapters/dds_cdr/DynamicTypeSupport.hpp	adapters/dds_cdr/DynamicTypeSupport.hpp	wire	1	8	DYN,SUP_DYNAMIC,COMMON,SIZE,REGISTRY	43	-	299	adapters/dds_cdr/native_final_aggregate_codec_test.cpp;adapters/dds_cdr/native_text_codec_test.cpp	REFERENCED	-	support
-U011	adapters/dds_cdr/DynamicTypeSupport.hpp	adapters/dds_cdr/DynamicTypeSupport.cpp	wire	0	0	DYN,SUP_DYNAMIC,COMMON,DDS_COMPOSE	6	-	987	-	IMPLEMENTATION	-	support
+U011	adapters/dds_cdr/DynamicTypeSupport.hpp	adapters/dds_cdr/DynamicTypeSupport.cpp	wire	0	0	DYN,SUP_DYNAMIC,COMMON,DDS_COMPOSE	6	-	992	-	IMPLEMENTATION	-	support
 U012	adapters/dds_cdr/FixedScalarKeyWriter.hpp	adapters/dds_cdr/FixedScalarKeyWriter.hpp	wire	1	0	-	0	ENTRY_REVIEW	45	-	ENTRY	고정 스칼라 key writer. 기존 외부 호출자 확인	key_projection
 U013	adapters/dds_cdr/Int32ArrayXcdr2.hpp	adapters/dds_cdr/Int32ArrayXcdr2.hpp	wire	1	0	-	0	ENTRY_REVIEW	3	-	ENTRY	Int32 호환 include	compat
 U014	adapters/dds_cdr/Int32SequenceXcdr2.hpp	adapters/dds_cdr/Int32SequenceXcdr2.hpp	wire	1	0	-	0	ENTRY_REVIEW	3	-	ENTRY	Int32 호환 include	compat
