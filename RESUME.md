@@ -1,3 +1,7 @@
+## 2026-12-27 · B27 DCR-714~719 · XML 표본, JSON Map·Union 및 GEN
+
+소스 fa2cc8f43db30cc3899b90ec64bc25f8b3d3f08e. [변경 근거와 잔여 범위](design/r2_3/B27_DCR719.ko.md) · [124건 추적](design/r2_3/B27_DCR685_OPEN124.tsv). TXT는 비한정 XML 구조체 문서 일부와 JSON Map·Union, GEN은 선언 scope 선택과 FINAL 스칼라 Union 헤더를 지원한다. B18 타입 정의 XML과 구분한다. NAME 369 / RELATED 162 / OPEN 8 (GEN 6, TXT 2) / BOUNDARY 4. 제품 154단위·185파일. B27 PARTIAL, B28~33 HOLD. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions, 공개 전환은 사용자 결정. B06, H13-1~3, H15-1, H18-1 유지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 독립 판정 0/32 / 제품 NO-GO.
+
 ## 2026-12-27 · B27 DCR-710~713 · 상속 필드 및 복합 컬렉션
 
 소스 f6cdca91b1e9403a6dd02b4521fffd13859f287d. [변경 근거와 잔여 범위](design/r2_3/B27_DCR713.ko.md) · [124건 추적](design/r2_3/B27_DCR685_OPEN124.tsv). GEN은 FINAL 부모 필드를 단일 구조체에 먼저 배치하고 명시적 namespace를 지원한다. TXT는 JSON 복합 컬렉션과 다차원 배열을 처리한다. NAME 369 / RELATED 162 / OPEN 8 (GEN 6, TXT 2) / BOUNDARY 4. 제품 154단위·185파일. B27 PARTIAL, B28~33 HOLD. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions, 공개 전환은 사용자 결정. B06, H13-1~3, H15-1, H18-1 유지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 독립 판정 0/32 / 제품 NO-GO.
