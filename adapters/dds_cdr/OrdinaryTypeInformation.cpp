@@ -116,16 +116,15 @@ class NativeOrdinaryProjection final {
         done.emplace(node,c);
         return {c};
     }
+    static const auto& enumeration_entries(const detail::EnumSpec& src){return src.literals;}
+    static const auto& enumeration_entries(const detail::BitmaskSpec& src){return src.flags;}
     template<class Source,class Target>
     void enumerated(Node node,const Source& src,Target& dst){
         constexpr bool is_enum=std::is_same_v<Source,detail::EnumSpec>;
         name(src.name);
         dst.detail.type_name=src.name;
         dst.bit_bound=static_cast<std::uint16_t>(src.bound);
-        const auto& entries=[&]() -> const auto& {
-            if constexpr(is_enum)return src.literals;
-            else return src.flags;
-        }();
+        const auto& entries=enumeration_entries(src);
         std::map<std::int32_t,std::size_t> sorted;
         for(std::size_t i=0;i<entries.size();++i){
             site(node,is_enum?Site::EnumLiteral:Site::BitFlag,i);

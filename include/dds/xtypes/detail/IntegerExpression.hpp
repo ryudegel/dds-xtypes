@@ -133,9 +133,13 @@ public:
         static_assert(std::is_integral_v<T> && !std::is_same_v<T,bool>);
         constexpr auto max=static_cast<std::uint64_t>((std::numeric_limits<T>::max)());
         if(value.negative) {
-            if(!std::is_signed_v<T>||value.magnitude>max+1)bad();
-            if(value.magnitude==max+1)return (std::numeric_limits<T>::min)();
-            return static_cast<T>(-static_cast<std::int64_t>(value.magnitude));
+            if constexpr(!std::is_signed_v<T>) {
+                bad();
+            } else {
+                if(value.magnitude>max+1)bad();
+                if(value.magnitude==max+1)return (std::numeric_limits<T>::min)();
+                return static_cast<T>(-static_cast<std::int64_t>(value.magnitude));
+            }
         }
         if(value.magnitude>max)bad();
         return static_cast<T>(value.magnitude);

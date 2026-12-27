@@ -57,6 +57,7 @@ private:
         // Boolean canonical scan과 전체 원소/byte 검사는 기존 DAT block publication이 소유한다.
         return output->write_collection_block({},BulkRequest{0,N,kind},
             {reinterpret_cast<const std::uint8_t*>(input->data()),N*sizeof(Element)},budget);
+    }
 public:
 
     // 정확히 같은 rank-1 배열만 복사한다. DAT의 원자 bulk read가 사전 검사 후 목적지 native 값을 쓴다.
@@ -96,6 +97,7 @@ private:
         BulkResult result{};
         return input->read_collection_block({},BulkRequest{0,N,kind},
             {reinterpret_cast<std::uint8_t*>(output->data()),N*sizeof(Element)},result,budget);
+    }
 public:
 
     // 전체 sequence를 destination DAT의 동일 계정 edit stage에서 resize/검증한 뒤 한 번에 발행한다.
@@ -144,6 +146,7 @@ private:
         st=stage.write_collection_block(instance,{0,input->size(),kind},
             {reinterpret_cast<const std::uint8_t*>(input->data()),input->size()*sizeof(Element)},budget);
         return st==Status::Ok?stage.commit_checked(budget):st;
+    }
 public:
 
     // count와 값을 같은 bound DAT snapshot에서 읽는다. static cap을 확인한 후에만 후보를 할당한다.
@@ -200,6 +203,7 @@ private:
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(...){return Status::Error;}
+    }
 private:
     template<class Element>
     static constexpr Kind collection_kind() noexcept {

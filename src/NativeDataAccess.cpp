@@ -2014,12 +2014,14 @@ Status NativeData::equal_payload(const StorageState& left,const StorageState& ri
             if(const auto* value=std::get_if<Text8>(&a.value)) {
                 const auto* other=std::get_if<Text8>(&b.value);if(!other) return Status::Error;
                 const auto status=equal_text(*value,*other,equal,budget);
-                if(status==Status::Ok) out=equal;return status;
+                if(status==Status::Ok) out=equal;
+                return status;
             }
             if(const auto* value=std::get_if<Text16>(&a.value)) {
                 const auto* other=std::get_if<Text16>(&b.value);if(!other) return Status::Error;
                 const auto status=equal_text(*value,*other,equal,budget);
-                if(status==Status::Ok) out=equal;return status;
+                if(status==Status::Ok) out=equal;
+                return status;
             }
             using Pair=std::pair<std::uint64_t,std::uint64_t>;
             // Comparison scratch belongs to this operation, never either sample.

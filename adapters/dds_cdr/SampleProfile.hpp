@@ -129,13 +129,13 @@ inline Status inspect_sample_frame(ByteView frame,cdr::WireContext context,const
     return check_sample_frame(frame,context,rx,expected,header,body);
 }
 
-struct AttachmentLimits {std::size_t max_retained_bytes,max_live_snapshots;};
+struct SampleAttachmentLimits {std::size_t max_retained_bytes,max_live_snapshots;};
 
 class CdrBufferLease final {
     friend class CdrSampleAttachment;
     struct Account {
-        explicit Account(AttachmentLimits cap):limits(cap){}
-        AttachmentLimits limits;
+        explicit Account(SampleAttachmentLimits cap):limits(cap){}
+        SampleAttachmentLimits limits;
         std::atomic<std::size_t> bytes{0},live{0};
     };
     struct Snapshot {
@@ -176,7 +176,7 @@ public:
     CdrSampleAttachment& operator=(CdrSampleAttachment&&) noexcept=default;
     CdrSampleAttachment(const CdrSampleAttachment&)=delete;
     CdrSampleAttachment& operator=(const CdrSampleAttachment&)=delete;
-    static Status create(AttachmentLimits limits,OperationBudget& budget,CdrSampleAttachment& out) noexcept {
+    static Status create(SampleAttachmentLimits limits,OperationBudget& budget,CdrSampleAttachment& out) noexcept {
         if(!limits.max_live_snapshots || !limits.max_retained_bytes)return Status::InvalidArgument;
         if(out.account_)return Status::Precondition;
         const auto st=budget.charge(1,1,sizeof(CdrBufferLease::Account));

@@ -77,6 +77,7 @@ private:
         std::uint64_t root=0;
         st=candidate.root_instance(root);if(st!=Status::Ok)return st;
         return write_and_commit<T,Fields...>(*input,candidate,root,mapping,budget);
+    }
 public:
 
     // 읽는 동안 하나의 bound DAT revision을 사용한다. 기존 static 값을 seed로 한 후보만 채운다.
@@ -116,6 +117,7 @@ private:
         std::uint64_t root=0;
         st=access.root_instance(root);if(st!=Status::Ok)return st;
         return read_and_publish(target_support,*output,access,root,mapping,budget);
+    }
 public:
 
     // 선택한 direct child 구조체의 값만 독립 static 표본에 복제한다.

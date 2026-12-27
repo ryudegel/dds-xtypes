@@ -219,9 +219,9 @@ Status TypedBlock::charge_elements(std::size_t count,std::size_t relocation,Oper
         return budget.charge(1+work,work,work*width());
     }
 
-Status TypedBlock::with_block(BulkRequest request,void* context,ReadBlockFn read,
+Status TypedBlock::with_block(BulkRequest request,void* context,ReadBlockFn callback,
                       OperationBudget& budget) const noexcept {
-        if (!read || request.kind!=kind_) return Status::InvalidArgument;
+        if (!callback || request.kind!=kind_) return Status::InvalidArgument;
         const auto checked=validate_bulk_request(request,size(),request.count,budget);
         if (checked!=Status::Ok) return checked;
         if (request.count>(std::numeric_limits<std::size_t>::max)()/width())
@@ -236,7 +236,7 @@ Status TypedBlock::with_block(BulkRequest request,void* context,ReadBlockFn read
             // 접근 범위 자체의 작업량을 사전 차감. callback 내부 codec 작업은 추가 차감한다.
             const auto charged=budget.charge(1,request.count,request.count*sizeof(T));
             if (charged!=Status::Ok) return charged;
-            return read(context,data,request.count,budget);
+            return callback(context,data,request.count,budget);
         });
     }
 

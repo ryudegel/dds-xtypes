@@ -81,7 +81,7 @@ Status exact_float128(long double value,Binary128& out,OperationBudget& budget) 
 
 Status exact_float128(const Binary128& value,long double& out,OperationBudget& budget) noexcept {
     using Host=std::numeric_limits<long double>;
-    if(!Host::is_iec559 || Host::radix!=2 || Host::digits>113)return Status::Unsupported;
+    if constexpr(!Host::is_iec559 || Host::radix!=2 || Host::digits>113)return Status::Unsupported;
     const auto debit=budget.charge(113,1,0);if(debit!=Status::Ok)return debit;
     const auto& b=value.bits;
     const int biased=((b[0]&0x7f)<<8)|b[1];

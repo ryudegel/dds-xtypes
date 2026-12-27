@@ -597,7 +597,7 @@ class IdlTypeParser::Session {
                 if(count>((std::numeric_limits<std::size_t>::max)()-sizeof(PendingCustom))/sizeof(AnnotationArgument))
                     throw IdlParseFailure{Status::LimitExceeded};
                 idl_check(budget_.charge(1+count,1+count,sizeof(PendingCustom)+count*sizeof(AnnotationArgument)));
-                CustomApplication copy{application.annotation,{},{},application.order};
+                CustomApplication copy{application.annotation,{},{},application.order,{}};
                 copy.lexical_complete=application.lexical_complete;
                 copy.binary128_replay_work=application.binary128_replay_work;
                 for(const auto& arg:application.lexical){
@@ -768,7 +768,7 @@ class IdlTypeParser::Session {
             // IDL 4.2와 XTypes 1.3의 공통 spelling만 승인한다. 대소문자 완화는 별도 정책 결정 전 보류.
             // 단조 token ordinal은 include 복귀 후에도 custom 적용 순서를 보존한다.
             ParserSemanticWork lookup_work(budget_);
-            CustomApplication application{builder_.resolve_annotation(annotation_name,AnnotationNameCase::Exact,lookup_work.remaining()),{},{},tokens_};
+            CustomApplication application{builder_.resolve_annotation(annotation_name,AnnotationNameCase::Exact,lookup_work.remaining()),{},{},tokens_,{}};
             if(accept("(")){
                 const auto& spec=builder_.annotation_spec(application.annotation);
                 // 이름 뒤 '='가 있을 때만 named로 분류한다. 상수 이름은 positional일 수 있다.
@@ -1001,9 +1001,9 @@ class IdlTypeParser::Session {
                 // 선언 default와 explicit 가변 값의 논리 저장량을 모두 사전 예약한다.
                 std::size_t value_bytes=16*count;
                 const auto add_value=[&](const AnnotationValue& value){
-                    const auto n=value_cost(value);
-                    if(n>max-value_bytes)throw IdlParseFailure{Status::LimitExceeded};
-                    value_bytes+=n;
+                    const auto cost=value_cost(value);
+                    if(cost>max-value_bytes)throw IdlParseFailure{Status::LimitExceeded};
+                    value_bytes+=cost;
                 };
                 for(const auto& parameter:spec.parameters)if(parameter.default_value)add_value(*parameter.default_value);
                 if(item.application.positional)add_value(*item.application.positional);
@@ -1012,8 +1012,8 @@ class IdlTypeParser::Session {
                 // enum implicit/explicit 기본값 검증 및 application의 literal 탐색 비용을 별도 계상한다.
                 for(const auto& parameter:spec.parameters){
                     ParserSemanticWork alias_work(budget_);
-                    const auto id=resolve_alias_node(parameter.type,[&](NodeId id)->const TypeSpec&{
-                        return arena->at(id);
+                    const auto id=resolve_alias_node(parameter.type,[&](NodeId aliasNode)->const TypeSpec&{
+                        return arena->at(aliasNode);
                     },alias_work.remaining());
                     if(const auto* e=std::get_if<EnumSpec>(&arena->at(id))){
                         if(e->literals.size()>(max-work)/4)throw IdlParseFailure{Status::LimitExceeded};
@@ -1499,9 +1499,9 @@ class IdlTypeParser::Session {
                 idl_require(cases.is_default || !cases.labels.empty());
                 std::vector<CustomApplication> custom;
                 std::vector<SourceBuiltin> builtin;
-                const auto settings=member_annotations(&custom,&builtin);
-                if(settings.key.present() || settings.optional.present() || settings.must_understand.present() ||
-                   settings.non_serialized.present())throw IdlParseFailure{Status::Unsupported};
+                const auto branchSettings=member_annotations(&custom,&builtin);
+                if(branchSettings.key.present() || branchSettings.optional.present() || branchSettings.must_understand.present() ||
+                   branchSettings.non_serialized.present())throw IdlParseFailure{Status::Unsupported};
                 auto type=parse_type();
                 const auto member_token=name();
                 type=declarator_array(type);expect(";");
@@ -1512,7 +1512,7 @@ class IdlTypeParser::Session {
                 queue_custom({builder_.local_id(owner),AnnotationSiteKind::UnionBranch,branches.size()},custom);
                 queue_builtin({builder_.local_id(owner),AnnotationSiteKind::UnionBranch,branches.size()},builtin);
                 branches.push_back({idl_identifier(member_token),builder_.local_id(type),std::move(cases),
-                    settings.id,settings.hashid,settings.external,settings.try_construct});
+                    branchSettings.id,branchSettings.hashid,branchSettings.external,branchSettings.try_construct});
                 branch_types.push_back(type);
             }
             expect(";");

@@ -24,7 +24,7 @@ struct ParsedTypeObjectSet {
     std::vector<OrdinaryReferenceEdge> ordinary_edges;
 };
 enum class EquivalenceSelection {Minimal,Complete,Both};
-enum class MinimalMemberOrder {RequireAgreement,DeclarationIndex,MemberId};
+enum class MinimalMemberOrder {RequireAgreement,DeclarationIndex,ByMemberId};
 enum class MinimalMemberFlags {RequireAgreement,NumericMask,NamedBits};
 enum class TypeObjectIdlEdition {RequireAgreement,PdfAnnexB13,MachineIdl20190301};
 enum class SccSingletonPolicy {RejectAmbiguousSelfCycle,ExplicitSelfCycleComponent};

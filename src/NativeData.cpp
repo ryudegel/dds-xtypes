@@ -2750,7 +2750,7 @@ Status NativeData::clear_tree(PayloadState& payload,std::uint64_t first,bool roo
             if(record->bits) {
                 if(!task.preserve) {
                     status=budget.charge(record->bits->size(),0,record->bits->size());if(status!=Status::Ok) return status;
-                    std::fill(record->bits->begin(),record->bits->end(),0);
+                    std::fill(record->bits->begin(),record->bits->end(),std::uint8_t{0});
                 }
                 continue;
             }
