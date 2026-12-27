@@ -1004,6 +1004,15 @@ int main(){
         std::shared_ptr<const DynamicExecutionTypeSupport> support;
         check(DynamicExecutionTypeSupport::create("Parent",TypeRef(builder.freeze(),2),
             {profile,profile,{4,8,0,8192},true},budget,support)==Status::Ok);
+        {
+            NativeData document;
+            check(NativeData::create(support->layout(),{},{8,8,0,8192},budget,document)==Status::Ok);
+            const std::string json=R"({"required":{"count":5},"missing":{"count":7}})";
+            check(read_text(DataSyntax::Json,json,document,budget)==Status::Ok);
+            check(read_text(DataSyntax::Json,R"({"required":{"count":0},"missing":{"count":2}}x)",document,budget)==Status::Malformed);
+            std::string encoded;
+            check(write_text(DataSyntax::Json,document,budget,encoded)==Status::Ok && encoded==json);
+        }
         OwnedSample sample;
         SampleRef write;ConstSampleRef read;
         check(support->create_data(budget,sample)==Status::Ok && support->borrow_data(sample,write)==Status::Ok &&
@@ -1030,6 +1039,15 @@ int main(){
         std::shared_ptr<const DynamicExecutionTypeSupport> support;
         check(DynamicExecutionTypeSupport::create("Collections",TypeRef(builder.freeze(),4),
             {profile,profile,{8,8,0,8192},true},budget,support)==Status::Ok);
+        {
+            NativeData document;
+            check(NativeData::create(support->layout(),{},{8,8,0,8192},budget,document)==Status::Ok);
+            const std::string json=R"({"flags":[true,false],"numbers":[1,-2],"missing":null})";
+            check(read_text(DataSyntax::Json,json,document,budget)==Status::Ok);
+            check(read_text(DataSyntax::Json,R"({"flags":[false,false],"numbers":[3,]})",document,budget)==Status::Malformed);
+            std::string encoded;
+            check(write_text(DataSyntax::Json,document,budget,encoded)==Status::Ok && encoded==json);
+        }
         OwnedSample sample;
         SampleRef write;ConstSampleRef read;
         check(support->create_data(budget,sample)==Status::Ok && support->borrow_data(sample,write)==Status::Ok &&
@@ -1076,6 +1094,11 @@ int main(){
             NativeData created;
             Array created_result=empty;
             check(CollectionTypeSupportConversion::create_dynamic_sample(*stat,original,*dyn,created,budget)==Status::Ok);
+            std::string json;
+            check(read_text(DataSyntax::Json,"[ -2, 9 ]",created,budget)==Status::Ok);
+            check(read_text(DataSyntax::Json,"[0]",created,budget)==Status::Malformed);
+            check(read_text(DataSyntax::Json,"[1,]",created,budget)==Status::Malformed);
+            check(write_text(DataSyntax::Json,created,budget,json)==Status::Ok && json=="[-2,9]");
             check(CollectionTypeSupportConversion::create_sample(*rank_two,created,*stat,created_result,budget)
                   ==Status::Precondition && created_result==empty);
             check(CollectionTypeSupportConversion::create_sample(*dyn,created,*stat,created_result,budget)==Status::Ok &&

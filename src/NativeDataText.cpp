@@ -264,15 +264,18 @@ Status render_text_value(DataSyntax syntax,const ValueInput& value,OperationBudg
      catch(...){return Status::Error;}
 }
 
+bool json_container(Kind kind) noexcept {
+    return kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence;
+}
 struct TextField {
+    std::uint32_t child;
     LayoutAddress address;
     Kind kind;
     std::string_view name;
     bool optional;
     bool seen=false;
 };
-Status text_fields(const ValueLayout& layout,OperationBudget& budget,std::vector<TextField>& out) {
-    auto root=layout.root();
+Status text_fields(const ValueLayout& layout,std::uint32_t root,OperationBudget& budget,std::vector<TextField>& out) {
     auto st=layout.resolve_alias(root,budget);if(st!=Status::Ok)return st;
     const auto& slots=(*layout.nodes())[root].slots;
     if(slots.size()>out.max_size())return Status::LimitExceeded;
@@ -289,8 +292,8 @@ Status text_fields(const ValueLayout& layout,OperationBudget& budget,std::vector
         auto child=slot.child;
         st=layout.resolve_alias(child,budget);if(st!=Status::Ok)return st;
         const auto kind=(*layout.nodes())[child].kind;
-        st=admit_text_scalar(kind);if(st!=Status::Ok)return st;
-        out.push_back({address,kind,member.name,slot.optional,false});
+        if(!json_container(kind) && admit_text_scalar(kind)!=Status::Ok)return Status::Unsupported;
+        out.push_back({child,address,kind,member.name,slot.optional,false});
     }
     return Status::Ok;
 }
@@ -318,29 +321,67 @@ bool json_token(std::string_view& input,std::string_view& token) noexcept {
         }
         return false;
     }
-    const auto n=input.find_first_of(",} \t\r\n");
+    const auto n=input.find_first_of(",}] \t\r\n");
     if(!n || n==std::string_view::npos)return false;
     token=input.substr(0,n);
     input.remove_prefix(n);
     return true;
 }
 
-Status read_json_record(std::string_view input,NativeData& sample,OperationBudget& budget) {
+Status element_kind(const ValueLayout& layout,const LayoutNode& node,OperationBudget& budget,Kind& kind) {
+    if(!node.element || (node.kind==Kind::Array && node.dimensions.size()!=1))return Status::Unsupported;
+    auto element=*node.element;
+    auto st=layout.resolve_alias(element,budget);if(st!=Status::Ok)return st;
+    kind=(*layout.nodes())[element].kind;
+    return admit_text_scalar(kind);
+}
+
+Status read_json_array(std::string_view& input,const ValueLayout& layout,const LayoutNode& node,
+        StagedWrite& stage,std::uint64_t root,OperationBudget& budget) {
+    Kind kind{};
+    auto st=element_kind(layout,node,budget,kind);if(st!=Status::Ok)return st;
+    if(!json_take(input,'['))return Status::Malformed;
+    // Count without retaining token views or resizing the destination for each item.
+    auto scan=input;
+    std::size_t count=0;
+    if(!json_take(scan,']')){
+        do{
+            std::string_view token;
+            if(!json_token(scan,token))return Status::Malformed;
+            st=budget.charge(token.size()+1,0,0);if(st!=Status::Ok)return st;
+            ++count;
+        }while(json_take(scan,','));
+        if(!json_take(scan,']'))return Status::Malformed;
+    }
+    if(node.kind==Kind::Array && count!=node.dimensions.front())return Status::Malformed;
+    if(node.kind==Kind::Sequence && node.bound && count>node.bound)return Status::LimitExceeded;
+    st=stage.prepare_collection(root,count,budget);if(st!=Status::Ok)return st;
+    for(std::size_t i=0;i<count;++i){
+        std::string_view token;
+        if((i && !json_take(input,',')) || !json_token(input,token))return Status::Malformed;
+        ValueInput value{};
+        value.kind=kind;
+        st=parse_text_value(DataSyntax::Json,token,value,budget);if(st!=Status::Ok)return st;
+        st=stage.write_collection_value(root,i,value,budget);if(st!=Status::Ok)return st;
+    }
+    return json_take(input,']')?Status::Ok:Status::Malformed;
+}
+
+Status read_json_node(std::string_view& input,const ValueLayout& layout,std::uint32_t node,
+        StagedWrite& stage,std::uint64_t root,OperationBudget& budget,unsigned level) {
+    if(level>=64)return Status::LimitExceeded;
     DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+    const auto& shape=(*layout.nodes())[node];
+    if(shape.kind!=Kind::Structure)return read_json_array(input,layout,shape,stage,root,budget);
     if(!json_take(input,'{'))return Status::Malformed;
-    const auto layout=sample.layout();
     std::vector<TextField> fields;
-    auto st=text_fields(layout,budget,fields);if(st!=Status::Ok)return st;
+    auto st=text_fields(layout,node,budget,fields);if(st!=Status::Ok)return st;
     std::map<std::string_view,TextField*> index;
     for(auto& field:fields){
         st=budget.charge(binary_lookup_steps(index.size()),1,sizeof(decltype(index)::value_type));
         if(st!=Status::Ok)return st;
         if(!index.emplace(field.name,&field).second)return Status::Unsupported;
     }
-    StagedWrite stage;
-    st=sample.begin_write(layout,stage,budget);if(st!=Status::Ok)return st;
-    std::uint64_t root=0;
-    st=stage.root_instance(root);if(st!=Status::Ok)return st;
     if(!json_take(input,'}')){
         for(;;){
             std::string_view token;
@@ -352,9 +393,16 @@ Status read_json_record(std::string_view input,NativeData& sample,OperationBudge
             if(found==index.end() || found->second->seen)return Status::Malformed;
             auto& field=*found->second;
             field.seen=true;
-            if(!json_token(input,token))return Status::Malformed;
-            if(token=="null" && field.optional)st=stage.clear_optional(root,field.address,budget);
-            else{
+            skip_json_space(input);
+            if(field.optional && input.substr(0,4)=="null"){
+                input.remove_prefix(4);
+                st=stage.clear_optional(root,field.address,budget);
+            }else if(json_container(field.kind)){
+                std::uint64_t child=0;
+                st=stage.prepare_child(root,field.address,child,budget);
+                if(st==Status::Ok)st=read_json_node(input,layout,field.child,stage,child,budget,level+1);
+            }else{
+                if(!json_token(input,token))return Status::Malformed;
                 ValueInput value{};
                 value.kind=field.kind;
                 st=parse_text_value(DataSyntax::Json,token,value,budget);
@@ -365,27 +413,56 @@ Status read_json_record(std::string_view input,NativeData& sample,OperationBudge
             if(!json_take(input,','))return Status::Malformed;
         }
     }
-    skip_json_space(input);
-    if(!input.empty())return Status::Malformed;
     for(const auto& field:fields){
         if(field.seen)continue;
         if(!field.optional)return Status::Malformed;
         st=stage.clear_optional(root,field.address,budget);if(st!=Status::Ok)return st;
     }
-    return stage.commit_checked(budget);
+    return Status::Ok;
 }
 
-Status write_json_record(const NativeData& sample,OperationBudget& budget,std::string& out) {
-    DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+Status read_json_record(std::string_view input,NativeData& sample,OperationBudget& budget) {
     const auto layout=sample.layout();
-    std::vector<TextField> fields;
-    auto st=text_fields(layout,budget,fields);if(st!=Status::Ok)return st;
-    ConstBoundAccess access;
-    st=sample.bind_read(layout,access);if(st!=Status::Ok)return st;
+    auto node=layout.root();
+    auto st=layout.resolve_alias(node,budget);if(st!=Status::Ok)return st;
+    StagedWrite stage;
+    st=sample.begin_write(layout,stage,budget);if(st!=Status::Ok)return st;
     std::uint64_t root=0;
-    st=access.root_instance(root);if(st!=Status::Ok)return st;
-    st=budget.charge(1,1,2);if(st!=Status::Ok)return st;
-    std::string next="{";
+    st=stage.root_instance(root);if(st!=Status::Ok)return st;
+    st=read_json_node(input,layout,node,stage,root,budget,0);if(st!=Status::Ok)return st;
+    skip_json_space(input);
+    return input.empty()?stage.commit_checked(budget):Status::Malformed;
+}
+
+Status write_json_node(const ValueLayout& layout,std::uint32_t node,ConstBoundAccess& access,
+        std::uint64_t root,OperationBudget& budget,std::string& next,unsigned level) {
+    if(level>=64)return Status::LimitExceeded;
+    DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+    auto st=budget.charge(1,1,2);if(st!=Status::Ok)return st;
+    const auto& shape=(*layout.nodes())[node];
+    if(shape.kind!=Kind::Structure){
+        Kind kind{};
+        st=element_kind(layout,shape,budget,kind);if(st!=Status::Ok)return st;
+        std::size_t count=0;
+        st=access.collection_count(root,count,budget);if(st!=Status::Ok)return st;
+        next+='[';
+        for(std::size_t i=0;i<count;++i){
+            ValueInput value{};
+            st=access.collection_value(root,i,value,budget);if(st!=Status::Ok)return st;
+            if(value.kind!=kind)return Status::Error;
+            std::string token;
+            st=render_text_value(DataSyntax::Json,value,budget,token);if(st!=Status::Ok)return st;
+            st=budget.charge(1,0,token.size()+1);if(st!=Status::Ok)return st;
+            if(i)next+=',';
+            next+=token;
+        }
+        next+=']';
+        return Status::Ok;
+    }
+    std::vector<TextField> fields;
+    st=text_fields(layout,node,budget,fields);if(st!=Status::Ok)return st;
+    next+='{';
+    bool first=true;
     for(const auto& field:fields){
         bool present=true;
         if(field.optional){
@@ -395,20 +472,43 @@ Status write_json_record(const NativeData& sample,OperationBudget& budget,std::s
         std::string key,token;
         st=write_string_token(DataSyntax::Json,{Kind::String8,std::string(field.name)},budget,key);
         if(st!=Status::Ok)return st;
+        st=budget.charge(1,0,key.size()+2);if(st!=Status::Ok)return st;
+        if(!first)next+=',';
+        first=false;
+        next+=key;next+=':';
+        if(present && json_container(field.kind)){
+            std::optional<std::uint64_t> child;
+            st=access.resolve_child(root,field.address,child,budget);if(st!=Status::Ok)return st;
+            if(!child)return Status::Precondition;
+            st=write_json_node(layout,field.child,access,*child,budget,next,level+1);
+            if(st!=Status::Ok)return st;
+            continue;
+        }
         if(present){
             ValueInput value{};
             st=access.read_slot(root,field.address,value,budget);if(st!=Status::Ok)return st;
             if(value.kind!=field.kind)return Status::Error;
             st=render_text_value(DataSyntax::Json,value,budget,token);if(st!=Status::Ok)return st;
         }else token="null";
-        st=budget.charge(1,0,key.size()+2);if(st!=Status::Ok)return st;
         st=budget.charge(1,0,token.size());if(st!=Status::Ok)return st;
-        if(next.size()>1)next+=',';
-        next+=key;next+=':';next+=token;
+        next+=token;
     }
     next+='}';
-    out.swap(next);
     return Status::Ok;
+}
+
+Status write_json_record(const NativeData& sample,OperationBudget& budget,std::string& out) {
+    const auto layout=sample.layout();
+    auto node=layout.root();
+    auto st=layout.resolve_alias(node,budget);if(st!=Status::Ok)return st;
+    ConstBoundAccess access;
+    st=sample.bind_read(layout,access);if(st!=Status::Ok)return st;
+    std::uint64_t root=0;
+    st=access.root_instance(root);if(st!=Status::Ok)return st;
+    std::string next;
+    st=write_json_node(layout,node,access,root,budget,next,0);
+    if(st==Status::Ok)out.swap(next);
+    return st;
 }
 } // namespace
 
@@ -417,7 +517,7 @@ Status read_text(DataSyntax syntax,std::string_view input,NativeData& sample,Ope
     auto st=budget.charge(input.size(),1,input.size());if(st!=Status::Ok)return st;
     ValueInput value{};
     st=scalar_text_kind(sample,budget,value.kind);if(st!=Status::Ok)return st;
-    if(value.kind==Kind::Structure && syntax==DataSyntax::Json){
+    if(json_container(value.kind) && syntax==DataSyntax::Json){
         try{return read_json_record(input,sample,budget);}
         catch(const std::bad_alloc&){return Status::NoMemory;}
         catch(const std::length_error&){return Status::LimitExceeded;}
@@ -430,7 +530,7 @@ Status write_text(DataSyntax syntax,const NativeData& sample,OperationBudget& bu
     if(syntax!=DataSyntax::Json && syntax!=DataSyntax::Xml)return Status::Unsupported;
     Kind kind{};
     auto st=scalar_text_kind(sample,budget,kind);if(st!=Status::Ok)return st;
-    if(kind==Kind::Structure && syntax==DataSyntax::Json){
+    if(json_container(kind) && syntax==DataSyntax::Json){
         try{return write_json_record(sample,budget,out);}
         catch(const std::bad_alloc&){return Status::NoMemory;}
         catch(const std::length_error&){return Status::LimitExceeded;}
