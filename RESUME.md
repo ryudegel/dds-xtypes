@@ -1,3 +1,7 @@
+## 2026-12-27 · B27 DCR-747~748 · Gemini 4건 처리
+
+[반영 여부와 종료 근거](design/r2_3/B27_DCR748.ko.md) · 소스 d14134dae8d977fd51f7fcd136b1cb073bb02918. NEW-04 RESOLVED_SOURCE, NEW-05 OPEN → PARTIAL. 별칭 중복 동결 제거와 음수·octet 시험 소스 보강 완료. 이번 회신에 대한 즉시 수정은 종료한다. AR-P1-04/11은 PARTIAL 유지, 실행 근거는 B28 이후에 수집한다. AR-008 해결 10, 부분 20, 보류 수용 2. B18 및 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO. B28~33 HOLD. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
+
 ## 2026-12-27 · B27 DCR-744~746 · Gemini 재검토 대기
 
 [소스 변경 및 재검토 범위](design/r2_3/B27_DCR746.ko.md) · [판정 양식](design/r2_3/review_DCR746/01_REVERIFY.tsv) · 대상 9ba43e1183239860da1307dca6c1895c9cb866d5. NEW-05 구조체 필드 직접 조회, NEW-04 프로파일 지정 생성물의 실행 시 불일치 거부를 반영했다. 직전 독립 판정 NEW-05 OPEN / NEW-04 PARTIAL 및 AR-008 해결 10, 부분 20, 보류 수용 2건을 유지한다. B18 및 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO. B28~33 HOLD. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
