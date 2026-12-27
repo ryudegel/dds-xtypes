@@ -1,6 +1,6 @@
 # R2 독립 리뷰 요청서 초안 (최종 제출 금지)
 
-대상: SMART DDS XTypes R2, 아키텍처/상세 설계 리뷰. D1 No-Go 상태. 리뷰 candidate hash는 G1~G7 설계 증거 완성 및 전체 다이어그램 재생성 후 단일 immutable commit으로 확정한다. 세 독립 리뷰어는 같은 자료를 사용한다. 구현/컴파일/실행이 없는 상태에서 설계만 판단하며, 미실행 시험을 실패 또는 PASS로 간주하지 않는다.
+대상: DDS XTypes R2, 아키텍처/상세 설계 리뷰. D1 No-Go 상태. 리뷰 candidate hash는 G1~G7 설계 증거 완성 및 전체 다이어그램 재생성 후 단일 immutable commit으로 확정한다. 세 독립 리뷰어는 같은 자료를 사용한다. 구현/컴파일/실행이 없는 상태에서 설계만 판단하며, 미실행 시험을 실패 또는 PASS로 간주하지 않는다.
 
 ## 리뷰어에게 제공할 자료
 CONTRACTS.md, contracts/*.hpp (설계 선언), TARGET_DESIGN.ko.md, DCR 전체, audit/PHYSICAL_TARGETS.tsv, CLASS_MIGRATION/SOURCE_MIGRATION/REVIEW_TRACE/PSM_MAPPING/CORE_CAPABILITY/STANDARD_DECISIONS_OPEN, 1.4 changebar inventory 및 exact delta dispositions, VERIFICATION, 최종 diagrams (전체 module/class, module별 class, 상태/시퀀스), pinned baseline product and Core source, normative 1.3 / PSM source+docs / 1.4 beta+changebar. 원본 PDF/archives는 사용자 제공; Git에 복제하지 않음.

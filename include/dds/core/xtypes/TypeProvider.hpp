@@ -66,7 +66,7 @@ public:
         d::binding_candidate::modern::require(d::binding_candidate::common_status(status));
         return DynamicType::reflect_model(std::move(ref),&budget);
     }
-    // Explicit SMART DDS preview extension, not an OMG TypeProvider overload.
+    // Explicit XTypes preview extension, not an OMG TypeProvider overload.
     // Caller owns the parser/resolver/backend composition and work budget.
     static std::vector<DynamicType> load_types_from(const dds::xtypes::detail::TypeParser& parser,
             std::string_view uri,const dds::xtypes::detail::TypeParseOptions& options,

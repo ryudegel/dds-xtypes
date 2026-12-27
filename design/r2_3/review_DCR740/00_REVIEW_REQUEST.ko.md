@@ -1,4 +1,4 @@
-# SMART DDS XTypes R2.3 · B27 독립 소스 검토 요청
+# DDS XTypes R2.3 · B27 독립 소스 검토 요청
 
 ## 1. 검토 요청
 

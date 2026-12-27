@@ -17,7 +17,7 @@
 
 ## 구현 원칙
 - OMG DDS-XTypes 1.3 및 관련 OMG 표준 우선. 1.4 beta 별도. C++17, Windows/Linux, Traditional/Modern 독립 PSM, 하나의 제품 라이브러리와 11개 관리/독립 검증 모듈, 단일 TypeArena 및 기존 고정 dds-cdr 재사용.
-- 전체 24개 타입 범주 및 XCDR1/XCDR2 목표 유지. static/dynamic 독립 실행, 중복 codec/DTO/registry 금지. Fast DDS, Cyclone DDS, OpenDDS 비교 및 추후 상호운용 시험. RTI 7.7 문서 참고; 실제 SMART DDS 제품 통합 S05-F 및 ddsgen 후속.
+- 전체 24개 타입 범주 및 XCDR1/XCDR2 목표 유지. static/dynamic 독립 실행, 중복 codec/DTO/registry 금지. Fast DDS, Cyclone DDS, OpenDDS 비교 및 추후 상호운용 시험. RTI 7.7 문서 참고; 실제 DDS 제품 통합 S05-F 및 ddsgen 후속.
 - 설계는 이미 착수 승인되었다. 일반 구현 변경을 위해 매번 사용자 승인을 요구하지 않는다. 다만 지역적 P0 안전성/표준 미확정은 그 기능에 한정하여 계약 해결 후 구현하고, 다른 작업은 계속. 근거 없는 Unsupported 처리로 목표 범위를 축소하거나 placeholder/stub를 완료로 표시하지 않는다.
 - 작업 순서: 전체 기능 소스 구현 → WP13 실제 완료 감사 → 최초 configure/compile → 모듈 독립 시험 → 통합 시험 → 벤더 상호운용/성능/ABI → 문서. 현재 단계는 구현만. 구현 완료 전 cmake configure, build, compiler, test, sanitizer, benchmark, CI 실행 금지. 시험 소스 작성은 가능하되 실행하지 않는다. 커밋 메시지에 [skip ci]; 자동 CI 미실행 보장은 워크플로 설정에 따름. 수동 workflow dispatch 금지.
 

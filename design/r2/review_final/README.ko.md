@@ -1,4 +1,4 @@
-# SMART DDS XTypes R2 — 독립 설계 리뷰 제출 패키지
+# DDS XTypes R2 — 독립 설계 리뷰 제출 패키지
 
 **REVIEW_READY_WITH_LIMITATIONS. D1 NO-GO.** 본 자료는 설계 리뷰를 실시하기 위한 고정 스냅샷이다. 독립 리뷰의 결론을 받거나 구현에 착수한 상태가 아니다. 기존 6개 설계 GAP에 대한 구체적 대응 후보 및 한계를 작성했으며, 전체 G1~G7은 간소화된 누락/정합성 점검만 수행했다. 실제 public PSM ABI와 규범 해석 등 조건은 아래 명시한다. 최종 승인 설계 또는 표준 적합성 인증으로 표현하지 않는다.
 
@@ -21,7 +21,7 @@
 - 1.4 Beta1 ptc-26-02-06.pdf + changebar ptc-26-02-01.pdf (향후 확장성 검토 참고).
 - DDS formal-15-04-10.pdf, RTPS formal-22-04-01.pdf, IDL formal-22-06-02.pdf (관련 표준 참고).
 - R1 A XTypes_Design_R1_Review.md, B DDS_XTypes_Design_R1_Independent_Review_8ba382c.ko.md.txt, C DDS XTypes 목표 상세 설계 R1 독립 아키텍처 설계 검토 보고서.md (기존 지적사항 대조 필수). 원본 3개 본문 확인 완료, Git에 원본 복제하지 않음. [원본 확인](../audit/R1_ORIGINAL_INPUTS.ko.md), [표준 입력 hash](../audit/REFERENCE_INPUTS_2026-12-12.ko.md).
-- 실제 SMART DDS Core의 DDS public reference/valuetype/allocator/exception/TypeSupport header는 현재 미확보. 공개 ABI exact freeze의 조건. 독립 아키텍처 리뷰는 이 제한을 반영하여 수행하되 해당 binding 구현 승인 여부는 조건부로 판단.
+- 실제 DDS Core의 DDS public reference/valuetype/allocator/exception/TypeSupport header는 현재 미확보. 공개 ABI exact freeze의 조건. 독립 아키텍처 리뷰는 이 제한을 반영하여 수행하되 해당 binding 구현 승인 여부는 조건부로 판단.
 
 ## 4. 독립 리뷰 요청
 1. 41개 논리 모듈과 책임, SOLID, 단일 TypeArena, 기존 코드 재사용, dds-cdr 단일 byte engine, static runtime 격리 및 PSM 독립성이 적절한가? 불필요한 분리·중복 권위·누락 경계 지적.

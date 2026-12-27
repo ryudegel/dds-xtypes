@@ -1,6 +1,6 @@
 > **Historical candidate — stale after DCR-017/018.** These diagrams and header-agreement evidence are tied to design basis aae04ae61971af7b6644d71cce60bdb85317ce16. Do not distribute as final current R2 review package. Use [current design index](../README.md) and latest [resume](../RESUME.ko.md). Final diagrams regenerated only after remaining detailed design freeze.
 
-# SMART DDS XTypes R2 — 독립 아키텍처/상세설계 리뷰 패키지 (후보)
+# DDS XTypes R2 — 독립 아키텍처/상세설계 리뷰 패키지 (후보)
 
 이 패키지는 **현재 설계 후보에 대해 독립 검토를 실제 수행할 수 있게 구성한 자료**다. 최종 전체 상세 설계 완료본이나 구현 승인본은 아니다. D1 No-Go 유지. 기존 사용자의 최종 제출 조건(전체 상세 계약 완성/최종 도식/독립 리뷰/사용자 승인)을 우회하지 않는다. 세 리뷰어가 동일한 Git snapshot을 사용한다. 이 문서가 포함된 커밋을 고정해서 전달한다.
 

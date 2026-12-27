@@ -1,4 +1,4 @@
-# SMART DDS XTypes R2.3 공식 배치 개발 계획
+# DDS XTypes R2.3 공식 배치 개발 계획
 
 2026-12-17 사용자 확인 및 저장 요청. 기준 HEAD 73d39975ee9c48d1d17213f1aa4a45ef66e9cc8a (DCR-587). 기존 DCR-578 상위 순서와 승인 계약 유지. 이 문서는 대화에서 합의한 B01~B33 관리 번호의 기준이다. 기존 DCR 이력을 변경하지 않는다.
 
@@ -132,6 +132,16 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 ## 2026-12-27 · B27 DCR-741~742 · Gemini 독립 검토 회신
 
 [판정 및 후속 조치](design/r2_3/B27_DCR742.ko.md) · 검토 대상 c43088155fedc8f6f2e2a7d4ae07e89d07d97110. 32건 회신 중 소스상 해결 9, 부분 해결 21, 보류 수용 2. 후속 소스 451ba0a15694d4a7b33e3c5c9cc229a68f295b44는 재검토 전이다. NEW-05와 기존 미결, 특히 P0-01~03을 계속 추적한다. B18 현 상태와 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
+
+## 2026-12-28 · DCR-754~755 · B28 빌드 수정 및 범용 표기
+
+[직전 실행](https://github.com/ryudegel/dds-xtypes/actions/runs/52182671845)에서 Linux와 Windows의 archive ON/OFF 네 빌드가 컴파일에 실패했다. 0678ef4c에서 누락된 선언, 이름 가림, 정수 변환과 템플릿 진단 등을 수정했다. MSVC C4702 예외는 psm2012_consumer.cpp의 헤더 두 개를 포함하는 구간으로 한정했다.
+
+별도 Shapes 시험 625쌍 중 변환 계획 오류 36건에 대해 송신자와 수신자 간 판정 및 변환 계획에 XCDR2를 명시했다. Shape2Final → Shape5Final은 과거 N과 현재 Y가 달라 REVIEW 유지. 기존 예제는 유지한다.
+
+프로젝트 표기는 DDS XTypes와 CDR로 통일한다. 과거 참조 경로는 포함 디렉터리 기준이며 원본은 기록된 커밋과 blob으로 식별한다. CDR 문서 변경은 [별도 브랜치](https://github.com/ryudegel/dds-cdr/tree/docs/general-purpose-cdr-naming)에만 적용했다. main과 고정 Core는 유지한다.
+
+B28 IN_PROGRESS · 재실행 결과는 사용자가 확인한다. 로컬 빌드와 시험은 수행하지 않았다. B18 및 기존 HOLD, 제품 NO-GO 유지.
 
 ## 2026-12-28 · DCR-753 · B28 빌드 및 OMG Shapes 추가
 

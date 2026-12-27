@@ -466,7 +466,7 @@ public:
         return make([&](auto& h){const auto ref=native::ExternalTypeLoading::load_named_document(document,name,paths);
             return bc::FactoryCore::create_type_copy(ref,h,preview_detail::limits());});
     }
-    // Explicit SMART DDS preview extension. Existing Annex C signatures and
+    // Explicit XTypes preview extension. Existing Annex C signatures and
     // nil-on-failure policy remain; this path never touches the global provider.
     // Parser, named selection and existing import validation steps share the
     // supplied budget; full import allocation/peak accounting remains open.

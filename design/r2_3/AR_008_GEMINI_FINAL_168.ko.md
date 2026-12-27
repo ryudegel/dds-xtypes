@@ -1,4 +1,4 @@
-# SMART DDS XTypes R2.3 — AR-008 독립 아키텍처·소스 리뷰 최종 확정 보고서
+# DDS XTypes R2.3 — AR-008 독립 아키텍처·소스 리뷰 최종 확정 보고서
 
 - **검토 대상 기준:** 번들 커밋 `5842238ec38afd1847696bd2e157ae6487b4b026` / 원 저장소 HEAD `5ab3ed35b1bbde9ea4e53b6f11e2773273ea55c3` / 제품 소스 최종 변경 `0f0ae35a5fec8cbcb7d9550f28433a94e6d5a995` / 승인 설계 계약 `1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4`
 - **기준 표준:** OMG DDS-XTypes 1.3 (`formal/2020-02-04`), IDL 4.2, DDS-PSM-Cxx 1.0
@@ -88,7 +88,7 @@
 
 *(참고: RTI Connext DDS의 비공개 내부 구현은 추정하지 않고 공식 API 문서 기준으로만 비교합니다.)*
 
-| 표준 영역 (DDS-XTypes 1.3 조항) | RTI Connext (7.x) | Fast DDS (3.x) | OpenDDS (3.34) | Cyclone DDS (0.10/11) | SMART DDS R2.3 (코드 기준) | SMART DDS 평가 |
+| 표준 영역 (DDS-XTypes 1.3 조항) | RTI Connext (7.x) | Fast DDS (3.x) | OpenDDS (3.34) | Cyclone DDS (0.10/11) | DDS XTypes R2.3 (코드 기준) | DDS 평가 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | **Type System 전체** (§7.2.2) | 지원 | 지원 | 지원 | 지원 | **지원 (모델)** / **부분 (와이어)** | `TypeArena` 12종 완전 지원(우월: 순환 누수 불가). `UnionSpec::base`는 비표준 과잉 |
 | **XCDR1 / XCDR2 직렬화** (§7.4) | 지원 | 지원 | 지원 | 지원 | **부분 (미검증)** | 단일 `dds-cdr` 위임 우수. 단 동적 `Bitset`/`@external`/`@try_construct`/`APPENDABLE` tail-skip 및 정적 `sequence<octet>` 누락 (**P0/P1**) |

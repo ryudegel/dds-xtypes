@@ -4,7 +4,7 @@
 #include <dds/core/xtypes/CollectionTypes.hpp>
 #include <dds/core/xtypes/UnionType.hpp>
 
-// Explicit SMART DDS extension: not an OMG PSM operation. Both previews
+// Explicit XTypes extension: not an OMG PSM operation. Both previews
 // retain the same immutable arena/node/metadata, without rebuilding a type.
 namespace dds::xtypes::extensions {
 namespace classic=dds::xtypes::traditional;

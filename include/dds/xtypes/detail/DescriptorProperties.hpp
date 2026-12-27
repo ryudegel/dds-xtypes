@@ -47,7 +47,7 @@ struct DescriptorTypeLink {
 inline bool descriptor_collection(Kind kind) noexcept {
     return kind==Kind::Sequence || kind==Kind::Array || kind==Kind::Map;
 }
-// SMART DDS implicit naming policy for Table 7. Names are bounded identifiers,
+// XTypes implicit naming policy for Table 7. Names are bounded identifiers,
 // not type fingerprints or the XCDR1 equivalent-IDL map spelling. Stop at a
 // named declaration (including aliases), so recursive aggregates do not recurse.
 // Each collection component has an explicit kind/arity; named bytes are hex
