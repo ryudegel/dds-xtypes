@@ -134,7 +134,8 @@ if(XTYPES_BUILD_TESTS AND "dynamic_data" IN_LIST selected_modules)
     set(fixture_dir "${CMAKE_CURRENT_BINARY_DIR}/generated_static")
     set(fixture_headers "${fixture_dir}/Type_Classic.hpp" "${fixture_dir}/Type_Modern.hpp"
                         "${fixture_dir}/Type_Choice.hpp" "${fixture_dir}/Type_Bound.hpp"
-                        "${fixture_dir}/Type_BoundChoice.hpp" "${fixture_dir}/Type_BoundArray.hpp")
+                        "${fixture_dir}/Type_BoundChoice.hpp" "${fixture_dir}/Type_BoundArray.hpp"
+                        "${fixture_dir}/Type_BoundOctets.hpp")
     add_custom_command(OUTPUT ${fixture_headers}
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${fixture_dir}"
       COMMAND generate_static_fixture ${fixture_headers}

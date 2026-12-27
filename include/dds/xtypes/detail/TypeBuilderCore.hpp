@@ -68,6 +68,20 @@ public:
         if (!graph || epoch_.expired()) throw std::logic_error("expired draft member");
         return graph->annotation_constant_type(owner_,AnnotationSiteKind::StructMember,local_);
     }
+    // For non-optional fields, unknown imported defaults block alias inheritance.
+    std::shared_ptr<const AnnotationValue> structure_default(const TypeRef& type,std::size_t& steps) const {
+        const auto graph=graph_.lock();
+        if (!graph || epoch_.expired()) throw std::logic_error("expired draft member");
+        bool unknown=false;
+        auto value=graph->explicit_member_default(owner_,local_,&unknown);
+        if (value || unknown || !std::holds_alternative<AliasSpec>(type.spec())) return value;
+        const auto metadata=type.metadata();
+        if (!metadata || !metadata->parts().defaults) return {};
+        const auto& defaults=metadata->parts().defaults;
+        const auto selected=defaults->lookup_alias_with_budget(type.node(),steps);
+        if (!selected.value) return {};
+        return std::shared_ptr<const AnnotationValue>(defaults,selected.value);
+    }
     std::shared_ptr<const AnnotationValue> explicit_default() const {
         auto graph=graph_.lock();
         if (!graph || epoch_.expired()) throw std::logic_error("expired draft member");

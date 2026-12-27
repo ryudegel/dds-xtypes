@@ -37,6 +37,32 @@ int main() {
         check(field->get_descriptor(desc,flags)==S::Ok && desc.index==i+1 &&
               desc.default_value=="10" && desc.type.type.arena()->size()==1);
     }
+    {
+        TypeBuilderCore alias(limits);
+        const auto number=alias.import_type(p->model_type());
+        alias.define_type(AliasSpec{"Count",alias.local_id(number)},{number});
+        alias.set_alias_default(AnnotationValue{std::int64_t{15}});
+        MemberDescriptorProperties member;
+        member.type.type=alias.build().model_type();
+        member.name="count";
+        check(edits->add_member(member)==S::Ok);
+        bc::MemberRef count;
+        check(edits->get_member_by_name(count,"count")==S::Ok);
+        check(count->get_descriptor(desc,flags)==S::Ok && desc.default_value=="15" &&
+              desc.type.type.arena()->size()==2);
+        member.name="overrideCount";
+        member.default_value="19";
+        check(edits->add_member(member)==S::Ok);
+        check(edits->get_member_by_name(count,"overrideCount")==S::Ok);
+        check(count->get_descriptor(desc,flags)==S::Ok && desc.default_value=="19");
+        member.name="maybeCount";
+        member.default_value.reset();
+        MemberConstructionOptions optional_count;
+        optional_count.optional=true;
+        check(edits->add_member(member,optional_count)==S::Ok);
+        check(edits->get_member_by_name(count,"maybeCount")==S::Ok);
+        check(count->get_descriptor(desc,flags)==S::Ok && flags.optional && !desc.default_value);
+    }
     check(live->get_descriptor(nullptr,&flags)==S::BadParameter);
     check(b->add_member(&m)==S::BadParameter && b->get_member_count()==2);
     bc::TypeHandle current;check(b->build(current)==S::Ok && c->build(&other)==S::Ok);

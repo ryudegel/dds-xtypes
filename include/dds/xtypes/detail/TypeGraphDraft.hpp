@@ -149,7 +149,8 @@ public:
         return result;
     }
     // Direct explicit default only; not an implicit/alias default resolver.
-    std::shared_ptr<const AnnotationValue> explicit_member_default(const Id& id,std::size_t index) const {
+    std::shared_ptr<const AnnotationValue> explicit_member_default(const Id& id,std::size_t index,bool* unknown=nullptr) const {
+        if (unknown) *unknown=false;
         const auto slot=local_id(id);const MemberDefaultSite site{slot,index};
         (void)member_default_target(defined(state_,slot),site);
         const auto pending=state_.defaults.find(site);
@@ -158,6 +159,7 @@ public:
         if (!source || !source.metadata() || !source.metadata()->parts().defaults) return {};
         const auto& sidecar=source.metadata()->parts().defaults;
         auto steps=limits_.validation_steps;const auto original=source_index(slot,index,steps);
+        if (unknown && original) *unknown=sidecar->unknown_member({source.node(),*original});
         const auto* value=original?sidecar->explicit_at({source.node(),*original}):nullptr;
         return value?std::shared_ptr<const AnnotationValue>(sidecar,value):nullptr;
     }

@@ -5,6 +5,7 @@
 #include "Type_Bound.hpp"
 #include "Type_BoundChoice.hpp"
 #include "Type_BoundArray.hpp"
+#include "Type_BoundOctets.hpp"
 
 int main() {
     using namespace dds::xtypes::detail;
@@ -53,6 +54,22 @@ int main() {
     std::vector<std::uint8_t> wire;
     if(Guarded::Codec::encode_atomic(value,good,budget,wire,final_ext)!=Status::Ok)return 6;
     const auto original=wire;
+    constexpr auto wrong_ext=dds::cdr::Extensibility::APPENDABLE;
+    std::size_t sentinel=111;
+    value.field_number=99;
+    if(Guarded::Codec::size(value,good,budget,sentinel,wrong_ext)!=Status::Unsupported || sentinel!=111 ||
+       Guarded::Codec::encode_atomic(value,good,budget,wire,wrong_ext)!=Status::Unsupported || wire!=original ||
+       Guarded::Codec::decode_exact({wire.data(),wire.size()},good,value,budget,wrong_ext)!=Status::Unsupported ||
+       value.field_number!=99)return 11;
+    using Octets=fixture::Type_BoundOctets;
+    const auto codec=Octets::codec(good.endian,good.max_bytes);
+    const std::vector<std::byte> raw{std::byte{0},std::byte{0xff}};
+    std::vector<std::byte> decoded;
+    std::vector<std::uint8_t> encoded;
+    if(codec.encode_atomic(raw,budget,encoded)!=Status::Ok ||
+       encoded!=std::vector<std::uint8_t>{2,0,0,0,0,0xff} ||
+       codec.decode_exact_atomic({encoded.data(),encoded.size()},decoded,budget)!=Status::Ok ||
+       decoded!=raw)return 12;
     (void)ArrayFactory::codec(good.endian,good.max_bytes);
     for(auto bad:{StaticScalarProfile{Version::XCDR1,Endian::LITTLE,64},
                   StaticScalarProfile{Version::XCDR2,Endian::BIG,64},
@@ -66,6 +83,8 @@ int main() {
            value.field_number!=99)return 8;
         if(bad.version==good.version){
             try{(void)ArrayFactory::codec(bad.endian,bad.max_bytes);return 9;}
+            catch(const std::invalid_argument&){}
+            try{(void)Octets::codec(bad.endian,bad.max_bytes);return 13;}
             catch(const std::invalid_argument&){}
         }
     }

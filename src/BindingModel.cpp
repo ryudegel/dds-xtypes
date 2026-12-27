@@ -944,24 +944,22 @@ Status DynamicTypeMember::get_descriptor(MemberDescriptorProperties& out,MemberC
                 const auto draft=owner->core_->effective_member_by_name(name_,owner->limits_.validation_steps);
                 if (!draft) return Status::Precondition;
                 const auto type=draft->structure_field_type();
-                // Alias defaults need the declaring metadata lookup in MemberView.
-                if (!std::holds_alternative<AliasSpec>(type.spec())) {
-                    if (draft->index()>(std::numeric_limits<std::uint32_t>::max)())
-                        throw std::overflow_error("member descriptor index");
-                    const auto field=std::get<StructMember>(draft->definition());
-                    MemberDescriptorProperties next;
-                    next.name=field.name;
-                    next.id=field.id;
-                    next.index=static_cast<std::uint32_t>(draft->index());
-                    next.type.type=type;
-                    if (const auto value=draft->explicit_default()) {
-                        std::size_t steps=3000000;
+                if (draft->index()>(std::numeric_limits<std::uint32_t>::max)())
+                    throw std::overflow_error("member descriptor index");
+                const auto field=std::get<StructMember>(draft->definition());
+                MemberDescriptorProperties next;
+                next.name=field.name;
+                next.id=field.id;
+                next.index=static_cast<std::uint32_t>(draft->index());
+                next.type.type=type;
+                if (!field.optional) {
+                    std::size_t steps=3000000;
+                    if (const auto value=draft->structure_default(type,steps))
                         next.default_value=AnnotationLiteral::format(*type.arena(),type.node(),*value,steps);
-                    }
-                    out=std::move(next);
-                    flags={field.key,field.optional,field.must_understand,field.external,field.try_construct};
-                    return Status::Ok;
                 }
+                out=std::move(next);
+                flags={field.key,field.optional,field.must_understand,field.external,field.try_construct};
+                return Status::Ok;
             }
         }
         const auto member=current();const auto d=member.get_descriptor();
