@@ -723,31 +723,92 @@ bool xml_content(std::string_view& input,std::string_view name,bool empty,std::s
     return xml_close(input,name);
 }
 
+Status read_xml_body(std::string_view&,const ValueLayout&,std::uint32_t,StagedWrite&,
+        std::uint64_t,OperationBudget&,unsigned);
+
+// First pass only sizes the collection. The typed pass checks names and exact nesting.
+Status skip_xml_item(std::string_view& input,unsigned level,OperationBudget& budget) {
+    unsigned depth=1;
+    while(depth){
+        const auto start=input.find('<');
+        if(start==std::string_view::npos)return Status::Malformed;
+        input.remove_prefix(start);
+        const bool literal=input.substr(0,9)=="<![CDATA[";
+        const auto end=literal?input.find("]]>",9):input.find('>');
+        if(end==std::string_view::npos || !end)return Status::Malformed;
+        const auto length=end+(literal?3:1);
+        auto st=budget.charge(start+length,0,0);if(st!=Status::Ok)return st;
+        if(!literal){
+            if(input[1]=='/')--depth;
+            else if(input[end-1]!='/'){
+                if(level+depth>=64)return Status::LimitExceeded;
+                ++depth;
+            }
+        }
+        input.remove_prefix(length);
+    }
+    return Status::Ok;
+}
+
 Status read_xml_items(std::string_view& input,const ValueLayout& layout,const LayoutNode& shape,
-        StagedWrite& stage,std::uint64_t instance,OperationBudget& budget) {
-    Kind kind{};
+        StagedWrite& stage,std::uint64_t instance,OperationBudget& budget,unsigned level) {
+    const bool map=shape.kind==Kind::Map;
+    Kind kind{},key_kind{};
     std::uint32_t element=0;
-    auto st=text_element(layout,shape,budget,element,kind);if(st!=Status::Ok)return st;
-    if(text_container(kind) || (shape.kind==Kind::Array && shape.dimensions.size()!=1))
-        return Status::Unsupported;
+    auto st=map?map_types(layout,shape,budget,key_kind,element,kind):
+        text_element(layout,shape,budget,element,kind);
+    if(st!=Status::Ok)return st;
+    if(shape.kind==Kind::Array && shape.dimensions.size()!=1)return Status::Unsupported;
+    const std::string_view tag=map?"value":"item";
     auto scan=input;
     std::size_t count=0;
     bool empty=false;
     std::string_view token;
-    while(xml_open(scan,"item",empty)){
-        if(!xml_content(scan,"item",empty,token))return Status::Malformed;
-        st=budget.charge(token.size()+1,0,0);if(st!=Status::Ok)return st;
-        ++count;
-        if(shape.kind==Kind::Sequence && shape.bound && count>shape.bound)return Status::LimitExceeded;
+    if(map){
+        st=stage.reset_map_for_conversion(instance,budget);if(st!=Status::Ok)return st;
+    }else{
+        while(xml_open(scan,tag,empty)){
+            if(!empty){
+                st=skip_xml_item(scan,level,budget);if(st!=Status::Ok)return st;
+            }
+            st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+            ++count;
+            if(shape.kind==Kind::Sequence && shape.bound && count>shape.bound)return Status::LimitExceeded;
+        }
+        if(shape.kind==Kind::Array && count!=shape.dimensions.front())return Status::Malformed;
+        st=stage.prepare_collection(instance,count,budget);if(st!=Status::Ok)return st;
     }
-    if(shape.kind==Kind::Array && count!=shape.dimensions.front())return Status::Malformed;
-    st=stage.prepare_collection(instance,count,budget);if(st!=Status::Ok)return st;
-    for(std::size_t i=0;i<count;++i){
-        if(!xml_open(input,"item",empty) || !xml_content(input,"item",empty,token))return Status::Malformed;
-        ValueInput value{};
-        value.kind=kind;
-        st=parse_text_value(DataSyntax::Xml,token,value,budget);if(st!=Status::Ok)return st;
-        st=stage.write_collection_value(instance,i,value,budget);if(st!=Status::Ok)return st;
+    for(std::size_t i=0;map || i<count;++i){
+        MapKey key{};
+        if(map){
+            if(!xml_open(input,"key",empty))break;
+            if(shape.bound && i>=shape.bound)return Status::LimitExceeded;
+            if(!xml_content(input,"key",empty,token))return Status::Malformed;
+            ValueInput parsed{};
+            parsed.kind=key_kind;
+            st=parse_text_value(DataSyntax::Xml,token,parsed,budget);if(st!=Status::Ok)return st;
+            key={key_kind,std::move(parsed.scalar)};
+        }
+        if(!xml_open(input,tag,empty))return Status::Malformed;
+        if(text_container(kind)){
+            std::uint64_t child=0;
+            st=map?stage.insert_unique_map_entry(instance,key,nullptr,&child,budget):
+                stage.collection_child(instance,i,child,budget);
+            if(st!=Status::Ok)return st==Status::InvalidArgument?Status::Malformed:st;
+            std::string_view blank;
+            st=read_xml_body(empty?blank:input,layout,element,stage,child,budget,level+1);
+            if(st!=Status::Ok)return st;
+            skip_text_space(input);
+            if(!empty && !xml_close(input,tag))return Status::Malformed;
+        }else{
+            if(!xml_content(input,tag,empty,token))return Status::Malformed;
+            ValueInput value{};
+            value.kind=kind;
+            st=parse_text_value(DataSyntax::Xml,token,value,budget);if(st!=Status::Ok)return st;
+            st=map?stage.insert_unique_map_entry(instance,key,&value,nullptr,budget):
+                stage.write_collection_value(instance,i,value,budget);
+            if(st!=Status::Ok)return st==Status::InvalidArgument?Status::Malformed:st;
+        }
     }
     return Status::Ok;
 }
@@ -757,8 +818,8 @@ Status read_xml_body(std::string_view& input,const ValueLayout& layout,std::uint
     if(level>=64)return Status::LimitExceeded;
     DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
     const auto& shape=(*layout.nodes())[node];
-    if(shape.kind==Kind::Map || shape.kind==Kind::Union)return Status::Unsupported;
-    if(shape.kind!=Kind::Structure)return read_xml_items(input,layout,shape,stage,root,budget);
+    if(shape.kind==Kind::Union)return Status::Unsupported;
+    if(shape.kind!=Kind::Structure)return read_xml_items(input,layout,shape,stage,root,budget,level);
     std::vector<TextField> fields;
     auto st=text_fields(layout,node,budget,fields);if(st!=Status::Ok)return st;
     for(const auto& field:fields){
@@ -808,22 +869,43 @@ Status write_xml_body(const ValueLayout& layout,std::uint32_t node,ConstBoundAcc
     if(level>=64)return Status::LimitExceeded;
     DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
     const auto& shape=(*layout.nodes())[node];
-    if(shape.kind==Kind::Map || shape.kind==Kind::Union)return Status::Unsupported;
+    if(shape.kind==Kind::Union)return Status::Unsupported;
     if(shape.kind!=Kind::Structure){
-        Kind kind{};
+        const bool map=shape.kind==Kind::Map;
+        const std::string_view tag=map?"value":"item";
+        Kind kind{},key_kind{};
         std::uint32_t element=0;
-        auto st=text_element(layout,shape,budget,element,kind);if(st!=Status::Ok)return st;
-        if(text_container(kind) || (shape.kind==Kind::Array && shape.dimensions.size()!=1))
-            return Status::Unsupported;
+        auto st=map?map_types(layout,shape,budget,key_kind,element,kind):
+            text_element(layout,shape,budget,element,kind);
+        if(st!=Status::Ok)return st;
+        if(shape.kind==Kind::Array && shape.dimensions.size()!=1)return Status::Unsupported;
         std::size_t count=0;
         st=access.collection_count(root,count,budget);if(st!=Status::Ok)return st;
         for(std::size_t i=0;i<count;++i){
             ValueInput value{};
-            st=access.collection_value(root,i,value,budget);if(st!=Status::Ok)return st;
-            if(value.kind!=kind)return Status::Error;
-            st=xml_tag(next,"item",false,budget);if(st!=Status::Ok)return st;
-            st=write_xml_scalar(next,value,budget);if(st!=Status::Ok)return st;
-            st=xml_tag(next,"item",true,budget);if(st!=Status::Ok)return st;
+            std::uint64_t child=0;
+            if(map){
+                MapKey key{};
+                st=text_container(kind)?access.map_entry(root,i,key,child,budget):
+                    access.map_scalar_entry(root,i,key,value,budget);
+                if(st!=Status::Ok)return st;
+                if(key.kind!=key_kind)return Status::Error;
+                st=xml_tag(next,"key",false,budget);if(st!=Status::Ok)return st;
+                st=write_xml_scalar(next,{key.kind,std::move(key.value)},budget);if(st!=Status::Ok)return st;
+                st=xml_tag(next,"key",true,budget);if(st!=Status::Ok)return st;
+            }else{
+                st=text_container(kind)?access.collection_child(root,i,child,budget):
+                    access.collection_value(root,i,value,budget);
+                if(st!=Status::Ok)return st;
+            }
+            st=xml_tag(next,tag,false,budget);if(st!=Status::Ok)return st;
+            if(text_container(kind))st=write_xml_body(layout,element,access,child,budget,next,level+1);
+            else{
+                if(value.kind!=kind)return Status::Error;
+                st=write_xml_scalar(next,value,budget);
+            }
+            if(st!=Status::Ok)return st;
+            st=xml_tag(next,tag,true,budget);if(st!=Status::Ok)return st;
         }
         return Status::Ok;
     }

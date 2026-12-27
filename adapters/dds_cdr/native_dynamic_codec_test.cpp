@@ -2040,6 +2040,26 @@ int main(){
         check(read_text(DataSyntax::Json,"1e9999",number,budget)==Status::Malformed);
         check(number.read({},after,budget)==Status::Ok && std::get<Binary128>(after.scalar).bits==bits);
     }
+    {
+        TypeArenaBuilder docs({{5,16},2000});
+        for(NodeId i=0;i<5;++i)docs.reserve_node();
+        docs.define_node(0,PrimitiveSpec{Kind::Int32});
+        docs.define_node(1,StructSpec{"Row",AggregateExt::Final,{},{{1,"n",0}}});
+        docs.define_node(2,SequenceSpec{1,3});
+        docs.define_node(3,MapSpec{0,1,3});
+        docs.define_node(4,StructSpec{"Plant::Report",AggregateExt::Final,{},{{1,"rows",2},{2,"table",3}}});
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(docs.freeze(),4),budget,layout)==Status::Ok);
+        NativeData sample;
+        check(NativeData::create(layout,{},{32,8,0,131072},budget,sample)==Status::Ok);
+        const std::string xml="<Report><rows><item><n>1</n></item></rows>"
+            "<table><key>2</key><value><n>3</n></value></table></Report>";
+        check(read_text(DataSyntax::Xml,xml,sample,budget)==Status::Ok);
+        check(read_text(DataSyntax::Xml,"<Report><rows/><table><key>1</key><value><n>4</n></value>"
+            "<key>1</key><value><n>5</n></value></table></Report>",sample,budget)==Status::Malformed);
+        std::string encoded;
+        check(write_text(DataSyntax::Xml,sample,budget,encoded)==Status::Ok && encoded==xml);
+    }
     ValueLayout layouts[7];
     for(NodeId i=0;i<7;++i)
         check(ValueLayout::compile(TypeRef(arena,i),budget,layouts[i])==Status::Ok);
