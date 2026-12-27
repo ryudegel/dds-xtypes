@@ -142,7 +142,10 @@ public:
         std::size_t type_steps;
         CppMapping mapping=CppMapping::Traditional;
     };
-    struct Limits {std::size_t types,files,output_bytes,identifier_bytes,path_bytes;};
+    struct Limits {
+        std::size_t types,files,output_bytes,identifier_bytes,path_bytes;
+        bool emit_manifest=false;
+    };
     explicit operator bool() const noexcept {return bool(state_);}
 
     static Status compile(const std::vector<Request>& requests,Limits limits,
@@ -291,13 +294,17 @@ private:
                           PrimitiveGenerationPlan& out,At at,Render render) noexcept {
         if(!count)return Status::InvalidArgument;
         if(count>limits.types || count>limits.files)return Status::LimitExceeded;
+        constexpr std::string_view inventory="manifest.tsv";
+        if(limits.emit_manifest && (count==limits.files || inventory.size()>limits.path_bytes))
+            return Status::LimitExceeded;
+        const auto total=count+std::size_t(limits.emit_manifest);
         try{
             auto st=budget.charge(1,1,sizeof(State));if(st!=Status::Ok)return st;
             auto next=std::make_shared<State>();
-            if(count>next->files.max_size())return Status::LimitExceeded;
-            st=budget.charge(count,1,count*sizeof(GeneratedPrimitiveHeader));
+            if(total>next->files.max_size())return Status::LimitExceeded;
+            st=budget.charge(total,1,total*sizeof(GeneratedPrimitiveHeader));
             if(st!=Status::Ok)return st;
-            next->files.reserve(count);
+            next->files.reserve(total);
             std::set<std::string> paths;
             for(std::size_t i=0;i<count;++i){
                 const auto& request=at(i);
@@ -314,6 +321,23 @@ private:
                 if(!paths.insert(std::move(key)).second)return Status::InvalidArgument;
                 next->bytes+=file.text.size();
                 next->files.push_back(std::move(file));
+            }
+            if(limits.emit_manifest){
+                // Paths are controlled ASCII stems. Inventory covers headers only, in root order.
+                constexpr std::string_view heading="path\tbytes\n";
+                st=budget.charge(1,2,inventory.size()+heading.size());if(st!=Status::Ok)return st;
+                std::string body(heading);
+                for(const auto& file:next->files){
+                    st=budget.charge(file.relative_path.size()+1,2,file.relative_path.size()+48);
+                    if(st!=Status::Ok)return st;
+                    body+=file.relative_path;
+                    body+='\t';
+                    body+=std::to_string(file.text.size());
+                    body+='\n';
+                    if(body.size()>limits.output_bytes-next->bytes)return Status::LimitExceeded;
+                }
+                next->bytes+=body.size();
+                next->files.push_back({std::string(inventory),std::move(body)});
             }
             out.state_=std::move(next);
             return Status::Ok;

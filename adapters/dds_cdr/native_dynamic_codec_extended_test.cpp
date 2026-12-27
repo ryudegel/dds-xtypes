@@ -113,6 +113,14 @@ int main(){
                 tight.types=1;
                 check(HostPlan::generate_type(envelope,{"Envelope",4,64},tight,work,model_files)==Status::LimitExceeded &&
                       model_files.at(0).text==saved);
+                auto bundle=model_caps;
+                bundle.emit_manifest=true;
+                check(HostPlan::generate_type(envelope,{"Envelope",4,64},bundle,work,model_files)==Status::Ok &&
+                      model_files.size()==2 && model_files[1].relative_path=="manifest.tsv" &&
+                      model_files[1].text=="path\tbytes\nType_Envelope.hpp\t"+std::to_string(saved.size())+"\n");
+                bundle.output_bytes=saved.size()+model_files.at(1).text.size()-1;
+                check(HostPlan::generate_type(envelope,{"Envelope",4,64},bundle,work,model_files)
+                      ==Status::LimitExceeded && model_files.size()==2 && model_files[0].text==saved);
             }
             HostPlan host;
             std::vector<dds::xtypes::codegen::GeneratedPrimitiveHeader> files;
