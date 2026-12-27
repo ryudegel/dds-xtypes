@@ -1,7 +1,23 @@
 #include <dds/xtypes/detail/NativeSchema.hpp>
 #include <algorithm>
+#include <limits>
 
 namespace dds::xtypes::detail {
+namespace {
+template<class Entries,class Less>
+Status order_schema_entries(Entries& entries,Less less,OperationBudget& budget) {
+    const auto n=entries.size();
+    if(n<2)return Status::Ok;
+    auto st=budget.charge(n-1,0,0);if(st!=Status::Ok)return st;
+    if(std::is_sorted(entries.begin(),entries.end(),less))return Status::Ok;
+    // Conservative logical sorting cost, independent of the STL implementation.
+    const auto factor=2*binary_lookup_steps(n);
+    if(n>(std::numeric_limits<std::size_t>::max)()/factor)return Status::BudgetExceeded;
+    st=budget.charge(n*factor,0,0);if(st!=Status::Ok)return st;
+    std::sort(entries.begin(),entries.end(),less);
+    return Status::Ok;
+}
+}
 
 Status NativeSchema::from_type(const TypeRef& source,OperationBudget& budget,WireSchema& out) noexcept {
         ValueLayout layout;
@@ -119,8 +135,8 @@ Status NativeSchema::from_layout(const ValueLayout& layout,OperationBudget& budg
                     }
                 }
                 const auto by_value=[](const auto& a,const auto& b){return a.value<b.value;};
-                if(!std::is_sorted(node.enumerated.begin(),node.enumerated.end(),by_value))
-                    std::sort(node.enumerated.begin(),node.enumerated.end(),by_value);
+                st=order_schema_entries(node.enumerated,by_value,budget);
+                if(st!=Status::Ok)return st;
                 nodes.push_back(std::move(node));
             }
             st=WireSchema::validate(nodes,layout.root(),budget,true,true);if(st!=Status::Ok)return st;
@@ -142,21 +158,20 @@ Status NativeSchema::project_bitset(const TypeArena& arena,NodeId id,OperationBu
                 const auto position=arena.bitfield_position(id,i);
                 if(!valid_wire_bitfield(field.holder,field.width) || position>(std::numeric_limits<std::uint16_t>::max)())
                     return Status::Unsupported;
-                st=budget.charge(2*binary_lookup_steps(node.bitfields.size()),1,sizeof(BitfieldSpec));if(st!=Status::Ok)return st;
+                st=budget.charge(1,1,sizeof(BitfieldSpec));if(st!=Status::Ok)return st;
                 st=budget.charge(field.name.size(),0,field.name.size());if(st!=Status::Ok)return st;
                 node.bitfields.push_back({field.name,position,field.width,field.holder});
             }
             if(!spec.base)break;
             id=*spec.base;
         }
-        std::sort(node.bitfields.begin(),node.bitfields.end(),
-            [](const auto& a,const auto& b){return a.position<b.position;});
-        return Status::Ok;
+        return order_schema_entries(node.bitfields,
+            [](const auto& a,const auto& b){return a.position<b.position;},budget);
     }
 
 Status NativeSchema::enumerated_entry(WireSchemaNode& node,std::int32_t value,std::uint16_t flags,
             const std::string& name,OperationBudget& budget) {
-        auto st=budget.charge(2*binary_lookup_steps(node.enumerated.size()),1,sizeof(WireEnumeratedEntry));if(st!=Status::Ok)return st;
+        auto st=budget.charge(1,1,sizeof(WireEnumeratedEntry));if(st!=Status::Ok)return st;
         st=budget.charge(name.size(),0,name.size());if(st!=Status::Ok)return st;
         node.enumerated.push_back({value,flags,name});return Status::Ok;
     }

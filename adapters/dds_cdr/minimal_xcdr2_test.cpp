@@ -607,6 +607,15 @@ int main() {
             IdentityPolicy profile;profile.profile.idl_edition=TypeObjectIdlEdition::PdfAnnexB13;
             check(verify_closure(grouped,profile,witness_limits,4096,4096,work,paired)==Status::Ok);
             const auto* prior=paired.graph();
+            // Two slots for the pair vectors, two canonical bodies and one decode.
+            // Reject before Minimal parsing even when its bytes are malformed.
+            {
+                auto damaged_pair=grouped;
+                damaged_pair.graph.records[1].canonical.resize(1);
+                OperationBudget single_decode({1000000,5,64,10000000});
+                check(verify_closure(damaged_pair,profile,witness_limits,4096,4096,single_decode,paired)
+                      ==Status::BudgetExceeded && paired.graph()==prior);
+            }
             grouped.graph.records[1].canonical.back()^=1;
             check(verify_closure(grouped,profile,witness_limits,4096,4096,work,paired)==Status::Malformed &&
                   paired.graph()==prior);

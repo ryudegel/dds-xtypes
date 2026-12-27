@@ -14,8 +14,9 @@ Status TypedBlock::validate_block_domain(const std::uint8_t* input,std::size_t c
         const bool scan=kind_==Kind::Boolean || kind_==Kind::Char16 ||
             kind_==Kind::Enum || kind_==Kind::Bitmask;
         if(!scan && !copying) return Status::Ok;
-        const auto bytes=count*sizeof(T);
         const auto max=(std::numeric_limits<std::size_t>::max)();
+        if(count>max/sizeof(T))return Status::BudgetExceeded;
+        const auto bytes=count*sizeof(T);
         const auto per_element=enumeration?binary_lookup_steps(enumeration->literals.size()):std::size_t{1};
         if(scan && ((copying && bytes>max/2) || per_element==max ||
             count>(max-1)/(1+per_element))) return Status::BudgetExceeded;

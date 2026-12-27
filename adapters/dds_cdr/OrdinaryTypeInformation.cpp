@@ -1093,6 +1093,8 @@ Status verify_closure(const ParsedTypeObjectSet& input,const IdentityPolicy& pol
             auto remaining=steps;
             st=budget.charge(steps,1,bytes);if(st!=Status::Ok)return st;
             complete.push_back(w::CompleteXcdr2Wire::decode_object_candidate(raw(cr.canonical),bytes,remaining));
+            st=budget.charge(steps,1,bytes);if(st!=Status::Ok)return st;
+            remaining=steps;
             minimal.push_back(w::MinimalXcdr2Wire::decode_object_candidate(raw(mr.canonical),bytes,remaining));
         }
         for(std::size_t i=0;i<count;++i){

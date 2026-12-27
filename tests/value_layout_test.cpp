@@ -19,6 +19,17 @@ template<class T> struct can_borrow_temporary<T,std::void_t<decltype(std::declva
 }
 
 int main() {
+    {
+        TypeArenaBuilder builder_for_order({{1,8},2000});
+        builder_for_order.reserve_node();
+        builder_for_order.define_node(0,EnumSpec{"Unsorted",16,Extensibility::Final,{{"B",2},{"A",1}}});
+        const TypeRef root_for_order(builder_for_order.freeze(),0);
+        auto work_for_order=enough();
+        WireSchema ordered;
+        check(NativeSchema::from_type(root_for_order,work_for_order,ordered)==Status::Ok);
+        const auto& entries=(*ordered.nodes())[ordered.root()].enumerated;
+        check(entries.size()==2 && entries[0].value==1 && entries[1].value==2);
+    }
     static_assert(!can_borrow_temporary<ValueLayout>::value);
     static_assert(!can_borrow_temporary<WireSchema>::value);
     // IR의 full-sample schema 경로는 DAT layout 없이도 동작하며 unknown

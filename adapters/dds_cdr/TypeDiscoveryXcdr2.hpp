@@ -492,7 +492,7 @@ static detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupSt
         out=std::move(next);
         return Status::Ok;
     }catch(const std::length_error&){return Status::LimitExceeded;}
-    catch(const std::bad_alloc&){return Status::LimitExceeded;}
+    catch(const std::bad_alloc&){return Status::NoMemory;}
     catch(const std::invalid_argument&){return Status::InsufficientInformation;}
     catch(...){return Status::Malformed;}
 }

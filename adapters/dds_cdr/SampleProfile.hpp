@@ -191,9 +191,10 @@ public:
         if(!account_)return Status::Precondition;
         if(bytes.size && !bytes.data)return Status::InvalidArgument;
         auto st=validate_core_profile_support(profile);if(st!=Status::Ok)return st;
-        if(bytes.size>profile.body().max_bytes ||
+        const auto used=account_->bytes.load();
+        if(used>account_->limits.max_retained_bytes || bytes.size>profile.body().max_bytes ||
            account_->live.load()>=account_->limits.max_live_snapshots ||
-           bytes.size>account_->limits.max_retained_bytes-account_->bytes.load())return Status::LimitExceeded;
+           bytes.size>account_->limits.max_retained_bytes-used)return Status::LimitExceeded;
         if(profile.framing()){
             ByteView body{};
             st=inspect_sample_frame(bytes,*sample_frame_context(*profile.framing()),profile.body(),

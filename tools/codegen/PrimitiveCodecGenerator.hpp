@@ -201,8 +201,9 @@ public:
         catch(...){return Status::Error;}
     }
 
-    // Keep adapter headers out of the host-only codec generator. This overload
-    // is instantiated only by callers with the existing bound wire profile API.
+    // Preflight only, including the profiled generate and generate_type wrappers.
+    // Emitted C++ retains no binding, framing, byte cap or RX authority. Consumers
+    // must independently bind and validate their runtime profiles before use.
     template<class RequestProfile,class Bound>
     static Status compile(const detail::ParsedTypeDocument& document,const GeneratorOptions& options,
                           const std::vector<RequestProfile>& profiles,const std::vector<Bound>& bindings,
