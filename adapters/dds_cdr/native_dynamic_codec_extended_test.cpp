@@ -125,6 +125,16 @@ int main(){
                       inherited.find("std::array<Member,3>")!=std::string::npos);
                 check(HostPlan::generate_type(extended,{"Extended",2,64},model_caps,work,model_files)
                       ==Status::LimitExceeded && model_files.at(0).text==inherited);
+                auto scoped_caps=model_caps;
+                check(HostPlan::generate({extended,gen_root},
+                    {{"Extended",3,64,Mapping::Modern,"fleet::v1"},{"Ids",2,64,Mapping::Traditional,"fleet::v1"}},
+                    scoped_caps,work,model_files)==Status::Ok && model_files.size()==2);
+                check(model_files.at(0).text.find("namespace fleet::v1::modern {")!=std::string::npos &&
+                      model_files.at(1).text.find("namespace fleet::v1 {")!=std::string::npos);
+                for(const auto* bad:{"fleet::","fleet::class","a;","std::v1","a::::b","a__b"}){
+                    check(HostPlan::generate_type(event_root,{"Event",2,64,Mapping::Modern,bad},
+                        scoped_caps,work,model_files)==Status::InvalidArgument && model_files.size()==2);
+                }
                 auto bundle=model_caps;
                 bundle.emit_manifest=true;
                 check(HostPlan::generate_type(envelope,{"Envelope",4,64},bundle,work,model_files)==Status::Ok &&

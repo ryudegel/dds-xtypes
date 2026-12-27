@@ -30,6 +30,12 @@ public:
     static GeneratedPrimitiveHeader generate(const detail::TypeRef& type,std::string_view stem,
             std::uint64_t max_elements=1000000,std::size_t type_steps=1000000) {
         const auto name=identifier(stem);
+        return generate_collection(type,name,max_elements,type_steps,"dds::xtypes::generated");
+    }
+
+private:
+    static GeneratedPrimitiveHeader generate_collection(const detail::TypeRef& type,const std::string& name,
+            std::uint64_t max_elements,std::size_t type_steps,const std::string& scope) {
         const detail::TypeDescriptorView view(type.resolve_alias(type_steps));
         const auto shape=view.kind();
         if (shape!=detail::Kind::Array && shape!=detail::Kind::Sequence)
@@ -39,9 +45,10 @@ public:
             std::get<detail::SequenceSpec>(view.spec()).element_flags;
         if(flags.external || flags.try_construct!=detail::TryConstruct::Discard)
             throw std::invalid_argument("unsupported primitive collection flags");
-        return emit(name,shape,element.kind(),element_limit(type,shape,max_elements,type_steps));
+        return emit(name,shape,element.kind(),element_limit(type,shape,max_elements,type_steps),scope);
     }
 
+public:
     // Host-only semantic input. Generated code never includes IR, DAT or TypeRef.
     static GeneratedPrimitiveHeader generate(const detail::SerializationIR& ir,std::string_view stem,
             std::uint64_t max_elements=1000000) {
@@ -109,12 +116,12 @@ private:
     }
 
     static GeneratedPrimitiveHeader emit(const std::string& name,detail::Kind shape,detail::Kind element,
-            std::uint64_t element_limit) {
+            std::uint64_t element_limit,const std::string& scope="dds::xtypes::generated") {
         const auto* codec=shape==detail::Kind::Array?"PrimitiveArrayXcdr2":"PrimitiveSequenceXcdr2";
         const auto* element_type=element_name(element);
         std::string text="#pragma once\n\n#include <dds/xtypes/wire/";
         text+=codec;
-        text+=".hpp>\n#include <cstddef>\n#include <cstdint>\n#include <limits>\n\nnamespace dds::xtypes::generated {\n\n";
+        text+=".hpp>\n#include <cstddef>\n#include <cstdint>\n#include <limits>\n\nnamespace "+scope+" {\n\n";
         text+="struct "+name+" final {\n    using Codec=dds::xtypes::detail::";
         text+=codec;text+="<";text+=element_type;text+=">";
         text+=";\n    static_assert("+std::to_string(element_limit)+
@@ -122,7 +129,7 @@ private:
         text+="    static constexpr std::size_t element_limit="+std::to_string(element_limit)+
             "ull;\n    static Codec codec(dds::cdr::Endianness endian,std::size_t max_bytes) {\n"
             "        return Codec(endian,element_limit,max_bytes);\n    }\n};\n\n"
-            "} // namespace dds::xtypes::generated\n";
+            "} // namespace "+scope+"\n";
         return {name+".hpp",std::move(text)};
     }
 };
@@ -141,6 +148,7 @@ public:
         std::uint64_t max_elements;
         std::size_t type_steps;
         CppMapping mapping=CppMapping::Traditional;
+        std::string namespace_prefix{};
     };
     struct Limits {
         std::size_t types,files,output_bytes,identifier_bytes,path_bytes;
@@ -168,14 +176,16 @@ public:
                 const auto& r=options[i];
                 if(!roots[i] || !r.type_steps || (r.mapping!=CppMapping::Traditional && r.mapping!=CppMapping::Modern))
                     throw Status::InvalidArgument;
+                const auto scope=validated_scope(r.namespace_prefix,limits,budget);
                 debit_walk(r.type_steps,budget);
                 const auto type=roots[i].resolve_alias(r.type_steps);
                 if(const auto* def=std::get_if<detail::StructSpec>(&type.spec()))
-                    return render_structure(type,*def,r,limits,budget,remaining);
+                    return render_structure(type,*def,r,limits,budget,remaining,scope);
                 if(!std::holds_alternative<detail::ArraySpec>(type.spec()) &&
                    !std::holds_alternative<detail::SequenceSpec>(type.spec()))throw Status::Unsupported;
                 for(unsigned walk=0;walk<4;++walk)debit_walk(r.type_steps,budget);
-                return PrimitiveCodecGenerator::generate(roots[i],r.stem,r.max_elements,r.type_steps);
+                return PrimitiveCodecGenerator::generate_collection(roots[i],
+                    PrimitiveCodecGenerator::identifier(r.stem),r.max_elements,r.type_steps,scope);
             });
     }
 
@@ -188,8 +198,9 @@ public:
 
     static Status generate_type(const detail::TypeRef& root,const RootOptions& options,Limits limits,
                                 detail::OperationBudget& budget,Files& out) noexcept {
-        if(options.stem.size()>128)return Status::LimitExceeded;
-        const auto st=budget.charge(1,2,sizeof(detail::TypeRef)+sizeof(RootOptions)+options.stem.size());
+        if(options.stem.size()>128 || options.namespace_prefix.size()>512)return Status::LimitExceeded;
+        const auto st=budget.charge(1,3,sizeof(detail::TypeRef)+sizeof(RootOptions)+options.stem.size()+
+            options.namespace_prefix.size());
         if(st!=Status::Ok)return st;
         try{return generate({root},{options},limits,budget,out);}
         catch(const std::bad_alloc&){return Status::NoMemory;}
@@ -201,12 +212,41 @@ private:
         if(st!=Status::Ok)throw st;
     }
 
+    static std::string validated_scope(const std::string& prefix,Limits limits,detail::OperationBudget& budget) {
+        if(prefix.empty())return "dds::xtypes::generated";
+        if(prefix.size()>512)throw Status::LimitExceeded;
+        const auto st=budget.charge(prefix.size(),3*prefix.size(),12*prefix.size());
+        if(st!=Status::Ok)throw st;
+        constexpr std::string_view reserved=
+            " std dds alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t "
+            "char16_t char32_t class compl concept const consteval constexpr constinit const_cast continue "
+            "co_await co_return co_yield decltype default delete do double dynamic_cast else enum explicit "
+            "export extern false float for friend goto if inline int long mutable namespace new noexcept "
+            "not not_eq nullptr operator or or_eq private protected public register reinterpret_cast "
+            "requires return short signed sizeof static static_assert static_cast struct switch template "
+            "this thread_local throw true try typedef typeid typename union unsigned using virtual void "
+            "volatile wchar_t while xor xor_eq ";
+        std::string_view rest=prefix;
+        for(;;){
+            const auto end=rest.find("::");
+            const auto part=rest.substr(0,end);
+            if(part.size()>limits.identifier_bytes || part.size()>128)throw Status::LimitExceeded;
+            (void)PrimitiveCodecGenerator::identifier(part);
+            if(reserved.find(" "+std::string(part)+" ")!=std::string_view::npos ||
+               part.substr(0,5)=="Type_")throw Status::InvalidArgument;
+            if(end==std::string_view::npos)break;
+            rest.remove_prefix(end+2);
+        }
+        return prefix;
+    }
+
     static GeneratedPrimitiveHeader render_structure(const detail::TypeRef& type,const detail::StructSpec& def,
-            const RootOptions& options,Limits limits,detail::OperationBudget& budget,std::size_t& remaining) {
+            const RootOptions& options,Limits limits,detail::OperationBudget& budget,std::size_t& remaining,
+            const std::string& scope) {
         const auto name=PrimitiveCodecGenerator::identifier(options.stem);
         const bool modern=options.mapping==CppMapping::Modern;
         std::string source="#pragma once\n#include <dds/xtypes/wire/StaticTypeSupport.hpp>\n"
-            "#include <array>\n#include <cstdint>\n#include <optional>\n\nnamespace dds::xtypes::generated::";
+            "#include <array>\n#include <cstdint>\n#include <optional>\n\nnamespace "+scope+"::";
         source+=modern?"modern":"traditional";
         source+=" {\n";
         render_record(type,def,options,limits,budget,remaining,name,name,source,0);
