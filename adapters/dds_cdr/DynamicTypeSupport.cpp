@@ -39,6 +39,7 @@ Status DynamicTypeSupport::ReceivePlan::bind(const ValueLayout& writer,const Val
     if(receive.rx_frame){
         next.context_=DynamicTypeSupport::frame_context(*receive.rx_frame);
         if(!next.context_)return Status::Unsupported;
+        if(next.rx_.valid() && next.rx_.max_bytes<4)return Status::LimitExceeded;
     }
     const bool exact=writer.identity()==reader.identity();
     if(!exact){
@@ -840,6 +841,10 @@ Status DynamicTypeSupport::prepare(const ValueLayout& layout,const DynamicSuppor
         next.layout_=layout;next.options_=options;
         if((options.tx_frame && !frame_context(*options.tx_frame)) ||
            (options.rx_frame && (!options.rx || !frame_context(*options.rx_frame))))return Status::Unsupported;
+        // The sample cap includes the four-octet header in both supported contexts.
+        if((options.tx_frame && options.tx.valid() && options.tx.max_bytes<4) ||
+           (options.rx_frame && options.rx && options.rx->valid() && options.rx->max_bytes<4))
+            return Status::LimitExceeded;
 
         // 동일 layout에서 불변 본문 계획만 공유한다. RX 권한과 frame 검사는 항상 독립이다.
         const auto bind_pair=[&](auto tx) noexcept -> Status {

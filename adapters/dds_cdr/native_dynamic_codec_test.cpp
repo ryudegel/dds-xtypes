@@ -374,6 +374,32 @@ int main(){
             check(policy.decode_framed_exact(packet,received,budget)==Status::Ok);
             check(policy.validate_decode_policy(framed->profile())==Status::Ok);
             {
+                auto short_rx=little;
+                short_rx.body.max_bytes=3;
+                for(auto context:{SampleFraming::CoreTable60,SampleFraming::CoreTable39FourOctet}){
+                    auto small=options;
+                    small.graph=true;
+                    small.tx=short_rx.body;
+                    small.tx_frame=context;
+                    auto unchanged=framed;
+                    check(DynamicExecutionTypeSupport::create("ShortTx",TypeRef(arena,0),small,budget,unchanged)
+                          ==Status::LimitExceeded && unchanged==framed);
+                    small.tx_frame.reset();
+                    small.rx=short_rx.body;
+                    small.rx_frame=context;
+                    check(DynamicExecutionTypeSupport::create("ShortRx",TypeRef(arena,0),small,budget,unchanged)
+                          ==Status::LimitExceeded && unchanged==framed);
+                    check(Policy::bind(rx_layout,rx_layout,options.limits,{little},{short_rx},context,budget,policy)
+                          ==Status::LimitExceeded);
+                    check(policy.decode_framed_exact(packet,received,budget)==Status::Ok);
+                }
+                Policy short_bare;
+                check(Policy::bind(rx_layout,rx_layout,options.limits,{short_rx},{},
+                      SampleFraming::CoreTable60,budget,short_bare)==Status::Ok);
+                const std::uint8_t octet[]{1};
+                check(short_bare.decode_bare_exact({octet,1},short_rx,received,budget)==Status::Ok);
+            }
+            {
                 auto v1=little;
                 v1.body.version=dds::cdr::CdrVersion::XCDR1;
                 v1.map=dds::cdr::Xcdr2MapProfile::COUNTED;
