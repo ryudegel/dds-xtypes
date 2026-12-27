@@ -1,3 +1,7 @@
+## 2026-12-28 · DCR-753 · B28 빌드 및 OMG Shapes 추가
+
+[별도 Shapes 시험](tests/interop/README.ko.md) · 대상 f8a309e6d2181d456c456d9f85d36bbbf10ad96a · [실행 52182671845](https://github.com/ryudegel/dds-xtypes/actions/runs/52182671845)에서 Shapes 입력 준비 성공까지 확인했다. 625쌍 결과와 전체 빌드·시험 결과는 사용자 확인 대기다. 과거 표의 325개 색상 셀만 대조하며 미표시 300개는 역방향 추론하지 않는다. 기존 예제와 B18은 변경하지 않았다. B27 IMPLEMENTED / B28 IN_PROGRESS / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO. B29~33 정식 판정은 대기한다. 빌드·시험은 GitHub Actions 전용이다.
+
 ## 2026-12-27 · DCR-749 · B27 구현 완료 및 B28 진입
 
 [20건 처리 근거와 검증 조건](design/r2_3/B27_DCR749.ko.md). B27 IMPLEMENTED는 소스 범위 판정이다. Gemini 32건 중 해결 10, 부분 20, 승인 보류 2 유지. B28부터 GitHub Actions에서만 빌드·시험을 진행한다. 최초 실행 결과 대기. B18 현 상태와 B06, H13-1~3, H15-1, H18-1 유지. main, DynamicType, pinned Core, canonical 계약 보호. AR-008 PARTIAL / 009b HOLD / 제품 NO-GO. B33 최종 독립 검토 유지. 아래 이전 차단 기록은 당시 상태다.

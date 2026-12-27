@@ -40,7 +40,7 @@ B01~B04 직렬화 엔진 → B05~B10 DynamicData 및 타입 진화 → B11~B16 T
 | B28 | 최초 전체 컴파일 및 빌드 | 종합 | Windows/Linux C++17, configure/build/link/install 및 오류 수정 | 전체 빌드 성공 |
 | B29 | 단위시험 및 모듈 독립성 | 종합 | 단위 fixture, 모듈/PSM 독립성 | 시험 결과 기록 |
 | B30 | 통합시험 및 메모리 안정성 | 종합 | 통합, 실패 원자성, 수명, allocator 및 스트레스 | 안정성 결과 기록 |
-| B31 | OMG 표준 적합성 및 벤더 상호운용 | 종합 | RTI Connext, Fast DDS, OpenDDS, Cyclone DDS, XCDR1/2 | 표준 및 상호운용 증거 |
+| B31 | OMG 표준 적합성 및 벤더 상호운용 | 종합 | RTI Connext, Fast DDS, OpenDDS, Cyclone DDS, XCDR1/2 및 [OMG Shapes 625쌍](tests/interop/README.ko.md) | 표준 및 상호운용 증거 |
 | B32 | 성능 및 대용량 스트레스 | 종합 | static/dynamic, bulk, 진화, TypeObject, allocation/peak, 64KiB/1MiB/10MiB 이상 | 실측 결과 및 회귀 판정 |
 | B33 | 최종 독립 리뷰 및 릴리스 판정 | 종합 | 독립 검토, 미해결 결함, gate, 릴리스 판정 | R2.3 최종 판정 |
 
@@ -132,6 +132,10 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 ## 2026-12-27 · B27 DCR-741~742 · Gemini 독립 검토 회신
 
 [판정 및 후속 조치](design/r2_3/B27_DCR742.ko.md) · 검토 대상 c43088155fedc8f6f2e2a7d4ae07e89d07d97110. 32건 회신 중 소스상 해결 9, 부분 해결 21, 보류 수용 2. 후속 소스 451ba0a15694d4a7b33e3c5c9cc229a68f295b44는 재검토 전이다. NEW-05와 기존 미결, 특히 P0-01~03을 계속 추적한다. B18 현 상태와 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
+
+## 2026-12-28 · DCR-753 · B28 빌드 및 OMG Shapes 추가
+
+[별도 Shapes 시험](tests/interop/README.ko.md) · 대상 f8a309e6d2181d456c456d9f85d36bbbf10ad96a · [실행 52182671845](https://github.com/ryudegel/dds-xtypes/actions/runs/52182671845)에서 Shapes 입력 준비 성공까지 확인했다. 625쌍 결과와 전체 빌드·시험 결과는 사용자 확인 대기다. 과거 표의 325개 색상 셀만 대조하며 미표시 300개는 역방향 추론하지 않는다. 기존 예제와 B18은 변경하지 않았다. B27 IMPLEMENTED / B28 IN_PROGRESS / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO. B29~33 정식 판정은 대기한다. 빌드·시험은 GitHub Actions 전용이다.
 
 ## 2026-12-27 · DCR-749 · B27 구현 완료 및 B28 진입
 
