@@ -2059,6 +2059,13 @@ int main(){
             "<key>1</key><value><n>5</n></value></table></Report>",sample,budget)==Status::Malformed);
         std::string encoded;
         check(write_text(DataSyntax::Xml,sample,budget,encoded)==Status::Ok && encoded==xml);
+        const auto qualified=std::string("<Report xmlns=\"ddstype://www.omg.org/Plant\">")+xml.substr(8);
+        check(write_text(DataSyntax::XmlQualified,sample,budget,encoded)==Status::Ok && encoded==qualified);
+        check(read_text(DataSyntax::XmlQualified,qualified,sample,budget)==Status::Ok);
+        check(read_text(DataSyntax::XmlQualified,"<p:Report xmlns:p='ddstype://www.omg.org/Other'>"
+            "<p:rows/><p:table/></p:Report>",sample,budget)==Status::Malformed);
+        check(read_text(DataSyntax::XmlQualified,"<p:Report xmlns:p='ddstype://www.omg.org/Plant'>"
+            "<p:rows/><p:table/></p:Report>",sample,budget)==Status::Ok);
     }
     ValueLayout layouts[7];
     for(NodeId i=0;i<7;++i)

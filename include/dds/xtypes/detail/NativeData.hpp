@@ -1529,7 +1529,7 @@ Status parse_map_key(const TypeRef& type,std::string_view text,OperationBudget& 
 Status format_map_key(const TypeRef& type,const MapKey& key,OperationBudget& budget,std::string& out) noexcept;
 // Typed JSON, XML simple content and unqualified structure documents.
 // JSON maps are arrays of [key,value] pairs. Structural writes use a DAT stage.
-enum class DataSyntax {Json,Xml};
+enum class DataSyntax {Json,Xml,XmlQualified};
 Status read_text(DataSyntax,std::string_view,NativeData&,OperationBudget&) noexcept;
 Status write_text(DataSyntax,const NativeData&,OperationBudget&,std::string&) noexcept;
 } // namespace dds::xtypes::detail

@@ -689,6 +689,85 @@ Status xml_root_name(const ValueLayout& layout,std::string_view& name) {
     return xml_local_name(name)?Status::Ok:Status::Unsupported;
 }
 
+// XTypes 1.3 7.4.4.1 implied namespace for a scoped type without an XSD override.
+Status xml_namespace(const ValueLayout& layout,OperationBudget& budget,std::string& uri) {
+    const auto type=layout.model_type();
+    const auto* def=std::get_if<StructSpec>(&type.spec());
+    if(!def)return Status::Unsupported;
+    std::string_view path=def->name;
+    if(path.substr(0,2)=="::")path.remove_prefix(2);
+    if(path.find("::")==std::string_view::npos)return Status::Unsupported;
+    auto st=budget.charge(path.size(),1,path.size()+24);if(st!=Status::Ok)return st;
+    uri="ddstype://www.omg.org";
+    for(;;){
+        const auto stop=path.find("::");
+        if(stop==std::string_view::npos)break;
+        if(!xml_local_name(path.substr(0,stop)))return Status::Unsupported;
+        uri+='/';uri+=path.substr(0,stop);
+        path.remove_prefix(stop+2);
+    }
+    return Status::Ok;
+}
+
+// Resolve a single root binding, preserving text, entity references and CDATA verbatim.
+// The typed reader below still checks every start/end pair and the document boundary.
+Status xml_unqualify(std::string_view input,std::string_view root,std::string_view uri,
+        OperationBudget& budget,std::string& plain) {
+    auto st=budget.charge(input.size(),1,input.size());if(st!=Status::Ok)return st;
+    plain.reserve(input.size());
+    skip_text_space(input);
+    if(input.empty() || input.front()!='<')return Status::Malformed;
+    input.remove_prefix(1);
+    const auto split=input.find_first_of(" \t\r\n");
+    if(split==std::string_view::npos)return Status::Malformed;
+    auto tag=input.substr(0,split);
+    std::string_view prefix;
+    if(tag!=root){
+        const auto colon=tag.find(':');
+        if(colon==std::string_view::npos || tag.substr(colon+1)!=root)return Status::Malformed;
+        prefix=tag.substr(0,colon);
+        if(!xml_local_name(prefix) || prefix=="xml" || prefix=="xmlns")return Status::Malformed;
+    }
+    input.remove_prefix(split);
+    skip_text_space(input);
+    if(input.substr(0,5)!="xmlns")return Status::Malformed;
+    input.remove_prefix(5);
+    if(!prefix.empty()){
+        if(input.empty() || input.front()!=':' || input.substr(1,prefix.size())!=prefix)return Status::Malformed;
+        input.remove_prefix(prefix.size()+1);
+    }
+    if(!json_take(input,'='))return Status::Malformed;
+    skip_text_space(input);
+    if(input.empty() || (input.front()!='"' && input.front()!='\''))return Status::Malformed;
+    const char quote=input.front();
+    input.remove_prefix(1);
+    if(input.size()<=uri.size() || input.substr(0,uri.size())!=uri || input[uri.size()]!=quote)
+        return Status::Malformed;
+    input.remove_prefix(uri.size()+1);
+    skip_text_space(input);
+    if(input.empty() || (input.front()!='>' && input.substr(0,2)!="/>"))return Status::Malformed;
+    plain+='<';plain+=root;
+    if(prefix.empty()){plain+=input;return Status::Ok;}
+    while(!input.empty()){
+        const auto pos=input.find('<');
+        if(pos==std::string_view::npos){plain+=input;break;}
+        plain+=input.substr(0,pos);
+        input.remove_prefix(pos);
+        if(input.substr(0,9)=="<![CDATA["){
+            const auto end=input.find("]]>",9);
+            if(end==std::string_view::npos)return Status::Malformed;
+            plain+=input.substr(0,end+3);input.remove_prefix(end+3);
+            continue;
+        }
+        const auto start=input.substr(0,2)=="</"?2u:1u;
+        plain+=input.substr(0,start);input.remove_prefix(start);
+        if(input.size()<=prefix.size() || input.substr(0,prefix.size())!=prefix ||
+           input[prefix.size()]!=':')return Status::Malformed;
+        input.remove_prefix(prefix.size()+1);
+    }
+    return Status::Ok;
+}
+
 bool xml_open(std::string_view& input,std::string_view name,bool& empty) noexcept {
     auto rest=input;
     skip_text_space(rest);
@@ -944,15 +1023,25 @@ Status read_record(DataSyntax syntax,std::string_view input,NativeData& sample,O
     st=sample.begin_write(layout,stage,budget);if(st!=Status::Ok)return st;
     std::uint64_t root=0;
     st=stage.root_instance(root);if(st!=Status::Ok)return st;
-    if(syntax==DataSyntax::Xml){
+    if(syntax!=DataSyntax::Json){
         std::string_view name,blank;
         st=xml_root_name(layout,name);if(st!=Status::Ok)return st;
+        std::string plain;
+        if(syntax==DataSyntax::XmlQualified){
+            std::string uri;
+            st=xml_namespace(layout,budget,uri);if(st!=Status::Ok)return st;
+            st=xml_unqualify(input,name,uri,budget,plain);if(st!=Status::Ok)return st;
+            input=plain;
+        }
         bool empty=false;
         if(!xml_open(input,name,empty))return Status::Malformed;
         st=read_xml_body(empty?blank:input,layout,node,stage,root,budget,0);
         if(st!=Status::Ok)return st;
         skip_text_space(input);
         if(!empty && !xml_close(input,name))return Status::Malformed;
+        skip_text_space(input);
+        if(!input.empty())return Status::Malformed;
+        input={};
     }else{
         st=read_json_node(input,layout,node,stage,root,budget,0);if(st!=Status::Ok)return st;
     }
@@ -1113,10 +1202,17 @@ Status write_record(DataSyntax syntax,const NativeData& sample,OperationBudget& 
     std::uint64_t root=0;
     st=access.root_instance(root);if(st!=Status::Ok)return st;
     std::string next;
-    if(syntax==DataSyntax::Xml){
+    if(syntax!=DataSyntax::Json){
         std::string_view name;
         st=xml_root_name(layout,name);if(st!=Status::Ok)return st;
         st=xml_tag(next,name,false,budget);if(st!=Status::Ok)return st;
+        if(syntax==DataSyntax::XmlQualified){
+            std::string uri;
+            st=xml_namespace(layout,budget,uri);if(st!=Status::Ok)return st;
+            st=budget.charge(uri.size(),1,uri.size()+10);if(st!=Status::Ok)return st;
+            next.pop_back();
+            next+=" xmlns=\"";next+=uri;next+="\">";
+        }
         st=write_xml_body(layout,node,access,root,budget,next,0);if(st!=Status::Ok)return st;
         st=xml_tag(next,name,true,budget);
     }else st=write_json_node(layout,node,access,root,budget,next,0);
@@ -1126,7 +1222,7 @@ Status write_record(DataSyntax syntax,const NativeData& sample,OperationBudget& 
 } // namespace
 
 Status read_text(DataSyntax syntax,std::string_view input,NativeData& sample,OperationBudget& budget) noexcept {
-    if(syntax!=DataSyntax::Json && syntax!=DataSyntax::Xml)return Status::Unsupported;
+    if(syntax!=DataSyntax::Json && syntax!=DataSyntax::Xml && syntax!=DataSyntax::XmlQualified)return Status::Unsupported;
     auto st=budget.charge(input.size(),1,input.size());if(st!=Status::Ok)return st;
     ValueInput value{};
     st=scalar_text_kind(sample,budget,value.kind);if(st!=Status::Ok)return st;
@@ -1136,11 +1232,12 @@ Status read_text(DataSyntax syntax,std::string_view input,NativeData& sample,Ope
         catch(const std::length_error&){return Status::LimitExceeded;}
         catch(...){return Status::Error;}
     }
+    if(syntax==DataSyntax::XmlQualified)return Status::Unsupported;
     st=parse_text_value(syntax,input,value,budget);
     return st==Status::Ok?sample.write({},value,budget):st;
 }
 Status write_text(DataSyntax syntax,const NativeData& sample,OperationBudget& budget,std::string& out) noexcept {
-    if(syntax!=DataSyntax::Json && syntax!=DataSyntax::Xml)return Status::Unsupported;
+    if(syntax!=DataSyntax::Json && syntax!=DataSyntax::Xml && syntax!=DataSyntax::XmlQualified)return Status::Unsupported;
     Kind kind{};
     auto st=scalar_text_kind(sample,budget,kind);if(st!=Status::Ok)return st;
     if(text_container(kind)){
@@ -1149,7 +1246,7 @@ Status write_text(DataSyntax syntax,const NativeData& sample,OperationBudget& bu
         catch(const std::length_error&){return Status::LimitExceeded;}
         catch(...){return Status::Error;}
     }
-    if(admit_text_scalar(kind)!=Status::Ok)return Status::Unsupported;
+    if(syntax==DataSyntax::XmlQualified || admit_text_scalar(kind)!=Status::Ok)return Status::Unsupported;
     ValueInput value{};
     st=sample.read({},value,budget);if(st!=Status::Ok)return st;
     if(value.kind!=kind)return Status::Precondition;
