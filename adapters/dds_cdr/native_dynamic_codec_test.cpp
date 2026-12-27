@@ -1,4 +1,5 @@
 #include "DynamicCodec.hpp"
+#include "../../tools/codegen/PrimitiveCodecGenerator.hpp"
 #include "StaticTypeSupport.hpp"
 #include "DynamicExecutionTypeSupport.hpp"
 #include "TextTypeSupportConversion.hpp"
@@ -1112,6 +1113,22 @@ int main(){
             budget,dyn)==Status::Ok);
         check(DynamicExecutionTypeSupport::create("Matrix",TypeRef(arena,2),{profile,profile,{4,4,0,4096}},
             budget,rank_two)==Status::Ok);
+        {
+            using Host=dds::xtypes::codegen::GenerationPlan;
+            ParsedTypeDocument doc{{TypeRef(arena,1)},{}};
+            Host::GeneratorOptions options{{{"Array",2,64}},{1,2,4096,64,64,true}};
+            ValidatedProfile bound;
+            check(dyn->get_profile(bound)==Status::Ok);
+            std::vector<SampleProfile> requests{bound.value()};
+            std::vector<ValidatedProfile> bindings{bound};
+            Host frozen;
+            check(Host::compile(doc,options,requests,bindings,budget,frozen)==Status::Ok);
+            doc.roots.front()=TypeRef(arena,2);
+            check(Host::compile(doc,options,requests,bindings,budget,frozen)==Status::Precondition);
+            std::vector<dds::xtypes::codegen::GeneratedFile> files;
+            check(frozen.emit(budget,files)==Status::Ok && files.size()==2 &&
+                  files[1].kind==dds::xtypes::codegen::GeneratedFileKind::Manifest);
+        }
         OwnedSample static_sample,dynamic_sample,matrix;
         SampleRef static_write,dynamic_write,matrix_write;
         ConstSampleRef static_read,dynamic_read;

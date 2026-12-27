@@ -15,13 +15,17 @@
 #include <memory>
 #include <vector>
 #include <set>
+#include <type_traits>
 #include <dds/xtypes/detail/OperationBudget.hpp>
 
+namespace dds::xtypes::detail {class ValidatedProfile;struct SampleProfile;}
 namespace dds::xtypes::codegen {
 
+enum class GeneratedFileKind {Codec,Manifest};
 struct GeneratedPrimitiveHeader {
     std::string relative_path;
     std::string text;
+    GeneratedFileKind kind=GeneratedFileKind::Codec;
 };
 
 enum class CppMapping {Traditional,Modern};
@@ -193,6 +197,36 @@ public:
         try{return generate(detail::ParsedTypeDocument{{root},{}},options,budget,out);}
         catch(const std::bad_alloc&){return Status::NoMemory;}
         catch(...){return Status::Error;}
+    }
+
+    // Keep adapter headers out of the host-only codec generator. This overload
+    // is instantiated only by callers with the existing bound wire profile API.
+    template<class RequestProfile,class Bound>
+    static Status compile(const detail::ParsedTypeDocument& document,const GeneratorOptions& options,
+                          const std::vector<RequestProfile>& profiles,const std::vector<Bound>& bindings,
+                          detail::OperationBudget& budget,PrimitiveGenerationPlan& out) noexcept {
+        static_assert(std::is_same_v<RequestProfile,detail::SampleProfile> &&
+                      std::is_same_v<Bound,detail::ValidatedProfile>);
+        const auto count=document.roots.size();
+        if(count!=options.roots.size() || count!=profiles.size() || count!=bindings.size())
+            return Status::InvalidArgument;
+        if(count>options.limits.types)return Status::LimitExceeded;
+        const auto charged=budget.charge(count,0,0);if(charged!=Status::Ok)return charged;
+        for(std::size_t i=0;i<count;++i){
+            Bound checked;
+            auto st=Bound::validate(profiles[i],bindings[i],checked);if(st!=Status::Ok)return st;
+            const auto layout=checked.layout();
+            if(!layout || !document.roots[i].same_snapshot(layout.model_type()))return Status::Precondition;
+            const auto& body=profiles[i].body;
+            if(body.max_elements!=options.roots[i].max_elements)return Status::InvalidArgument;
+            if(checked.framing())return Status::Unsupported;
+            auto node=layout.root();
+            st=layout.resolve_alias(node,budget);if(st!=Status::Ok)return st;
+            const auto kind=(*layout.nodes())[node].kind;
+            if((kind==detail::Kind::Sequence || kind==detail::Kind::Array) &&
+               body.version!=decltype(body.version)::XCDR2)return Status::Unsupported;
+        }
+        return compile(document,options,budget,out);
     }
 
     explicit operator bool() const noexcept {return bool(state_);}
@@ -602,7 +636,7 @@ private:
                     if(body.size()>limits.output_bytes-next->bytes)return Status::LimitExceeded;
                 }
                 next->bytes+=body.size();
-                next->files.push_back({std::string(inventory),std::move(body)});
+                next->files.push_back({std::string(inventory),std::move(body),GeneratedFileKind::Manifest});
             }
             out.state_=std::move(next);
             return Status::Ok;
@@ -634,4 +668,14 @@ public:
 
 using GenerationPlan=PrimitiveGenerationPlan;
 using GeneratorOptions=GenerationPlan::GeneratorOptions;
+using GeneratedFile=GeneratedPrimitiveHeader;
+
+inline detail::Status generate_type(const detail::TypeRef& root,const GeneratorOptions& options,
+        detail::OperationBudget& budget,std::vector<GeneratedFile>& out) noexcept {
+    return GenerationPlan::generate_type(root,options,budget,out);
+}
+inline detail::Status generate(const detail::ParsedTypeDocument& document,const GeneratorOptions& options,
+        detail::OperationBudget& budget,std::vector<GeneratedFile>& out) noexcept {
+    return GenerationPlan::generate(document,options,budget,out);
+}
 } // namespace dds::xtypes::codegen
