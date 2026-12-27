@@ -194,7 +194,7 @@ public:
                 if(const auto* def=std::get_if<detail::StructSpec>(&type.spec()))
                     return render_structure(type,*def,r,limits,budget,remaining,scope);
                 if(const auto* choice=std::get_if<detail::UnionSpec>(&type.spec()))
-                    return render_union(type,*choice,r,limits,budget,scope);
+                    return render_union(type,*choice,r,limits,budget,scope,remaining);
                 if(!std::holds_alternative<detail::ArraySpec>(type.spec()) &&
                    !std::holds_alternative<detail::SequenceSpec>(type.spec()))throw Status::Unsupported;
                 for(unsigned walk=0;walk<4;++walk)debit_walk(r.type_steps,budget);
@@ -290,11 +290,52 @@ private:
             PrimitiveCodecGenerator::element_name(scalar->kind);
     }
 
+    struct FieldCode {
+        std::string cpp,children;
+        const char* descriptor;
+    };
+    static FieldCode render_field(const detail::StructMember& member,const detail::TypeRef& resolved,
+            const RootOptions& options,Limits limits,detail::OperationBudget& budget,std::size_t& remaining,
+            const std::string& name,std::string& source,unsigned level) {
+        const auto id=std::to_string(member.id);
+        std::string cpp,children;
+        const char* descriptor=member.key?"StaticKeyField":member.must_understand?
+            "StaticMustUnderstandField":"StaticField";
+        if(const auto* record=std::get_if<detail::StructSpec>(&resolved.spec())){
+            if(member.optional || (member.must_understand && !member.key))throw Status::Unsupported;
+            if(!remaining)throw Status::LimitExceeded;
+            --remaining;
+            cpp="Child_"+id;
+            if(cpp.size()>limits.identifier_bytes)throw Status::LimitExceeded;
+            children=render_record(resolved,*record,options,limits,budget,remaining,cpp,
+                name+"::"+cpp,source,level+1);
+            descriptor=member.key?"StaticKeyStructField":"StaticStructField";
+        }else if(const auto* array=std::get_if<detail::ArraySpec>(&resolved.spec())){
+            if(member.optional || (member.must_understand && !member.key) || array->dimensions.size()!=1 ||
+               array->element_flags.external || array->element_flags.try_construct!=detail::TryConstruct::Discard)
+                throw Status::Unsupported;
+            const auto count=array->dimensions.front();
+            if(!count || count>options.max_elements)throw Status::LimitExceeded;
+            debit_walk(options.type_steps,budget);
+            cpp="std::array<"+scalar_name(resolved.related(array->element).resolve_alias(options.type_steps))+
+                ","+std::to_string(count)+">";
+            descriptor=member.key?"StaticKeyArrayField":"StaticArrayField";
+        }else{
+            cpp=scalar_name(resolved);
+            if(member.optional)cpp="std::optional<"+cpp+">";
+        }
+        return {std::move(cpp),std::move(children),descriptor};
+    }
+
     static GeneratedPrimitiveHeader render_union(const detail::TypeRef& type,const detail::UnionSpec& def,
-            const RootOptions& options,Limits limits,detail::OperationBudget& budget,const std::string& scope) {
-        if(def.base || def.ext!=detail::AggregateExt::Final ||
+            const RootOptions& options,Limits limits,detail::OperationBudget& budget,const std::string& scope,
+            std::size_t& remaining) {
+        if(def.ext!=detail::AggregateExt::Final ||
            def.discriminator_try_construct!=detail::TryConstruct::Discard)throw Status::Unsupported;
-        if(def.branches.size()>options.max_elements)throw Status::LimitExceeded;
+        const auto arena=type.arena();
+        const auto total=arena->union_branch_count(type.node());
+        if(total>options.max_elements)throw Status::LimitExceeded;
+        detail::DepthGuard depth(budget);if(depth.status()!=Status::Ok)throw depth.status();
         debit_walk(options.type_steps,budget);
         const auto disc=type.related(def.discriminator).resolve_alias(options.type_steps);
         const auto cpp=scalar_name(disc);
@@ -302,14 +343,15 @@ private:
         const auto name=PrimitiveCodecGenerator::identifier(options.stem);
         const bool modern=options.mapping==CppMapping::Modern;
         std::string source="#pragma once\n#include <dds/xtypes/wire/StaticTypeSupport.hpp>\n"
-            "#include <cstdint>\n#include <optional>\n\nnamespace "+scope+"::";
+            "#include <array>\n#include <cstdint>\n#include <optional>\n\nnamespace "+scope+"::";
         source+=modern?"modern":"traditional";
         source+=" {\nstruct "+name+" final {\n    "+cpp+" discriminator{};\n";
         std::string fields,cases,ids;
         std::string fallback="std::nullopt";
         std::size_t labels=0;
         bool default_only=false;
-        for(const auto& branch:def.branches){
+        for(std::size_t i=0;i<total;++i){
+            const auto& branch=arena->union_branch_at(type.node(),i);
             if(branch.external || branch.must_understand || branch.try_construct!=detail::TryConstruct::Discard)
                 throw Status::Unsupported;
             if(branch.name.size()>128 || branch.name.size()+6>limits.identifier_bytes)
@@ -318,12 +360,14 @@ private:
             if(st!=Status::Ok)throw st;
             (void)PrimitiveCodecGenerator::identifier(branch.name);
             debit_walk(options.type_steps,budget);
-            const auto value=scalar_name(type.related(branch.type).resolve_alias(options.type_steps));
+            const auto resolved=type.related(branch.type).resolve_alias(options.type_steps);
+            const detail::StructMember member{branch.id,branch.name,branch.type};
+            auto [value,children,descriptor]=render_field(member,resolved,options,limits,budget,remaining,name,source,0);
             const auto id=std::to_string(branch.id)+"u";
             const auto field="field_"+branch.name;
             source+="    "+value+" "+field+"{};\n";
             if(modern)source+="    const "+value+"& get_"+branch.name+"() const noexcept {return "+field+";}\n";
-            fields+=",\n        dds::xtypes::detail::StaticField<"+id+",&"+name+"::"+field+">";
+            fields+=",\n        dds::xtypes::detail::"+std::string(descriptor)+"<"+id+",&"+name+"::"+field+children+">";
             if(branch.cases.is_default){
                 fallback=id;
                 default_only=branch.cases.labels.empty();
@@ -339,9 +383,9 @@ private:
             if(source.size()>limits.output_bytes || fields.size()>limits.output_bytes ||
                ids.size()>limits.output_bytes)throw Status::LimitExceeded;
         }
-        if(default_only && !domain.all_values_covered(labels))ids+="            case "+fallback+": return true;\n";
+        if(default_only && arena->union_default_reachable(type.node()))ids+="            case "+fallback+": return true;\n";
         source+="    struct Selector {\n        static constexpr bool discriminator_key=";
-        source+=def.discriminator_key?"true;\n":"false;\n";
+        source+=arena->union_discriminator_is_key(type.node())?"true;\n":"false;\n";
         source+="        static constexpr std::optional<std::uint32_t> select("+cpp+" d) noexcept {\n"
             "            switch(static_cast<std::uint64_t>(d)){\n"+cases+
             "            default: return "+fallback+";\n            }\n        }\n"
@@ -391,32 +435,7 @@ private:
             debit_walk(options.type_steps,budget);
             const auto resolved=type.related(member.type).resolve_alias(options.type_steps);
             const auto id=std::to_string(member.id);
-            std::string cpp,children;
-            const char* descriptor=member.key?"StaticKeyField":member.must_understand?
-                "StaticMustUnderstandField":"StaticField";
-            if(const auto* record=std::get_if<detail::StructSpec>(&resolved.spec())){
-                if(member.optional || (member.must_understand && !member.key))throw Status::Unsupported;
-                if(!remaining)throw Status::LimitExceeded;
-                --remaining;
-                cpp="Child_"+id;
-                if(cpp.size()>limits.identifier_bytes)throw Status::LimitExceeded;
-                children=render_record(resolved,*record,options,limits,budget,remaining,cpp,
-                    name+"::"+cpp,source,level+1);
-                descriptor=member.key?"StaticKeyStructField":"StaticStructField";
-            }else if(const auto* array=std::get_if<detail::ArraySpec>(&resolved.spec())){
-                if(member.optional || (member.must_understand && !member.key) || array->dimensions.size()!=1 ||
-                   array->element_flags.external || array->element_flags.try_construct!=detail::TryConstruct::Discard)
-                    throw Status::Unsupported;
-                const auto count=array->dimensions.front();
-                if(!count || count>options.max_elements)throw Status::LimitExceeded;
-                debit_walk(options.type_steps,budget);
-                cpp="std::array<"+scalar_name(resolved.related(array->element).resolve_alias(options.type_steps))+
-                    ","+std::to_string(count)+">";
-                descriptor=member.key?"StaticKeyArrayField":"StaticArrayField";
-            }else{
-                cpp=scalar_name(resolved);
-                if(member.optional)cpp="std::optional<"+cpp+">";
-            }
+            auto [cpp,children,descriptor]=render_field(member,resolved,options,limits,budget,remaining,name,source,level);
             const auto field="field_"+member.name;
             source+="    "+cpp+" "+field+"{};\n";
             if(modern){

@@ -79,8 +79,8 @@ int main(){
             using HostPlan=dds::xtypes::codegen::PrimitiveGenerationPlan;
             {
                 using Mapping=dds::xtypes::codegen::CppMapping;
-                TypeArenaBuilder model_builder({{7,24},1000});
-                for(NodeId i=0;i<7;++i)model_builder.reserve_node();
+                TypeArenaBuilder model_builder({{8,32},2000});
+                for(NodeId i=0;i<8;++i)model_builder.reserve_node();
                 model_builder.define_node(0,PrimitiveSpec{Kind::Boolean});
                 model_builder.define_node(1,PrimitiveSpec{Kind::Int32});
                 model_builder.define_node(2,StructSpec{"Event",AggregateExt::Final,std::nullopt,
@@ -92,6 +92,11 @@ int main(){
                 model_builder.define_node(6,UnionSpec{"Telemetry::Choice",AggregateExt::Final,1,{
                     {7,"flag",0,{{std::int64_t{-1},std::int64_t{2}},false}},
                     {9,"value",1,{{},true}}}});
+                UnionSpec derived{"ExtendedChoice",AggregateExt::Final,1,{
+                    {11,"record",2,{{std::int64_t{4}},false}},
+                    {12,"ids",3,{{std::int64_t{5}},false}}}};
+                derived.base=6;
+                model_builder.define_node(7,std::move(derived));
                 const auto graph=model_builder.freeze();
                 const TypeRef event_root(graph,2),envelope(graph,4);
                 HostPlan frozen_model;
@@ -142,6 +147,14 @@ int main(){
                       generated_choice.find("default: return 9u;")!=std::string::npos &&
                       generated_choice.find("StaticUnionCodec<Type_Choice,&Type_Choice::discriminator,Selector")
                           !=std::string::npos);
+                const TypeRef derived_choice(graph,7);
+                check(HostPlan::generate_type(derived_choice,{"ExtendedChoice",4,64},model_caps,work,model_files)
+                      ==Status::Ok);
+                const auto& inherited_union=model_files.at(0).text;
+                check(inherited_union.find("StaticStructField<11u,&Type_ExtendedChoice::field_record,")!=std::string::npos &&
+                      inherited_union.find("StaticArrayField<12u,&Type_ExtendedChoice::field_ids>")!=std::string::npos &&
+                      inherited_union.find("case 4ull: return 11u;")!=std::string::npos &&
+                      inherited_union.find("default: return 9u;")!=std::string::npos);
                 auto scoped_caps=model_caps;
                 check(HostPlan::generate({extended,gen_root},
                     {{"Extended",3,64,Mapping::Modern,"fleet::v1"},{"Ids",2,64,Mapping::Traditional,"fleet::v1"}},
