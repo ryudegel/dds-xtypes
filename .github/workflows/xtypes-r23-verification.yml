@@ -84,7 +84,12 @@ jobs:
           -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=${{ matrix.archive }}
           -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
           -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
-      - run: cmake --build build --config Release --parallel 2
+      - name: Build Linux and collect independent compiler diagnostics
+        if: runner.os == 'Linux'
+        run: cmake --build build --config Release --parallel 4 -- -k
+      - name: Build Windows
+        if: runner.os == 'Windows'
+        run: cmake --build build --config Release --parallel 2
       - run: cmake --install build --config Release --prefix stage
       - name: Check product header packaging
         if: matrix.archive == 'ON'

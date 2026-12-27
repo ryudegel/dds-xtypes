@@ -421,9 +421,9 @@ Status NativeData::write(const ValueSelector& selector,const ValueInput& input,O
             status=locate_member(*state_->payload,selector,instance,slot,budget);
             if (status==Status::Ok) status=write_field(*state_->payload,*record_at(*state_->payload,instance),slot,input,budget);
         } else if (auto* block=std::get_if<TypedBlock>(&state_->payload->value)) {
-            const auto index=element_index(selector);
-            if (!index) return selector.path.empty()?Status::Unsupported:Status::NotFound;
-            status=block->write(*index,input.kind,input.scalar,budget);
+            const auto offsetIndex=element_index(selector);
+            if (!offsetIndex) return selector.path.empty()?Status::Unsupported:Status::NotFound;
+            status=block->write(*offsetIndex,input.kind,input.scalar,budget);
         } else {
             if (!selector.path.empty()) return Status::NotFound;
             status=write_value(*state_->payload,input,budget);
@@ -481,10 +481,10 @@ Status NativeData::resolve_existing(const ValueSelector& selector,ValueAddress& 
                 kind=target->choice?AddressKind::UnionBranch:AddressKind::MemberSlot;
                 position=slot;
             } else {
-                const auto index=element_index(selector);
-                if (!block || !index || *index>=block->size()) return Status::NotFound;
+                const auto elementIndex=element_index(selector);
+                if (!block || !elementIndex || *elementIndex>=block->size()) return Status::NotFound;
                 kind=AddressKind::CollectionIndex;
-                position=*index;
+                position=*elementIndex;
             }
         }
         const auto charged=budget.charge(1,1,0);
@@ -573,15 +573,15 @@ Status NativeData::format_map_key(const TypeRef& type,const MapKey& key,Operatio
                 const auto size=static_cast<std::size_t>(result.ptr-buffer);
                 status=budget.charge(size,size,size);if(status!=Status::Ok) return status;
                 next.assign(buffer,size);
-            } else if(const auto* v=std::get_if<std::uint64_t>(&key.value)) {
-                char buffer[32];const auto result=std::to_chars(buffer,buffer+sizeof(buffer),*v);
+            } else if(const auto* unsignedValue=std::get_if<std::uint64_t>(&key.value)) {
+                char buffer[32];const auto result=std::to_chars(buffer,buffer+sizeof(buffer),*unsignedValue);
                 if(result.ec!=std::errc{}) return Status::Error;
                 const auto size=static_cast<std::size_t>(result.ptr-buffer);
                 status=budget.charge(size,size,size);if(status!=Status::Ok) return status;
                 next.assign(buffer,size);
-            } else if(const auto* v=std::get_if<std::string>(&key.value)) {
-                status=budget.charge(v->size(),v->size(),v->size());if(status!=Status::Ok) return status;
-                next=*v;
+            } else if(const auto* textKey=std::get_if<std::string>(&key.value)) {
+                status=budget.charge(textKey->size(),textKey->size(),textKey->size());if(status!=Status::Ok) return status;
+                next=*textKey;
             } else {
                 const auto& wide=std::get<std::u16string>(key.value);
                 if(wide.size()>(std::numeric_limits<std::size_t>::max)()/3) return Status::BudgetExceeded;
@@ -1340,11 +1340,13 @@ Status NativeData::read_owned_block(const TypedBlock& block_ref,Kind kind,Operat
             block->visit_values<void>([&](const auto& values) {
                 using T=typename std::decay_t<decltype(values)>::value_type;
                 for (const auto& value:values) {
+                    auto& entry=next.emplace_back();
+                    entry.kind=kind;
                     if constexpr (std::is_integral_v<T>) {
-                        if constexpr (std::is_signed_v<T>) next.push_back({kind,std::int64_t{value}});
-                        else if (kind==Kind::Boolean) next.push_back({kind,value!=0});
-                        else next.push_back({kind,std::uint64_t{value}});
-                    } else next.push_back({kind,value});
+                        if constexpr (std::is_signed_v<T>) entry.scalar=std::int64_t{value};
+                        else if (kind==Kind::Boolean) entry.scalar=value!=0;
+                        else entry.scalar=std::uint64_t{value};
+                    } else entry.scalar=value;
                 }
             });
             out.swap(next);
@@ -1898,7 +1900,7 @@ void NativeData::revoke() noexcept {
 
 Status NativeData::write_value(PayloadState& payload,const ValueInput& input,OperationBudget& budget) noexcept {
         if (input.kind!=payload.kind) return Status::InvalidArgument;
-        const auto& spec=payload.resolved_type.spec();
+
         if (payload.kind==Kind::String8) {
             const auto* text=std::get_if<std::string>(&input.scalar);
             if (!text) return Status::InvalidArgument;
@@ -2432,8 +2434,8 @@ Status NativeData::build_record(PayloadState& payload,std::uint64_t id,std::size
                 child=*layout.nodes[child].related;
             }
             const auto& spec=layout.model.spec_at(layout.model_nodes[child]);
-            const auto kind=layout.nodes[child].kind;
-            const bool compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map || kind==Kind::Union || kind==Kind::Bitset;
+            const auto childKind=layout.nodes[child].kind;
+            const bool compound=childKind==Kind::Structure || childKind==Kind::Array || childKind==Kind::Sequence || childKind==Kind::Map || childKind==Kind::Union || childKind==Kind::Bitset;
             if(layout.nodes[node].kind!=Kind::Union && !compound && !FixedScalarStorage::width(spec) &&
                !std::holds_alternative<StringSpec>(spec)) return Status::Unsupported;
             record_at(payload,id)->aggregate.fields.push_back({child,std::nullopt});
@@ -3450,8 +3452,8 @@ Status NativeData::expand_initial_prefixes(PayloadState& payload,const InitialVa
         // 새로 추가된 기본 branch의 후손도 append-only 순회에 포함한다.
         for(std::size_t registry_index=0;registry_index<=payload.children.size();++registry_index) {
             const auto id=registry_index?payload.children[registry_index-1].identity:std::uint64_t{1};
-            const auto debit=budget.charge(1,0,0);
-            if(debit!=Status::Ok) return debit;
+            const auto scanCost=budget.charge(1,0,0);
+            if(scanCost!=Status::Ok) return scanCost;
             const auto* record=record_at(payload,id);
             if(record && record->choice && !record->choice->selected) {
                 const auto status=select_union_candidate(payload,id,nullptr,limit,account,budget,true,true);
