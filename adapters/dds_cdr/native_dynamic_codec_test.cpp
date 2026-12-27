@@ -1997,6 +1997,28 @@ int main(){
             check(write_text(DataSyntax::Json,sample,budget,encoded)==Status::Ok && encoded=="[]");
         }
     }
+    {
+        TypeArenaBuilder choices({{3,12},1000});
+        for(NodeId i=0;i<3;++i)choices.reserve_node();
+        choices.define_node(0,PrimitiveSpec{Kind::Int32});
+        choices.define_node(1,StructSpec{"Payload",AggregateExt::Final,{},{{1,"n",0}}});
+        choices.define_node(2,UnionSpec{"Choice",AggregateExt::Final,0,{
+            {7,"number",0,{{std::int64_t{1},std::int64_t{2}},false}},
+            {9,"record",1,{{std::int64_t{3}},false}}}});
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(choices.freeze(),2),budget,layout)==Status::Ok);
+        NativeData sample;
+        check(NativeData::create(layout,{},{16,8,0,65536},budget,sample)==Status::Ok);
+        std::string encoded;
+        for(const auto* json:{"[1,4]","[2,9]",R"([3,{"n":5}])","[42]"}){
+            check(read_text(DataSyntax::Json,json,sample,budget)==Status::Ok);
+            check(write_text(DataSyntax::Json,sample,budget,encoded)==Status::Ok && encoded==json);
+        }
+        for(const auto* bad:{"[3]","[42,1]","[1,2,3]","[3,{}]"}){
+            check(read_text(DataSyntax::Json,bad,sample,budget)==Status::Malformed);
+            check(write_text(DataSyntax::Json,sample,budget,encoded)==Status::Ok && encoded=="[42]");
+        }
+    }
     ValueLayout layouts[7];
     for(NodeId i=0;i<7;++i)
         check(ValueLayout::compile(TypeRef(arena,i),budget,layouts[i])==Status::Ok);
