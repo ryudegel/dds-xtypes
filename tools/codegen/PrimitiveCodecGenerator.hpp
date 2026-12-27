@@ -225,14 +225,31 @@ private:
     static std::string render_record(const detail::TypeRef& type,const detail::StructSpec& def,
             const RootOptions& options,Limits limits,detail::OperationBudget& budget,std::size_t& remaining,
             const std::string& local,const std::string& name,std::string& source,unsigned level) {
-        if(def.base || def.ext!=detail::AggregateExt::Final || def.members.empty())throw Status::Unsupported;
-        if(level>=64 || def.members.size()>options.max_elements)throw Status::LimitExceeded;
+        if(level>=64)return Status::LimitExceeded;
+        // The frozen arena has checked inherited name/id collisions. Preserve base-first
+        // wire order in a single aggregate, with no base subobject or extra delimiter.
+        const detail::StructSpec* chain[64];
+        std::size_t layers=0,member_count=0;
+        for(const auto* part=&def;;){
+            if(part->ext!=detail::AggregateExt::Final)throw Status::Unsupported;
+            if(layers>=64-level || part->members.size()>options.max_elements-member_count ||
+               part->members.size()>(std::numeric_limits<std::size_t>::max)()-member_count)
+                throw Status::LimitExceeded;
+            chain[layers++]=part;
+            member_count+=part->members.size();
+            if(!part->base)break;
+            debit_walk(options.type_steps,budget);
+            const auto base=type.related(*part->base).resolve_alias(options.type_steps);
+            part=std::get_if<detail::StructSpec>(&base.spec());
+            if(!part)throw Status::InvalidArgument;
+        }
+        if(!member_count)throw Status::Unsupported;
         detail::DepthGuard depth(budget);if(depth.status()!=Status::Ok)throw depth.status();
         const bool modern=options.mapping==CppMapping::Modern;
         source+="struct "+local+" final {\n";
         std::string fields;
         std::string manifest;
-        for(const auto& member:def.members){
+        while(layers)for(const auto& member:chain[--layers]->members){
             if(member.non_serialized || member.external || member.try_construct!=detail::TryConstruct::Discard ||
                (member.key && member.optional))throw Status::Unsupported;
             if(member.name.size()>128 || member.name.size()+6>limits.identifier_bytes)throw Status::LimitExceeded;
@@ -283,7 +300,7 @@ private:
         }
         if(!level)source+="    using Support=dds::xtypes::detail::StaticTypeSupport<"+name+fields+">;\n";
         source+="    struct Member {std::uint32_t id;const char* name;bool key;bool optional;};\n"
-            "    inline static constexpr std::array<Member,"+std::to_string(def.members.size())+"> members{{\n"+
+            "    inline static constexpr std::array<Member,"+std::to_string(member_count)+"> members{{\n"+
             manifest+"    }};\n};\n";
         if(source.size()>limits.output_bytes)throw Status::LimitExceeded;
         return fields;

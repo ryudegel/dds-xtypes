@@ -79,8 +79,8 @@ int main(){
             using HostPlan=dds::xtypes::codegen::PrimitiveGenerationPlan;
             {
                 using Mapping=dds::xtypes::codegen::CppMapping;
-                TypeArenaBuilder model_builder({{5,12},1000});
-                for(NodeId i=0;i<5;++i)model_builder.reserve_node();
+                TypeArenaBuilder model_builder({{6,16},1000});
+                for(NodeId i=0;i<6;++i)model_builder.reserve_node();
                 model_builder.define_node(0,PrimitiveSpec{Kind::Boolean});
                 model_builder.define_node(1,PrimitiveSpec{Kind::Int32});
                 model_builder.define_node(2,StructSpec{"Event",AggregateExt::Final,std::nullopt,
@@ -88,6 +88,7 @@ int main(){
                 model_builder.define_node(3,ArraySpec{1,{2}});
                 model_builder.define_node(4,StructSpec{"Envelope",AggregateExt::Final,std::nullopt,
                     {{1,"event",2},{2,"ids",3}}});
+                model_builder.define_node(5,StructSpec{"Extended",AggregateExt::Final,2,{{1,"stamp",1}}});
                 const auto graph=model_builder.freeze();
                 const TypeRef event_root(graph,2),envelope(graph,4);
                 HostPlan frozen_model;
@@ -113,6 +114,17 @@ int main(){
                 tight.types=1;
                 check(HostPlan::generate_type(envelope,{"Envelope",4,64},tight,work,model_files)==Status::LimitExceeded &&
                       model_files.at(0).text==saved);
+                const TypeRef extended(graph,5);
+                check(HostPlan::generate_type(extended,{"Extended",3,64,Mapping::Modern},model_caps,work,model_files)
+                      ==Status::Ok);
+                const auto inherited=model_files.at(0).text;
+                const auto first=inherited.find("&Type_Extended::field_flag");
+                const auto second=inherited.find("&Type_Extended::field_value");
+                const auto last=inherited.find("&Type_Extended::field_stamp");
+                check(first<second && second<last && last!=std::string::npos &&
+                      inherited.find("std::array<Member,3>")!=std::string::npos);
+                check(HostPlan::generate_type(extended,{"Extended",2,64},model_caps,work,model_files)
+                      ==Status::LimitExceeded && model_files.at(0).text==inherited);
                 auto bundle=model_caps;
                 bundle.emit_manifest=true;
                 check(HostPlan::generate_type(envelope,{"Envelope",4,64},bundle,work,model_files)==Status::Ok &&
