@@ -1,3 +1,7 @@
+## 2026-12-27 · B27 DCR-704~709 · GEN 및 TXT 후속 구현
+
+소스 dfaa24aee4e7832583b0a2f61962fbb6f03daa0a. [변경 근거와 잔여 범위](design/r2_3/B27_DCR709.ko.md) · [124건 추적](design/r2_3/B27_DCR685_OPEN124.tsv). GEN 중첩 FINAL과 스칼라 배열 필드, 선택형 manifest, TXT 중첩 JSON·스칼라 컬렉션과 XML 단순 내용 처리를 확장했다. NAME 369 / RELATED 162 / OPEN 8 (GEN 6, TXT 2) / BOUNDARY 4. 제품 154단위·185파일. B27 PARTIAL, B28~33 HOLD. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions, 공개 전환은 사용자 결정. B06, H13-1~3, H15-1, H18-1 유지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 독립 판정 0/32 / 제품 NO-GO.
+
 ## 2026-12-24 · B27 DCR-697~703 · 미결 계약 후속 구현
 
 소스 fc4bc268f9d2e220128094ad4b2fe3710666b6d2. [구현 근거와 잔여 범위](design/r2_3/B27_DCR703.ko.md) · [124건 추적](design/r2_3/B27_DCR685_OPEN124.tsv). NAME 369 / RELATED 162 / OPEN 8 / BOUNDARY 4. 정적 등록·변환 3건과 ordinary identity 1건은 대체 구현 경로로 연결했다. 남은 GEN 6, TXT 2. 제품 154단위·185파일. NativeDataText.cpp는 NativeData와 같은 단위. B27 PARTIAL, B28~33 HOLD. 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions, 공개 전환은 사용자 결정. B06, H13-1~3, H15-1, H18-1 유지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 독립 판정 0/32 / 제품 NO-GO.

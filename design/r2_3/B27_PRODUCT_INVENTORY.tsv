@@ -119,7 +119,7 @@ U097	include/dds/xtypes/detail/NativeConversionPlan.hpp	src/NativeConversionPlan
 U098	include/dds/xtypes/detail/NativeData.hpp	include/dds/xtypes/detail/NativeData.hpp	dynamic_data	1	7	DAT,TXT	111	-	1532	-	LARGE_REVIEW	-	-
 U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeData.cpp	dynamic_data	0	0	DAT,TXT	0	-	3984	-	IMPLEMENTATION	-	-
 U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataAccess.cpp	dynamic_data	0	0	DAT	0	-	2128	-	IMPLEMENTATION	-	-
-U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataText.cpp	dynamic_data	0	0	TXT	2	-	445	adapters/dds_cdr/native_dynamic_codec_test.cpp	IMPLEMENTATION	-	-
+U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataText.cpp	dynamic_data	0	0	TXT	2	-	569	adapters/dds_cdr/native_dynamic_codec_test.cpp	IMPLEMENTATION	-	-
 U098	include/dds/xtypes/detail/NativeData.hpp	src/NativeDataMutation.cpp	dynamic_data	0	0	DAT,TXT	0	-	396	-	IMPLEMENTATION	-	-
 U099	include/dds/xtypes/detail/NativeSchema.hpp	include/dds/xtypes/detail/NativeSchema.hpp	native_schema	1	4	COMP_NATIVE,SCHEMA_NATIVE	1	-	27	adapters/dds_cdr/native_dynamic_codec_extended_test.cpp	REFERENCED	-	-
 U099	include/dds/xtypes/detail/NativeSchema.hpp	src/NativeSchema.cpp	native_schema	0	0	COMP_NATIVE,SCHEMA_NATIVE	0	-	168	-	IMPLEMENTATION	-	-
