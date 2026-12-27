@@ -149,6 +149,7 @@ public:
         std::size_t type_steps;
         CppMapping mapping=CppMapping::Traditional;
         std::string namespace_prefix{};
+        bool use_declared_scope=false;
     };
     struct Limits {
         std::size_t types,files,output_bytes,identifier_bytes,path_bytes;
@@ -176,7 +177,16 @@ public:
                 const auto& r=options[i];
                 if(!roots[i] || !r.type_steps || (r.mapping!=CppMapping::Traditional && r.mapping!=CppMapping::Modern))
                     throw Status::InvalidArgument;
-                const auto scope=validated_scope(r.namespace_prefix,limits,budget);
+                auto scope=validated_scope(r.namespace_prefix,limits,budget);
+                if(r.use_declared_scope){
+                    // Use the declaration visible to the caller, before resolving aliases.
+                    const auto& spec=roots[i].spec();
+                    if(const auto* alias=std::get_if<detail::AliasSpec>(&spec))
+                        append_declared_scope(scope,alias->name,limits,budget);
+                    else if(const auto* record=std::get_if<detail::StructSpec>(&spec))
+                        append_declared_scope(scope,record->name,limits,budget);
+                    else throw Status::Unsupported;
+                }
                 debit_walk(r.type_steps,budget);
                 const auto type=roots[i].resolve_alias(r.type_steps);
                 if(const auto* def=std::get_if<detail::StructSpec>(&type.spec()))
@@ -238,6 +248,20 @@ private:
             rest.remove_prefix(end+2);
         }
         return prefix;
+    }
+
+    static void append_declared_scope(std::string& scope,std::string_view name,Limits limits,
+                                      detail::OperationBudget& budget) {
+        const auto st=budget.charge(name.size(),0,0);if(st!=Status::Ok)throw st;
+        if(name.substr(0,2)=="::")name.remove_prefix(2);
+        const auto last=name.rfind("::");
+        if(last==std::string_view::npos)return;
+        if(!last || last+2==name.size())throw Status::InvalidArgument;
+        if(last>510 || scope.size()>510-last)throw Status::LimitExceeded;
+        const auto cost=budget.charge(last,2,scope.size()+2+2*last);
+        if(cost!=Status::Ok)throw cost;
+        scope+="::";
+        scope+=validated_scope(std::string(name.substr(0,last)),limits,budget);
     }
 
     static GeneratedPrimitiveHeader render_structure(const detail::TypeRef& type,const detail::StructSpec& def,

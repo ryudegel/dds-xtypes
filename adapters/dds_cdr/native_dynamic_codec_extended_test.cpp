@@ -88,7 +88,7 @@ int main(){
                 model_builder.define_node(3,ArraySpec{1,{2}});
                 model_builder.define_node(4,StructSpec{"Envelope",AggregateExt::Final,std::nullopt,
                     {{1,"event",2},{2,"ids",3}}});
-                model_builder.define_node(5,StructSpec{"Extended",AggregateExt::Final,2,{{1,"stamp",1}}});
+                model_builder.define_node(5,StructSpec{"Telemetry::Events::Extended",AggregateExt::Final,2,{{1,"stamp",1}}});
                 const auto graph=model_builder.freeze();
                 const TypeRef event_root(graph,2),envelope(graph,4);
                 HostPlan frozen_model;
@@ -125,6 +125,10 @@ int main(){
                       inherited.find("std::array<Member,3>")!=std::string::npos);
                 check(HostPlan::generate_type(extended,{"Extended",2,64},model_caps,work,model_files)
                       ==Status::LimitExceeded && model_files.at(0).text==inherited);
+                const HostPlan::RootOptions declared{"Extended",3,64,Mapping::Modern,"fleet",true};
+                check(HostPlan::generate_type(extended,declared,model_caps,work,model_files)==Status::Ok &&
+                      model_files.at(0).text.find("namespace fleet::Telemetry::Events::modern {")!=std::string::npos &&
+                      model_files.at(0).relative_path=="Type_Extended.hpp");
                 auto scoped_caps=model_caps;
                 check(HostPlan::generate({extended,gen_root},
                     {{"Extended",3,64,Mapping::Modern,"fleet::v1"},{"Ids",2,64,Mapping::Traditional,"fleet::v1"}},
