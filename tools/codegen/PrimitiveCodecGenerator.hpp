@@ -149,6 +149,7 @@ class PrimitiveGenerationPlan final {
     struct State {Files files;std::size_t bytes=0;};
     std::shared_ptr<const State> state_;
 public:
+    PrimitiveGenerationPlan() noexcept=default;
     struct Request {detail::SerializationIR ir;std::string stem;std::uint64_t max_elements;};
     struct RootOptions {
         std::string stem;
@@ -697,5 +698,27 @@ inline detail::Status generate_type(const detail::TypeRef& root,const GeneratorO
 inline detail::Status generate(const detail::ParsedTypeDocument& document,const GeneratorOptions& options,
         detail::OperationBudget& budget,std::vector<GeneratedFile>& out) noexcept {
     return GenerationPlan::generate(document,options,budget,out);
+}
+
+// Profile-aware one-shot entry points share the same checks as a reusable plan.
+// Neither successful generation nor the emitted text conveys wire authority.
+template<class RequestProfile,class Bound>
+inline detail::Status generate(const detail::ParsedTypeDocument& document,const GeneratorOptions& options,
+        const std::vector<RequestProfile>& profiles,const std::vector<Bound>& bindings,
+        detail::OperationBudget& budget,std::vector<GeneratedFile>& out) noexcept {
+    GenerationPlan plan;
+    const auto st=GenerationPlan::compile(document,options,profiles,bindings,budget,plan);
+    return st==detail::Status::Ok?plan.emit(budget,out):st;
+}
+template<class RequestProfile,class Bound>
+inline detail::Status generate_type(const detail::TypeRef& root,const GeneratorOptions& options,
+        const std::vector<RequestProfile>& profiles,const std::vector<Bound>& bindings,
+        detail::OperationBudget& budget,std::vector<GeneratedFile>& out) noexcept {
+    using detail::Status;
+    if(options.roots.size()!=1 || profiles.size()!=1 || bindings.size()!=1)return Status::InvalidArgument;
+    const auto st=budget.charge(1,1,sizeof(detail::TypeRef));if(st!=Status::Ok)return st;
+    try{return generate(detail::ParsedTypeDocument{{root},{}},options,profiles,bindings,budget,out);}
+    catch(const std::bad_alloc&){return Status::NoMemory;}
+    catch(...){return Status::Error;}
 }
 } // namespace dds::xtypes::codegen
