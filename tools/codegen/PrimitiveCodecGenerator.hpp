@@ -157,6 +157,8 @@ public:
     static Status compile(const std::vector<detail::TypeRef>& roots,const std::vector<RootOptions>& options,
                           Limits limits,detail::OperationBudget& budget,PrimitiveGenerationPlan& out) noexcept {
         if(roots.size()!=options.size())return Status::InvalidArgument;
+        if(roots.size()>limits.types)return Status::LimitExceeded;
+        auto remaining=limits.types-roots.size();
         return prepare(roots.size(),limits,budget,out,
             [&](std::size_t i)->const RootOptions& {return options[i];},
             [&](std::size_t i){
@@ -166,7 +168,7 @@ public:
                 debit_walk(r.type_steps,budget);
                 const auto type=roots[i].resolve_alias(r.type_steps);
                 if(const auto* def=std::get_if<detail::StructSpec>(&type.spec()))
-                    return render_structure(type,*def,r,limits,budget);
+                    return render_structure(type,*def,r,limits,budget,remaining);
                 if(!std::holds_alternative<detail::ArraySpec>(type.spec()) &&
                    !std::holds_alternative<detail::SequenceSpec>(type.spec()))throw Status::Unsupported;
                 for(unsigned walk=0;walk<4;++walk)debit_walk(r.type_steps,budget);
@@ -197,16 +199,34 @@ private:
     }
 
     static GeneratedPrimitiveHeader render_structure(const detail::TypeRef& type,const detail::StructSpec& def,
-            const RootOptions& options,Limits limits,detail::OperationBudget& budget) {
-        using Kind=detail::Kind;
-        if(def.base || def.ext!=detail::AggregateExt::Final || def.members.empty())throw Status::Unsupported;
-        if(def.members.size()>options.max_elements)throw Status::LimitExceeded;
+            const RootOptions& options,Limits limits,detail::OperationBudget& budget,std::size_t& remaining) {
         const auto name=PrimitiveCodecGenerator::identifier(options.stem);
         const bool modern=options.mapping==CppMapping::Modern;
         std::string source="#pragma once\n#include <dds/xtypes/wire/StaticTypeSupport.hpp>\n"
             "#include <array>\n#include <cstdint>\n#include <optional>\n\nnamespace dds::xtypes::generated::";
         source+=modern?"modern":"traditional";
-        source+=" {\nstruct "+name+" final {\n";
+        source+=" {\n";
+        render_record(type,def,options,limits,budget,remaining,name,name,source,0);
+        source+="}\n";
+        return {name+".hpp",std::move(source)};
+    }
+
+    static std::string scalar_name(const detail::TypeRef& type) {
+        using Kind=detail::Kind;
+        const auto* scalar=std::get_if<detail::PrimitiveSpec>(&type.spec());
+        if(!scalar || scalar->kind==Kind::Byte)throw Status::Unsupported;
+        return scalar->kind==Kind::Boolean?"bool":scalar->kind==Kind::UInt8?"std::uint8_t":
+            PrimitiveCodecGenerator::element_name(scalar->kind);
+    }
+
+    static std::string render_record(const detail::TypeRef& type,const detail::StructSpec& def,
+            const RootOptions& options,Limits limits,detail::OperationBudget& budget,std::size_t& remaining,
+            const std::string& local,const std::string& name,std::string& source,unsigned level) {
+        if(def.base || def.ext!=detail::AggregateExt::Final || def.members.empty())throw Status::Unsupported;
+        if(level>=64 || def.members.size()>options.max_elements)throw Status::LimitExceeded;
+        detail::DepthGuard depth(budget);if(depth.status()!=Status::Ok)throw depth.status();
+        const bool modern=options.mapping==CppMapping::Modern;
+        source+="struct "+local+" final {\n";
         std::string fields;
         std::string manifest;
         for(const auto& member:def.members){
@@ -219,31 +239,51 @@ private:
             (void)PrimitiveCodecGenerator::identifier(member.name);
             debit_walk(options.type_steps,budget);
             const auto resolved=type.related(member.type).resolve_alias(options.type_steps);
-            const auto* scalar=std::get_if<detail::PrimitiveSpec>(&resolved.spec());
-            if(!scalar || scalar->kind==Kind::Byte)throw Status::Unsupported;
-            std::string cpp=scalar->kind==Kind::Boolean?"bool":scalar->kind==Kind::UInt8?"std::uint8_t":
-                PrimitiveCodecGenerator::element_name(scalar->kind);
-            if(member.optional)cpp="std::optional<"+cpp+">";
             const auto id=std::to_string(member.id);
+            std::string cpp,children;
+            const char* descriptor=member.key?"StaticKeyField":member.must_understand?
+                "StaticMustUnderstandField":"StaticField";
+            if(const auto* record=std::get_if<detail::StructSpec>(&resolved.spec())){
+                if(member.optional || (member.must_understand && !member.key))throw Status::Unsupported;
+                if(!remaining)throw Status::LimitExceeded;
+                --remaining;
+                cpp="Child_"+id;
+                if(cpp.size()>limits.identifier_bytes)throw Status::LimitExceeded;
+                children=render_record(resolved,*record,options,limits,budget,remaining,cpp,
+                    name+"::"+cpp,source,level+1);
+                descriptor=member.key?"StaticKeyStructField":"StaticStructField";
+            }else if(const auto* array=std::get_if<detail::ArraySpec>(&resolved.spec())){
+                if(member.optional || (member.must_understand && !member.key) || array->dimensions.size()!=1 ||
+                   array->element_flags.external || array->element_flags.try_construct!=detail::TryConstruct::Discard)
+                    throw Status::Unsupported;
+                const auto count=array->dimensions.front();
+                if(!count || count>options.max_elements)throw Status::LimitExceeded;
+                debit_walk(options.type_steps,budget);
+                cpp="std::array<"+scalar_name(resolved.related(array->element).resolve_alias(options.type_steps))+
+                    ","+std::to_string(count)+">";
+                descriptor=member.key?"StaticKeyArrayField":"StaticArrayField";
+            }else{
+                cpp=scalar_name(resolved);
+                if(member.optional)cpp="std::optional<"+cpp+">";
+            }
             const auto field="field_"+member.name;
             source+="    "+cpp+" "+field+"{};\n";
             if(modern){
                 source+="    const "+cpp+"& get_"+member.name+"() const noexcept {return "+field+";}\n";
                 source+="    void set_"+member.name+"("+cpp+" v) noexcept {"+field+"=v;}\n";
             }
-            const auto* descriptor=member.key?"StaticKeyField":member.must_understand?
-                "StaticMustUnderstandField":"StaticField";
-            fields+=",\n        dds::xtypes::detail::"+std::string(descriptor)+"<"+id+",&"+name+"::"+field+">";
+            fields+=",\n        dds::xtypes::detail::"+std::string(descriptor)+"<"+id+",&"+name+"::"+field+children+">";
             manifest+="        {"+id+",\""+member.name+"\","+(member.key?"true":"false")+","+
                       (member.optional?"true":"false")+"},\n";
             if(source.size()>limits.output_bytes || fields.size()>limits.output_bytes-source.size() ||
                manifest.size()>limits.output_bytes-source.size()-fields.size())throw Status::LimitExceeded;
         }
-        source+="    using Support=dds::xtypes::detail::StaticTypeSupport<"+name+fields+">;\n";
+        if(!level)source+="    using Support=dds::xtypes::detail::StaticTypeSupport<"+name+fields+">;\n";
         source+="    struct Member {std::uint32_t id;const char* name;bool key;bool optional;};\n"
             "    inline static constexpr std::array<Member,"+std::to_string(def.members.size())+"> members{{\n"+
-            manifest+"    }};\n};\n}\n";
-        return {name+".hpp",std::move(source)};
+            manifest+"    }};\n};\n";
+        if(source.size()>limits.output_bytes)throw Status::LimitExceeded;
+        return fields;
     }
 
     template<class At,class Render>

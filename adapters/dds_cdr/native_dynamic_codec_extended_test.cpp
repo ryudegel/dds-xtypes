@@ -79,13 +79,17 @@ int main(){
             using HostPlan=dds::xtypes::codegen::PrimitiveGenerationPlan;
             {
                 using Mapping=dds::xtypes::codegen::CppMapping;
-                TypeArenaBuilder model_builder({{3,8},1000});
-                for(NodeId i=0;i<3;++i)model_builder.reserve_node();
+                TypeArenaBuilder model_builder({{5,12},1000});
+                for(NodeId i=0;i<5;++i)model_builder.reserve_node();
                 model_builder.define_node(0,PrimitiveSpec{Kind::Boolean});
                 model_builder.define_node(1,PrimitiveSpec{Kind::Int32});
                 model_builder.define_node(2,StructSpec{"Event",AggregateExt::Final,std::nullopt,
                     {{7,"flag",0,false,false},{2,"value",1,false,true}}});
-                const TypeRef event_root(model_builder.freeze(),2);
+                model_builder.define_node(3,ArraySpec{1,{2}});
+                model_builder.define_node(4,StructSpec{"Envelope",AggregateExt::Final,std::nullopt,
+                    {{1,"event",2},{2,"ids",3}}});
+                const auto graph=model_builder.freeze();
+                const TypeRef event_root(graph,2),envelope(graph,4);
                 HostPlan frozen_model;
                 std::vector<dds::xtypes::codegen::GeneratedPrimitiveHeader> model_files;
                 const HostPlan::Limits model_caps{2,2,4096,64,64};
@@ -100,6 +104,15 @@ int main(){
                       code.find("get_flag()")!=std::string::npos && code.find("NativeData")==std::string::npos);
                 check(HostPlan::generate_type(event_root,{"Event",2,64},model_caps,work,model_files)==Status::Ok &&
                       model_files.size()==1 && model_files[0].text.find("get_flag()")==std::string::npos);
+                check(HostPlan::generate_type(envelope,{"Envelope",4,64},model_caps,work,model_files)==Status::Ok);
+                const auto saved=model_files.at(0).text;
+                check(saved.find("StaticStructField<1,&Type_Envelope::field_event,")!=std::string::npos &&
+                      saved.find("&Type_Envelope::Child_1::field_flag")!=std::string::npos &&
+                      saved.find("StaticArrayField<2,&Type_Envelope::field_ids>")!=std::string::npos);
+                auto tight=model_caps;
+                tight.types=1;
+                check(HostPlan::generate_type(envelope,{"Envelope",4,64},tight,work,model_files)==Status::LimitExceeded &&
+                      model_files.at(0).text==saved);
             }
             HostPlan host;
             std::vector<dds::xtypes::codegen::GeneratedPrimitiveHeader> files;
