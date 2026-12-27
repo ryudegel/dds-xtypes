@@ -643,4 +643,50 @@ private:
     std::shared_ptr<const void> binding_identity() const noexcept override {return state_;}
     const std::shared_ptr<const State> state_;
 };
+
+// Only generated bare FINAL entry points use these restrictions. The
+// underlying codecs continue to own validation, budgets and publication.
+template<cdr::CdrVersion Version,cdr::Endianness Endian,std::size_t Bytes>
+struct GeneratedWire final {
+    static_assert(Bytes>0);
+    static constexpr bool matches(StaticScalarProfile p) noexcept {
+        return p.version==Version && p.endian==Endian && p.max_bytes==Bytes;
+    }
+};
+
+template<class Support,class Wire>
+struct GeneratedSupport final {
+    using Instance=TypeSupport;
+    static Status create(std::string_view name,StaticScalarProfile p,OperationBudget& budget,
+                         std::shared_ptr<const Instance>& out) noexcept {
+        if(!Wire::matches(p))return Status::Unsupported;
+        std::shared_ptr<const Support> next;
+        const auto status=Support::create(name,p,budget,next);
+        if(status==Status::Ok)out=std::move(next);
+        return status;
+    }
+};
+
+template<class T,class Codec,class Wire>
+struct GeneratedUnion final {
+    using Ext=cdr::Extensibility;
+    static Status size(const T& value,StaticScalarProfile p,OperationBudget& budget,
+                       std::size_t& out,Ext ext) noexcept {
+        if(ext!=Ext::FINAL || !Wire::matches(p))return Status::Unsupported;
+        return Codec::size(value,p,budget,out,ext);
+    }
+    static Status encode_atomic(const T& value,StaticScalarProfile p,OperationBudget& budget,
+                                std::vector<std::uint8_t>& out,Ext ext) noexcept {
+        if(ext!=Ext::FINAL || !Wire::matches(p))return Status::Unsupported;
+        return Codec::encode_atomic(value,p,budget,out,ext);
+    }
+    static Status decode_exact(ByteView input,StaticScalarProfile p,T& target,
+                               OperationBudget& budget,Ext ext) noexcept {
+        if(ext!=Ext::FINAL || !Wire::matches(p))return Status::Unsupported;
+        return Codec::decode_exact(input,p,target,budget,ext);
+    }
+    static Status calculate_key_hash(const T& value,std::size_t limit,OperationBudget& budget,KeyHash& out) noexcept {
+        return Codec::calculate_key_hash(value,limit,budget,out);
+    }
+};
 } // namespace dds::xtypes::detail

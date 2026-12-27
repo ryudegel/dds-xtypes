@@ -33,16 +33,25 @@ enum class GenerationMode {CodecOnly,WithTypeMetadata};
 
 class PrimitiveCodecGenerator final {
     friend class PrimitiveGenerationPlan;
+    struct Wire {
+        bool xcdr2=false,little=false;
+        std::size_t bytes=0; // zero only for unrestricted generation
+        std::string endian() const {return little?"dds::cdr::Endianness::LITTLE":"dds::cdr::Endianness::BIG";}
+        std::string policy() const {
+            return std::string("dds::xtypes::detail::GeneratedWire<dds::cdr::CdrVersion::")+
+                (xcdr2?"XCDR2":"XCDR1")+","+endian()+","+std::to_string(bytes)+"ull>";
+        }
+    };
 public:
     static GeneratedPrimitiveHeader generate(const detail::TypeRef& type,std::string_view stem,
             std::uint64_t max_elements=1000000,std::size_t type_steps=1000000) {
         const auto name=identifier(stem);
-        return generate_collection(type,name,max_elements,type_steps,"dds::xtypes::generated");
+        return generate_collection(type,name,max_elements,type_steps,"dds::xtypes::generated",{});
     }
 
 private:
     static GeneratedPrimitiveHeader generate_collection(const detail::TypeRef& type,const std::string& name,
-            std::uint64_t max_elements,std::size_t type_steps,const std::string& scope) {
+            std::uint64_t max_elements,std::size_t type_steps,const std::string& scope,Wire wire) {
         const detail::TypeDescriptorView view(type.resolve_alias(type_steps));
         const auto shape=view.kind();
         if (shape!=detail::Kind::Array && shape!=detail::Kind::Sequence)
@@ -52,7 +61,7 @@ private:
             std::get<detail::SequenceSpec>(view.spec()).element_flags;
         if(flags.external || flags.try_construct!=detail::TryConstruct::Discard)
             throw std::invalid_argument("unsupported primitive collection flags");
-        return emit(name,shape,element.kind(),element_limit(type,shape,max_elements,type_steps),scope);
+        return emit(name,shape,element.kind(),element_limit(type,shape,max_elements,type_steps),scope,wire);
     }
 
 public:
@@ -123,19 +132,25 @@ private:
     }
 
     static GeneratedPrimitiveHeader emit(const std::string& name,detail::Kind shape,detail::Kind element,
-            std::uint64_t element_limit,const std::string& scope="dds::xtypes::generated") {
+            std::uint64_t element_limit,const std::string& scope="dds::xtypes::generated",Wire wire={false,false,0}) {
         const auto* codec=shape==detail::Kind::Array?"PrimitiveArrayXcdr2":"PrimitiveSequenceXcdr2";
         const auto* element_type=element_name(element);
         std::string text="#pragma once\n\n#include <dds/xtypes/wire/";
         text+=codec;
         text+=".hpp>\n#include <cstddef>\n#include <cstdint>\n#include <limits>\n\nnamespace "+scope+" {\n\n";
-        text+="struct "+name+" final {\n    using Codec=dds::xtypes::detail::";
+        if(wire.bytes)text.insert(text.find("#include"),"#include <stdexcept>\n");
+        text+="struct "+name+" final {\n";
+        if(wire.bytes)text+="private:\n";
+        text+="    using Codec=dds::xtypes::detail::";
         text+=codec;text+="<";text+=element_type;text+=">";
-        text+=";\n    static_assert("+std::to_string(element_limit)+
+        text+=wire.bytes?";\npublic:\n":";\n";
+        text+="    static_assert("+std::to_string(element_limit)+
             "ull<=(std::numeric_limits<std::size_t>::max)(), \"primitive codec size_t limit\");\n";
         text+="    static constexpr std::size_t element_limit="+std::to_string(element_limit)+
-            "ull;\n    static Codec codec(dds::cdr::Endianness endian,std::size_t max_bytes) {\n"
-            "        return Codec(endian,element_limit,max_bytes);\n    }\n};\n\n"
+            "ull;\n    static Codec codec(dds::cdr::Endianness endian,std::size_t max_bytes) {\n";
+        if(wire.bytes)text+="        if(endian!="+wire.endian()+" || max_bytes!="+std::to_string(wire.bytes)+
+            "ull)throw std::invalid_argument(\"generated profile mismatch\");\n";
+        text+="        return Codec(endian,element_limit,max_bytes);\n    }\n};\n\n"
             "} // namespace "+scope+"\n";
         return {name+".hpp",std::move(text)};
     }
@@ -174,6 +189,13 @@ public:
 
     static Status compile(const detail::ParsedTypeDocument& document,const GeneratorOptions& options,
                           detail::OperationBudget& budget,PrimitiveGenerationPlan& out) noexcept {
+        const auto st=validate_document(document,options,budget);
+        return st==Status::Ok?compile(document.roots,options.roots,options.limits,budget,out):st;
+    }
+private:
+    using Wire=PrimitiveCodecGenerator::Wire;
+    static Status validate_document(const detail::ParsedTypeDocument& document,const GeneratorOptions& options,
+                                    detail::OperationBudget& budget) noexcept {
         if(document.roots.size()!=options.roots.size() ||
            (options.mode!=GenerationMode::CodecOnly && options.mode!=GenerationMode::WithTypeMetadata))
             return Status::InvalidArgument;
@@ -182,8 +204,9 @@ public:
         for(const auto& request:options.roots)
             if(bool(request.registration)!=(options.mode==GenerationMode::WithTypeMetadata))
                 return Status::Precondition;
-        return compile(document.roots,options.roots,options.limits,budget,out);
+        return Status::Ok;
     }
+public:
 
     static Status generate(const detail::ParsedTypeDocument& document,const GeneratorOptions& options,
                            detail::OperationBudget& budget,Files& out) noexcept {
@@ -201,9 +224,8 @@ public:
         catch(...){return Status::Error;}
     }
 
-    // Preflight only, including the profiled generate and generate_type wrappers.
-    // Emitted C++ retains no binding, framing, byte cap or RX authority. Consumers
-    // must independently bind and validate their runtime profiles before use.
+    // Bind bare wire restrictions to the generated entry points. They do not
+    // confer registration authority or authorize a separate RX profile.
     template<class RequestProfile,class Bound>
     static Status compile(const detail::ParsedTypeDocument& document,const GeneratorOptions& options,
                           const std::vector<RequestProfile>& profiles,const std::vector<Bound>& bindings,
@@ -229,7 +251,12 @@ public:
             if((kind==detail::Kind::Sequence || kind==detail::Kind::Array) &&
                body.version!=decltype(body.version)::XCDR2)return Status::Unsupported;
         }
-        return compile(document,options,budget,out);
+        const auto st=validate_document(document,options,budget);
+        if(st!=Status::Ok)return st;
+        return compile_roots(document.roots,options.roots,options.limits,budget,out,[&](std::size_t i){
+            const auto& p=profiles[i].body;
+            return Wire{p.version==decltype(p.version)::XCDR2,p.endian==decltype(p.endian)::LITTLE,p.max_bytes};
+        });
     }
 
     explicit operator bool() const noexcept {return bool(state_);}
@@ -245,6 +272,12 @@ public:
     // names independent from scoped IDL names and avoid index-based renaming.
     static Status compile(const std::vector<detail::TypeRef>& roots,const std::vector<RootOptions>& options,
                           Limits limits,detail::OperationBudget& budget,PrimitiveGenerationPlan& out) noexcept {
+        return compile_roots(roots,options,limits,budget,out,[](std::size_t){return Wire{};});
+    }
+private:
+    template<class WireAt>
+    static Status compile_roots(const std::vector<detail::TypeRef>& roots,const std::vector<RootOptions>& options,
+            Limits limits,detail::OperationBudget& budget,PrimitiveGenerationPlan& out,WireAt wire_at) noexcept {
         if(roots.size()!=options.size())return Status::InvalidArgument;
         if(roots.size()>limits.types)return Status::LimitExceeded;
         auto remaining=limits.types-roots.size();
@@ -274,6 +307,11 @@ public:
                 debit_walk(r.type_steps,budget);
                 const auto type=roots[i].resolve_alias(r.type_steps);
                 GeneratedPrimitiveHeader file;
+                const auto wire=wire_at(i);
+                if(wire.bytes){
+                    const auto cost=budget.charge(1,12,2048);
+                    if(cost!=Status::Ok)throw cost;
+                }
                 if(const auto* def=std::get_if<detail::StructSpec>(&type.spec())){
                     std::string base_header,base_name;
                     if(limits.public_inheritance && def->base){
@@ -293,16 +331,16 @@ public:
                         }
                         if(base_header.empty())throw Status::Precondition;
                     }
-                    file=render_structure(type,*def,r,limits,budget,remaining,scope,base_header,base_name);
+                    file=render_structure(type,*def,r,limits,budget,remaining,scope,base_header,base_name,wire);
                 }
                 else if(const auto* choice=std::get_if<detail::UnionSpec>(&type.spec()))
-                    file=render_union(type,*choice,r,limits,budget,scope,remaining);
+                    file=render_union(type,*choice,r,limits,budget,scope,remaining,wire);
                 else{
                     if(!std::holds_alternative<detail::ArraySpec>(type.spec()) &&
                        !std::holds_alternative<detail::SequenceSpec>(type.spec()))throw Status::Unsupported;
                     for(unsigned walk=0;walk<4;++walk)debit_walk(r.type_steps,budget);
                     file=PrimitiveCodecGenerator::generate_collection(roots[i],
-                        PrimitiveCodecGenerator::identifier(r.stem),r.max_elements,r.type_steps,scope);
+                        PrimitiveCodecGenerator::identifier(r.stem),r.max_elements,r.type_steps,scope,wire);
                 }
                 if(r.registration && limits.separate_registration){
                     add(std::move(file));
@@ -317,6 +355,7 @@ public:
             });
     }
 
+public:
     static Status generate(const std::vector<detail::TypeRef>& roots,const std::vector<RootOptions>& options,
                            Limits limits,detail::OperationBudget& budget,Files& out) noexcept {
         PrimitiveGenerationPlan plan;
@@ -410,7 +449,7 @@ private:
 
     static GeneratedPrimitiveHeader render_structure(const detail::TypeRef& type,const detail::StructSpec& def,
             const RootOptions& options,Limits limits,detail::OperationBudget& budget,std::size_t& remaining,
-            const std::string& scope,const std::string& base_header,const std::string& base_name) {
+            const std::string& scope,const std::string& base_header,const std::string& base_name,Wire wire) {
         const auto name=PrimitiveCodecGenerator::identifier(options.stem);
         const bool modern=options.mapping==CppMapping::Modern;
         std::string source="#pragma once\n#include <dds/xtypes/wire/StaticTypeSupport.hpp>\n"
@@ -418,7 +457,7 @@ private:
         source+=modern?"modern":"traditional";
         source+=" {\n";
         if(!base_header.empty())source.insert(source.find("#include"),"#include \""+base_header+"\"\n");
-        render_record(type,def,options,limits,budget,remaining,name,name,source,0,base_name);
+        render_record(type,def,options,limits,budget,remaining,name,name,source,0,base_name,wire);
         source+="}\n";
         return {name+".hpp",std::move(source)};
     }
@@ -473,7 +512,7 @@ private:
 
     static GeneratedPrimitiveHeader render_union(const detail::TypeRef& type,const detail::UnionSpec& def,
             const RootOptions& options,Limits limits,detail::OperationBudget& budget,const std::string& scope,
-            std::size_t& remaining) {
+            std::size_t& remaining,Wire wire) {
         if(def.ext!=detail::AggregateExt::Final ||
            def.discriminator_try_construct!=detail::TryConstruct::Discard)throw Status::Unsupported;
         const auto arena=type.arena();
@@ -535,8 +574,10 @@ private:
             "            default: return "+fallback+";\n            }\n        }\n"
             "        static constexpr bool reachable(std::uint32_t id) noexcept {\n"
             "            switch(id){\n"+ids+"            default: return false;\n            }\n        }\n    };\n";
-        source+="    using Codec=dds::xtypes::detail::StaticUnionCodec<"+name+",&"+name+
-            "::discriminator,Selector"+fields+">;\n};\n}\n";
+        const auto codec="dds::xtypes::detail::StaticUnionCodec<"+name+",&"+name+
+            "::discriminator,Selector"+fields+">";
+        source+="    using Codec="+(wire.bytes?"dds::xtypes::detail::GeneratedUnion<"+name+","+codec+","+
+            wire.policy()+">":codec)+";\n};\n}\n";
         if(source.size()>limits.output_bytes)throw Status::LimitExceeded;
         return {name+".hpp",std::move(source)};
     }
@@ -544,7 +585,7 @@ private:
     static std::string render_record(const detail::TypeRef& type,const detail::StructSpec& def,
             const RootOptions& options,Limits limits,detail::OperationBudget& budget,std::size_t& remaining,
             const std::string& local,const std::string& name,std::string& source,unsigned level,
-            const std::string& base_name={}) {
+            const std::string& base_name={},Wire wire={}) {
         if(level>=64)throw Status::LimitExceeded;
         // The frozen arena has checked inherited name/id collisions. Preserve base-first
         // wire order independently of whether the C++ aggregate uses a base subobject.
@@ -599,7 +640,11 @@ private:
             if(source.size()>limits.output_bytes || fields.size()>limits.output_bytes-source.size() ||
                manifest.size()>limits.output_bytes-source.size()-fields.size())throw Status::LimitExceeded;
         }
-        if(!level)source+="    using Support=dds::xtypes::detail::StaticTypeSupport<"+name+fields+">;\n";
+        if(!level){
+            const auto support="dds::xtypes::detail::StaticTypeSupport<"+name+fields+">";
+            source+="    using Support="+(wire.bytes?"dds::xtypes::detail::GeneratedSupport<"+support+","+
+                wire.policy()+">":support)+";\n";
+        }
         source+="    struct Member {std::uint32_t id;const char* name;bool key;bool optional;};\n"
             "    inline static constexpr std::array<Member,"+std::to_string(member_count)+"> members{{\n"+
             manifest+"    }};\n};\n";

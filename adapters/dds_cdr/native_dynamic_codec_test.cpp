@@ -1178,6 +1178,7 @@ int main(){
             check(frozen.emit(budget,files)==Status::Ok && files.size()==2 &&
                   files[1].kind==dds::xtypes::codegen::GeneratedFileKind::Manifest);
             const auto original=files.front().text;
+            check(original.find("endian!=dds::cdr::Endianness::LITTLE || max_bytes!=8ull")!=std::string::npos);
             check(dds::xtypes::codegen::generate(doc,options,requests,bindings,budget,files)==Status::Precondition &&
                   files.size()==2 && files.front().text==original);
             doc.roots.front()=TypeRef(arena,1);
