@@ -261,6 +261,34 @@ Status DynamicDecoder::decode_sample(ByteView input,NativeData& target,Operation
                                         input.size,graph?128u:8u};
     auto status=reserve_core_decode(budget,allowance,input.size);
     if(status!=Status::Ok)return status;
+    if(graph && graph->state_->native_root){
+        const auto& plan=*graph->state_;
+        const auto& members=plan.entries[graph->root()].members;
+        const auto count=members.size();
+        const auto bytes=plan.fixed_bytes;
+        if(!remaining.depth)return Status::BudgetExceeded;
+        if(input.size<bytes || (!consumed && input.size!=bytes))return Status::Malformed;
+        status=budget.charge(1+count,1+count,count*(sizeof(ValueInput)+sizeof(FixedScalarValue)));
+        if(status!=Status::Ok)return status;
+        const auto decode=[&](auto capacity){
+            FixedScalarValue pending[decltype(capacity)::value];
+            for(std::size_t i=0;i<count;++i){
+                const auto& slot=members[i].native;
+                if(!slot.apply([&](auto wire,auto carrier){
+                    const auto v=cdr::ValueCodec::read_native_at<decltype(wire)>(input.data,bytes,slot.offset);
+                    if(!v)return false;
+                    pending[i]=static_cast<decltype(carrier)>(*v);
+                    return true;
+                }))return Status::Malformed;
+            }
+            return target.commit_native_scalars(graph->layout(),pending,count,plan.scalar_bytes,budget);
+        };
+        status=count<=NativeData::inline_decode_fields?
+            decode(std::integral_constant<std::size_t,NativeData::inline_decode_fields>{}):
+            decode(std::integral_constant<std::size_t,WirePlan::native_limit>{});
+        if(status==Status::Ok && consumed)*consumed=bytes;
+        return status;
+    }
     try {
         cdr::CdrBuffer buffer(profile.version,profile.endian,profile.max_bytes);
         if(!buffer.configure_decode_budgets(allowance.callback_elements,allowance.bulk_bytes,allowance.guard_depth) ||
@@ -279,7 +307,7 @@ Status DynamicDecoder::decode_sample(ByteView input,NativeData& target,Operation
                 std::int32_t words[WirePlan::bulk_int32_limit];
                 if(!cdr::ValueCodec::read_primitive_array(buffer,words,members.size(),sizeof(words[0])) ||
                    buffer.position()!=bytes)return Status::Malformed;
-                status=target.commit_decoded_int32(graph->layout(),words,members.size(),budget);
+                status=target.commit_native_scalars(graph->layout(),words,members.size(),graph->state_->scalar_bytes,budget);
                 if(status==Status::Ok && consumed)*consumed=bytes;
                 return status;
             }

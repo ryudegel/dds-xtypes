@@ -1,3 +1,13 @@
+# DCR-778 · 혼합 기본형의 네이티브 바이트 순서 송수신
+
+[직전 소스 실행](https://github.com/ryudegel/dds-xtypes/actions/runs/52406333117)에서 Windows와 Linux ON 코덱 3종 및 벤더 측정 성공. 확장 Fast DDS 40/40, Cyclone 런타임 본문 송신 4/10, 수신 8/10 우세. 혼합 3필드 XCDR2는 우리 송신 75.475 ns, 수신 93.793 ns, Cyclone 27.823 ns와 29.929 ns였다. Cyclone은 m_ops와 C 레이아웃을 사용한다. 기존 동적 경로는 Core로 크기를 구한 뒤에도 커서를 만들고 매 필드의 자식 계획을 다시 조회했다. 수신은 ValueInput 후보를 다시 FixedScalarValue로 변환했다. 측정치는 각 단계 전체 시간이다.
+
+- DDS-XTypes 1.3 §7.4의 PLAIN_CDR 및 PLAIN_CDR2에서 optional이 없고 슬롯이 빠짐없이 순서대로 있는 FINAL 루트에 한정한다. WirePlan의 기존 CdrSizeCalculator 결과에서 필드 폭을 뺀 위치를 멤버에 남긴다. 32개 이하, 최대 폭 8바이트라 XCDR1에서도 시작 위치는 최대 248이다. 8개까지는 소형 후보를 쓰며 9~128개 동질 Int32에는 DCR-776 Core 일괄 연산을 유지한다.
+- 네이티브 순서의 bare 송신은 0으로 초기화한 새 벡터에 Core write_native_at으로 기록한다. 마지막 예산 차감 후에만 출력과 교환한다. 캡슐화 송신은 기존 Core 원점 및 종료 처리를 유지한다. 수신은 길이와 예산 확인 후 read_native_at으로 후보를 채운다. Boolean은 0/1만 받고 정수는 정확한 폭에서 손실 없이 확장한다. 유효한 layout, 가용 상태, revision과 스칼라 예산 확인 후 한 번만 반영한다. Char16, binary128, enum, bitmask 및 반대 엔디언에 이 단축 경로를 적용하지 않는다.
+- 소형은 기존 논리 예산을 보존한다. 새로 허용한 9~32개 혼합형은 전체 StagedWrite 대신 후보와 필드 예산을 차감한다. 실제 할당량과 논리 예산은 다르다. 네트워크 전송과 canonical·키·타입 판정은 변경하지 않았다.
+- [Core 후보](https://github.com/ryudegel/dds-cdr/commit/508825bf92277186a66655f4fc8790d3aca422ed)는 기존 read_native_at과 대칭인 범위 검사 쓰기를 제공한다. 기존 NativeLayout은 컴파일 시점에 폭 목록이 필요했다. main은 유지하고 CI 세 곳을 동일 SHA로 고정했다. 원복 시 새 함수 호출부와 세 pin을 함께 15102fd8 기준으로 복구한다.
+- 선택 실행에서 Linux 및 Windows의 Core cdr_value 후 코덱 3종을 실행한다. native_dynamic_codec_test는 9/32/33 혼합형과 독립적으로 쓴 Core 커서 바이트를 비교하며 양 엔디언과 XCDR 버전, 잘못된 마지막 Boolean, revision 및 진도 보존, 3필드 예산 경계를 검사한다. 성공 후 벤더 측정을 진행한다. 전체 회귀와 정식 성능 판정은 별도다.
+
 # DCR-776 · DynamicData Int32 연속 필드와 입력
 
 [기준 벤더 실행](https://github.com/ryudegel/dds-xtypes/actions/runs/52401257382)의 matrix-1~5.csv에서 XCDR2 bare 수신 평균의 중앙값은 8→9필드에서 247.938→982.950 ns, Cyclone은 96.094→104.592 ns다. vendor-1~5.csv의 혼합 3필드 수신은 151.693 대 38.095 ns다. 단계별 총시간이며 개별 함수의 독립 측정값은 아니다.

@@ -410,11 +410,38 @@ private:
  */
 class WirePlan final {
 public:
+    // At most 32 fields of at most eight bytes. The last offset fits in
+    // one byte even with XCDR1 padding. Core computes all positions.
+    static constexpr std::size_t native_limit=32;
+    struct NativeSlot {
+        Kind kind=Kind::None;
+        std::uint8_t offset=0;
+
+        // The same wire and storage types drive admission, reads and writes.
+        template<class F>
+        bool apply(F action) const {
+            switch(kind){
+            case Kind::Boolean:return action(bool{},bool{});
+            case Kind::Int8:return action(std::int8_t{},std::int64_t{});
+            case Kind::Byte:case Kind::Char8:case Kind::UInt8:return action(std::uint8_t{},std::uint64_t{});
+            case Kind::Int16:return action(std::int16_t{},std::int64_t{});
+            case Kind::UInt16:return action(std::uint16_t{},std::uint64_t{});
+            case Kind::Int32:return action(std::int32_t{},std::int64_t{});
+            case Kind::UInt32:return action(std::uint32_t{},std::uint64_t{});
+            case Kind::Int64:return action(std::int64_t{},std::int64_t{});
+            case Kind::UInt64:return action(std::uint64_t{},std::uint64_t{});
+            case Kind::Float32:return action(float{},float{});
+            case Kind::Float64:return action(double{},double{});
+            default:return false; // Unicode, binary128 and constrained domains use the checked path.
+            }
+        }
+    };
     struct Member {
         LayoutAddress address{};
         MemberId id=0;
         std::uint32_t child=0;
         bool optional=false,must_understand=false,reachable=true;
+        NativeSlot native{};
     };
     struct Entry {
         Kind kind=Kind::None;
@@ -547,8 +574,10 @@ private:
         std::vector<Entry> entries;
         std::size_t fixed_bytes=0,scalar_bytes=0;
         bool bulk_int32=false;
+        bool native_root=false;
     };
     friend class DynamicEncoder;
+    friend class DynamicDecoder;
     std::shared_ptr<const State> state_;
 };
 

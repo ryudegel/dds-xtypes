@@ -1,3 +1,7 @@
+# DCR-778 · 혼합 기본형 루트의 위치 재사용
+
+[설계 근거와 시험 범위](design/r2_3/HOT_PATH_DCR768.ko.md). WirePlan은 네이티브 바이트 순서의 필수 기본형 FINAL 루트에서 Core 계산 위치와 값 종류를 보존한다. XTypes는 형식 선택, 예산, 대상 검증과 원자적 반영을 맡고 Core는 위치 계산과 개별 값의 바이트 입출력을 맡는다. 기존 Int32 일괄 경로 및 일반 그래프 경로는 유지한다.
+
 # DCR-776 · DynamicData 고정형 경로
 
 [적용 조건과 근거](design/r2_3/HOT_PATH_DCR768.ko.md). 조밀한 FINAL Int32 루트 1~128필드의 송수신은 Core 배열 연산을 공유한다. 입력은 기존 기본형 값에 검증된 결과를 직접 저장한다. WirePlan이 경로를 선택하고 NativeData가 원자적 반영을 소유한다.

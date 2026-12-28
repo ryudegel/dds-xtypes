@@ -93,7 +93,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
-      CORE_SHA: 15102fd86e9c7baf4edd62936e40aa9d4d002b79
+      CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -124,6 +124,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin" >> $env:GITHUB_PATH
           "CMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" >> $env:GITHUB_ENV
+      - name: Verify pinned Core scalar access
+        if: needs.gate.outputs.suite == 'codecs' || needs.gate.outputs.suite == 'codecs-then-vendors'
+        run: |
+          cmake -S _core -B core-check -DCMAKE_BUILD_TYPE=Release -DDDS_CDR_BUILD_TESTS=ON
+          cmake --build core-check --config Release --parallel 2 --target test_value
+          ctest --test-dir core-check -C Release --no-tests=error --output-on-failure -R "^cdr_value$" --output-junit results-core.xml
       - name: Configure C++17 with both PSMs and XML
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
@@ -170,6 +176,7 @@ jobs:
           path: |
             revisions.txt
             build/results*.xml
+            core-check/results-core.xml
             build/Testing/Temporary/LastTest.log
           retention-days: 14
 
@@ -226,7 +233,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      CORE_SHA: 15102fd86e9c7baf4edd62936e40aa9d4d002b79
+      CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -299,7 +306,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     env:
-      CORE_SHA: 15102fd86e9c7baf4edd62936e40aa9d4d002b79
+      CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
       FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797
       FASTDDS_SHA: 22e61ddbf1877e213e5f5facb4fb0a9580b7ba91
       CYCLONE_SHA: e54e991f75a3e67f8e628da3171122e36ea5b872

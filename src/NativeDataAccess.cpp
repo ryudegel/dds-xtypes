@@ -1632,24 +1632,36 @@ Status NativeData::begin_write(const ValueLayout& expected,StagedWrite& out,Oper
 
 // Only the bound, dense primitive root may enter here. No child identities,
 // loans or local-only members are replaced. Failure never publishes a prefix.
-// The decoder has checked the entire required Int32 root with Core. Every
-// int32_t is representable in the signed carrier. Publish only after admission.
-Status NativeData::commit_decoded_int32(const ValueLayout& layout,const std::int32_t* words,
-                                        std::size_t count,OperationBudget& budget) noexcept {
+// Both exact-width Int32 arrays and mixed primitive candidates arrive
+// fully validated by Core. No fallible operation follows the final debit.
+template<class T>
+Status NativeData::commit_native_scalars(const ValueLayout& layout,const T* pending,
+                                        std::size_t count,std::size_t scalar_bytes,OperationBudget& budget) noexcept {
     if(!available(state_))return Status::Precondition;
     auto& payload=*state_->payload;
     if(layout.state_!=payload.layout.state_)return Status::InvalidArgument;
     if(state_->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
     auto* root=record_at(payload,1);
     if(!root || count!=root->aggregate.fields.size())return Status::Error;
-    const auto debit=budget.charge(count,count,count*sizeof(*words));
+    const auto debit=budget.charge(count,count,scalar_bytes);
     if(debit!=Status::Ok)return debit;
+    static_assert(std::is_nothrow_copy_constructible_v<FixedScalarValue>);
     static_assert(std::is_nothrow_constructible_v<FixedScalarValue,std::int64_t>);
-    for(std::size_t i=0;i<count;++i)
-        root->aggregate.fields[i].value.emplace(std::in_place_type<FixedScalarValue>,std::int64_t{words[i]});
+    for(std::size_t i=0;i<count;++i){
+        auto& value=root->aggregate.fields[i].value;
+        if constexpr(std::is_same_v<T,std::int32_t>)
+            value.emplace(std::in_place_type<FixedScalarValue>,std::int64_t{pending[i]});
+        else
+            value.emplace(std::in_place_type<FixedScalarValue>,pending[i]);
+    }
     ++state_->revision;
     return Status::Ok;
 }
+
+template Status NativeData::commit_native_scalars(const ValueLayout&,const std::int32_t*,
+    std::size_t,std::size_t,OperationBudget&) noexcept;
+template Status NativeData::commit_native_scalars(const ValueLayout&,const FixedScalarValue*,
+    std::size_t,std::size_t,OperationBudget&) noexcept;
 
 Status NativeData::commit_decoded_scalars(const ValueLayout& layout,const ValueInput* values,
                                           std::size_t count,OperationBudget& budget) noexcept {

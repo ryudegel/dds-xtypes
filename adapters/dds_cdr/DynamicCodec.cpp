@@ -63,7 +63,7 @@ Status WirePlan::compile(const SerializationIR& ir,BarePrimitiveProfile profile,
         // Bind only complete, dense roots. A missing local-only slot, optional,
         // collection or non-primitive keeps the existing graph execution.
         if(layout){
-            const auto& root=state->entries.at(ir.root());
+            auto& root=state->entries.at(ir.root());
             const auto count_fields=root.members.size();
             if(root.kind==Kind::Structure && root.extensibility==cdr::Extensibility::FINAL &&
                count_fields && count_fields==layout.nodes()->at(ir.root()).slots.size()){
@@ -72,18 +72,27 @@ Status WirePlan::compile(const SerializationIR& ir,BarePrimitiveProfile profile,
                 cdr::CdrSizeCalculator size(profile.version,profile.max_bytes);
                 std::size_t slot=0;
                 bool all_int32=count_fields<=bulk_int32_limit;
-                for(const auto& m:root.members){
+                bool native=count_fields<=native_limit && cdr::ValueCodec::native_order(profile.endian);
+                for(auto& m:root.members){
                     const auto& child=state->entries.at(m.child);
                     if(m.optional || m.address.slot!=slot || !is_primitive(child.kind) ||
                        !child.leaf || child.leaf.text() || child.leaf.collection() ||
                        child.leaf.advance_size(size,1)!=Status::Ok)break;
                     all_int32=all_int32 && child.leaf.element()==Kind::Int32;
+                    if(native){
+                        auto& field=m.native;
+                        field.kind=child.leaf.element();
+                        native=field.apply([](auto,auto){return true;});
+                        if(native)field.offset=static_cast<std::uint8_t>(size.size()-child.leaf.width());
+                    }
                     state->scalar_bytes+=child.leaf.width();
                     ++slot;
                 }
                 if(slot==count_fields){
                     state->fixed_bytes=size.size();
                     state->bulk_int32=all_int32;
+                    // Preserve the contiguous array loop for larger Int32 batches.
+                    state->native_root=native && (!all_int32 || count_fields<=8);
                 }
             }
         }
@@ -842,6 +851,27 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
         if(status!=Status::Ok)return status;
     }
     try {
+        if(!context && graph && graph->state_->native_root){
+            const auto& plan=*graph->state_;
+            const auto& members=plan.entries[graph->root()].members;
+            const auto fields=members.size();
+            status=budget.charge(1+fields,1+fields,plan.scalar_bytes);
+            if(status!=Status::Ok)return status;
+            // The temporary owns all bytes, including zero padding. Keep
+            // the caller's previous output intact until the last debit.
+            std::vector<std::uint8_t> next(bytes);
+            status=access.visit_fixed_root(fields,[&](std::size_t i,const FixedScalarValue& value){
+                const auto& slot=members[i].native;
+                return slot.apply([&](auto wire,auto carrier){
+                    return cdr::ValueCodec::write_native_at(next.data(),bytes,slot.offset,
+                        static_cast<decltype(wire)>(std::get<decltype(carrier)>(value)));
+                });
+            });
+            if(status!=Status::Ok)return status;
+            status=budget.charge(1,0,2*bytes);
+            if(status==Status::Ok)out.swap(next);
+            return status;
+        }
         cdr::CdrBuffer buffer(profile.version,profile.endian,profile.max_bytes);
         if(!buffer.set_string_validation(cdr::StringValidation::Strict))return Status::Error;
         std::size_t extent=bytes;

@@ -107,11 +107,23 @@ int main(){
         check(support.serialize(sample,work,bytes)==Status::Ok);
         const auto extent=bytes.size();
         check(extent==(version==dds::cdr::CdrVersion::XCDR1?17u:13u));
+        // Two visits of 13 logical bytes plus the double output debit.
+        std::vector<std::uint8_t> marker{0xa5};
+        OperationBudget tx_short({100,100,4,26+2*extent-1});
+        check(support.serialize(sample,tx_short,marker)==Status::BudgetExceeded);
+        check(marker.size()==1 && marker.front()==0xa5);
+        OperationBudget tx_exact({100,100,4,26+2*extent});
+        check(support.serialize(sample,tx_exact,marker)==Status::Ok && marker==bytes);
+        check(tx_exact.remaining().bytes==0);
         check(sample.write(key,{Kind::Int32,std::int64_t{42}},work)==Status::Ok);
         bytes.back()=2;
         std::size_t used=99;
         check(support.deserialize_bare_prefix({bytes.data(),extent},profile,sample,work,used)==Status::Malformed && used==99);
         bytes.back()=1;
+        const auto rx_bytes=2*extent+3*(sizeof(ValueInput)+sizeof(FixedScalarValue))+13;
+        OperationBudget rx_short({100,100,4,rx_bytes-1});
+        check(support.deserialize_bare_prefix({bytes.data(),extent},profile,sample,rx_short,used)==Status::BudgetExceeded);
+        check(used==99);
         bytes.push_back(0);
         check(support.deserialize_bare_exact({bytes.data(),bytes.size()},profile,sample,work)==Status::Malformed);
         check(support.deserialize_bare_exact({bytes.data(),extent-1},profile,sample,work)==Status::Malformed);
@@ -127,6 +139,73 @@ int main(){
         check(sample.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes &&
               before.peak_charged_bytes==after.peak_charged_bytes);
         check(sample.read(key,v,work)==Status::Ok && std::get<std::int64_t>(v.scalar)==23);
+    }
+    // Independently stream each value through the cursor codec. Cover
+    // alignment, signed widening, a late invalid Boolean and the fallback.
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
+    for(auto order:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE})
+    for(unsigned count:{9u,32u,33u}){
+        auto work=enough();
+        TypeArenaBuilder builder({{6,128},100000});
+        for(unsigned i=0;i<6;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int8});
+        builder.define_node(1,PrimitiveSpec{Kind::Float64});
+        builder.define_node(2,PrimitiveSpec{Kind::UInt16});
+        builder.define_node(3,PrimitiveSpec{Kind::Float32});
+        builder.define_node(4,PrimitiveSpec{Kind::Boolean});
+        StructSpec spec{"MixedSensor",AggregateExt::Final,{},{}};
+        for(unsigned i=0;i<count;++i)
+            spec.members.push_back({2*i+1,"channel"+std::to_string(i),i+1==count?4u:i%4});
+        builder.define_node(5,std::move(spec));
+        const BarePrimitiveProfile profile{order,1024,128,version};
+        DynamicTypeSupport support;
+        check(DynamicTypeSupport::create(TypeRef(builder.freeze(),5),{profile,profile,cap,true},work,support)==Status::Ok);
+        NativeData src,dst;
+        check(support.create_sample(work,src)==Status::Ok && support.create_sample(work,dst)==Status::Ok);
+        dds::cdr::CdrBuffer ref(version,order,1024);
+        const std::int8_t signed_byte=-126;
+        const double position=-42.125;
+        const std::uint16_t pressure=65530;
+        const float velocity=0.25f;
+        for(unsigned i=0;i<count;++i){
+            const ValueSelector field{{MemberSelector{2*i+1}}};
+            if(i+1==count){
+                check(src.write(field,{Kind::Boolean,true},work)==Status::Ok);
+                check(dds::cdr::ValueCodec::write_bool(ref,true));
+            }else if(i%4==0){
+                check(src.write(field,{Kind::Int8,std::int64_t{signed_byte}},work)==Status::Ok);
+                check(ref.write_scalar(&signed_byte,1));
+            }else if(i%4==1){
+                check(src.write(field,{Kind::Float64,position},work)==Status::Ok);
+                check(ref.write_scalar(&position,8));
+            }else if(i%4==2){
+                check(src.write(field,{Kind::UInt16,std::uint64_t{pressure}},work)==Status::Ok);
+                check(ref.write_scalar(&pressure,2));
+            }else{
+                check(src.write(field,{Kind::Float32,velocity},work)==Status::Ok);
+                check(ref.write_scalar(&velocity,4));
+            }
+        }
+        std::vector<std::uint8_t> wire;
+        check(support.serialize(src,work,wire)==Status::Ok && wire==ref.bytes());
+        ConstBoundAccess snapshot;
+        const auto layout=dst.layout();
+        check(dst.bind_read(layout,snapshot)==Status::Ok);
+        const LayoutAddress first{layout.identity(),layout.root(),0};
+        std::size_t used=71;
+        wire.back()=2;
+        check(support.deserialize_bare_prefix({wire.data(),wire.size()},profile,dst,work,used)==Status::Malformed);
+        check(used==71);
+        wire.back()=1;
+        ValueInput v{};
+        check(snapshot.read_slot(1,first,v,work)==Status::Ok && std::get<std::int64_t>(v.scalar)==0);
+        check(support.deserialize_bare_exact({wire.data(),wire.size()},profile,dst,work)==Status::Ok);
+        check(snapshot.read_slot(1,first,v,work)==Status::Precondition);
+        check(dst.read({{MemberSelector{1}}},v,work)==Status::Ok && std::get<std::int64_t>(v.scalar)==signed_byte);
+        check(dst.read({{MemberSelector{3}}},v,work)==Status::Ok && std::get<double>(v.scalar)==position);
+        check(dst.read({{MemberSelector{5}}},v,work)==Status::Ok && std::get<std::uint64_t>(v.scalar)==pressure);
+        check(dst.read({{MemberSelector{7}}},v,work)==Status::Ok && std::get<float>(v.scalar)==velocity);
+        check(support.serialize(dst,work,wire)==Status::Ok && wire==ref.bytes());
     }
     // Widened carriers must not truncate or overwrite a previously stored value.
     {
