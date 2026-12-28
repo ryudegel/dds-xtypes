@@ -133,6 +133,17 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 
 [판정 및 후속 조치](design/r2_3/B27_DCR742.ko.md) · 검토 대상 c43088155fedc8f6f2e2a7d4ae07e89d07d97110. 32건 회신 중 소스상 해결 9, 부분 해결 21, 보류 수용 2. 후속 소스 451ba0a15694d4a7b33e3c5c9cc229a68f295b44는 재검토 전이다. NEW-05와 기존 미결, 특히 P0-01~03을 계속 추적한다. B18 현 상태와 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
 
+## 2026-12-29 · DCR-775 · GitHub Actions 단계별 실행
+
+사용자 지시에 따라 빌드·시험은 GitHub Actions에서 수행한다. 변경에 해당하는 빌드와 시험을 먼저 실행하고 성공 후 필요한 후속 작업만 시작한다. 같은 변경의 전체 검증과 벤더 비교를 동시에 요청하지 않는다. [실행 설정](.github/workflows/xtypes-r23-verification.yml).
+
+- windows-array는 Windows archive ON에서 primitive_collection_decode_test만 빌드·실행한다.
+- codecs는 Linux와 Windows archive ON에서 위 시험과 native_dynamic_codec_test, native_final_aggregate_codec_test를 실행한다.
+- codecs-then-vendors는 codecs 두 구성이 모두 성공한 경우에만 벤더 비교를 이어서 실행한다. 실패·취소 시 후속 시험을 건너뛴다.
+- 각 범위는 verify-범위-r23-전체SHA 브랜치로 선택한다. 기존 application, vendors, full과 기존 브랜치 명칭은 유지한다. 전체 CI는 영향 범위가 넓을 때만 사용한다.
+
+DCR-774 [전체 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52401255910)와 [벤더 실행](https://github.com/ryudegel/dds-xtypes/actions/runs/52401257382)은 기존 설정으로 시작했다. B28 검증 대상은 7486324d로 유지한다. 새로운 범위의 실제 동작은 다음 해당 실행에서 확인한다. AR-008 PARTIAL / 009b HOLD / B32 HOLD / 제품 NO-GO 유지.
+
 ## 2026-12-29 · DCR-774 · Windows 상수 분기와 배열·동적 송신
 
 [구현](https://github.com/ryudegel/dds-xtypes/commit/7486324d9d2c745bf70371423481a1ad7ba69837) · [설계 변경과 측정](design/r2_3/HOT_PATH_DCR768.ko.md). MSVC C4127 발생 지점을 컴파일 시점에 분기한다. 1바이트 고정 배열 송신과 동적 고정 필드 처리를 단순화했다. 로컬 배열·스칼라 집중 시험 통과. 다음은 Windows 빌드 복구와 전체·벤더 CI 결과 확인이다. B18 및 Core 15102fd8 유지. AR-008 PARTIAL / 009b HOLD / B32 HOLD / 제품 NO-GO.

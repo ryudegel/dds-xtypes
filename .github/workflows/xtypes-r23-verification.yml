@@ -8,7 +8,7 @@ on:
         type: choice
         required: true
         default: application
-        options: [application, vendors, full]
+        options: [windows-array, codecs, codecs-then-vendors, application, vendors, full]
       source_sha:
         description: Reviewed implementation commit (full SHA)
         required: true
@@ -24,10 +24,14 @@ jobs:
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire') ||
        (github.event_name == 'create' && github.event.ref_type == 'branch' &&
         (github.event.ref == format('verify-r23-{0}', github.sha) ||
+         github.event.ref == format('verify-windows-array-r23-{0}', github.sha) ||
+         github.event.ref == format('verify-codecs-r23-{0}', github.sha) ||
+         github.event.ref == format('verify-codecs-then-vendors-r23-{0}', github.sha) ||
          github.event.ref == format('verify-vendors-r23-{0}', github.sha) ||
          github.event.ref == format('verify-app-r23-{0}', github.sha))))
     outputs:
       suite: ${{ steps.scope.outputs.suite }}
+      matrix: ${{ steps.scope.outputs.matrix }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -49,23 +53,43 @@ jobs:
       - name: Select verification scope
         id: scope
         env:
-          VENDORS: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'vendors') || (github.event_name == 'create' && github.event.ref == format('verify-vendors-r23-{0}', github.sha)) }}
-          APPLICATION_ONLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'application') || (github.event_name == 'create' && github.event.ref == format('verify-app-r23-{0}', github.sha)) }}
+          REQUESTED: ${{ inputs.suite }}
+          CREATED: ${{ github.event.ref }}
         run: |
-          suite=full
-          if [[ "$APPLICATION_ONLY" == true ]]; then suite=application; fi
-          if [[ "$VENDORS" == true ]]; then suite=vendors; fi
+          set -euo pipefail
+          suite="$REQUESTED"
+          if [[ "$GITHUB_EVENT_NAME" == create ]]; then
+            case "$CREATED" in
+              "verify-windows-array-r23-$GITHUB_SHA") suite=windows-array ;;
+              "verify-codecs-r23-$GITHUB_SHA") suite=codecs ;;
+              "verify-codecs-then-vendors-r23-$GITHUB_SHA") suite=codecs-then-vendors ;;
+              "verify-app-r23-$GITHUB_SHA") suite=application ;;
+              "verify-vendors-r23-$GITHUB_SHA") suite=vendors ;;
+              "verify-r23-$GITHUB_SHA") suite=full ;;
+              *) exit 1 ;;
+            esac
+          fi
+          case "$suite" in
+            windows-array) matrix='{"os":["windows-2022"],"archive":["ON"]}' ;;
+            codecs|codecs-then-vendors) matrix='{"os":["ubuntu-24.04","windows-2022"],"archive":["ON"]}' ;;
+            full) matrix='{"os":["ubuntu-24.04","windows-2022"],"archive":["ON","OFF"]}' ;;
+            application|vendors) matrix='{}' ;;
+            *) exit 1 ;;
+          esac
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "suite=$suite" >> "$GITHUB_OUTPUT"
           echo "Verification scope — $suite" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: gate
-    if: needs.gate.outputs.suite == 'full'
+    if: >-
+      needs.gate.outputs.suite == 'full' ||
+      needs.gate.outputs.suite == 'windows-array' ||
+      needs.gate.outputs.suite == 'codecs' ||
+      needs.gate.outputs.suite == 'codecs-then-vendors'
     strategy:
       fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2022]
-        archive: ['ON', 'OFF']
+      matrix: ${{ fromJSON(needs.gate.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
@@ -107,18 +131,36 @@ jobs:
           -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=${{ matrix.archive }}
           -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
           -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - name: Build and run selected tests only
+        if: needs.gate.outputs.suite != 'full'
+        shell: bash
+        env:
+          SCOPE: ${{ needs.gate.outputs.suite }}
+        run: |
+          set -euo pipefail
+          targets=(primitive_collection_decode_test)
+          if [[ "$SCOPE" != windows-array ]]; then
+            targets+=(native_dynamic_codec_test native_final_aggregate_codec_test)
+          fi
+          cmake --build build --config Release --parallel 2 --target "${targets[@]}"
+          for target in "${targets[@]}"; do
+            ctest --test-dir build -C Release --output-on-failure --no-tests=error \
+              -R "^${target}$" --output-junit "results-$target.xml"
+          done
       - name: Build Linux and collect independent compiler diagnostics
-        if: runner.os == 'Linux'
+        if: needs.gate.outputs.suite == 'full' && runner.os == 'Linux'
         run: cmake --build build --config Release --parallel 4 -- -k
       - name: Build Windows
-        if: runner.os == 'Windows'
+        if: needs.gate.outputs.suite == 'full' && runner.os == 'Windows'
         run: cmake --build build --config Release --parallel 2
-      - run: cmake --install build --config Release --prefix stage
+      - if: needs.gate.outputs.suite == 'full'
+        run: cmake --install build --config Release --prefix stage
       - name: Check product header packaging
-        if: matrix.archive == 'ON'
+        if: needs.gate.outputs.suite == 'full' && matrix.archive == 'ON'
         shell: bash
         run: test -f stage/include/dds/xtypes/wire/TypeLookupService.hpp
       - name: CTest
+        if: needs.gate.outputs.suite == 'full'
         run: ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit results.xml
       - name: Retain revision and test evidence
         if: always()
@@ -127,7 +169,7 @@ jobs:
           name: xtypes-${{ matrix.os }}-archive-${{ matrix.archive }}-${{ github.sha }}
           path: |
             revisions.txt
-            build/results.xml
+            build/results*.xml
             build/Testing/Temporary/LastTest.log
           retention-days: 14
 
@@ -249,8 +291,11 @@ jobs:
             revisions.txt
 
   vendor-comparison:
-    needs: gate
-    if: needs.gate.outputs.suite == 'vendors'
+    needs: [gate, build]
+    if: >-
+      !cancelled() && needs.gate.result == 'success' &&
+      ((needs.gate.outputs.suite == 'vendors' && needs.build.result == 'skipped') ||
+       (needs.gate.outputs.suite == 'codecs-then-vendors' && needs.build.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     env:
