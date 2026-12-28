@@ -26,12 +26,4 @@ inline Status validate_bulk_request(BulkRequest request,std::size_t available,
     return budget.charge(1,0,0);
 }
 
-// Windows/Linux의 flat address 공간에서 주소의 차이만 사용하여 wraparound를 방지한다.
-// 임의 포인터의 실제 유효성은 증명하지 않으며, 유효한 호출자 범위가 선행조건이다.
-inline bool byte_ranges_overlap(const void* a,std::size_t an,const void* b,std::size_t bn) noexcept {
-    if (!an || !bn) return false;
-    const auto x=reinterpret_cast<std::uintptr_t>(a);
-    const auto y=reinterpret_cast<std::uintptr_t>(b);
-    return x<=y?y-x<an:x-y<bn;
-}
 } // namespace dds::xtypes::detail

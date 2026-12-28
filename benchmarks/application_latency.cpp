@@ -248,6 +248,21 @@ void run_profile(Version version){
     compare_backend(version,"fastdds_dynamic",fast_data,reference);
     compare_backend(version,"cyclone_runtime",runtime,reference);
 #endif
+    // Additional application path. Never replace the original vendor baseline.
+    Codec::ReusableEncoder writer(sp);
+    std::vector<std::uint8_t> cached;
+    const auto reuse_tx=[&](int,OperationBudget& w){ok(writer.encode_atomic(input,w,cached));};
+    const auto reuse_round=[&](int i,OperationBudget& w){
+        assign(i,w);
+        reuse_tx(i,w);
+        ok(Codec::decode_bare_exact({cached.data(),cached.size()},sp,output,w));
+    };
+    assign(256,setup);
+    reuse_tx(256,setup);
+    verify(cached==a);
+    measure(version,"static_reuse","serialize",a.size(),reuse_tx);
+    measure(version,"static_reuse","round_trip",a.size(),reuse_round);
+    verify(cached==a && output.id==input.id && output.ticks==input.ticks && output.active==input.active);
 }
 }
 

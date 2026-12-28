@@ -398,6 +398,21 @@ Status NativeData::write(const ValueSelector& selector,const ValueInput& input,O
         if (!available(state_)) return Status::Precondition;
         if (state_->revision==(std::numeric_limits<std::uint64_t>::max)())
             return Status::LimitExceeded;
+        // A single root member has no parent path to resolve. Keep the
+        // ordinary lookup debit, field admission and revision semantics.
+        auto& payload=*state_->payload;
+        if(selector.path.size()==1 && payload.kind==Kind::Structure){
+            if(const auto* member=std::get_if<MemberSelector>(&selector.path.front())){
+                if(!budget.remaining().depth)return Status::BudgetExceeded;
+                auto* root=record_at(payload,1);
+                if(!root)return Status::Unsupported;
+                std::size_t slot=0;
+                auto st=find_slot(payload,*root,member->id,slot,budget);
+                if(st==Status::Ok)st=write_field(payload,*root,slot,input,budget);
+                if(st==Status::Ok)++state_->revision;
+                return st;
+            }
+        }
         Status status;
         const auto* index=selector.path.empty()?nullptr:std::get_if<IndexSelector>(&selector.path.back());
         if(!selector.path.empty() && std::holds_alternative<DiscriminatorSelector>(selector.path.back())) {

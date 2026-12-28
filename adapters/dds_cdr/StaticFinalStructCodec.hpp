@@ -2,7 +2,7 @@
 
 #include "StaticScalarCodec.hpp"
 #include "AggregateSize.hpp"
-#include <dds/xtypes/detail/BulkAccess.hpp>
+#include <dds/xtypes/detail/ByteView.hpp>
 #include <dds/cdr/Xcdr2Codec.h>
 #include <dds/xtypes/detail/MemberId.hpp>
 #include <dds/xtypes/detail/KeyHash.hpp>

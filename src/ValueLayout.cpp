@@ -301,6 +301,15 @@ Status ValueLayout::find_member_slot(std::uint32_t node,MemberId id,std::size_t&
         }
         if(first==last) return Status::NotFound;
         const auto begin=state_->member_indices.begin()+first,end=state_->member_indices.begin()+last;
+        // A contiguous ID run can start anywhere. Verify the predicted
+        // key before using its slot; sparse and inherited IDs still work.
+        if(id>=begin->first){
+            const auto offset=id-begin->first;
+            if(offset<last-first && begin[offset].first==id){
+                out=begin[offset].second;
+                return Status::Ok;
+            }
+        }
         const auto found=std::lower_bound(begin,end,id,
             [](const auto& entry,MemberId member){return entry.first<member;});
         if(found==end || found->first!=id) return Status::NotFound;

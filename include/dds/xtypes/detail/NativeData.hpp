@@ -1248,6 +1248,22 @@ public:
     Status with_collection_block(std::uint64_t instance,BulkRequest request,void* context,
                                  ReadBlockFn read,OperationBudget& budget) const noexcept;
 private:
+    // Only DynamicEncoder calls this after binding the complete required
+    // primitive root. The internal sink cannot retain a field or invoke user code.
+    template<class Sink>
+    Status visit_fixed_root(std::size_t count,Sink&& sink) const {
+        if(!valid())return Status::Precondition;
+        const auto* root=NativeData::record_at(*control_->payload,1);
+        if(!root || root->aggregate.fields.size()!=count)return Status::Error;
+        for(std::size_t i=0;i<count;++i){
+            const auto& field=root->aggregate.fields[i];
+            if(!field.value)return Status::NotFound;
+            const auto* scalar=std::get_if<FixedScalarValue>(&*field.value);
+            if(!scalar || !sink(i,FixedScalarStorage::export_value(*scalar)))return Status::Error;
+        }
+        return Status::Ok;
+    }
+
     // TX 크기 계산 전용: owner 문자열을 복제하거나 raw view를 노출하지 않는다.
     // 외부 동기화 및 현재 revision은 기존 bound access 계약을 그대로 적용한다.
     template<class Variant>

@@ -848,7 +848,19 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
         // Core sets the body origin after the header, including XCDR1 8-byte alignment.
         if(context && !cdr::write_encapsulation(buffer,encoding,*context))return Status::Error;
         const auto origin=buffer.input_size();
-        if(graph){
+        if(graph && graph->fixed_root_bytes()){
+            // FINAL has no delimiter or optional markers. The same WirePlan
+            // and layout were bound in measure_bound. Charge one node and
+            // one scalar read per member before traversing the root once.
+            const auto& members=graph->entry(graph->root()).members;
+            const auto work=1+members.size();
+            status=budget.charge(work,work,graph->state_->scalar_bytes);
+            if(status!=Status::Ok)return status;
+            status=access.visit_fixed_root(members.size(),[&](std::size_t i,ScalarValue value){
+                const auto& leaf=graph->entry(members[i].child).leaf;
+                return PrimitiveScalarCodec::write(buffer,leaf,{leaf.element(),std::move(value)});
+            });
+        }else if(graph){
             GraphWriter writer(*graph,access,budget);
             status=writer.write(buffer);
         }else status=write_leaves(buffer,access,count,bytes,text_value,budget);

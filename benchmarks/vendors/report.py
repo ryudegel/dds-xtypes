@@ -8,6 +8,8 @@ phases = ("set_3_fields", "serialize", "deserialize", "round_trip")
 apis = ("static", "dynamic", "dynamic_framed", "fastcdr", "fastdds_dynamic",
         "cyclone_static", "cyclone_runtime")
 samples = {(v, a, p): [] for v in versions for a in apis for p in phases}
+reuse_phases = ("serialize", "round_trip")
+samples.update({(v, "static_reuse", p): [] for v in versions for p in reuse_phases})
 for run in range(1, 6):
     seen = set()
     with open(f"vendor-{run}.csv", newline="", encoding="utf-8") as stream:
@@ -42,3 +44,15 @@ for version in versions:
             if vendor == "cyclone_runtime" and phase in ("set_3_fields", "round_trip"):
                 result = "reference"
             print(f"|{version}|{phase}|{local}|{vendor}|{x:.3f}|{y:.3f}|{x/y:.4f}|{result}|")
+
+print("\n## Reusable static writer")
+print("Separate reference measurements. Only the local writer retains two buffers.")
+print("These ratios do not count toward the 28 original targets.\n")
+print("|Format|Phase|Reuse ns|Baseline|Baseline ns|Reuse / baseline|")
+print("|---|---|---:|---|---:|---:|")
+for version in versions:
+    for phase in reuse_phases:
+        x = median(samples[version, "static_reuse", phase])
+        for baseline in ("static", "fastcdr", "cyclone_static"):
+            y = median(samples[version, baseline, phase])
+            print(f"|{version}|{phase}|{x:.3f}|{baseline}|{y:.3f}|{x/y:.4f}|")
