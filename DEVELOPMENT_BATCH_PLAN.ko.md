@@ -133,6 +133,16 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 
 [판정 및 후속 조치](design/r2_3/B27_DCR742.ko.md) · 검토 대상 c43088155fedc8f6f2e2a7d4ae07e89d07d97110. 32건 회신 중 소스상 해결 9, 부분 해결 21, 보류 수용 2. 후속 소스 451ba0a15694d4a7b33e3c5c9cc229a68f295b44는 재검토 전이다. NEW-05와 기존 미결, 특히 P0-01~03을 계속 추적한다. B18 현 상태와 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
 
+## 2026-12-28 · DCR-759 · B28 CTest 후속 수정 및 응용 성능 측정 준비
+
+[실행 52204636109](https://github.com/ryudegel/dds-xtypes/actions/runs/52204636109)에서 gate, Shapes와 네 구성의 빌드 성공. archive ON/OFF 각각 Linux 157/161, Windows 156/161 통과. 5d38342e에 다음 수정을 반영했다.
+
+- complete_xcdr2에서 Complete sequence/map/array를 import할 때 이름이 없어도 선언 기록을 보존한다. 수신한 TypeObject가 근거이며 plain identifier만으로 추정하지 않는다. 광고 재생성 전에 익명 선언 보존도 검사한다.
+- type_graph_draft에서 원시 그래프의 enum 이름 무시 정책 위조를 종류 지원 여부보다 먼저 거부한다. 두 native codec 시험의 key에 must_understand를 지정했다. Windows value_layout에서 PMR 초기 할당과 단계 예산 고갈을 분리해 기존 결과 보존을 검사한다.
+- 네 구성과 Shapes 모두 성공해야 application-performance를 실행한다. [측정 범위](benchmarks/README.ko.md) 참조. B32 정식 판정은 보류한다.
+
+로컬 빌드·시험 없음. 재실행 결과는 사용자가 확인한다. B28 IN_PROGRESS, AR-008 PARTIAL / 009b HOLD / 제품 NO-GO 유지.
+
 ## 2026-12-28 · DCR-758 · B28 공통 CTest 실패 8건 수정
 
 [실행 52201195556](https://github.com/ryudegel/dds-xtypes/actions/runs/52201195556)에서 gate 및 Shapes 성공. Windows와 Ubuntu의 archive ON/OFF 모두 빌드 성공, 구성별 153/161 통과. 455834e4에 다음 변경을 반영했다.
