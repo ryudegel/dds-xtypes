@@ -1,3 +1,31 @@
+# DCR-770 · 독립 빌드와 샘플 처리 변경 근거
+
+[직전 전체 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52276765944)의 네 구성은 정적 모듈 컴파일에서 실패했다. [직전 벤더 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52276768506)는 성공했으며 직접 비교 3/28건이 우세했다. 별도 타깃이므로 벤더 실행 성공이 정적 헤더 독립성을 증명하지 않는다.
+
+| 위치 | 변경 전과 문제 | 선택한 방식과 제약 |
+|---|---|---|
+| [ByteView](../../include/dds/xtypes/detail/ByteView.hpp), [BulkAccess](../../include/dds/xtypes/detail/BulkAccess.hpp) | 겹침 검사만 필요하지만 StaticFinalStructCodec이 BulkAccess를 포함해 TypeMetadata 의존이 생겼다. | 공통 함수 정의를 기존 허용 목록의 ByteView로 옮겼다. 정적 허용 목록과 DAT의 포함 범위를 확장하지 않는다. |
+| StaticUnionCodec, StaticAppendableReader | Pack::overlaps와 Reader::byte_ranges_overlap가 템플릿 인스턴스화 시 존재하지 않았다. | 동일한 네임스페이스 함수를 호출한다. 겹치는 출력·입력·예산 거부는 그대로다. include 시험과 실제 static_evolution_test를 모두 확인한다. |
+| NativeData::write, ValueLayout::find_member_slot | 최상위 한 필드에도 부모 경로를 찾고 정렬된 ID를 이진 탐색했다. | 루트 구조체의 단일 멤버는 직접 조회한다. 첫 ID와의 차이로 추정한 인덱스의 실제 키가 맞을 때만 사용하고 나머지는 이진 탐색한다. 권한·깊이·논리 비용·타입 검사와 성공 시 revision 증가를 유지한다. |
+| DynamicEncoder::encode_sample, ConstBoundAccess::visit_fixed_root | DCR-768에서 크기 순회는 제거했으나 GraphWriter가 같은 루트와 권한을 각 슬롯에서 다시 조회했다. | 컴파일된 필수 기본형 FINAL 루트만 내부 동기 방문을 허용한다. 쓰기 예산을 먼저 합산 차감하고 현재 revision과 필드 수를 확인한다. 값은 기존 PrimitiveScalarCodec과 Core로 쓴다. 비용 부족 시 부분 출력은 발행하지 않는다. 일반 그래프와 수신 경로는 그대로다. |
+| [Core 변경 및 증거](https://github.com/ryudegel/dds-cdr/tree/214d210318012d512c5f1354682434789e82ff2e/evidence/xtypes-r23-scalar/dcr770) | 스칼라별 정렬 및 겹침 확인에서 작은 함수 호출이 반복됐다. | 같은 번역 단위에서 계산을 공유한다. 읽기는 차용 입력과 보유 capacity 모두 검사한다. 쓰기는 차용 모드를 먼저 거부한다. CI 세 곳을 9bf67f57에서 214d210318012d512c5f1354682434789e82ff2e로 함께 변경했다. 회귀 시 세 곳 모두 이전 SHA로 복원한다. |
+| [벤치마크](../../benchmarks/application_latency.cpp), [보고서](../../benchmarks/vendors/report.py) | 기존 비교는 매번 새 버퍼를 사용했다. | static_reuse 송신과 왕복을 별도 측정한다. 양 버전의 출력과 왕복 값을 검사한다. 5회 실행마다 60개 행을 검증하고 기존 목표 28건과 참고 4건을 유지한다. 재사용 시간은 양측의 버퍼 수명이 다르므로 별도 참고 표만 제공한다. |
+
+## 로컬 검토
+
+Linux GCC 14.2.0, XCDR2 LE bare 13 B, CPU 2 고정, 10회 순서 교대. 각 실행 256개 배치 평균의 p50을 구하고 실행 간 중앙값을 계산했다. 동일한 기존 측정 프로그램과 나머지 오브젝트를 재사용했다. 아래 값은 ns/sample이다.
+
+| 항목 | DCR-768 | XTypes 변경만 | Core 포함 |
+|---|---:|---:|---:|
+| 동적 세 필드 입력 | 142.17 | 103.35 | 103.78 |
+| 동적 직렬화 | 286.77 | 145.16 | 137.46 |
+| 동적 역직렬화 | 206.44 | 194.86 | 195.18 |
+| 동적 왕복 | 828.18 | 567.06 | 557.15 |
+| 정적 직렬화 | 72.58 | 72.99 | 65.26 |
+| 정적 역직렬화 | 81.95 | 81.18 | 74.63 |
+
+별도 새 측정 프로그램에서 정적 송신은 기존 API 63.00 ns, 재사용 44.61 ns였다. 공유 러너의 벤더 성능 판정과 분리한다. 기존 벤더 CSV에 로컬 재사용 행을 넣은 보고서 형식 시험으로 정상 집계와 누락 거부를 확인했다. 이 혼합 입력은 성능 판정에 쓰지 않는다.
+
 # DCR-768 샘플 처리 경로와 실패 시 동작
 
 적용 기준은 9dd9a15f와 Core 9bf67f57이다. Gemini 지침의 과거 대상 버전과 현행 코드를 구분했다. [직전 비교](https://github.com/ryudegel/dds-xtypes/actions/runs/52245026448)는 직접 비교 4/28건 우세, 참고 4건이다.

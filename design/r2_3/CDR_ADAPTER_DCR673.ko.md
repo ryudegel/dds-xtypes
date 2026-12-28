@@ -2,6 +2,10 @@
 
 2026-12-24 · DCR-672~673 · [소스 7cfe5e05](https://github.com/ryudegel/dds-xtypes/commit/7cfe5e05666ec18ee04aa8f7180e7ca0de561200) · [소유권 선언](../../cmake/XTypesWireComponents.cmake) · [파일별 원장](B27_PRODUCT_INVENTORY.tsv)
 
+## DCR-770 · 정적 소비 경계
+
+정적 모듈은 ByteView의 바이트 범위 검사만 사용한다. BulkAccess와 TypeMetadata를 정적 독립 헤더 목록에 추가하지 않는다. 템플릿 본문은 include만으로 검증되지 않으므로 static_evolution_test에서 Union과 Appendable을 인스턴스화한다. [실패 원인과 변경 사유](HOT_PATH_DCR768.ko.md).
+
 ## 현재 샘플 처리 설계 · DCR-765~769
 
 기존 11개 그룹의 의존 방향은 유지한다. 필드마다 반복하던 작업을 줄이기 위해 불변 정보는 계획을 만들 때 계산하고, 표본마다 달라지는 값과 실행 권한은 처리 시점에 확인한다.
