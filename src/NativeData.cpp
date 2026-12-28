@@ -1456,6 +1456,12 @@ Status NativeData::write_field_value(PayloadState& payload,AggregateValueSlots::
 Status NativeData::write_fixed_field(PayloadState& payload,AggregateValueSlots::Field& field,
                                     const TypeSpec& spec,Kind input_kind,const ScalarValue& input,
                                     OperationBudget& budget) noexcept {
+        // prepare changes its output only after kind, carrier, range and
+        // budget checks succeed. Reuse a present primitive's active storage.
+        if(field.value && std::holds_alternative<PrimitiveSpec>(spec)){
+            if(auto* current=std::get_if<FixedScalarValue>(&*field.value))
+                return FixedScalarStorage::prepare(spec,input_kind,input,budget,*current);
+        }
         FixedScalarValue candidate;
         // Only declared enums need the arena's sorted literal index.
         const auto status=std::holds_alternative<EnumSpec>(spec) && input_kind==Kind::Enum

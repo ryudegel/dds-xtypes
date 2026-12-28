@@ -1,3 +1,12 @@
+# DCR-776 · DynamicData Int32 연속 필드와 입력
+
+[기준 벤더 실행](https://github.com/ryudegel/dds-xtypes/actions/runs/52401257382)의 matrix-1~5.csv에서 XCDR2 bare 수신 평균의 중앙값은 8→9필드에서 247.938→982.950 ns, Cyclone은 96.094→104.592 ns다. vendor-1~5.csv의 혼합 3필드 수신은 151.693 대 38.095 ns다. 단계별 총시간이며 개별 함수의 독립 측정값은 아니다.
+
+- benchmarks/vendors/cyclone.c는 런타임 descriptor의 m_ops로 C 메모리를 새 ostream에 쓰고 검증된 자체 본문을 istream에서 바로 읽는다. 우리 구현은 selector와 선언을 검사하고 revision에 묶인 슬롯을 순회한다. 기존 TX는 크기를 미리 알아도 멤버마다 자식 계획과 Core를 호출했다. RX는 8개까지 ValueInput 및 FixedScalarValue 후보를 거치고 9개부터 전체 StagedWrite를 준비했다. Cyclone의 직접 필드 저장과 왕복은 참고치이며 Fast DDS와는 프레임 포함 조건으로 비교한다.
+- XTypes 1.3 §7.4의 PLAIN_CDR 및 PLAIN_CDR2에서 필수 Int32만 있는 조밀한 FINAL 루트는 첫 정렬 후 멤버 간 패딩이나 길이 표지가 없다. WirePlan 컴파일 시 기존 슬롯·타입·크기 증명에 동질성 검사를 합친다. 1~128개는 최대 512 B의 지역 배열과 Core primitive_array 한 번으로 처리한다. 기존 캡슐화 원점과 endian 처리를 공유한다. 혼합형, optional, 불연속 슬롯, 129개 이상은 기존 경로다. Core 15102fd8 고정.
+- 수신은 전체 길이와 Core 소비 위치, 대상 상태와 동일 layout, revision 상한, 예산 확인 후에만 int32_t를 손실 없이 확장해 반영한다. 기존 소형 후보의 논리 예산과 필드별 1 step, 1 item, 4 B를 합산한다. 9개 이상은 범용 stage 생성 비용이 사라지며 실제 stage 메모리도 예약하지 않는다. 실패 시 원본과 prefix 진도를 유지한다. 입력은 §7.5.2.11.1의 타입·멤버 검사와 축소 범위를 유지하며 prepare가 성공 시에만 출력을 바꾸므로 존재하는 기본형 저장소를 재사용한다.
+- native_dynamic_codec_test에서 8/9 및 128/129, 양 endian과 XCDR1/2, 역순 ID, 잘림·예산·잘못된 축소 및 기존 bound read의 유효성/무효화를 확인한다. 성능은 새 실행에서 별도 판정한다.
+
 # DCR-774 · 배열 송신과 동적 고정 필드 처리
 
 [직전 전체 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52303192163)는 Linux ON/OFF 각각 161/161 통과, Windows 양쪽은 PrimitiveArrayXcdr2.hpp에서 C4127 경고로 컴파일 실패했다. [직전 벤더 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52303196304)에서 배열 수신은 15/16 우세였으나 송신은 8/16, 확장 DynamicData 필드 입력은 Fast DDS 대비 2/10 우세였다.

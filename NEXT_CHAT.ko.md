@@ -1,3 +1,7 @@
+## DCR-776 · 2026-12-29
+
+[변경 근거](design/r2_3/HOT_PATH_DCR768.ko.md). B28 IN_PROGRESS. 필드 입력 및 고정 Int32 송수신 구현. 활성 HEAD에서 codecs-then-vendors 결과를 먼저 확인한다. 아래 DCR-774는 변경 전 기준이다.
+
 # DDS XTypes R2.3 새 채팅 인계 · 2026-12-29
 
 저장소 [ryudegel/dds-xtypes](https://github.com/ryudegel/dds-xtypes), 활성 브랜치 `xtypes-redesign-r2-1-impl-wire`. 먼저 GitHub의 활성 브랜치 HEAD를 조회한다. 이 인계 문서가 들어간 커밋은 문서와 원장만 변경했다. 이후 커밋이 있으면 그 내용을 우선한다. 이전 채팅이나 임시 작업 디렉터리에 의존하지 않는다.

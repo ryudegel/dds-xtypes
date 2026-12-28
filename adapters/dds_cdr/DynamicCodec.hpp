@@ -447,7 +447,10 @@ public:
                           cdr::Xcdr2MapProfile map_profile,OperationBudget& budget,WirePlan& out) noexcept;
     explicit operator bool() const noexcept {return bool(state_);}
     SerializationIR ir() const noexcept {return state_?state_->ir:SerializationIR{};}
-    ValueLayout layout() const noexcept {return ir().layout();}
+    ValueLayout layout() const noexcept {return state_?state_->ir.layout():ValueLayout{};}
+    // Bounded stack scratch. Consecutive Int32 members have no inter-field padding.
+    static constexpr std::size_t bulk_int32_limit=128;
+    bool bulk_int32() const noexcept {return state_->bulk_int32;}
     BarePrimitiveProfile profile() const noexcept {return state_->profile;}
     cdr::Xcdr2MapProfile map_profile() const noexcept {return state_->map_profile;}
     std::uint32_t root() const noexcept {return state_->ir.root();}
@@ -543,6 +546,7 @@ private:
         cdr::Xcdr2MapProfile map_profile=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
         std::vector<Entry> entries;
         std::size_t fixed_bytes=0,scalar_bytes=0;
+        bool bulk_int32=false;
     };
     friend class DynamicEncoder;
     std::shared_ptr<const State> state_;

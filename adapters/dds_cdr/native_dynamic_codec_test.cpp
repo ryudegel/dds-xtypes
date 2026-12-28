@@ -30,18 +30,20 @@ int main(){
         if(n==(std::numeric_limits<std::size_t>::max)())break;
         check(binary_lookup_steps(n+1)==expected+1);
     }
-    // The fixed writer must also serve the 9-field staged reader. Member
-    // lookup order and wire order differ, with gaps between MemberIds.
-    for(unsigned count:{8u,9u}){
+    // Dense slots, sparse reversed IDs. Exercise both sides of the old
+    // staging threshold and the new bounded bulk path in either byte order.
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
+    for(auto order:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE})
+    for(unsigned count:{8u,9u,128u,129u}){
         auto work=enough();
-        TypeArenaBuilder builder({{2,16},10000});
+        TypeArenaBuilder builder({{2,512},1000000});
         builder.reserve_node();builder.reserve_node();
         builder.define_node(0,PrimitiveSpec{Kind::Int32});
         StructSpec spec{"Boundary",AggregateExt::Final,{},{}};
         for(unsigned i=0;i<count;++i)
             spec.members.push_back({3*(count-i),"v"+std::to_string(i),0});
         builder.define_node(1,std::move(spec));
-        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,1024,32,dds::cdr::CdrVersion::XCDR2};
+        const BarePrimitiveProfile profile{order,1024,512,version};
         DynamicTypeSupport support;
         check(DynamicTypeSupport::create(TypeRef(builder.freeze(),1),{profile,profile,cap,true},work,support)==Status::Ok);
         NativeData src,dst;
@@ -56,10 +58,28 @@ int main(){
         OperationBudget short_work({1+2*count,1+2*count,4,4096});
         check(support.serialize(src,short_work,wire)==Status::BudgetExceeded && wire.size()==1 && wire[0]==99);
         check(support.serialize(src,work,wire)==Status::Ok && wire.size()==4*count);
+        const ValueSelector first{{MemberSelector{3*count}}};
+        check(dst.write(first,{Kind::Int32,std::int64_t{-17}},work)==Status::Ok);
+        ConstBoundAccess snapshot;
+        const auto layout=dst.layout();
+        check(dst.bind_read(layout,snapshot)==Status::Ok);
+        const LayoutAddress address{layout.identity(),layout.root(),0};
+        ValueInput saved{};
+        check(dst.write(first,{Kind::Int32,std::int64_t{2147483648LL}},work)==Status::InvalidArgument);
+        std::size_t used=73;
+        check(support.deserialize_bare_prefix({wire.data(),wire.size()-1},profile,dst,work,used)==Status::Malformed);
+        check(used==73);
+        if(count<=128){
+            OperationBudget limited({100000,100000,64,count*(sizeof(ValueInput)+sizeof(FixedScalarValue))});
+            check(support.deserialize_bare_exact({wire.data(),wire.size()},profile,dst,limited)==Status::BudgetExceeded);
+        }
+        check(snapshot.read_slot(1,address,saved,work)==Status::Ok && std::get<std::int64_t>(saved.scalar)==-17);
         check(support.deserialize_bare_exact({wire.data(),wire.size()},profile,dst,work)==Status::Ok);
+        check(snapshot.read_slot(1,address,saved,work)==Status::Precondition);
         for(unsigned i=0;i<count;++i){
             ValueInput v{};
-            check(wire[4*i]==i+1 && dst.read({{MemberSelector{3*(count-i)}}},v,work)==Status::Ok);
+            const auto offset=order==dds::cdr::Endianness::BIG?3u:0u;
+            check(wire[4*i+offset]==i+1 && dst.read({{MemberSelector{3*(count-i)}}},v,work)==Status::Ok);
             check(std::get<std::int64_t>(v.scalar)==i+1);
         }
     }

@@ -257,6 +257,7 @@ private:
     friend class NativeConversion;
     friend class DynamicDecoder;
     static constexpr std::size_t inline_decode_fields=8;
+    Status commit_decoded_int32(const ValueLayout&,const std::int32_t*,std::size_t,OperationBudget&) noexcept;
     Status commit_decoded_scalars(const ValueLayout&,const ValueInput*,std::size_t,OperationBudget&) noexcept;
     Status begin_decode(const ValueLayout&,StagedWrite&,OperationBudget&) noexcept;
     // 완전 교체 primitive root decode만 count를 전달한다. 일반 Edit/Graph는 복제 경로 유지.

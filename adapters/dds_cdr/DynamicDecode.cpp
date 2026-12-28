@@ -267,7 +267,7 @@ Status DynamicDecoder::decode_sample(ByteView input,NativeData& target,Operation
            !buffer.set_string_validation(cdr::StringValidation::Strict))return Status::Error;
         if(!buffer.borrow_input(input.data,input.size))return Status::Malformed;
         if(graph && graph->fixed_root_bytes() &&
-           graph->entry(graph->root()).members.size()<=NativeData::inline_decode_fields){
+           (graph->bulk_int32() || graph->entry(graph->root()).members.size()<=NativeData::inline_decode_fields)){
             const auto& members=graph->entry(graph->root()).members;
             const auto bytes=graph->fixed_root_bytes();
             if(!remaining.depth)return Status::BudgetExceeded;
@@ -275,6 +275,14 @@ Status DynamicDecoder::decode_sample(ByteView input,NativeData& target,Operation
             status=budget.charge(1+members.size(),1+members.size(),
                                  members.size()*(sizeof(ValueInput)+sizeof(FixedScalarValue)));
             if(status!=Status::Ok)return status;
+            if(graph->bulk_int32()){
+                std::int32_t words[WirePlan::bulk_int32_limit];
+                if(!cdr::ValueCodec::read_primitive_array(buffer,words,members.size(),sizeof(words[0])) ||
+                   buffer.position()!=bytes)return Status::Malformed;
+                status=target.commit_decoded_int32(graph->layout(),words,members.size(),budget);
+                if(status==Status::Ok && consumed)*consumed=bytes;
+                return status;
+            }
             ValueInput values[NativeData::inline_decode_fields];
             for(std::size_t i=0;i<members.size();++i){
                 status=PrimitiveScalarCodec::read_budgeted(buffer,graph->entry(members[i].child).leaf,values[i],budget);

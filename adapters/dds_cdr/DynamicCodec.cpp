@@ -71,15 +71,20 @@ Status WirePlan::compile(const SerializationIR& ir,BarePrimitiveProfile profile,
                 if(status!=Status::Ok)return status;
                 cdr::CdrSizeCalculator size(profile.version,profile.max_bytes);
                 std::size_t slot=0;
+                bool all_int32=count_fields<=bulk_int32_limit;
                 for(const auto& m:root.members){
                     const auto& child=state->entries.at(m.child);
                     if(m.optional || m.address.slot!=slot || !is_primitive(child.kind) ||
                        !child.leaf || child.leaf.text() || child.leaf.collection() ||
                        child.leaf.advance_size(size,1)!=Status::Ok)break;
+                    all_int32=all_int32 && child.leaf.element()==Kind::Int32;
                     state->scalar_bytes+=child.leaf.width();
                     ++slot;
                 }
-                if(slot==count_fields)state->fixed_bytes=size.size();
+                if(slot==count_fields){
+                    state->fixed_bytes=size.size();
+                    state->bulk_int32=all_int32;
+                }
             }
         }
         WirePlan next;next.state_=std::move(state);out=std::move(next);return Status::Ok;
@@ -856,10 +861,20 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
             const auto work=1+members.size();
             status=budget.charge(work,work,graph->state_->scalar_bytes);
             if(status!=Status::Ok)return status;
-            status=access.visit_fixed_root(members.size(),[&](std::size_t i,const FixedScalarValue& value){
-                const auto& leaf=graph->entry(members[i].child).leaf;
-                return PrimitiveScalarCodec::write_fixed(buffer,leaf,value);
-            });
+            if(graph->bulk_int32()){
+                std::int32_t words[WirePlan::bulk_int32_limit];
+                status=access.visit_fixed_root(members.size(),[&](std::size_t i,const FixedScalarValue& value){
+                    words[i]=static_cast<std::int32_t>(std::get<std::int64_t>(value));
+                    return true;
+                });
+                if(status==Status::Ok && !cdr::ValueCodec::write_primitive_array(
+                       buffer,words,members.size(),sizeof(words[0])))return Status::Error;
+            }else{
+                status=access.visit_fixed_root(members.size(),[&](std::size_t i,const FixedScalarValue& value){
+                    const auto& leaf=graph->entry(members[i].child).leaf;
+                    return PrimitiveScalarCodec::write_fixed(buffer,leaf,value);
+                });
+            }
         }else if(graph){
             GraphWriter writer(*graph,access,budget);
             status=writer.write(buffer);
