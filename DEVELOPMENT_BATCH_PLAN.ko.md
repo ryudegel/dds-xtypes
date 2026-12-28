@@ -133,6 +133,16 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 
 [판정 및 후속 조치](design/r2_3/B27_DCR742.ko.md) · 검토 대상 c43088155fedc8f6f2e2a7d4ae07e89d07d97110. 32건 회신 중 소스상 해결 9, 부분 해결 21, 보류 수용 2. 후속 소스 451ba0a15694d4a7b33e3c5c9cc229a68f295b44는 재검토 전이다. NEW-05와 기존 미결, 특히 P0-01~03을 계속 추적한다. B18 현 상태와 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
 
+## 2026-12-28 · DCR-761 · B28 로컬 회귀시험 7/7 통과
+
+사용자 승인 범위에서 [실행 52225102765](https://github.com/ryudegel/dds-xtypes/actions/runs/52225102765)의 실패 7종만 로컬 실행했다. 기준 33602b4b, Core f9363e7a68124da5746da2ca1a2cc6383116c353, Linux x86_64 GCC 14.2.0 C++17 -O0 -DNDEBUG 직접 빌드. 로컬 CMake가 없어 정식 구성과 XML 통합은 전체 CI에서 확인한다.
+
+- 첫 실행 6/7. 5cdba97c에서 complete_xcdr2_test만 수정했다. 상속 ID 충돌과 enum 범위 밖 label은 Minimal 인코딩과 Complete import에서 거부되는지 확인한다. 정상 상속과 APPENDABLE/MUTABLE enum union은 원격 조회까지 확인한다.
+- 기본 분기의 플래그는 두 Minimal 마스크가 불일치하므로 기본 정책의 투영 거부와 선언 근거가 있는 네이티브 기본 분기 도달성을 분리했다. DCR-622에 맞춰 external의 저장 방식과 원소 타입 불일치를 구분했다. 제품 코드 변경 없음.
+- 최종 재실행에서 type_graph_draft_test, type_object_import_test, type_object_metadata_copy_test, traditional_public_consumer, minimal_xcdr2_test, complete_xcdr2_test, complete_binding_consumer 모두 종료 코드 0.
+
+B28 IN_PROGRESS. 전체 CI 및 성능 측정 결과 미확정. B32 정식 판정 보류, AR-008 PARTIAL / 009b HOLD / 제품 NO-GO 유지.
+
 ## 2026-12-28 · DCR-760 · B28 익명 컬렉션 import 및 IDL 시험 수정
 
 [실행 52225102765](https://github.com/ryudegel/dds-xtypes/actions/runs/52225102765)에서 gate, Shapes 및 네 구성의 빌드 성공. Linux와 Windows 모두 archive ON/OFF 각각 154/161 통과. application-performance는 선행 CTest 실패로 건너뛰었다. 수정 커밋 9953f678.
