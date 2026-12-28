@@ -133,6 +133,15 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 
 [판정 및 후속 조치](design/r2_3/B27_DCR742.ko.md) · 검토 대상 c43088155fedc8f6f2e2a7d4ae07e89d07d97110. 32건 회신 중 소스상 해결 9, 부분 해결 21, 보류 수용 2. 후속 소스 451ba0a15694d4a7b33e3c5c9cc229a68f295b44는 재검토 전이다. NEW-05와 기존 미결, 특히 P0-01~03을 계속 추적한다. B18 현 상태와 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
 
+## 2026-12-28 · DCR-757 · B28 Windows 및 Linux 시험 수정
+
+[실행 52195999917](https://github.com/ryudegel/dds-xtypes/actions/runs/52195999917)에서 네 구성 모두 빌드 성공. Ubuntu archive ON/OFF는 각각 150/161, Windows ON/OFF는 각각 142/161 통과. Gate와 별도 Shapes 성공. 이전 실행의 실패 19종에 대한 수정 커밋은 93129db7이다.
+
+- Windows 전용 8건 중 고정값 쓰기 4건은 기본형 검증 시 빈 열거형 집합 생성을 제거했다. 나머지 4건은 종료 코드 0xc0000409만 남아 원인 추정이다. 멤버 삽입과 복구의 noexcept 경로에서 임시 map 생성을 없애고 기존 노드를 인덱스 순서에 따라 이동한다. 연속 기본값의 복구 및 재삽입 시험을 추가했다.
+- 공통 11건은 IDL 도입 이름과 선언 개수, 주입한 파서의 메모리 정책, DCR-655 바인딩 비교, 키와 must_understand, 중첩 유니온 양측 키, 정적 코드 생성 시험 두 파일의 소유권, 문자열 단위 한도, 샘플 저장 한도와 SCC 작업 예산을 대조했다. 직전 로그에는 일부 복합 조건의 반환 코드가 없어 재확인이 필요하다. 저장소 용량 경계와 잘못된 입력 거부 시험은 유지한다.
+
+로컬 빌드 및 시험 미실시. 새 GitHub Actions 결과는 사용자가 확인한다. B27 IMPLEMENTED / B28 IN_PROGRESS / B29~33 HOLD / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO 유지.
+
 ## 2026-12-28 · DCR-756 · B28 재실행 대기
 
 [실행 52185894620](https://github.com/ryudegel/dds-xtypes/actions/runs/52185894620)에서 gate 및 별도 OMG Shapes 625 시험 통과. Windows 양 구성은 C4389와 C4702로 빌드 실패. Ubuntu 양 구성은 빌드 후 각각 145/161 통과, 동일한 16건 실패.
