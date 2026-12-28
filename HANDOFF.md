@@ -1,3 +1,13 @@
+## 2026-12-28 · DCR-764 · 벤더 비교 시험과 성능 목표
+
+09e4c69c에서 [벤더 비교](benchmarks/README.ko.md)를 선택 경로로 추가했다. vendors 또는 verify-vendors-r23-<전체 SHA>로 요청한다. 기존 application, full과 분리하며 제품 target에는 벤더를 연결하지 않는다.
+
+- XCDR1/2 FINAL Telemetry를 Fast-CDR 2.3.0, Fast DDS 3.2.2 DynamicData, Cyclone DDS 11.0.1 IDL 생성 및 런타임 타입 경로와 비교한다. Fast DDS 동적 비교는 양쪽 모두 4바이트 헤더를 포함한다. Cyclone 런타임은 descriptor 기반이며 직접 필드를 대입하므로 입력 및 왕복은 참고치다.
+- 각 비교 가능한 항목에서 5회 평균 시간의 중앙값이 각 벤더보다 작아야 목표 달성이다. 같은 값은 미달이다. 미달과 실행 실패를 구분한다. 소형 고정형 하나의 결과를 다른 데이터나 플랫폼으로 일반화하지 않는다.
+- 기존 응용 시험 [52235726554](https://github.com/ryudegel/dds-xtypes/actions/runs/52235726554)는 기능 2건 및 측정 16행 성공. 새 벤더 시험 컴파일과 결과는 대기 중이다.
+
+B32 정식 판정 보류, AR-008 PARTIAL / 009b HOLD / 제품 NO-GO 유지.
+
 ## 2026-12-28 · DCR-763 · 변경 영향에 따른 CI 선택
 
 795380a9부터 [응용 시험과 전체 시험](benchmarks/README.ko.md)을 구분한다. 매번 전체 CI를 실행하지 않는다. 변경에 직접 관련된 시험을 우선하고, 공통 코드·wire·공개 API·플랫폼·패키징 영향이 넓거나 불확실하면 전체 CI를 선택한다.
