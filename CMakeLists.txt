@@ -333,7 +333,7 @@ if(XTYPES_ENABLE_XML_FRONTEND)
     if(XTYPES_OMG_SHAPES_DIR)
       find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
       set(shapes_output "${CMAKE_CURRENT_BINARY_DIR}/omg_shapes")
-      add_executable(omg_shapes_test tests/interop/omg_shapes_test.cpp)
+      add_executable(omg_shapes_test "tests/${xtypes_shapes_source}")
       target_link_libraries(omg_shapes_test PRIVATE dds::xtypes_xml_frontend dds::xtypes_type_parser
         dds::xtypes_dynamic_data dds::xtypes_native_schema)
       xtypes_strict(omg_shapes_test)

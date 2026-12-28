@@ -1,3 +1,4 @@
+#include "../../tests/test_check.hpp"
 #include <dds/xtypes/detail/TypeBuilderCore.hpp>
 #include "CompleteXcdr2.hpp"
 #include "../../tools/codegen/PrimitiveCodecGenerator.hpp"
@@ -16,8 +17,7 @@
 namespace w=dds::xtypes::type_object_preview;
 using dds::xtypes::detail::Kind;
 namespace {
-void check(bool ok) {if (!ok) std::abort();}
-template<class E,class F> void rejects(F f) {try {f();} catch (const E&) {return;} std::abort();}
+using xtypes_test::rejects;
 std::string wire(std::string_view digits) {
     auto nibble=[](char c){return c<='9'?c-'0':c-'a'+10;};
     std::string result;
@@ -1604,7 +1604,7 @@ int main() {
         WireSchema schema;
         check(NativeSchema::from_type(TypeRef(builder.freeze(),derived),budget,schema)==Status::Ok);
         const auto& node=schema.nodes()->at(schema.root());
-        check(node.bitset_extent==32 && node.bitfields.size()==2 &&
+        check(node.bitset_extent==32u && node.bitfields.size()==2 &&
               node.bitfields[0].position==2 && node.bitfields[1].position==17);
         WireAssignment assignment;
         check(WireAssignability::compare(schema,schema,budget,assignment)==Status::Ok &&

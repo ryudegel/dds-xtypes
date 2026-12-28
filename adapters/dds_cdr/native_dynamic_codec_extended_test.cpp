@@ -79,8 +79,8 @@ int main(){
             using HostPlan=dds::xtypes::codegen::PrimitiveGenerationPlan;
             {
                 using Mapping=dds::xtypes::codegen::CppMapping;
-                TypeArenaBuilder model_builder({{8,32},2000});
-                for(NodeId i=0;i<8;++i)model_builder.reserve_node();
+                TypeArenaBuilder model_builder({{9,32},2000});
+                for(NodeId i=0;i<9;++i)model_builder.reserve_node();
                 model_builder.define_node(0,PrimitiveSpec{Kind::Boolean});
                 model_builder.define_node(1,PrimitiveSpec{Kind::Int32});
                 model_builder.define_node(2,StructSpec{"Event",AggregateExt::Final,std::nullopt,
@@ -95,7 +95,11 @@ int main(){
                 UnionSpec derived{"ExtendedChoice",AggregateExt::Final,1,{
                     {11,"record",2,{{std::int64_t{4}},false}},
                     {12,"ids",3,{{std::int64_t{5}},false}}}};
-                derived.base=6;
+                // The standalone choice retains its default. An ancestor may not own one.
+                model_builder.define_node(8,UnionSpec{"ChoiceBase",AggregateExt::Final,1,{
+                    {7,"flag",0,{{std::int64_t{-1},std::int64_t{2}},false}}}});
+                derived.branches.push_back({9,"value",1,{{},true}});
+                derived.base=8;
                 model_builder.define_node(7,std::move(derived));
                 const auto graph=model_builder.freeze();
                 const TypeRef event_root(graph,2),envelope(graph,4);

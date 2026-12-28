@@ -198,7 +198,9 @@ int main(){
         StagedWrite edit;
         // 새 작업량 계정으로 owner cap 실패와 누적 budget 소진을 구분한다.
         auto edit_work=enough();
-        check(target.begin_write(shape,edit,edit_work)==Status::LimitExceeded);
+        check(target.begin_write(shape,edit,edit_work)==Status::Ok);
+        check(edit.clear(ClearMode::All,{},edit_work)==Status::LimitExceeded);
+        edit.abort();
         auto copy_work=enough();
         {
             FailAllocation fail(0);

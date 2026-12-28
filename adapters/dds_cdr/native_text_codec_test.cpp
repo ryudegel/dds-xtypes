@@ -30,6 +30,7 @@ void replacement_cost(dds::cdr::CdrVersion version,dds::cdr::Endianness endian,K
     check(probe.storage_usage(baseline)==Status::Ok);
     StagedWrite stage;
     check(probe.begin_write(layout,stage,budget)==Status::Ok);
+    check(stage.write_root_value(empty,budget)==Status::Ok);
     check(probe.storage_usage(during)==Status::Ok && during.charged_bytes>baseline.charged_bytes);
     stage.abort();
     const auto headroom=during.charged_bytes-baseline.charged_bytes+4096;
@@ -41,7 +42,9 @@ void replacement_cost(dds::cdr::CdrVersion version,dds::cdr::Endianness endian,K
     check(NativeData::create(layout,{{{},large}},cap,budget,target)==Status::Ok);
     check(NativeData::create(layout,{{{},small}},ample,budget,source)==Status::Ok);
     ConstBoundAccess old;check(target.bind_read(layout,old)==Status::Ok);
-    check(target.begin_write(layout,stage,budget)==Status::LimitExceeded);
+    check(target.begin_write(layout,stage,budget)==Status::Ok);
+    check(stage.write_root_value(empty,budget)==Status::LimitExceeded);
+    stage.abort();
     std::vector<std::uint8_t> wire;
     check(support.serialize(source,budget,wire)==Status::Ok);
     OperationBudget tight({4096,4096,64,65536});

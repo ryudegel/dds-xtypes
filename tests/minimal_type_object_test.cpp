@@ -1,3 +1,4 @@
+#include "test_check.hpp"
 #include <dds/xtypes/detail/MinimalTypeObject.hpp>
 #include <dds/xtypes/detail/TypeObjectImport.hpp>
 #include <cstdlib>
@@ -5,8 +6,7 @@ namespace w=dds::xtypes::type_object_preview;
 namespace n=dds::xtypes::detail;
 using n::Kind;
 namespace {
-void check(bool ok) {if (!ok) std::abort();}
-template<class E,class F> void rejects(F f) {try {f();} catch (const E&) {return;} std::abort();}
+using xtypes_test::rejects;
 }
 int main() {
     using Equivalence=w::MinimalEquivalenceResult;

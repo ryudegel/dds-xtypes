@@ -36,6 +36,7 @@ static void exact_aggregate_replacement_cost(){
         DataStorageUsage baseline{},during{},large_usage{};
         check(probe.storage_usage(baseline)==Status::Ok);
         StagedWrite stage;check(probe.begin_write(layout,stage,budget)==Status::Ok);
+        check(stage.clear(ClearMode::All,{},budget)==Status::Ok);
         check(probe.storage_usage(during)==Status::Ok && during.charged_bytes>baseline.charged_bytes);
         stage.abort();
         const auto headroom=during.charged_bytes-baseline.charged_bytes+4096;
@@ -53,7 +54,9 @@ static void exact_aggregate_replacement_cost(){
         check(support.create_sample(budget,src)==Status::Ok);
         check(src.write(text,small,budget)==Status::Ok);
         check(src.write(num,{Kind::Int32,std::int64_t{7}},budget)==Status::Ok);
-        check(dst.begin_write(layout,stage,budget)==Status::LimitExceeded);
+        check(dst.begin_write(layout,stage,budget)==Status::Ok);
+        check(stage.clear(ClearMode::All,{},budget)==Status::LimitExceeded);
+        stage.abort();
         ConstBoundAccess stable;check(dst.bind_read(layout,stable)==Status::Ok);
         DataStorageUsage before{},after{};check(dst.storage_usage(before)==Status::Ok);
         std::vector<std::uint8_t> wire;check(support.serialize(src,budget,wire)==Status::Ok);
@@ -104,6 +107,7 @@ static void exact_union_replacement_cost(){
             DataStorageUsage baseline{},during{},large_usage{};
             check(probe.storage_usage(baseline)==Status::Ok);
             StagedWrite stage;check(probe.begin_write(layout,stage,budget)==Status::Ok);
+            check(stage.clear(ClearMode::All,{},budget)==Status::Ok);
             check(probe.storage_usage(during)==Status::Ok && during.charged_bytes>baseline.charged_bytes);
             stage.abort();const auto headroom=during.charged_bytes-baseline.charged_bytes+4096;
             check(headroom<70000);
@@ -119,7 +123,9 @@ static void exact_union_replacement_cost(){
             check(dst.write_union_branch({},2,disc,large,budget)==Status::Ok);
             check(support.create_sample(budget,src)==Status::Ok);
             check(src.write_union_branch({},2,disc,small,budget)==Status::Ok);
-            check(dst.begin_write(layout,stage,budget)==Status::LimitExceeded);
+            check(dst.begin_write(layout,stage,budget)==Status::Ok);
+            check(stage.clear(ClearMode::All,{},budget)==Status::LimitExceeded);
+            stage.abort();
             ConstBoundAccess stable;check(dst.bind_read(layout,stable)==Status::Ok);
             DataStorageUsage before{},after{};check(dst.storage_usage(before)==Status::Ok);
             std::vector<std::uint8_t> wire;check(support.serialize(src,budget,wire)==Status::Ok);
@@ -235,7 +241,9 @@ static void exact_collection_replacement_cost(){
         check(populate(dst,old_key,large)==Status::Ok);
         check(support.create_sample(budget,src)==Status::Ok);
         check(populate(src,new_key,small)==Status::Ok);
-        StagedWrite edit;check(dst.begin_write(layout,edit,budget)==Status::LimitExceeded);
+        StagedWrite edit;check(dst.begin_write(layout,edit,budget)==Status::Ok);
+        check(edit.clear(ClearMode::All,{},budget)==Status::LimitExceeded);
+        edit.abort();
         ConstBoundAccess stable;check(dst.bind_read(layout,stable)==Status::Ok);
         DataStorageUsage before{},after{};check(dst.storage_usage(before)==Status::Ok);
         std::vector<std::uint8_t> wire;check(support.serialize(src,budget,wire)==Status::Ok);
@@ -1655,7 +1663,7 @@ int main(){
             bytes==std::vector<std::uint8_t>({1,0,0,0,0,0,0,7,1}));
         Sample target{3,false};bytes.back()=2;
         check(Codec::decode_bare_exact({bytes.data(),bytes.size()},p,target,gb)==Status::Malformed &&
-            target.id==3u && !target.tail);
+            target.id==3 && !target.tail);
         check(Codec::encode_atomic({std::nullopt,true},p,gb,bytes)==Status::Ok &&
             bytes==std::vector<std::uint8_t>({0,1}));
         check(Codec::decode_bare_exact({bytes.data(),bytes.size()},p,target,gb)==Status::Ok &&

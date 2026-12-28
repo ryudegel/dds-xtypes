@@ -1,3 +1,4 @@
+#include "test_check.hpp"
 #include <dds/xtypes/detail/Binary128Literal.hpp>
 #include <dds/xtypes/detail/TypeBuilderCore.hpp>
 #include <dds/xtypes/detail/TypeParser.hpp>
@@ -9,8 +10,7 @@
 #include <cstdlib>
 using namespace dds::xtypes::detail;
 namespace {
-void check(bool ok) {if (!ok) std::abort();}
-template<class E,class F> void rejects(F f) {try {f();} catch (const E&) {return;} check(false);}
+using xtypes_test::rejects;
 }
 int main() {
     // 주석과 CRLF를 건너뛰며 literal/범위 token과 위치를 유지한다.

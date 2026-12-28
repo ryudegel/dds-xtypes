@@ -187,6 +187,7 @@ void replacement_cost(){
     DataStorageUsage empty{},during{},large{};
     check(probe.storage_usage(empty)==Status::Ok);
     StagedWrite stage;check(probe.begin_write(layout,stage,budget)==Status::Ok);
+    check(stage.prepare_collection(1,0,budget)==Status::Ok);
     check(probe.storage_usage(during)==Status::Ok && during.charged_bytes>empty.charged_bytes);
     stage.abort();
     const auto headroom=during.charged_bytes-empty.charged_bytes+4096;
@@ -199,7 +200,9 @@ void replacement_cost(){
     check(target.write(at(n-1),{Kind::Int32,std::int64_t{91}},budget)==Status::Ok);
     ConstBoundAccess old;check(target.bind_read(layout,old)==Status::Ok);
     // 동일 owner에서 구형 전체 clone은 한도 부족으로 실패한다.
-    check(target.begin_write(layout,stage,budget)==Status::LimitExceeded);
+    check(target.begin_write(layout,stage,budget)==Status::Ok);
+    check(stage.prepare_collection(1,0,budget)==Status::LimitExceeded);
+    stage.abort();
     ValueInput v{};check(old.collection_value(1,n-1,v,budget)==Status::Ok &&
         std::get<std::int64_t>(v.scalar)==91);
     const std::vector<std::uint8_t> small{1,0,0,0,42,0,0,0};

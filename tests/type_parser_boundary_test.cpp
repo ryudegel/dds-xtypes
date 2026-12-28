@@ -1,9 +1,9 @@
+#include "test_check.hpp"
 #include <dds/xtypes/detail/IdlTypeParser.hpp>
 #include <dds/xtypes/detail/ExternalTypeSource.hpp>
 #include <cstdlib>
 using namespace dds::xtypes::detail;
 namespace {
-void check(bool condition) {if(!condition)std::abort();}
 struct Resolver final : TypeSourceResolver {
     Status resolve(const ParserSourceRequest& request,OperationBudget&,
                    ParserSourceText& out) noexcept override {

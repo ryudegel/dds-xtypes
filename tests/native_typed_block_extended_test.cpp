@@ -94,12 +94,14 @@ int main() {
         };
         // 기존 fill→write_block의 중복 range/copy debit은 이 예산으로 실패했다.
         std::int32_t payload[]{1,2,3,4};
+        check(stage.prepare_collection(1,4,budget)==Status::Ok);
         OperationBudget only_fill({2,4,64,sizeof(payload)});
         check(stage.fill_collection_block(1,{0,4,Kind::Int32},payload,fill,only_fill)==Status::Ok);
         check(only_fill.remaining().bytes==0);
         check(stage.commit_checked(budget)==Status::Ok);
         ValueInput v{};check(data.read(at(3),v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==4);
         check(data.begin_write(layout,stage,budget)==Status::Ok);
+        check(stage.prepare_collection(1,4,budget)==Status::Ok);
         OperationBudget no_copy({2,4,64,0});
         check(stage.write_collection_block(1,{0,4,Kind::Int32},
             {reinterpret_cast<const std::uint8_t*>(incoming),sizeof(incoming)},no_copy)==Status::BudgetExceeded);

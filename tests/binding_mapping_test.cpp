@@ -8,6 +8,14 @@ namespace {
 template<class E,class F> void rejects(F&& f) {try {f();}catch (const E&) {return;}check(false);}
 }
 int main() {
+    // Exercise both paths of each callable, including the normal return.
+    const auto exercise_value=[](auto error) {
+        const auto operation=[&](bool fail) {
+            return m::value<int>([&] { if(fail) throw error; return 42; });
+        };
+        check(operation(false)==42);
+        return operation(true);
+    };
     using S=bc::Status;using C=DescriptorComparisonResult;
     static_assert(t::return_code(S::Ok)==0 && t::return_code(S::Error)==1 && t::return_code(S::Unsupported)==2 && t::return_code(S::BadParameter)==3);
     static_assert(t::return_code(S::Precondition)==4 && t::return_code(S::OutOfResources)==5 && t::return_code(S::NoData)==11);
@@ -46,8 +54,8 @@ int main() {
     check(bc::boundary([]()->S{throw std::out_of_range("range");})==S::BadParameter);
     check(bc::boundary([]()->S{throw std::logic_error("state");})==S::Precondition);
     check(bc::boundary([]()->S{throw 42;})==S::Error);
-    rejects<m::InvalidArgumentError>([]{(void)m::value<int>([]()->int{throw std::invalid_argument("argument");});});
-    rejects<m::UnsupportedError>([]{(void)m::value<int>([]()->int{throw UnsupportedAnnotationLiteral();});});
+    rejects<m::InvalidArgumentError>([&]{(void)exercise_value(std::invalid_argument("argument"));});
+    rejects<m::UnsupportedError>([&]{(void)exercise_value(UnsupportedAnnotationLiteral());});
     const ArenaLimits limits{{64,256},1000000};
     auto primitive=m::ReferenceFactory::get_primitive_type(Kind::Int32,limits);
     m::TypeDescriptorValue td;td.properties.kind=Kind::Structure;td.properties.name="Mapped";
@@ -98,7 +106,7 @@ int main() {
     rejects<m::PreconditionNotMetError>([]{(void)m::TypeReference{}.name();});
     rejects<m::PreconditionNotMetError>([]{(void)m::BuilderReference{}.build();});
     rejects<m::UnsupportedError>([]{m::require(S::Unsupported);});
-    rejects<m::OutOfResourcesError>([]{(void)m::value<int>([]()->int{throw std::bad_alloc();});});
+    rejects<m::OutOfResourcesError>([&]{(void)exercise_value(std::bad_alloc());});
     rejects<m::InvalidArgumentError>([&]{(void)m::ReferenceFactory::create_sequence_type({},5,limits);});
     auto seq=m::ReferenceFactory::create_sequence_type(primitive,12,limits).build();check(seq.descriptor().properties.bound.at(0)==12);
     check(m::ReferenceFactory::create_array_type(primitive,{2,3},limits).build().descriptor().properties.bound.size()==2);

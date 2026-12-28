@@ -1,4 +1,5 @@
 #pragma once
+#include "test_check.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <new>
@@ -8,7 +9,6 @@
 namespace {
 thread_local bool injecting = false;
 thread_local std::size_t countdown = 0;
-void check(bool ok) { if (!ok) std::abort(); }
 struct FailAllocation {
     explicit FailAllocation(std::size_t index) { countdown=index; injecting=true; }
     ~FailAllocation() { injecting=false; }

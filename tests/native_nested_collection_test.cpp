@@ -188,7 +188,8 @@ int main(){
     const ValueSelector nested_number{{MemberSelector{9},IndexSelector{0},MemberSelector{7}}};
     check(root.read(nested_number,value,cb)==Status::Ok && std::get<std::int64_t>(value.scalar)==19);
     check(root.bind_read(el,bound)==Status::Ok);
-    {FailAllocation fail(0);check(root.resize(member(9),3,cb)==Status::NoMemory);}
+    const auto tracks_selector=member(9);
+    {FailAllocation fail(0);check(root.resize(tracks_selector,3,cb)==Status::NoMemory);}
     check(root.item_count(member(9),count,cb)==Status::Ok && count==2);
     // 순서가 다른 복합 sequence 초기값 경로는 최대 extent를 먼저 구성한다.
     const ValueSelector third_number{{MemberSelector{9},IndexSelector{2},MemberSelector{7}}};

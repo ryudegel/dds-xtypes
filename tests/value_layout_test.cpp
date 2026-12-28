@@ -1,3 +1,4 @@
+#include "test_check.hpp"
 #include <dds/xtypes/detail/ValueLayout.hpp>
 #include <dds/xtypes/detail/NativeSchema.hpp>
 #include <dds/xtypes/detail/SerializationIR.hpp>
@@ -11,7 +12,6 @@
 
 using namespace dds::xtypes::detail;
 namespace {
-void check(bool condition) { if (!condition) std::abort(); }
 OperationBudget enough() { return OperationBudget({100000,100000,64,1024*1024}); }
 template<class T,class=void> struct can_borrow_temporary : std::false_type {};
 template<class T> struct can_borrow_temporary<T,std::void_t<decltype(std::declval<T&&>().nodes())>>
@@ -53,7 +53,7 @@ int main() {
         nodes.clear();
         const auto retained=ir.schema();
         check(!(*retained.nodes())[1].bound && (*retained.nodes())[2].bound==0u &&
-            (*retained.nodes())[2].element==1);
+            (*retained.nodes())[2].element==1u);
         OperationBudget denied({0,0,0,0});
         check(SerializationIR::lower_full_sample(retained,denied,ir)==Status::BudgetExceeded &&
             ir.same_snapshot(saved));
@@ -130,8 +130,8 @@ int main() {
         WireSchema schema;
         check(NativeSchema::from_layout(layout,work,schema)==Status::Ok);
         const auto& members=(*schema.nodes())[schema.root()].members;
-        check(members.size()==2 && members[0].id==7u && members[0].source_declaration_index==0 &&
-            members[1].id==4u && members[1].source_declaration_index==2);
+        check(members.size()==2 && members[0].id==7u && members[0].source_declaration_index==0u &&
+            members[1].id==4u && members[1].source_declaration_index==2u);
         LayoutAddress address{};
         check(layout.resolve_declared(4,address)==Status::Ok && address.slot==2);
         const auto& slot=(*layout.nodes())[address.node].slots[address.slot];
@@ -139,7 +139,7 @@ int main() {
         SerializationIR ir;
         check(SerializationIR::lower_full_sample(schema,work,ir)==Status::Ok && !ir.layout());
         const auto retained=ir.schema();
-        check((*retained.nodes())[retained.root()].members[1].source_declaration_index==2);
+        check((*retained.nodes())[retained.root()].members[1].source_declaration_index==2u);
     }
     // Native union의 action/ID policy와 signed label은 독립 선언 정보다.
     {
@@ -156,7 +156,7 @@ int main() {
         const auto& node=(*schema.nodes())[schema.root()];
         check(node.union_id_policy==UnionIdPolicy::ReserveZero &&
             node.discriminator_try_construct==TryConstruct::UseDefault && node.members.size()==1 &&
-            node.members[0].source_declaration_index==0 &&
+            node.members[0].source_declaration_index==0u &&
             node.members[0].labels==std::vector<std::uint64_t>{static_cast<std::uint64_t>(-2)});
     }
     // base의 상속 slot과 derived local slot은 서로 다른 실제 선언 owner/index를 유지한다.
@@ -209,7 +209,7 @@ int main() {
     }
     // 중첩 대형 구조체: sparse 역순 ID, alias, 선언 순서 보존 및 로그 비교 예산.
     {
-        TypeArenaBuilder b({{4,65},10000});
+        TypeArenaBuilder b({{4,66},10000});
         for(NodeId i=0;i<4;++i)b.reserve_node();
         b.define_node(0,PrimitiveSpec{Kind::Int32});
         std::vector<StructMember> members;
@@ -233,7 +233,7 @@ int main() {
         OperationBudget denied({8,0,64,0});
         check(layout.resolve_structure_member(alias,1000,denied,child)==Status::BudgetExceeded &&
             child.node==saved.node && child.slot==saved.slot);
-        check(layout.nodes()->at(saved.node).slots.front().member==1000);
+        check(layout.nodes()->at(saved.node).slots.front().member==1000u);
     }
     // 문자열 타입 호환성과 실제 값 bound 보장은 방향별로 별도 판단한다.
     {
@@ -437,7 +437,7 @@ int main() {
         NativeConversionPlan plan;
         check(NativeConversionPlan::make(target,source,budget,plan)==Status::Ok);
         const auto& step=plan.steps()->front();
-        check(step.member==5 && step.target_bound==4 && step.on_failure==TryConstruct::Trim &&
+        check(step.member==5u && step.target_bound==4u && step.on_failure==TryConstruct::Trim &&
             step.action==NativeConversionPlan::Action::CheckStringLength &&
             step.target && step.target->layout_id==target.identity() &&
             step.source && step.source->layout_id==source.identity());
@@ -475,9 +475,9 @@ int main() {
     const auto root_index=*alias.related;
     const auto& root=nodes.at(root_index);
     check(root.kind==Kind::Structure && root.slots.size()==4);
-    check(root.slots[0].member==8 && root.slots[0].key && !root.slots[0].optional);
-    check(root.slots[1].member==3 && root.slots[2].member==9 && root.slots[2].optional);
-    check(root.slots[3].member==5);
+    check(root.slots[0].member==8u && root.slots[0].key && !root.slots[0].optional);
+    check(root.slots[1].member==3u && root.slots[2].member==9u && root.slots[2].optional);
+    check(root.slots[3].member==5u);
     check(layout.resolve_declared(3,address)==Status::Ok);
     check(address.layout_id==layout.identity() && address.node==root_index && address.slot==1);
     const auto saved=address;
@@ -511,7 +511,7 @@ int main() {
     check(ValueLayout::compile(TypeRef(arena,11),union_budget,second)==Status::Ok);
     const auto& choice=second.nodes()->at(second.root());
     check(choice.kind==Kind::Union && choice.discriminator && choice.slots.size()==2);
-    check(choice.slots[0].member==7 && choice.slots[1].member==4);
+    check(choice.slots[0].member==7u && choice.slots[1].member==4u);
     check(second.nodes()->at(*choice.discriminator).kind==Kind::Int32);
     check(second.nodes()->at(choice.slots[0].child).bound==16u);
     check(second.nodes()->at(choice.slots[1].child).bound==32u);

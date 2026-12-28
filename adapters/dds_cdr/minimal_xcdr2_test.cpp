@@ -1,3 +1,4 @@
+#include "../../tests/test_check.hpp"
 #include "OrdinaryTypeInformation.hpp"
 #include "MinimalXcdr2.hpp"
 #include "TypeDiscoveryXcdr2.hpp"
@@ -10,11 +11,7 @@ namespace w=dds::xtypes::type_object_preview;
 using dds::xtypes::detail::Kind;
 
 namespace {
-void check(bool ok) {if (!ok) std::abort();}
-template<class E,class F> void rejects(F operation) {
-    try {operation();} catch (const E&) {return;}
-    std::abort();
-}
+using xtypes_test::rejects;
 template<class Range> std::string hex(const Range& bytes) {
     std::string result;
     for (const auto byte:bytes) {

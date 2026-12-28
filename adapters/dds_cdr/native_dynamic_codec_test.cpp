@@ -1,3 +1,4 @@
+#include "../../tests/test_check.hpp"
 #include "DynamicCodec.hpp"
 #include "../../tools/codegen/PrimitiveCodecGenerator.hpp"
 #include "StaticTypeSupport.hpp"
@@ -14,7 +15,6 @@
 
 using namespace dds::xtypes::detail;
 namespace {
-void check(bool v){if(!v) std::abort();}
 OperationBudget enough(){return OperationBudget({4000000,4000000,64,64*1024*1024});}
 constexpr DataAccessLimits cap{1,0,0,4*1024*1024};
 ValueSelector at(std::uint64_t i){return ValueSelector{{IndexSelector{i}}};}
