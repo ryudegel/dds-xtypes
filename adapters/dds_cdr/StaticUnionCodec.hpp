@@ -143,9 +143,9 @@ public:
         if(!valid(p,ext))return Status::InvalidArgument;
         if(input.size>p.max_bytes)return Status::LimitExceeded;
         if(!input.data || !input.size)return Status::Malformed;
-        if(Pack::overlaps(&target,sizeof(T),input.data,input.size) ||
-           Pack::overlaps(&target,sizeof(T),&budget,sizeof(budget)) ||
-           Pack::overlaps(&budget,sizeof(budget),input.data,input.size))return Status::InvalidArgument;
+        if(byte_ranges_overlap(&target,sizeof(T),input.data,input.size) ||
+           byte_ranges_overlap(&target,sizeof(T),&budget,sizeof(budget)) ||
+           byte_ranges_overlap(&budget,sizeof(budget),input.data,input.size))return Status::InvalidArgument;
         const auto callbacks=input.size/4+2;
         auto st=reserve_core_decode(budget,{callbacks,input.size,8},input.size);
         if(st!=Status::Ok)return st;

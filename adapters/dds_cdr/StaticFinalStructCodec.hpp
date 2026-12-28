@@ -971,9 +971,9 @@ struct StaticAppendableReader<StaticFinalStructCodec<R,RF...>,StaticFinalStructC
             if(!Reader::valid(p))return Status::InvalidArgument;
             if(!bytes.data || !bytes.size)return Status::Malformed;
             if(bytes.size>p.max_bytes)return Status::LimitExceeded;
-            if(Reader::byte_ranges_overlap(&target,sizeof(R),bytes.data,bytes.size) ||
-               Reader::byte_ranges_overlap(&target,sizeof(R),&budget,sizeof(budget)) ||
-               Reader::byte_ranges_overlap(bytes.data,bytes.size,&budget,sizeof(budget)))return Status::InvalidArgument;
+            if(byte_ranges_overlap(&target,sizeof(R),bytes.data,bytes.size) ||
+               byte_ranges_overlap(&target,sizeof(R),&budget,sizeof(budget)) ||
+               byte_ranges_overlap(bytes.data,bytes.size,&budget,sizeof(budget)))return Status::InvalidArgument;
             const auto framing=p.version==cdr::CdrVersion::XCDR2?StaticAggregateFraming::DelimitedExact:
                 StaticAggregateFraming::PlainAppendableExact;
             auto st=budget.charge(count,count,sizeof(W)+sizeof(R));if(st!=Status::Ok)return st;
