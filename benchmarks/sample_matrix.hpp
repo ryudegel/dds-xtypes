@@ -14,8 +14,8 @@ void record_phases(Version version,const std::string& api,unsigned bytes,
     check(Batch);
 }
 
-void record_profile(Version version,unsigned count){
-    const std::string name="Record"+std::to_string(count);
+template<class Value>
+void record_profile(Version version,unsigned count,const std::string& name,Value value_at){
     TypeArenaBuilder builder({{4,512},1000000});
     builder.reserve_node();
     builder.reserve_node();
@@ -40,7 +40,7 @@ void record_profile(Version version,unsigned count){
     ok(support.create_sample(setup,dst));
     std::vector<std::uint8_t> wire;
     const auto set=[&](int i,OperationBudget& w){
-        for(unsigned j=0;j<count;++j)ok(src.write(fields[j],{Kind::Int32,std::int64_t{i}+j},w));
+        for(unsigned j=0;j<count;++j)ok(src.write(fields[j],{Kind::Int32,std::int64_t{value_at(i,j)}},w));
     };
     const auto tx=[&](int,OperationBudget& w){ok(support.serialize_framed(src,w,wire));};
     const auto rx=[&](int,OperationBudget& w){ok(support.deserialize_framed_exact({wire.data(),wire.size()},dst,w));};
@@ -50,8 +50,8 @@ void record_profile(Version version,unsigned count){
         for(unsigned j=0;j<count;++j){
             ValueInput value{};
             ok(dst.read(fields[j],value,setup));
-            verify(std::get<std::int64_t>(value.scalar)==std::int64_t{i}+j);
-            for(unsigned k=0;k<4;++k)verify(wire[4+4*j+k]==(((i+j)>>(8*k))&255u));
+            verify(std::get<std::int64_t>(value.scalar)==std::int64_t{value_at(i,j)});
+            for(unsigned k=0;k<4;++k)verify(wire[4+4*j+k]==((static_cast<std::uint32_t>(value_at(i,j))>>(8*k))&255u));
         }
     };
     record_phases<32>(version,"dynamic_"+name,size,set,tx,rx,check);
@@ -60,7 +60,7 @@ void record_profile(Version version,unsigned count){
     const unsigned ver=version==Version::XCDR1?1:2;
     record_phases<32>(version,"fastdds_"+name,size,
         [&](int i,OperationBudget&){
-            for(unsigned j=0;j<count;++j)comparison::check_rc(fast.input->set_int32_value(j+1,i+static_cast<int>(j)));
+            for(unsigned j=0;j<count;++j)comparison::check_rc(fast.input->set_int32_value(j+1,value_at(i,j)));
         },
         [&](int,OperationBudget&){fast.encode(ver,size-4);},
         [&](int,OperationBudget&){fast.decode(ver);},
@@ -68,8 +68,8 @@ void record_profile(Version version,unsigned count){
             for(unsigned j=0;j<count;++j){
                 std::int32_t value=0;
                 comparison::check_rc(fast.output->get_int32_value(value,j+1));
-                verify(value==i+static_cast<int>(j));
-                for(unsigned k=0;k<4;++k)verify(fast.wire.data[4+4*j+k]==(((i+j)>>(8*k))&255u));
+                verify(value==value_at(i,j));
+                for(unsigned k=0;k<4;++k)verify(fast.wire.data[4+4*j+k]==((static_cast<std::uint32_t>(value_at(i,j))>>(8*k))&255u));
             }
         });
 #endif
@@ -82,7 +82,7 @@ void record_profile(Version version,unsigned count){
     std::vector<std::uint8_t> body;
     record_phases<32>(version,"bare_"+name,size-4,
         [&](int i,OperationBudget& w){
-            for(unsigned j=0;j<count;++j)ok(left.write(fields[j],{Kind::Int32,std::int64_t{i}+j},w));
+            for(unsigned j=0;j<count;++j)ok(left.write(fields[j],{Kind::Int32,std::int64_t{value_at(i,j)}},w));
         },
         [&](int,OperationBudget& w){ok(bare.serialize(left,w,body));},
         [&](int,OperationBudget& w){ok(bare.deserialize_bare_exact({body.data(),body.size()},dp,right,w));},
@@ -91,8 +91,8 @@ void record_profile(Version version,unsigned count){
             for(unsigned j=0;j<count;++j){
                 ValueInput val{};
                 ok(right.read(fields[j],val,setup));
-                verify(std::get<std::int64_t>(val.scalar)==std::int64_t{i}+j);
-                for(unsigned k=0;k<4;++k)verify(body[4*j+k]==(((i+j)>>(8*k))&255u));
+                verify(std::get<std::int64_t>(val.scalar)==std::int64_t{value_at(i,j)});
+                for(unsigned k=0;k<4;++k)verify(body[4*j+k]==((static_cast<std::uint32_t>(value_at(i,j))>>(8*k))&255u));
             }
         });
 #ifdef XTYPES_VENDOR_RUN
@@ -102,18 +102,30 @@ void record_profile(Version version,unsigned count){
     const unsigned char* data=nullptr;
     record_phases<32>(version,"runtime_"+name,size-4,
         [&](int i,OperationBudget&){
-            for(unsigned j=0;j<count;++j)input[j]=i+static_cast<int>(j);
+            for(unsigned j=0;j<count;++j)input[j]=value_at(i,j);
             __asm__ __volatile__("" : : "r"(input.data()) : "memory");
         },
         [&](int,OperationBudget&){data=bench_write(desc,ver,input.data(),size-4);verify(data!=nullptr);},
         [&](int,OperationBudget&){verify(bench_read(desc,ver,output.data()));},
         [&](int i){
             for(unsigned j=0;j<count;++j){
-                verify(output[j]==i+static_cast<int>(j));
-                for(unsigned k=0;k<4;++k)verify(data[4*j+k]==(((i+j)>>(8*k))&255u));
+                verify(output[j]==value_at(i,j));
+                for(unsigned k=0;k<4;++k)verify(data[4*j+k]==((static_cast<std::uint32_t>(value_at(i,j))>>(8*k))&255u));
             }
         });
 #endif
+}
+
+// Fixed-point device data. Prepare readings before timing, including negative
+// signals. All four APIs consume the same rows and verify every wire byte.
+template<std::size_t N>
+void sensor_profile(Version version,const char* name,const std::array<std::int32_t,N>& base){
+    std::array<std::array<std::int32_t,N>,32> readings{};
+    for(unsigned row=0;row<readings.size();++row)
+        for(unsigned j=0;j<N;++j)
+            readings[row][j]=base[j]+static_cast<std::int32_t>((row+3*j)%7)-3;
+    record_profile(version,static_cast<unsigned>(N),name,
+        [&](int i,unsigned j){return readings[static_cast<unsigned>(i-1)][j];});
 }
 
 template<int Batch,class Tx,class Rx,class Check>
@@ -183,9 +195,17 @@ void block_profile(Version version,unsigned size){
 }
 
 void run_matrix(Version version){
-    for(unsigned n:{1u,8u,9u,32u,128u})record_profile(version,n);
+    for(unsigned n:{1u,8u,9u,32u,128u})
+        record_profile(version,n,"Record"+std::to_string(n),
+                       [](int i,unsigned j){return i+static_cast<int>(j);});
     block_profile<256>(version,64);
     block_profile<256>(version,1024);
     block_profile<8>(version,65536);
     block_profile<1>(version,1048576);
+    // latitude/longitude in 1e-7 degrees, altitude in mm, speed in mm/s
+    sensor_profile<4>(version,"GnssFix",{375665000,1269780000,38400,12450});
+    // linear acceleration in mg and angular rate in millidegrees/s
+    sensor_profile<6>(version,"Imu6",{-21,13,998,-140,83,-425});
+    // twelve cell voltages in mV
+    sensor_profile<12>(version,"Battery12",{3940,3931,3944,3939,3941,3925,3932,3940,3938,3945,3937,3943});
 }

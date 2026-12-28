@@ -1,3 +1,7 @@
+## 2026-12-29 · DCR-777 · B28 IN_PROGRESS
+
+[실행 52406333117](https://github.com/ryudegel/dds-xtypes/actions/runs/52406333117)은 DCR-776 소스 d164efdd81a34c3840881ec065a68dc07b0e0bf5의 codecs-then-vendors다. gate 성공, Linux·Windows ON 코덱 3종 이후 벤더 조건부 실행. 결과 확인은 사용자 담당이다. DCR-777 [응용 표본](benchmarks/README.ko.md)은 이 실행에 포함되지 않고 미검증이다. 선행 결과 확인 후 실패를 먼저 수정하고 성공 시 최신 HEAD의 vendors만 선택한다. Core 15102fd8, B18 유지, B32 HOLD, 제품 NO-GO.
+
 ## 2026-12-29 · 새 채팅 시작점
 
 [최신 인계와 다음 작업](NEXT_CHAT.ko.md). DCR-774 전체·벤더 실행 완료. Linux와 Windows ON/OFF 네 구성 각각 161/161 통과, Shapes와 응용 성능 성공. 벤더 기본 23/28, 확장 59/112 우세. 다음은 DynamicData 고정형 송수신과 Cyclone 런타임 경로 비교다. DCR-775 선택 실행은 아직 미검증이며 빌드와 시험은 GitHub Actions에서만 순차 진행한다. 아래 이전 진행 중 표시는 당시 기록이다.

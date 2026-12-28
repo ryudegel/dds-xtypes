@@ -13,9 +13,15 @@ for n, batch in ((64, 256), (1024, 256), (65536, 8), (1048576, 1)):
         for vendor in ("fastcdr", "cyclone"):
             pairs.append((f"Block{n}", phase, "static", vendor, n, batch))
 
+sensors = []
+for name, n in (("GnssFix", 4), ("Imu6", 6), ("Battery12", 12)):
+    for phase in ("set_fields", "serialize", "deserialize", "round_trip"):
+        sensors.append((name, phase, "dynamic", "fastdds", 4*n+4, 32))
+        sensors.append((name, phase, "bare", "runtime", 4*n, 32))
+
 versions = ("XCDR1", "XCDR2")
 expected = {(v, api+"_"+name, phase): (size, batch*101)
-            for v in versions for name, phase, local, other, size, batch in pairs
+            for v in versions for name, phase, local, other, size, batch in pairs + sensors
             for api in (local, other)}
 results = {k: [] for k in expected}
 for i in range(1, 6):
@@ -36,14 +42,22 @@ print("## Additional sample profiles")
 print("Median of five run means in ns/sample. Ratios below 1 favor local.")
 print("Dynamic uses RTPS framing. Bare compares with Cyclone runtime descriptors and native stores.")
 print("Block uses fixed octets with no frame. Timing excludes data generation.")
-for v in versions:
-    wins = 0
-    print(f"\n### {v}\n")
+def report(v, rows, title, filter_native):
+    wins = total = 0
+    print(f"\n### {v} {title}\n")
     print("|Sample|Phase|Bytes|Local|Vendor|Local ns|Vendor ns|Ratio|")
     print("|---|---|---:|---|---|---:|---:|---:|")
-    for name, phase, local, other, size, batch in pairs:
+    for name, phase, local, other, size, batch in rows:
         x = median(results[v, local+"_"+name, phase])
         y = median(results[v, other+"_"+name, phase])
-        wins += x < y
+        reference = other == "runtime" and phase in ("set_fields", "round_trip")
+        if not (filter_native and reference):
+            total += 1
+            wins += x < y
         print(f"|{name}|{phase}|{size}|{local}|{other}|{x:.2f}|{y:.2f}|{x/y:.3f}|")
-    print(f"\nLocal faster in {wins}/{len(pairs)} comparisons.")
+    print(f"\nLocal faster in {wins}/{total} comparisons.")
+
+
+for v in versions:
+    report(v, pairs, "(original matrix including native stores)", False)
+    report(v, sensors, "fixed-point examples (runtime set and round trip excluded from score)", True)

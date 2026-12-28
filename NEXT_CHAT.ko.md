@@ -1,6 +1,10 @@
+## 2026-12-29 · DCR-777 · B28 IN_PROGRESS
+
+[실행 52406333117](https://github.com/ryudegel/dds-xtypes/actions/runs/52406333117)은 DCR-776 소스 d164efdd81a34c3840881ec065a68dc07b0e0bf5의 codecs-then-vendors다. gate 성공, Linux·Windows ON 코덱 3종 이후 벤더 조건부 실행. 결과 확인은 사용자 담당이다. DCR-777 [응용 표본](benchmarks/README.ko.md)은 이 실행에 포함되지 않고 미검증이다. 선행 결과 확인 후 실패를 먼저 수정하고 성공 시 최신 HEAD의 vendors만 선택한다. Core 15102fd8, B18 유지, B32 HOLD, 제품 NO-GO.
+
 ## DCR-776 · 2026-12-29
 
-[변경 근거](design/r2_3/HOT_PATH_DCR768.ko.md). B28 IN_PROGRESS. 필드 입력 및 고정 Int32 송수신 구현. 활성 HEAD에서 codecs-then-vendors 결과를 먼저 확인한다. 아래 DCR-774는 변경 전 기준이다.
+[변경 근거](design/r2_3/HOT_PATH_DCR768.ko.md). B28 IN_PROGRESS. 필드 입력 및 고정 Int32 송수신 구현. 실행 대상은 d164efdd다. 아래 DCR-774는 변경 전 기준이다.
 
 # DDS XTypes R2.3 새 채팅 인계 · 2026-12-29
 
