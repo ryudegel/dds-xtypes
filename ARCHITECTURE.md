@@ -1,3 +1,9 @@
+# R2.3 샘플 처리 설계 · 2026-12-28 · DCR-771
+
+기존에는 전체 길이를 알고도 고정형 FINAL 수신마다 버퍼 커서와 필드 정렬을 다시 계산했다. 이제 Core 크기 계산기가 구한 버전별 오프셋과 총 길이를 함께 보관한다. 동일 엔디언의 비열거 스칼라 전용 경로에서만 코어 값 읽기를 사용한다. 프레이밍, 크기, alias, 예산과 실패 시 대상 보존은 어댑터가 유지한다. 가변형과 반대 엔디언에는 기존 스트림 경로를 쓴다. NativeData는 문자열이 필요한 경우에만 해당 할당자를 조회한다.
+
+[설계와 시험 근거](design/r2_3/HOT_PATH_DCR768.ko.md) · [벤더 비교 코드](benchmarks/sample_matrix.hpp)
+
 # R2.3 샘플 처리 설계 · 2026-12-28 · DCR-769
 
 [변경 사유와 실제 함수](design/r2_3/HOT_PATH_DCR768.ko.md) · [어댑터 모듈 책임](design/r2_3/CDR_ADAPTER_DCR673.ko.md) · [설계 검토 기록](design/r2_3/DESIGN_CHANGE_REVIEW.ko.md)

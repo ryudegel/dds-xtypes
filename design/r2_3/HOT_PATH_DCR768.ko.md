@@ -1,3 +1,21 @@
+# DCR-771 · 고정형 수신과 표본 범위
+
+직전 [전체 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52281743194)는 네 구성에서 각각 161종 통과, [벤더 비교](https://github.com/ryudegel/dds-xtypes/actions/runs/52281746772)는 9/28건 우세였다. 작은 표본 하나만으로 다른 크기의 성능을 판단할 수 없어 기존 기준을 보존하고 별도 시험을 추가했다.
+
+- StaticFinalStructCodec의 scalar_layout은 버전별 CdrSizeCalculator 결과에서 길이와 각 필드 위치를 구한다. read_native_root는 bare FINAL 고정 스칼라 중 비열거·동일 엔디언에 한정한다. [Core](https://github.com/ryudegel/dds-cdr/commit/8ebe96b9aacfc687ea880626dc5c4a283a39dc61)의 ValueCodec::read_native_at이 범위, 비정렬 복사, Boolean을 처리한다. 어댑터의 길이·예산·겹침 검사와 후보 반영은 그대로다. 실패 시 원본 보존은 프로젝트 계약으로 유지한다.
+- NativeData의 고정 필드 입력은 write_fixed_field에 모았다. 문자열을 쓰지 않는 입력에서 할당자 소유권을 복사할 이유가 없어 분리했다. 종류와 값 범위 검사는 생략하지 않는다.
+- 혼합형 5필드의 양쪽 엔디언, 두 버전, 비정렬 주소, 잘린 본문과 잘못된 마지막 Boolean을 추가했다. Linux GCC 14.2에서 native_final_aggregate_codec_test, native_dynamic_codec_test, native_dynamic_codec_extended_test, native_text_codec_test, primitive_collection_decode_test, 별도 헤더 구성 static_evolution_test 통과. 기존 미변경 객체를 일부 재사용한 국소 확인이다. Core 기능 36종, ASan/UBSan 7종 통과. LSan 제외.
+
+## 로컬 관찰과 재현
+
+[변경 전후 CSV](evidence/dcr771/profile.csv) · [추가 표본 CSV](evidence/dcr771/local-matrix.csv). 기준 e56c2fcd와 Core 214d2103, 후보 96717fa6와 Core 8ebe96b9. Linux GCC 14.2 -O3 -DNDEBUG, CPU 2 고정, 순서를 교대로 바꿔 각 10회 실행했다. 기본 3필드 XCDR2의 회차별 배치 p50 중앙값(ns/sample)은 정적 수신 44.92 → 9.07, 정적 왕복 88.23 → 45.59, 동적 입력 56.92 → 52.66, 정적 송신 36.77 → 37.67이었다. 송신 개선은 확인되지 않았다. 벤더 목표 판정에는 같은 러너에서 별도로 측정한 5회 평균의 중앙값을 쓴다.
+
+Release에서 xtypes_application_latency를 인자 없이 실행하면 기존 측정이다. --matrix로 실행하면 96행을 추가로 얻는다. vendor_latency --matrix는 회차마다 208행을 기록한다. matrix-1.csv부터 matrix-5.csv까지 만든 뒤 python3 benchmarks/vendors/matrix_report.py로 집계한다. 누락·중복·잘못된 크기와 부적절한 시간은 오류다. 합성 입력으로 정상 집계 및 누락 거부를 확인했다.
+
+- Record는 FINAL Int32 1·8·9·32·128개로 구성한다. 필드 입력, 직렬화, 역직렬화, 전체 왕복을 분리한다. Fast DDS DynamicData는 양쪽 모두 Table 60 헤더를 포함한다. Cyclone은 런타임 기술자와 연속 네이티브 저장소를 쓰므로 본문만 비교한다. 직접 저장과 필드 API 호출의 비용 차이를 포함한다.
+- Block은 64 B, 1 KiB, 64 KiB, 1 MiB 고정 octet 배열이다. 데이터 준비를 제외하고 Fast CDR와 Cyclone 생성형의 본문 송수신을 비교한다. 로컬 수신은 실패 시 원본을 보존하는 비용을 포함한다.
+- 각 단계는 준비 4배치, 측정 101배치다. Record는 32건, Block은 크기 순으로 256·256·8·1건씩이다. 측정 전후 값과 바이트를 확인한다. 기존 28건과 추가 112건을 별도로 보고한다. CI 완료와 성능 목표 달성은 구분한다.
+
 # DCR-770 · 독립 빌드와 샘플 처리 변경 근거
 
 [직전 전체 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52276765944)의 네 구성은 정적 모듈 컴파일에서 실패했다. [직전 벤더 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52276768506)는 성공했으며 직접 비교 3/28건이 우세했다. 별도 타깃이므로 벤더 실행 성공이 정적 헤더 독립성을 증명하지 않는다.

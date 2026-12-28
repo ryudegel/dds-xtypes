@@ -133,6 +133,10 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 
 [판정 및 후속 조치](design/r2_3/B27_DCR742.ko.md) · 검토 대상 c43088155fedc8f6f2e2a7d4ae07e89d07d97110. 32건 회신 중 소스상 해결 9, 부분 해결 21, 보류 수용 2. 후속 소스 451ba0a15694d4a7b33e3c5c9cc229a68f295b44는 재검토 전이다. NEW-05와 기존 미결, 특히 P0-01~03을 계속 추적한다. B18 현 상태와 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
 
+## 2026-12-28 · DCR-771 · 고정형 수신과 샘플별 벤더 비교
+
+[구현](https://github.com/ryudegel/dds-xtypes/commit/96717fa6dcada0513755d9b03643b80a9515fee7) · [변경 이유와 측정 근거](design/r2_3/HOT_PATH_DCR768.ko.md) · [Core 후보](https://github.com/ryudegel/dds-cdr/commit/8ebe96b9aacfc687ea880626dc5c4a283a39dc61). 정적 수신에 Core 오프셋을 재사용하고 고정형 입력에서 할당자 조회를 줄였다. 기존 예제와 28개 목표를 유지하고 동적 필드 수와 정적 배열 크기에 따른 비교 112개를 별도로 추가했다. 로컬 XTypes 관련 시험 6종 통과. 다음은 Linux/Windows 전체 CI와 벤더 결과 확인이다. B18 유지. AR-008 PARTIAL / 009b HOLD / B32 HOLD / 제품 NO-GO.
+
 ## 2026-12-28 · DCR-770 · 정적 독립 빌드 복구와 고정형 송신 비용 절감
 
 [구현](https://github.com/ryudegel/dds-xtypes/commit/2c518e55e9494be9b41e514984431a20d007b65c) · [Union과 Appendable 호출부](https://github.com/ryudegel/dds-xtypes/commit/e95afa21dd8b6fb84465dfd6814736f10298051d) · [변경 근거와 측정](design/r2_3/HOT_PATH_DCR768.ko.md). 정적 모듈의 DAT 의존을 제거하고 단일 멤버 입력과 고정형 TX에서 반복 조회를 줄였다. 정적 재사용은 별도 참고 행으로만 측정한다. Core pin은 214d2103이다. 전체 및 벤더 CI 대기. AR-008 PARTIAL / 009b HOLD / B32 HOLD / 제품 NO-GO 유지.
