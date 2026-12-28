@@ -856,9 +856,9 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
             const auto work=1+members.size();
             status=budget.charge(work,work,graph->state_->scalar_bytes);
             if(status!=Status::Ok)return status;
-            status=access.visit_fixed_root(members.size(),[&](std::size_t i,ScalarValue value){
+            status=access.visit_fixed_root(members.size(),[&](std::size_t i,const FixedScalarValue& value){
                 const auto& leaf=graph->entry(members[i].child).leaf;
-                return PrimitiveScalarCodec::write(buffer,leaf,{leaf.element(),std::move(value)});
+                return PrimitiveScalarCodec::write_fixed(buffer,leaf,value);
             });
         }else if(graph){
             GraphWriter writer(*graph,access,budget);

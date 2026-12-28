@@ -41,7 +41,10 @@ Status FixedScalarStorage::prepare(const TypeSpec& spec,Kind input_kind,const Sc
                           OperationBudget& budget,FixedScalarValue& out) noexcept {
         const auto bytes=width(spec);
         if (!bytes) return Status::Unsupported;
-        if (binding_kind(spec)!=input_kind || input.valueless_by_exception())
+        // The common primitive case already carries its exact declaration
+        // kind. Keep the generic binding visitor for enum and bitmask.
+        const auto* primitive=std::get_if<PrimitiveSpec>(&spec);
+        if ((primitive?primitive->kind:binding_kind(spec))!=input_kind || input.valueless_by_exception())
             return Status::InvalidArgument;
         const auto charged=budget.charge(1,1,bytes);
         if (charged!=Status::Ok) return charged;

@@ -22,6 +22,14 @@ constexpr std::size_t sample_storage_bytes=64*1024;
 ValueSelector at(std::uint64_t i){return ValueSelector{{IndexSelector{i}}};}
 }
 int main(){
+    // Verify lookup cost at powers of two and across byte boundaries.
+    for(std::size_t n=0;;n=n*2+1){
+        std::size_t expected=1;
+        for(auto remaining=n;remaining;remaining/=2)++expected;
+        check(binary_lookup_steps(n)==expected);
+        if(n==(std::numeric_limits<std::size_t>::max)())break;
+        check(binary_lookup_steps(n+1)==expected+1);
+    }
     // The fixed writer must also serve the 9-field staged reader. Member
     // lookup order and wire order differ, with gaps between MemberIds.
     for(unsigned count:{8u,9u}){
@@ -107,6 +115,13 @@ int main(){
         const auto put=[&](Kind k,const ScalarValue& value){
             return FixedScalarStorage::prepare(PrimitiveSpec{k},k,value,work,result);
         };
+        OperationBudget exact({1,1,4,4});
+        check(FixedScalarStorage::prepare(PrimitiveSpec{Kind::Int32},Kind::Int64,
+              std::int64_t{123},exact,result)==Status::InvalidArgument);
+        check(!std::get<bool>(result) && exact.remaining().steps==1);
+        check(FixedScalarStorage::prepare(PrimitiveSpec{Kind::Int32},Kind::Int32,
+              std::int64_t{123},exact,result)==Status::Ok);
+        check(!exact.remaining().steps && !exact.remaining().items && !exact.remaining().bytes);
         check(put(Kind::Int32,std::int64_t{-2147483648LL})==Status::Ok);
         check(put(Kind::Int32,std::int64_t{-2147483649LL})==Status::InvalidArgument);
         check(put(Kind::Int32,std::int64_t{2147483648LL})==Status::InvalidArgument);

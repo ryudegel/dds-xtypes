@@ -1261,7 +1261,7 @@ private:
             const auto& field=root->aggregate.fields[i];
             if(!field.value)return Status::NotFound;
             const auto* scalar=std::get_if<FixedScalarValue>(&*field.value);
-            if(!scalar || !sink(i,FixedScalarStorage::export_value(*scalar)))return Status::Error;
+            if(!scalar || !sink(i,*scalar))return Status::Error;
         }
         return Status::Ok;
     }

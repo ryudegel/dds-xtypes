@@ -296,10 +296,20 @@ static void direct_array_receive(){
                 check(octets.decode_exact_atomic(input,output.data(),n,work)==Status::Ok);
             }
             for(std::size_t i=0;i<n;++i)check(output[i]==static_cast<std::byte>(wire[i+1]));
+            std::vector<std::uint8_t> encoded{42};
+            {
+                FailAllocation fail(0);
+                check(octets.encode_atomic(output.data(),n,work,encoded)==Status::NoMemory);
+            }
+            check(encoded.size()==1 && encoded.front()==42);
+            check(octets.encode_atomic(output.data(),n,work,encoded)==Status::Ok);
+            check(encoded.size()==n && std::equal(encoded.begin(),encoded.end(),wire.begin()+1));
             PrimitiveArrayCodec<std::uint8_t> flags(order,n,n,version);
             std::vector<std::uint8_t> bits(n,1),target(n,0);
             const auto saved=target;
             bits.back()=2;
+            check(flags.encode_atomic(bits.data(),n,work,encoded)==Status::InvalidArgument);
+            check(encoded.size()==n && std::equal(encoded.begin(),encoded.end(),wire.begin()+1));
             check(flags.decode_exact_atomic({bits.data(),n},target.data(),n,work)==Status::Malformed && target==saved);
             bits.back()=0;
             check(flags.decode_exact_atomic({bits.data(),n},target.data(),n,work)==Status::Ok && target==bits);

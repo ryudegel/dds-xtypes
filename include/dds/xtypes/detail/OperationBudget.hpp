@@ -59,10 +59,23 @@ auto with_validation_step_limit(std::size_t& local,std::size_t* shared,Fn&& fn) 
 
 // 정렬 범위 lower_bound 비교와 최종 일치 확인의 보수적 논리 작업량.
 // empty 범위도 1 step으로 계상한다. 카운터 자체를 변경하지 않는다.
+inline constexpr auto lookup_step_table=[]{
+    std::array<std::uint8_t,256> table{};
+    table[0]=1;
+    for(std::size_t i=1;i<table.size();++i)
+        table[i]=static_cast<std::uint8_t>(1+table[i/2]);
+    return table;
+}();
+
 inline constexpr std::size_t binary_lookup_steps(std::size_t count) noexcept {
-    std::size_t steps=1;
-    for(;count;count/=2) ++steps;
-    return steps;
+    // The cost is one plus the bit length. Consume larger counts a byte at
+    // a time and preserve the previous logical charge even for SIZE_MAX.
+    std::size_t steps=0;
+    while(count>=lookup_step_table.size()){
+        count>>=8;
+        steps+=8;
+    }
+    return steps+lookup_step_table[count];
 }
 
 // steps/items/bytes는 한 호출에서 누적 소비하는 작업량이다.

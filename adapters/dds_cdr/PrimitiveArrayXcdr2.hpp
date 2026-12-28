@@ -93,7 +93,7 @@ public:
         if constexpr(std::is_same_v<Element,std::uint8_t>){
             if(!canonical_boolean_octets(input.data,count))return Status::Malformed;
         }
-        if(sizeof(Element)==1 || cdr::ValueCodec::native_order(endian_)){
+        if(direct_copy()){
             std::memcpy(target,input.data,bytes);
             return Status::Ok;
         }
@@ -114,6 +114,12 @@ public:
     std::vector<std::uint8_t> encode(const Element* input,std::size_t count) const {
         if (!input || count!=elements_) throw std::invalid_argument("primitive array XCDR2 input extent");
         if constexpr (std::is_same_v<Element,std::uint8_t>) require_boolean_octets(input,count);
+        // A byte array has no alignment gaps or endian conversion. Construct
+        // the new output directly from the input range before publishing it.
+        if constexpr(sizeof(Element)==1){
+            const auto* first=reinterpret_cast<const std::uint8_t*>(input);
+            return std::vector<std::uint8_t>(first,first+count);
+        }
         cdr::CdrBuffer buffer(version_,endian_,size_);
         if (!buffer.reserve_output(size_) ||
                 !cdr::ValueCodec::write_primitive_array(buffer,input,count,sizeof(Element)))
@@ -154,6 +160,10 @@ public:
     }
 
 private:
+    bool direct_copy() const noexcept {
+        if constexpr(sizeof(Element)==1)return true;
+        else return cdr::ValueCodec::native_order(endian_);
+    }
     static std::size_t payload_size(cdr::Endianness endian,std::size_t elements,std::size_t max_bytes,
                                     cdr::CdrVersion version) {
         if ((endian!=cdr::Endianness::BIG && endian!=cdr::Endianness::LITTLE) || !elements ||

@@ -187,8 +187,8 @@ private:
 // 동일 Core scalar API에 전달하는 exact-width 변환. NativeData는 이미 값 범위를
 // 검증했다. RX는 지역 값에 읽고 StagedWrite의 선언 도메인 검증을 다시 거친다.
 struct PrimitiveScalarCodec final {
-    template<class T,class V>
-    static bool put(cdr::CdrBuffer& buffer,const ScalarValue& value) {
+    template<class T,class V,class Variant>
+    static bool put(cdr::CdrBuffer& buffer,const Variant& value) {
         const auto x=static_cast<T>(std::get<V>(value));
         return ReviewedStaticScalar<T>::write(buffer,x);
     }
@@ -200,23 +200,31 @@ struct PrimitiveScalarCodec final {
     }
     static bool write(cdr::CdrBuffer& b,const PrimitiveWirePlan& plan,const ValueInput& v) {
         if(v.kind!=plan.element()) return false;
-        switch(v.kind) {
-        case Kind::Boolean:return cdr::ValueCodec::write_bool(b,std::get<bool>(v.scalar));
-        case Kind::Int8:return put<std::int8_t,std::int64_t>(b,v.scalar);
-        case Kind::Int16:return put<std::int16_t,std::int64_t>(b,v.scalar);
-        case Kind::Int32:return put<std::int32_t,std::int64_t>(b,v.scalar);
-        case Kind::Int64:return put<std::int64_t,std::int64_t>(b,v.scalar);
-        case Kind::Byte:case Kind::UInt8:case Kind::Char8:return put<std::uint8_t,std::uint64_t>(b,v.scalar);
-        case Kind::UInt16:case Kind::Char16:return put<std::uint16_t,std::uint64_t>(b,v.scalar);
-        case Kind::UInt32:return put<std::uint32_t,std::uint64_t>(b,v.scalar);
-        case Kind::UInt64:return put<std::uint64_t,std::uint64_t>(b,v.scalar);
-        case Kind::Float32:return put<float,float>(b,v.scalar);
-        case Kind::Float64:return put<double,double>(b,v.scalar);
-        case Kind::Float128:return cdr::ValueCodec::write_float128(b,std::get<Binary128>(v.scalar).bits);
-        case Kind::String8:return cdr::ValueCodec::write_string(b,std::get<std::string>(v.scalar),plan.limit());
-        case Kind::String16:return cdr::ValueCodec::write_wstring(b,std::get<std::u16string>(v.scalar),plan.limit());
-        case Kind::Enum:return cdr::ValueCodec::write_enum(b,static_cast<std::int32_t>(std::get<std::int64_t>(v.scalar)),plan.bit_bound());
-        case Kind::Bitmask:return cdr::ValueCodec::write_bitmask(b,std::get<std::uint64_t>(v.scalar),plan.bit_bound());
+        if(v.kind==Kind::String8)
+            return cdr::ValueCodec::write_string(b,std::get<std::string>(v.scalar),plan.limit());
+        if(v.kind==Kind::String16)
+            return cdr::ValueCodec::write_wstring(b,std::get<std::u16string>(v.scalar),plan.limit());
+        return write_fixed(b,plan,v.scalar);
+    }
+    // The fixed root already owns a validated scalar. Use the same wire
+    // dispatch for both variants without widening it into a ValueInput.
+    template<class Variant>
+    static bool write_fixed(cdr::CdrBuffer& b,const PrimitiveWirePlan& plan,const Variant& scalar) {
+        switch(plan.element()) {
+        case Kind::Boolean:return cdr::ValueCodec::write_bool(b,std::get<bool>(scalar));
+        case Kind::Int8:return put<std::int8_t,std::int64_t>(b,scalar);
+        case Kind::Int16:return put<std::int16_t,std::int64_t>(b,scalar);
+        case Kind::Int32:return put<std::int32_t,std::int64_t>(b,scalar);
+        case Kind::Int64:return put<std::int64_t,std::int64_t>(b,scalar);
+        case Kind::Byte:case Kind::UInt8:case Kind::Char8:return put<std::uint8_t,std::uint64_t>(b,scalar);
+        case Kind::UInt16:case Kind::Char16:return put<std::uint16_t,std::uint64_t>(b,scalar);
+        case Kind::UInt32:return put<std::uint32_t,std::uint64_t>(b,scalar);
+        case Kind::UInt64:return put<std::uint64_t,std::uint64_t>(b,scalar);
+        case Kind::Float32:return put<float,float>(b,scalar);
+        case Kind::Float64:return put<double,double>(b,scalar);
+        case Kind::Float128:return cdr::ValueCodec::write_float128(b,std::get<Binary128>(scalar).bits);
+        case Kind::Enum:return cdr::ValueCodec::write_enum(b,static_cast<std::int32_t>(std::get<std::int64_t>(scalar)),plan.bit_bound());
+        case Kind::Bitmask:return cdr::ValueCodec::write_bitmask(b,std::get<std::uint64_t>(scalar),plan.bit_bound());
         default:return false;
         }
     }
