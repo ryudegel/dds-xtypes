@@ -23,6 +23,11 @@ void verify(bool valid){
     if(!valid)throw std::runtime_error("Telemetry round trip or wire mismatch");
 }
 
+// OperationBudget is non-copyable. Construct each sample's counters in place.
+struct SampleWork {
+    OperationBudget budget{Limits{100000000,10000000,64,512u*1024*1024}};
+};
+
 template<class Operation>
 void measure(Version version,const char* api,const char* phase,std::size_t bytes,Operation op){
     using Clock=std::chrono::steady_clock;
@@ -30,9 +35,25 @@ void measure(Version version,const char* api,const char* phase,std::size_t bytes
     std::array<double,101> times{};
     double total=0;
     for(int run=-4;run<static_cast<int>(times.size());++run){
-        OperationBudget work({100000000,10000000,64,512u*1024*1024});
+        // Graph decode reserves part of the remaining budget on each call.
+        // Prepare independent budgets outside the timed region, including warmup.
+        std::array<SampleWork,batch> work{};
         const auto start=Clock::now();
-        for(int i=1;i<=batch;++i)op(i,work);
+        for(int i=1;i<=batch;++i){
+            auto& budget=work[i-1].budget;
+            try{
+                op(i,budget);
+            }catch(...){
+                const auto left=budget.remaining();
+                std::cerr<<(version==Version::XCDR1?"XCDR1":"XCDR2")
+                         <<" api="<<api<<" phase="<<phase
+                         <<(run<0?" warmup_batch=":" measured_batch=")<<(run<0?run+5:run+1)
+                         <<" sample="<<i<<" remaining_steps="<<left.steps
+                         <<" remaining_items="<<left.items<<" remaining_depth="<<left.depth
+                         <<" remaining_bytes="<<left.bytes<<'\n';
+                throw;
+            }
+        }
         const auto elapsed=std::chrono::duration<double,std::nano>(Clock::now()-start).count();
         if(run>=0){
             times[run]=elapsed/batch;
