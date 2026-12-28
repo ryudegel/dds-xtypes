@@ -1,3 +1,9 @@
+## 2026-12-28 · DCR-767 · DynamicData 기본형 입력 비용 절감
+
+[이전 벤더 시험](https://github.com/ryudegel/dds-xtypes/actions/runs/52242446755)에서 XCDR2 동적 프레임 3필드 입력은 260.510 ns, Fast DDS는 66.627 ns였다. 89c74472에서 NativeData::write_field_value의 고정형 선언 재조회와 중복 폭·종류 검사를 줄였다. FixedScalarStorage::prepare는 일반 기본형을 AnnotationValue로 변환하지 않고 저장한다. [DDS-XTypes 1.3](https://www.omg.org/spec/DDS-XTypes/1.3/PDF) §7.5.2.11.1과 Annex C의 멤버 및 타입 계약을 유지한다. 응용 의미는 응용SW가 판단한다. 넓은 정수 전달형의 축소 범위, Char16, enum, bitmask, 예산, 실패 시 원본 보존 및 수신 검증은 유지한다.
+
+Linux 로컬 관련 시험 6개 통과. application_latency.cpp, CPU 2 고정, 변경 전후 10회씩 순서 교대, 256개 배치 p50의 중앙값으로 동적 3필드 입력 XCDR1 121.37 → 84.86 ns, XCDR2 119.99 → 84.68 ns. 벤더 CI와 별도 측정이다. 벤더 재비교 대기. B32 HOLD, AR-008 PARTIAL, 009b HOLD, 제품 NO-GO 유지.
+
 ## 2026-12-28 · DCR-766 · DDS-CDR 스칼라 경로 최적화 후보
 
 [이전 벤더 CI 52241379708](https://github.com/ryudegel/dds-xtypes/actions/runs/52241379708)는 DCR-765 및 이전 Core로 실행 성공, 직접 비교 28건 목표 미달, 참고 4건이다. XCDR2 정적 직렬화 49.819 ns, Fast-CDR 27.944 ns, 동적 프레임 직렬화 362.690 ns, Fast DDS 249.478 ns였다. 러너 간 절대 시간 차이를 변경 효과로 단정하지 않는다.
