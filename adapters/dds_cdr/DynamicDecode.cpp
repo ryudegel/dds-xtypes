@@ -266,6 +266,25 @@ Status DynamicDecoder::decode_sample(ByteView input,NativeData& target,Operation
         if(!buffer.configure_decode_budgets(allowance.callback_elements,allowance.bulk_bytes,allowance.guard_depth) ||
            !buffer.set_string_validation(cdr::StringValidation::Strict))return Status::Error;
         if(!buffer.borrow_input(input.data,input.size))return Status::Malformed;
+        if(graph && graph->fixed_root_bytes() &&
+           graph->entry(graph->root()).members.size()<=NativeData::inline_decode_fields){
+            const auto& members=graph->entry(graph->root()).members;
+            const auto bytes=graph->fixed_root_bytes();
+            if(!remaining.depth)return Status::BudgetExceeded;
+            if(input.size<bytes || (!consumed && input.size!=bytes))return Status::Malformed;
+            status=budget.charge(1+members.size(),1+members.size(),
+                                 members.size()*(sizeof(ValueInput)+sizeof(FixedScalarValue)));
+            if(status!=Status::Ok)return status;
+            ValueInput values[NativeData::inline_decode_fields];
+            for(std::size_t i=0;i<members.size();++i){
+                status=PrimitiveScalarCodec::read_budgeted(buffer,graph->entry(members[i].child).leaf,values[i],budget);
+                if(status!=Status::Ok)return status;
+            }
+            if(buffer.position()!=bytes)return Status::Malformed;
+            status=target.commit_decoded_scalars(graph->layout(),values,members.size(),budget);
+            if(status==Status::Ok && consumed)*consumed=bytes;
+            return status;
+        }
         StagedWrite stage;
         if(!root){
             status=target.begin_decode(graph?graph->layout():flat->layout(),stage,budget);

@@ -1630,6 +1630,30 @@ Status NativeData::begin_write(const ValueLayout& expected,StagedWrite& out,Oper
     return begin_stage(expected,out,budget,false);
 }
 
+// Only the bound, dense primitive root may enter here. No child identities,
+// loans or local-only members are replaced. Failure never publishes a prefix.
+Status NativeData::commit_decoded_scalars(const ValueLayout& layout,const ValueInput* values,
+                                          std::size_t count,OperationBudget& budget) noexcept {
+    if(!available(state_))return Status::Precondition;
+    auto& payload=*state_->payload;
+    if(layout.state_!=payload.layout.state_)return Status::InvalidArgument;
+    if(state_->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
+    auto* root=record_at(payload,1);
+    if(!root || count>inline_decode_fields || count!=root->aggregate.fields.size())return Status::Error;
+    auto& fields=root->aggregate.fields;
+    FixedScalarValue pending[inline_decode_fields];
+    for(std::size_t i=0;i<count;++i){
+        const auto& v=values[i];
+        const auto st=FixedScalarStorage::prepare(field_spec(payload,fields[i]),v.kind,v.scalar,budget,pending[i]);
+        if(st!=Status::Ok)return st==Status::InvalidArgument?Status::Malformed:st;
+    }
+    static_assert(std::is_nothrow_copy_constructible_v<FixedScalarValue>);
+    for(std::size_t i=0;i<count;++i)
+        fields[i].value.emplace(std::in_place_type<FixedScalarValue>,pending[i]);
+    ++state_->revision;
+    return Status::Ok;
+}
+
 Status NativeData::begin_decode(const ValueLayout& expected,StagedWrite& out,OperationBudget& budget) noexcept {
     return begin_stage(expected,out,budget,true,{},nullptr,true);
 }

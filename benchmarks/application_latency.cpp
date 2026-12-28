@@ -165,6 +165,37 @@ void run_profile(Version version){
         ok(dst.read(active,v,setup));verify(std::get<bool>(v.scalar)==input.active);
     };
     fixed(7,setup);
+#if defined(XTYPES_HOT_PATH_PROBE) && !defined(XTYPES_VENDOR_RUN)
+    // Separate setup-only and full Core timings; these measurements overlap.
+    // Keeping probes out of vendor runs preserves the original comparison.
+    using dds::cdr::CdrBuffer;
+    Codec::ReusableEncoder reused(sp);
+    std::vector<std::uint8_t> second;
+    measure(version,"probe","tx_reuse",a.size(),[&](int,OperationBudget& w){ok(reused.encode_atomic(input,w,second));});
+    verify(second==a);
+    const auto size=a.size();
+    std::vector<std::uint8_t> tmp;
+    measure(version,"probe","tx_setup",size,[&](int,OperationBudget&){
+        CdrBuffer buf(version,endian,1024);
+        verify(buf.reserve_output(size) && buf.exchange_output(tmp));
+    });
+    measure(version,"probe","rx_setup",size,[&](int,OperationBudget&){
+        CdrBuffer buf(version,endian,1024);
+        verify(buf.configure_decode_budgets(0,size,8) && buf.borrow_input(a.data(),size));
+    });
+    measure(version,"probe","tx_core",size,[&](int,OperationBudget&){
+        CdrBuffer buf(version,endian,1024);
+        verify(buf.reserve_output(size) && buf.write_scalar(&input.id,4) && buf.write_scalar(&input.ticks,8) &&
+            dds::cdr::ValueCodec::write_bool(buf,input.active) && buf.input_size()==size && buf.exchange_output(tmp));
+    });
+    verify(tmp==a);
+    measure(version,"probe","rx_core",size,[&](int,OperationBudget&){
+        CdrBuffer buf(version,endian,1024);
+        verify(buf.configure_decode_budgets(0,size,8) && buf.borrow_input(a.data(),size) &&
+               buf.read_scalar(&output.id,4) && buf.read_scalar(&output.ticks,8) &&
+               dds::cdr::ValueCodec::read_bool(buf,output.active) && !buf.remaining());
+    });
+#endif
     dynamic(7,setup);
     validate();
 #ifdef XTYPES_VENDOR_RUN

@@ -712,6 +712,14 @@ static void fixed_scalar_extent_contract(){
                   wire.size()==1 && wire.front()==42);
             OperationBudget work({100,100,8,4096});
             check(Codec::encode_atomic(sample,p,work,wire)==Status::Ok && wire.size()==n);
+            Codec::ReusableEncoder writer(p);
+            std::vector<std::uint8_t> cached;
+            check(writer.encode_atomic(sample,work,cached)==Status::Ok && cached==wire);
+            auto* first=cached.data();
+            check(writer.encode_atomic(sample,work,cached)==Status::Ok && cached==wire);
+            OperationBudget short_work({5,6,1,n});
+            check(writer.encode_atomic(sample,short_work,cached)==Status::BudgetExceeded && cached==wire);
+            check(writer.encode_atomic(sample,work,cached)==Status::Ok && cached.data()==first && cached==wire);
             Sample out{};
             check(Codec::decode_bare_exact({wire.data(),wire.size()},p,out,work)==Status::Ok &&
                   out.id==sample.id && out.ticks==sample.ticks && out.active);

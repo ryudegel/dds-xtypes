@@ -443,6 +443,8 @@ public:
     BarePrimitiveProfile profile() const noexcept {return state_->profile;}
     cdr::Xcdr2MapProfile map_profile() const noexcept {return state_->map_profile;}
     std::uint32_t root() const noexcept {return state_->ir.root();}
+    // Nonzero only for a complete native FINAL root of required primitives.
+    std::size_t fixed_root_bytes() const noexcept {return state_->fixed_bytes;}
     const Entry& entry(std::uint32_t node) const {return state_->entries.at(node);}
     std::size_t entry_count() const noexcept {return state_?state_->entries.size():0;}
     // 선언 bound만 조회한다. 실행 cap 및 unknown을 0으로 바꾸지 않는다.
@@ -532,7 +534,9 @@ private:
         BarePrimitiveProfile profile{};
         cdr::Xcdr2MapProfile map_profile=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
         std::vector<Entry> entries;
+        std::size_t fixed_bytes=0,scalar_bytes=0;
     };
+    friend class DynamicEncoder;
     std::shared_ptr<const State> state_;
 };
 

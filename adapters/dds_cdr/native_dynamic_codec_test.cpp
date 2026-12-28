@@ -22,6 +22,51 @@ constexpr std::size_t sample_storage_bytes=64*1024;
 ValueSelector at(std::uint64_t i){return ValueSelector{{IndexSelector{i}}};}
 }
 int main(){
+    // Required FINAL scalar roots reuse their storage. A bad last member must
+    // leave the earlier fields and prefix progress unchanged.
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
+    for(auto order:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
+        auto work=enough();
+        TypeArenaBuilder builder({{4,8},10000});
+        for(unsigned i=0;i<4;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int32});
+        builder.define_node(1,PrimitiveSpec{Kind::Int64});
+        builder.define_node(2,PrimitiveSpec{Kind::Boolean});
+        builder.define_node(3,StructSpec{"Fixed",AggregateExt::Final,{},
+            {{5,"id",0},{8,"ticks",1},{13,"active",2}}});
+        const BarePrimitiveProfile profile{order,1024,32,version};
+        DynamicTypeSupport support;
+        check(DynamicTypeSupport::create(TypeRef(builder.freeze(),3),{profile,profile,cap,true},work,support)==Status::Ok);
+        NativeData sample;
+        check(support.create_sample(work,sample)==Status::Ok);
+        const ValueSelector key{{MemberSelector{5}}},flag{{MemberSelector{13}}};
+        check(sample.write(key,{Kind::Int32,std::int64_t{23}},work)==Status::Ok);
+        check(sample.write(flag,{Kind::Boolean,true},work)==Status::Ok);
+        std::vector<std::uint8_t> bytes;
+        check(support.serialize(sample,work,bytes)==Status::Ok);
+        const auto extent=bytes.size();
+        check(extent==(version==dds::cdr::CdrVersion::XCDR1?17u:13u));
+        check(sample.write(key,{Kind::Int32,std::int64_t{42}},work)==Status::Ok);
+        bytes.back()=2;
+        std::size_t used=99;
+        check(support.deserialize_bare_prefix({bytes.data(),extent},profile,sample,work,used)==Status::Malformed && used==99);
+        bytes.back()=1;
+        bytes.push_back(0);
+        check(support.deserialize_bare_exact({bytes.data(),bytes.size()},profile,sample,work)==Status::Malformed);
+        check(support.deserialize_bare_exact({bytes.data(),extent-1},profile,sample,work)==Status::Malformed);
+        ValueInput v{};
+        check(sample.read(key,v,work)==Status::Ok && std::get<std::int64_t>(v.scalar)==42);
+        DataStorageUsage before{},after{};
+        check(sample.storage_usage(before)==Status::Ok);
+        check(support.deserialize_bare_prefix({bytes.data(),bytes.size()},profile,sample,work,used)==Status::Ok && used==extent);
+        for(int i=0;i<10000;++i){
+            auto single=enough();
+            check(support.deserialize_bare_exact({bytes.data(),extent},profile,sample,single)==Status::Ok);
+        }
+        check(sample.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes &&
+              before.peak_charged_bytes==after.peak_charged_bytes);
+        check(sample.read(key,v,work)==Status::Ok && std::get<std::int64_t>(v.scalar)==23);
+    }
     // Widened carriers must not truncate or overwrite a previously stored value.
     {
         auto work=enough();

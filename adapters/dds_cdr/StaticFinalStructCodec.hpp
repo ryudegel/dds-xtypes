@@ -2,6 +2,7 @@
 
 #include "StaticScalarCodec.hpp"
 #include "AggregateSize.hpp"
+#include <dds/xtypes/detail/BulkAccess.hpp>
 #include <dds/cdr/Xcdr2Codec.h>
 #include <dds/xtypes/detail/MemberId.hpp>
 #include <dds/xtypes/detail/KeyHash.hpp>
@@ -406,25 +407,61 @@ public:
             st=budget.charge(0,0,measured);if(st!=Status::Ok)return st;
             try{
                 cdr::CdrBuffer b(p.version,p.endian,p.max_bytes);
-                std::size_t marker=0;
-                if(!b.reserve_output(measured) ||
-                   (delimited && !cdr::Xcdr2Codec::begin_delimited(b,marker)))return Status::Error;
-                if(framing==StaticAggregateFraming::Mutable){
-                    Writer writer{sample,budget};
-                    if(!cdr::AggregateCodec::write(b,cdr::Extensibility::MUTABLE,send_parameters,&writer))
-                        return writer.status==Status::Ok?Status::Error:writer.status;
-                }else{
-                    st=write_body(b,sample,budget);if(st!=Status::Ok)return st;
-                }
-                if((delimited && !cdr::Xcdr2Codec::end_delimited(b,marker)) ||
-                   b.input_size()!=measured)return Status::Error;
-                // Core publishes only after checking the completed append state.
-                return b.exchange_output(out)?Status::Ok:Status::Error;
+                return emit_sample(b,sample,budget,out,framing,delimited,measured);
             }catch(const std::bad_alloc&){return Status::NoMemory;}
              catch(...){return Status::Error;}
         }
     }
 
+    // One writer per caller. After two successful exchanges, both buffers
+    // retain capacity; a failed write never replaces the published vector.
+    class ReusableEncoder final {
+    public:
+        explicit ReusableEncoder(StaticScalarProfile p)
+            :profile_(p),buffer_(p.version,p.endian,p.max_bytes) {}
+        Status encode_atomic(const T& sample,OperationBudget& budget,std::vector<std::uint8_t>& out) noexcept {
+            if constexpr(!supported || !flat_scalars)return Status::Unsupported;
+            else {
+                std::size_t measured=0;
+                auto st=size(sample,profile_,budget,measured);
+                if(st!=Status::Ok)return st;
+                st=budget.charge(0,0,measured);
+                if(st!=Status::Ok)return st;
+                try {
+                    st=emit_sample(buffer_,sample,budget,out,StaticAggregateFraming::Bare,false,measured);
+                }catch(const std::bad_alloc&){st=Status::NoMemory;}
+                 catch(...){st=Status::Error;}
+                if(st!=Status::Ok && !buffer_.reset_output())return Status::Error;
+                return st;
+            }
+        }
+    private:
+        StaticScalarProfile profile_;
+        cdr::CdrBuffer buffer_;
+    };
+
+private:
+    static Status emit_sample(cdr::CdrBuffer& b,const T& sample,OperationBudget& budget,
+                       std::vector<std::uint8_t>& out,StaticAggregateFraming framing,
+                       bool delimited,std::size_t measured) {
+        Status st=Status::Ok;
+        std::size_t marker=0;
+        if(!b.reserve_output(measured) ||
+           (delimited && !cdr::Xcdr2Codec::begin_delimited(b,marker)))return Status::Error;
+        if(framing==StaticAggregateFraming::Mutable){
+            Writer writer{sample,budget};
+            if(!cdr::AggregateCodec::write(b,cdr::Extensibility::MUTABLE,send_parameters,&writer))
+                return writer.status==Status::Ok?Status::Error:writer.status;
+        }else{
+            st=write_body(b,sample,budget);if(st!=Status::Ok)return st;
+        }
+        if((delimited && !cdr::Xcdr2Codec::end_delimited(b,marker)) ||
+           b.input_size()!=measured)return Status::Error;
+        // Core publishes only after checking the completed append state.
+        return b.exchange_output(out)?Status::Ok:Status::Error;
+    }
+
+public:
     // 이름 reflection이 없는 검토 field pack은 선언 순서의 member ID를 진단 label로 사용한다.
     // scalar/array leaf 및 이를 포함하는 명시적 구조체를 공통 formatter로 출력한다.
     static Status print_data(const T& sample,std::size_t max_chars,OperationBudget& budget,
@@ -452,9 +489,9 @@ public:
             if(input.size>p.max_bytes)return Status::LimitExceeded;
             if(!input.data)return Status::Malformed;
             // budget 차감 자체도 입력을 손상시킬 수 있으므로 세 범위의 비중첩을 확인한다.
-            if(overlaps(&target,sizeof(T),input.data,input.size) ||
-               overlaps(&target,sizeof(T),&budget,sizeof(budget)) ||
-               overlaps(input.data,input.size,&budget,sizeof(budget)))return Status::InvalidArgument;
+            if(byte_ranges_overlap(&target,sizeof(T),input.data,input.size) ||
+               byte_ranges_overlap(&target,sizeof(T),&budget,sizeof(budget)) ||
+               byte_ranges_overlap(input.data,input.size,&budget,sizeof(budget)))return Status::InvalidArgument;
             Status st=Status::Ok;
             const bool mut=framing==StaticAggregateFraming::Mutable;
             if(!mut){
@@ -889,10 +926,7 @@ private:
             (p.endian==cdr::Endianness::LITTLE || p.endian==cdr::Endianness::BIG);
     }
 
-    static bool overlaps(const void* a,std::size_t n,const void* b,std::size_t m) noexcept {
-        const auto x=reinterpret_cast<std::uintptr_t>(a),y=reinterpret_cast<std::uintptr_t>(b);
-        return n && m && (x>=y?x-y<m:y-x<n);
-    }
+
 };
 
 // Writer schema is mandatory. Decode its complete frame before publishing
@@ -937,9 +971,9 @@ struct StaticAppendableReader<StaticFinalStructCodec<R,RF...>,StaticFinalStructC
             if(!Reader::valid(p))return Status::InvalidArgument;
             if(!bytes.data || !bytes.size)return Status::Malformed;
             if(bytes.size>p.max_bytes)return Status::LimitExceeded;
-            if(Reader::overlaps(&target,sizeof(R),bytes.data,bytes.size) ||
-               Reader::overlaps(&target,sizeof(R),&budget,sizeof(budget)) ||
-               Reader::overlaps(bytes.data,bytes.size,&budget,sizeof(budget)))return Status::InvalidArgument;
+            if(Reader::byte_ranges_overlap(&target,sizeof(R),bytes.data,bytes.size) ||
+               Reader::byte_ranges_overlap(&target,sizeof(R),&budget,sizeof(budget)) ||
+               Reader::byte_ranges_overlap(bytes.data,bytes.size,&budget,sizeof(budget)))return Status::InvalidArgument;
             const auto framing=p.version==cdr::CdrVersion::XCDR2?StaticAggregateFraming::DelimitedExact:
                 StaticAggregateFraming::PlainAppendableExact;
             auto st=budget.charge(count,count,sizeof(W)+sizeof(R));if(st!=Status::Ok)return st;

@@ -60,6 +60,28 @@ Status WirePlan::compile(const SerializationIR& ir,BarePrimitiveProfile profile,
         status=layout?compile_native(ir,layout,profile,budget,state->entries):
                       compile_schema(ir,profile,budget,state->entries);
         if(status!=Status::Ok)return status;
+        // Bind only complete, dense roots. A missing local-only slot, optional,
+        // collection or non-primitive keeps the existing graph execution.
+        if(layout){
+            const auto& root=state->entries.at(ir.root());
+            const auto count_fields=root.members.size();
+            if(root.kind==Kind::Structure && root.extensibility==cdr::Extensibility::FINAL &&
+               count_fields && count_fields==layout.nodes()->at(ir.root()).slots.size()){
+                status=budget.charge(count_fields,0,0);
+                if(status!=Status::Ok)return status;
+                cdr::CdrSizeCalculator size(profile.version,profile.max_bytes);
+                std::size_t slot=0;
+                for(const auto& m:root.members){
+                    const auto& child=state->entries.at(m.child);
+                    if(m.optional || m.address.slot!=slot || !is_primitive(child.kind) ||
+                       !child.leaf || child.leaf.text() || child.leaf.collection() ||
+                       child.leaf.advance_size(size,1)!=Status::Ok)break;
+                    state->scalar_bytes+=child.leaf.width();
+                    ++slot;
+                }
+                if(slot==count_fields)state->fixed_bytes=size.size();
+            }
+        }
         WirePlan next;next.state_=std::move(state);out=std::move(next);return Status::Ok;
     } catch(const std::bad_alloc&) {return Status::NoMemory;}
       catch(const std::length_error&) {return Status::LimitExceeded;}
@@ -731,6 +753,14 @@ Status DynamicEncoder::measure_bound(const NativeData& data,ConstBoundAccess& ac
     try {
         auto st=data.bind_read(graph?graph->layout():flat?flat->layout():root->layout(),access);
         if(st!=Status::Ok)return st;
+        if(graph && graph->fixed_root_bytes()){
+            if(!budget.remaining().depth)return Status::BudgetExceeded;
+            // Same logical debit as root + presence and scalar access per field.
+            const auto work=1+2*graph->entry(graph->root()).members.size();
+            st=budget.charge(work,work,graph->state_->scalar_bytes);
+            if(st==Status::Ok)out=graph->fixed_root_bytes();
+            return st;
+        }
         if(graph)return GraphSizer(*graph,access,budget).measure(out);
         const auto profile=flat?flat->profile():root->profile();
         cdr::CdrSizeCalculator size(profile.version,profile.max_bytes);
