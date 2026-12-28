@@ -133,6 +133,16 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 
 [판정 및 후속 조치](design/r2_3/B27_DCR742.ko.md) · 검토 대상 c43088155fedc8f6f2e2a7d4ae07e89d07d97110. 32건 회신 중 소스상 해결 9, 부분 해결 21, 보류 수용 2. 후속 소스 451ba0a15694d4a7b33e3c5c9cc229a68f295b44는 재검토 전이다. NEW-05와 기존 미결, 특히 P0-01~03을 계속 추적한다. B18 현 상태와 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
 
+## 2026-12-28 · DCR-765 · 정적 크기 계산 재사용과 동적 프레임 복사 제거
+
+[벤더 기준 실행 52238656293](https://github.com/ryudegel/dds-xtypes/actions/runs/52238656293)은 실행 성공, 비교 28건 목표 미달, 참고 4건이다. cb460735에서 다음 두 경로를 변경했다.
+
+- StaticFinalStructCodec::size는 최상위 필수 스칼라의 비구분 본문에 한해 Core CdrSizeCalculator 결과를 필드 구성과 XCDR 버전별로 재사용한다. 호출별 상한, 깊이, 작업량 검사는 유지한다. 중첩, 배열, optional, external, DHEADER 및 mutable 계산은 기존 경로를 사용한다.
+- DynamicTypeSupport::serialize_framed는 DynamicEncoder::encode_sample에 프레임 조건을 전달한다. Core write_encapsulation이 설정한 원점에서 본문을 기록해 별도 본문 벡터와 전체 복사를 제거했다. 전체 길이가 한도를 초과하면 쓰기 전에 거부한다. 성공 경로의 본문 및 프레임 예산 차감, RTPS 종료 처리와 마지막 출력 교환을 유지한다. pinned Core 변경 없음.
+- 로컬 Linux GCC C++17 직접 빌드에서 native_final_aggregate_codec_test, native_dynamic_codec_test, native_dynamic_codec_extended_test, native_text_codec_test, primitive_collection_decode_test, static_evolution_test 6건 통과. 초기 구버전 시험 2건의 실패는 HEAD 시험 소스 동기화 후 재실행으로 해소했다. 버전·엔디언 전환, 상한과 예산 부족, 잘못된 Boolean 및 실패 시 결과 보존 검사를 포함한다.
+
+벤더 CI 재측정 전이며 속도 개선 폭과 목표 달성 여부는 미확정이다. B32 정식 판정 보류, AR-008 PARTIAL / 009b HOLD / 제품 NO-GO 유지.
+
 ## 2026-12-28 · DCR-764 · 벤더 비교 시험과 성능 목표
 
 09e4c69c에서 [벤더 비교](benchmarks/README.ko.md)를 선택 경로로 추가했다. vendors 또는 verify-vendors-r23-<전체 SHA>로 요청한다. 기존 application, full과 분리하며 제품 target에는 벤더를 연결하지 않는다.
