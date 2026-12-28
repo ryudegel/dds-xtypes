@@ -1,3 +1,17 @@
+## 2026-12-28 · DCR-756 · B28 재실행 대기
+
+[실행 52185894620](https://github.com/ryudegel/dds-xtypes/actions/runs/52185894620)에서 gate 및 별도 OMG Shapes 625 시험 통과. Windows 양 구성은 C4389와 C4702로 빌드 실패. Ubuntu 양 구성은 빌드 후 각각 145/161 통과, 동일한 16건 실패.
+
+37d35317에서 부호가 맞는 비교와 정상 반환 경로를 포함한 예외 시험을 적용했다. 경고 정책은 유지한다. Linux 9건의 수정 근거는 다음과 같다.
+
+- value_layout은 멤버 64개와 alias 및 외부 참조에 간선 66개가 필요하다. native_nested_collection은 메모리 실패 주입 전에 selector를 준비한다. native_dynamic_codec_extended는 기본 분기를 파생 유니온에 둔다.
+- native_typed_block_extended, loan_clone_allocation, native_final_aggregate_codec, native_text_codec, primitive_collection_decode는 지연 복사 구현에 맞춰 변경 시점에 복사 비용과 한도를 검사한다.
+- module_inventory는 별도 Shapes 시험과 진단 헤더를 등록하고 포함 의존성을 확인한다.
+
+나머지 type_parser_boundary, enumerated_binding, type_graph_draft, minimal_type_object, native_dynamic_codec, minimal_xcdr2, complete_xcdr2 시험 7건은 직전 로그에 실패 지점이 없어 미해결이다. 공통 검사에서 호출 파일과 행을 출력한다. 다음 실행 로그에서 실패 위치와 기대값을 대조한다.
+
+로컬 빌드·시험 미실시. 새 실행 결과는 사용자가 확인한다. B27 IMPLEMENTED / B28 IN_PROGRESS / B29~33 HOLD / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO 유지.
+
 ## 2026-12-28 · DCR-754~755 · B28 빌드 수정 및 범용 표기
 
 [직전 실행](https://github.com/ryudegel/dds-xtypes/actions/runs/52182671845)에서 Linux와 Windows의 archive ON/OFF 네 빌드가 컴파일에 실패했다. 0678ef4c에서 누락된 선언, 이름 가림, 정수 변환과 템플릿 진단 등을 수정했다. MSVC C4702 예외는 psm2012_consumer.cpp의 헤더 두 개를 포함하는 구간으로 한정했다.
