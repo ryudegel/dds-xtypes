@@ -133,6 +133,15 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 
 [판정 및 후속 조치](design/r2_3/B27_DCR742.ko.md) · 검토 대상 c43088155fedc8f6f2e2a7d4ae07e89d07d97110. 32건 회신 중 소스상 해결 9, 부분 해결 21, 보류 수용 2. 후속 소스 451ba0a15694d4a7b33e3c5c9cc229a68f295b44는 재검토 전이다. NEW-05와 기존 미결, 특히 P0-01~03을 계속 추적한다. B18 현 상태와 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
 
+## 2026-12-28 · DCR-760 · B28 익명 컬렉션 import 및 IDL 시험 수정
+
+[실행 52225102765](https://github.com/ryudegel/dds-xtypes/actions/runs/52225102765)에서 gate, Shapes 및 네 구성의 빌드 성공. Linux와 Windows 모두 archive ON/OFF 각각 154/161 통과. application-performance는 선행 CTest 실패로 건너뛰었다. 수정 커밋 9953f678.
+
+- DCR-759에서 보존한 익명 Complete 컬렉션 기록을 이름 전용 생성자에 전달해 5개 시험에서 collection declaration name 예외가 발생했다. Traditional consumer 121행도 같은 재귀 sequence import에 의존한다. TypeObjectImport에서 RetainedFormsTag를 지정하고 SCC 자식의 익명 기록과 부모의 기록 부재를 검사한다. 기존 이름 전용 생성자의 검증은 유지한다.
+- type_graph_draft_test의 중첩 모듈 별칭을 LocalNumber로 변경했다. IDL 예약어 Local의 거부와 이전 결과 보존은 별도로 확인한다.
+
+로컬 빌드·시험 없음. 재실행 결과는 사용자가 확인한다. B28 IN_PROGRESS, B32 정식 판정 보류, AR-008 PARTIAL / 009b HOLD / 제품 NO-GO 유지.
+
 ## 2026-12-28 · DCR-759 · B28 CTest 후속 수정 및 응용 성능 측정 준비
 
 [실행 52204636109](https://github.com/ryudegel/dds-xtypes/actions/runs/52204636109)에서 gate, Shapes와 네 구성의 빌드 성공. archive ON/OFF 각각 Linux 157/161, Windows 156/161 통과. 5d38342e에 다음 수정을 반영했다.
