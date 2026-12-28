@@ -9,6 +9,11 @@
 #include <string>
 #include <vector>
 
+#ifdef XTYPES_VENDOR_RUN
+#include <type_traits>
+#include "vendors/codecs.hpp"
+#endif
+
 namespace {
 using namespace dds::xtypes::detail;
 using Version=dds::cdr::CdrVersion;
@@ -68,6 +73,45 @@ void measure(Version version,const char* api,const char* phase,std::size_t bytes
              <<','<<times[99]<<','<<1e9/mean<<'\n';
 }
 
+#ifdef XTYPES_VENDOR_RUN
+template<class Backend>
+void compare_backend(Version version,const char* name,Backend& backend,
+                     const std::vector<std::uint8_t>& reference){
+    const unsigned ver=version==Version::XCDR1?1:2;
+    constexpr bool dynamic_api=std::is_same_v<Backend,comparison::FastDynamic>;
+    const unsigned body=ver==1?17:13;
+    verify(reference.size()==body);
+    const unsigned extent=body+(dynamic_api?4:0);
+    const auto set=[&](int i,OperationBudget&){
+        if constexpr(dynamic_api)backend.set(i);
+        else{
+            backend.input={i,10000000000LL+i,(i&1)!=0};
+            __asm__ __volatile__("" : : "m"(backend.input) : "memory");
+        }
+    };
+    const unsigned char* wire=nullptr;
+    const auto tx=[&](int,OperationBudget&){wire=backend.encode(ver,body);};
+    const auto rx=[&](int,OperationBudget&){backend.decode(ver);};
+    const auto both=[&](int i,OperationBudget& w){set(i,w);tx(i,w);rx(i,w);};
+    const auto check_sample=[&](int i){
+        if constexpr(dynamic_api)backend.validate(i);
+        else verify(backend.output.id==i && backend.output.ticks==10000000000LL+i &&
+                    backend.output.active==((i&1)!=0));
+    };
+    SampleWork setup;
+    both(7,setup.budget);
+    check_sample(7);
+    // The XCDR1 alignment gap is not a value and may contain unspecified bytes.
+    for(unsigned i=0;i<body;++i)
+        if(ver!=1 || i<4 || i>=8)verify(wire[i]==reference[i]);
+    measure(version,name,"set_3_fields",extent,set);
+    measure(version,name,"serialize",extent,tx);
+    measure(version,name,"deserialize",extent,rx);
+    measure(version,name,"round_trip",extent,both);
+    check_sample(256);
+}
+#endif
+
 void run_profile(Version version){
     const auto endian=dds::cdr::Endianness::LITTLE;
     const StaticScalarProfile sp{version,endian,1024};
@@ -81,7 +125,8 @@ void run_profile(Version version){
         {{1,"id",0},{2,"ticks",1},{3,"active",2}}});
     OperationBudget setup({1000000,100000,64,4000000});
     DynamicTypeSupport support;
-    ok(DynamicTypeSupport::create(TypeRef(builder.freeze(),3),{dp,dp,{4,0,0,65536},true},setup,support));
+    const auto arena=builder.freeze();
+    ok(DynamicTypeSupport::create(TypeRef(arena,3),{dp,dp,{4,0,0,65536},true},setup,support));
     NativeData src,dst;
     ok(support.create_sample(setup,src));
     ok(support.create_sample(setup,dst));
@@ -122,6 +167,9 @@ void run_profile(Version version){
     fixed(7,setup);
     dynamic(7,setup);
     validate();
+#ifdef XTYPES_VENDOR_RUN
+    const auto reference=a;
+#endif
     measure(version,"static","set_3_fields",a.size(),assign);
     measure(version,"static","serialize",a.size(),encode);
     measure(version,"static","deserialize",a.size(),decode);
@@ -131,12 +179,57 @@ void run_profile(Version version){
     measure(version,"dynamic","deserialize",b.size(),deserialize);
     measure(version,"dynamic","round_trip",b.size(),dynamic);
     validate();
+#ifdef XTYPES_VENDOR_RUN
+    // Fast DDS DynamicPubSubType always includes encapsulation. Also measure
+    // the local four-byte framing path without trailing RTPS padding.
+    DynamicSupportOptions opts{dp,dp,{4,0,0,65536},true};
+    opts.tx_frame=opts.rx_frame=SampleFraming::CoreTable39FourOctet;
+    DynamicTypeSupport framed;
+    ok(DynamicTypeSupport::create(TypeRef(arena,3),opts,setup,framed));
+    NativeData fs,ft;
+    ok(framed.create_sample(setup,fs));
+    ok(framed.create_sample(setup,ft));
+    std::vector<std::uint8_t> frame;
+    const auto fill=[&](int i,OperationBudget& w){
+        ok(fs.write(id,{Kind::Int32,std::int64_t{i}},w));
+        ok(fs.write(ticks,{Kind::Int64,std::int64_t{10000000000LL+i}},w));
+        ok(fs.write(active,{Kind::Boolean,(i&1)!=0},w));
+    };
+    const auto tx=[&](int,OperationBudget& w){ok(framed.serialize_framed(fs,w,frame));};
+    const auto rx=[&](int,OperationBudget& w){
+        ok(framed.deserialize_framed_exact({frame.data(),frame.size()},ft,w));
+    };
+    const auto both=[&](int i,OperationBudget& w){fill(i,w);tx(i,w);rx(i,w);};
+    both(7,setup);
+    verify(frame.size()==reference.size()+4 && std::equal(reference.begin(),reference.end(),frame.begin()+4));
+    measure(version,"dynamic_framed","set_3_fields",frame.size(),fill);
+    measure(version,"dynamic_framed","serialize",frame.size(),tx);
+    measure(version,"dynamic_framed","deserialize",frame.size(),rx);
+    measure(version,"dynamic_framed","round_trip",frame.size(),both);
+    std::vector<std::uint8_t> restored;
+    ok(framed.serialize_framed(ft,setup,restored));
+    verify(restored==frame);
+    comparison::FastStatic fast;
+    comparison::FastDynamic fast_data;
+    comparison::Cyclone generated{false},runtime{true};
+    compare_backend(version,"fastcdr",fast,reference);
+    compare_backend(version,"cyclone_static",generated,reference);
+    compare_backend(version,"fastdds_dynamic",fast_data,reference);
+    compare_backend(version,"cyclone_runtime",runtime,reference);
+#endif
 }
 }
 
 int main(){
     try{
         std::cout<<"version,api,phase,payload_bytes,samples,mean_ns,batch_p50_ns,batch_p95_ns,batch_p99_ns,samples_per_s\n";
+#ifdef XTYPES_VENDOR_RUN
+        const std::uint16_t probe=1;
+        comparison::require(*reinterpret_cast<const unsigned char*>(&probe)==1,"little-endian host required");
+        const bool opened=bench_cyclone_open();
+        struct Cleanup {~Cleanup(){bench_cyclone_close();}} cleanup;
+        comparison::require(opened,"Cyclone runtime type registration or native layout");
+#endif
         run_profile(Version::XCDR1);
         run_profile(Version::XCDR2);
     }catch(const std::exception& error){

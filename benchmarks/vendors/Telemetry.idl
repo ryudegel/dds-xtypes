@@ -1,0 +1,7 @@
+module Bench {
+    @final struct Telemetry {
+        @id(1) long id;
+        @id(2) long long ticks;
+        @id(3) boolean active;
+    };
+};

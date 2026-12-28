@@ -8,7 +8,7 @@ on:
         type: choice
         required: true
         default: application
-        options: [application, full]
+        options: [application, vendors, full]
       source_sha:
         description: Reviewed implementation commit (full SHA)
         required: true
@@ -24,6 +24,7 @@ jobs:
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire') ||
        (github.event_name == 'create' && github.event.ref_type == 'branch' &&
         (github.event.ref == format('verify-r23-{0}', github.sha) ||
+         github.event.ref == format('verify-vendors-r23-{0}', github.sha) ||
          github.event.ref == format('verify-app-r23-{0}', github.sha))))
     outputs:
       suite: ${{ steps.scope.outputs.suite }}
@@ -48,10 +49,12 @@ jobs:
       - name: Select verification scope
         id: scope
         env:
+          VENDORS: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'vendors') || (github.event_name == 'create' && github.event.ref == format('verify-vendors-r23-{0}', github.sha)) }}
           APPLICATION_ONLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'application') || (github.event_name == 'create' && github.event.ref == format('verify-app-r23-{0}', github.sha)) }}
         run: |
           suite=full
           if [[ "$APPLICATION_ONLY" == true ]]; then suite=application; fi
+          if [[ "$VENDORS" == true ]]; then suite=vendors; fi
           echo "suite=$suite" >> "$GITHUB_OUTPUT"
           echo "Verification scope — $suite" >> "$GITHUB_STEP_SUMMARY"
 
@@ -242,3 +245,98 @@ jobs:
             build/generated_static_consumer.xml
             build/psm_dynamic_codec_test.xml
             revisions.txt
+
+  vendor-comparison:
+    needs: gate
+    if: needs.gate.outputs.suite == 'vendors'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      CORE_SHA: f9363e7a68124da5746da2ca1a2cc6383116c353
+      FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797
+      FASTDDS_SHA: 22e61ddbf1877e213e5f5facb4fb0a9580b7ba91
+      CYCLONE_SHA: e54e991f75a3e67f8e628da3171122e36ea5b872
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Verify source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: eProsima/Fast-CDR
+          ref: ${{ env.FASTCDR_SHA }}
+          path: _fastcdr
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: eProsima/Fast-DDS
+          ref: ${{ env.FASTDDS_SHA }}
+          path: _fastdds
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: eclipse-cyclonedds/cyclonedds
+          ref: ${{ env.CYCLONE_SHA }}
+          path: _cyclone
+          persist-credentials: false
+      - name: Prepare isolated Release dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y libasio-dev libtinyxml2-dev libfoonathan-memory-dev libssl-dev ninja-build
+          prefix="$RUNNER_TEMP/vendor-install"
+          export LD_LIBRARY_PATH="$prefix/lib:$prefix/lib64"
+          echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+          echo "$prefix/bin" >> "$GITHUB_PATH"
+          echo "CMAKE_PREFIX_PATH=$prefix" >> "$GITHUB_ENV"
+          build_vendor() {
+            local src=$1 revision=$2
+            shift 2
+            test "$(git -C "$src" rev-parse HEAD)" = "$revision"
+            echo "$src $revision" >> revisions.txt
+            cmake -S "$src" -B "$RUNNER_TEMP/$src" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_PREFIX_PATH="$prefix" \
+              -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=ON "$@"
+            cmake --build "$RUNNER_TEMP/$src" --parallel 3
+            cmake --install "$RUNNER_TEMP/$src"
+          }
+          build_vendor _fastcdr "$FASTCDR_SHA"
+          build_vendor _fastdds "$FASTDDS_SHA" -DCOMPILE_TOOLS=OFF -DTHIRDPARTY=OFF
+          build_vendor _cyclone "$CYCLONE_SHA" -DBUILD_IDLC=ON -DBUILD_DDSPERF=OFF -DENABLE_LTO=OFF
+      - name: Build only the comparison target
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+            -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
+            -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON
+          cmake --build build --target vendor_latency --parallel 2
+      - name: Compare static codecs and runtime types
+        run: |
+          set -euo pipefail
+          lscpu >> revisions.txt
+          c++ --version >> revisions.txt
+          for i in 1 2 3 4 5; do
+            ./build/benchmarks/vendors/vendor_latency > "vendor-$i.csv"
+          done
+          python3 benchmarks/vendors/report.py | tee comparison.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: vendor-comparison-linux
+          path: |
+            vendor-*.csv
+            revisions.txt
+            comparison.md
