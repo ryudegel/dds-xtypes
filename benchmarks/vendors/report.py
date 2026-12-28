@@ -46,7 +46,7 @@ for version in versions:
             print(f"|{version}|{phase}|{local}|{vendor}|{x:.3f}|{y:.3f}|{x/y:.4f}|{result}|")
 
 print("\n## Reusable static writer")
-print("Separate reference measurements. Only the local writer retains two buffers.")
+print("Separate reference measurements. The local native writer reuses the output vector. Vendor baselines use fresh output.")
 print("These ratios do not count toward the 28 original targets.\n")
 print("|Format|Phase|Reuse ns|Baseline|Baseline ns|Reuse / baseline|")
 print("|---|---|---:|---|---:|---:|")

@@ -406,6 +406,14 @@ public:
             std::size_t measured=0;auto st=size(sample,p,budget,measured,framing);if(st!=Status::Ok)return st;
             st=budget.charge(0,0,measured);if(st!=Status::Ok)return st;
             try{
+                if constexpr(native_scalars){
+                    if(framing==StaticAggregateFraming::Bare && cdr::ValueCodec::native_order(p.endian)){
+                        std::vector<std::uint8_t> next;
+                        st=write_native_root(sample,p,budget,next);
+                        if(st==Status::Ok)out.swap(next);
+                        return st;
+                    }
+                }
                 cdr::CdrBuffer b(p.version,p.endian,p.max_bytes);
                 return emit_sample(b,sample,budget,out,framing,delimited,measured);
             }catch(const std::bad_alloc&){return Status::NoMemory;}
@@ -413,8 +421,8 @@ public:
         }
     }
 
-    // One writer per caller. After two successful exchanges, both buffers
-    // retain capacity; a failed write never replaces the published vector.
+    // Native scalar writes reuse the destination after all fallible checks.
+    // Other formats retain the two-buffer stream exchange.
     class ReusableEncoder final {
     public:
         explicit ReusableEncoder(StaticScalarProfile p)
@@ -428,6 +436,10 @@ public:
                 st=budget.charge(0,0,measured);
                 if(st!=Status::Ok)return st;
                 try {
+                    if constexpr(native_scalars){
+                        if(cdr::ValueCodec::native_order(profile_.endian))
+                            return write_native_root(sample,profile_,budget,out);
+                    }
                     st=emit_sample(buffer_,sample,budget,out,StaticAggregateFraming::Bare,false,measured);
                 }catch(const std::bad_alloc&){st=Status::NoMemory;}
                  catch(...){st=Status::Error;}
@@ -514,7 +526,7 @@ public:
             st=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));if(st!=Status::Ok)return st;
             try{
                 // The exact extent, disjoint ranges and logical charges were checked above.
-                if constexpr(flat_scalars && (!std::is_enum_v<Value<Fields>> && ...)){
+                if constexpr(native_scalars){
                     if(!mut && !delimited && cdr::ValueCodec::native_order(p.endian))
                         return read_native_root(input,p,target,budget);
                 }
@@ -551,24 +563,21 @@ private:
     // each version's layout once. Never retain a caller's cap or budget.
     static constexpr bool flat_scalars=!optional && !has_external_fields &&
         ((!StaticFieldIsArray<Fields>::value && !Nested<Fields>::nested) && ...);
-    struct ScalarLayout {
-        std::array<std::size_t,sizeof...(Fields)> offsets{};
-        std::size_t bytes=0;
-    };
+    static constexpr bool native_scalars=flat_scalars && sizeof...(Fields)>0 &&
+        (!std::is_enum_v<Value<Fields>> && ...);
     template<cdr::CdrVersion V>
-    static const ScalarLayout& scalar_layout() noexcept {
-        static const ScalarLayout layout=[](){
-            ScalarLayout result;
-            cdr::CdrSizeCalculator calc(V,(std::numeric_limits<std::size_t>::max)());
-            std::size_t i=0;
-            for(auto width:std::array<std::size_t,sizeof...(Fields)>{Traits<Field<Fields>>::width...}){
-                if(!calc.scalar(width))return ScalarLayout{};
-                result.offsets[i++]=calc.size()-width;
-            }
-            result.bytes=calc.size();
-            return result;
-        }();
+    static const auto& scalar_layout() noexcept {
+        static const cdr::ValueCodec::NativeLayout<Traits<Field<Fields>>::width...> layout(V);
         return layout;
+    }
+    static Status write_native_root(const T& sample,StaticScalarProfile profile,OperationBudget& budget,
+                                    std::vector<std::uint8_t>& out) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
+        if(st!=Status::Ok)return st;
+        const auto& layout=profile.version==cdr::CdrVersion::XCDR1?
+            scalar_layout<cdr::CdrVersion::XCDR1>():scalar_layout<cdr::CdrVersion::XCDR2>();
+        return layout.write(out,profile.max_bytes,sample.*Fields::pointer...)?Status::Ok:Status::Error;
     }
     template<class F>
     static bool read_native_field(ByteView input,std::size_t offset,T& candidate) noexcept {
@@ -585,7 +594,7 @@ private:
             scalar_layout<cdr::CdrVersion::XCDR1>():scalar_layout<cdr::CdrVersion::XCDR2>();
         return with_static_candidate(target,[&](T& candidate){
             std::size_t i=0;
-            if(!(read_native_field<Fields>(input,layout.offsets[i++],candidate) && ...))
+            if(!(read_native_field<Fields>(input,layout.offsets()[i++],candidate) && ...))
                 return Status::Malformed;
             target=candidate;
             return Status::Ok;
@@ -596,7 +605,7 @@ private:
         const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
         if(st!=Status::Ok)return st;
         const auto bytes=p.version==cdr::CdrVersion::XCDR1?
-            scalar_layout<cdr::CdrVersion::XCDR1>().bytes:scalar_layout<cdr::CdrVersion::XCDR2>().bytes;
+            scalar_layout<cdr::CdrVersion::XCDR1>().size():scalar_layout<cdr::CdrVersion::XCDR2>().size();
         if(!bytes || bytes>p.max_bytes)return Status::LimitExceeded;
         out=bytes;
         return Status::Ok;

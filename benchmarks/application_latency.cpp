@@ -48,6 +48,11 @@ void measure(Version version,const char* api,const char* phase,std::size_t bytes
             auto& budget=work[i-1].budget;
             try{
                 op(i,budget);
+#if defined(__GNUC__)
+                // Keep the intermediate wire and decoded stores observable
+                // even when a reused writer is fully inlined in this loop.
+                __asm__ __volatile__("" : : : "memory");
+#endif
             }catch(...){
                 const auto left=budget.remaining();
                 std::cerr<<(version==Version::XCDR1?"XCDR1":"XCDR2")

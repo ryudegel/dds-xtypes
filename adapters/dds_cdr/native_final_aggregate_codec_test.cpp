@@ -714,7 +714,45 @@ static void mixed_scalar_receive(){
     }
 }
 
+static void fixed_scalar_wire_equivalence(){
+    struct Sample {std::int32_t id;std::int64_t ticks;bool active;};
+    using Codec=StaticFinalStructCodec<Sample,StaticField<1,&Sample::id>,
+        StaticField<2,&Sample::ticks>,StaticField<3,&Sample::active>>;
+    using Version=dds::cdr::CdrVersion;
+    for(auto version:{Version::XCDR1,Version::XCDR2}){
+        for(auto order:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
+            const std::size_t n=version==Version::XCDR1?17:13;
+            StaticScalarProfile p{version,order,n};
+            Codec::ReusableEncoder writer(p);
+            std::vector<std::uint8_t> cached(n,0xff),fresh;
+            const bool little=order==dds::cdr::Endianness::LITTLE;
+            for(int i=0;i<4096;++i){
+                const Sample sample{i*17231-30000000,12345678912345LL*i-24000000000000000LL,(i&1)!=0};
+                std::vector<std::uint8_t> expected(n,0);
+                const auto put=[&](std::size_t start,unsigned width,std::uint64_t bits){
+                    for(unsigned j=0;j<width;++j)
+                        expected[start+(little?j:width-1-j)]=static_cast<std::uint8_t>(bits>>(8*j));
+                };
+                put(0,4,static_cast<std::uint32_t>(sample.id));
+                put(n-9,8,static_cast<std::uint64_t>(sample.ticks));
+                expected.back()=sample.active?1:0;
+                std::fill(cached.begin(),cached.end(),0xff);
+                OperationBudget a({6,6,1,n}),b({6,6,1,n});
+                check(Codec::encode_atomic(sample,p,a,fresh)==Status::Ok && fresh==expected);
+                check(writer.encode_atomic(sample,b,cached)==Status::Ok && cached==expected);
+                for(auto left:{a.remaining(),b.remaining()})
+                    check(!left.steps && !left.items && !left.bytes && left.depth==1);
+                OperationBudget work({100,100,8,4096});
+                Sample out{};
+                check(Codec::decode_bare_exact({cached.data(),n},p,out,work)==Status::Ok);
+                check(out.id==sample.id && out.ticks==sample.ticks && out.active==sample.active);
+            }
+        }
+    }
+}
+
 static void fixed_scalar_extent_contract(){
+    fixed_scalar_wire_equivalence();
     mixed_scalar_receive();
     struct Sample {std::int32_t id;std::int64_t ticks;bool active;};
     using Codec=StaticFinalStructCodec<Sample,StaticField<1,&Sample::id>,
