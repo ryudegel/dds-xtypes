@@ -9,6 +9,7 @@
 #include <dds/xtypes/detail/ByteView.hpp>
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <limits>
 #include <new>
 #include <cstddef>
@@ -61,7 +62,7 @@ public:
          catch(...){return Status::Error;}
     }
 
-    // 입력 전체와 임시 배열, 최종 복사를 각각 예약한다.
+    // 기존 논리 예산은 유지한다. 배열 전체 검사 후 대상에 한 번만 쓴다.
     // Core 실패 또는 budget 부족 시 기존 표본에는 쓰지 않는다.
     Status decode_exact_atomic(ByteView input,Element* target,std::size_t count,
                                OperationBudget& budget) const noexcept {
@@ -86,25 +87,27 @@ public:
         if constexpr(std::is_same_v<Element,std::uint8_t>){
             st=budget.charge(count,0,0);if(st!=Status::Ok)return st;
         }
+        // A bare fixed array starts at origin zero and has no length prefix.
+        // Check the entire Boolean domain before publishing any element.
+        if(input.size!=bytes)return Status::Malformed;
+        if constexpr(std::is_same_v<Element,std::uint8_t>){
+            if(!canonical_boolean_octets(input.data,count))return Status::Malformed;
+        }
+        if(sizeof(Element)==1 || cdr::ValueCodec::native_order(endian_)){
+            std::memcpy(target,input.data,bytes);
+            return Status::Ok;
+        }
+        // Core validates the complete read before its nonthrowing endian copy.
+        // The exact extent was checked above. No fallible post-copy operation.
         try{
-            const auto decode=[&](Element* candidate){
-                decode_to_impl(input.data,input.size,[&](std::size_t,const auto& read){
-                    read(candidate);
-                },true);
-                std::copy_n(candidate,count,target);
-            };
-            constexpr std::size_t local_capacity=512/sizeof(Element);
-            if(count<=local_capacity){
-                std::array<Element,local_capacity> local;
-                decode(local.data());
-            }else{
-                std::vector<Element> candidate(count);
-                decode(candidate.data());
-            }
+            cdr::CdrBuffer buffer(version_,endian_,size_);
+            if(!buffer.configure_decode_budgets(0,size_,8))return Status::Error;
+            if(!buffer.borrow_input(input.data,input.size) ||
+               !cdr::ValueCodec::read_primitive_array(buffer,target,count,sizeof(Element)))
+                return Status::Malformed;
             return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
-         catch(const std::invalid_argument&){return Status::Malformed;}
          catch(...){return Status::Error;}
     }
 
@@ -124,16 +127,14 @@ public:
     // The owner supplies a scoped output span with the fixed element extent.
     template<class OutputOwner>
     auto decode_to(const std::uint8_t* input,std::size_t size,OutputOwner&& owner) const {
-        return decode_to_impl(input,size,std::forward<OutputOwner>(owner),false);
+        return decode_to_impl(input,size,std::forward<OutputOwner>(owner));
     }
 
 private:
     template<class OutputOwner>
-    auto decode_to_impl(const std::uint8_t* input,std::size_t size,OutputOwner&& owner,bool bounded) const {
+    auto decode_to_impl(const std::uint8_t* input,std::size_t size,OutputOwner&& owner) const {
         if (!input || size!=size_) throw std::invalid_argument("primitive array XCDR2 payload extent");
         cdr::CdrBuffer buffer(version_,endian_,size_);
-        if(bounded && !buffer.configure_decode_budgets(0,size,8))
-            throw std::logic_error("primitive array XCDR2 decode budget");
         if (!buffer.borrow_input(input,size)) throw std::invalid_argument("primitive array XCDR2 input");
         return std::forward<OutputOwner>(owner)(elements_,[&](Element* out) {
             if (!cdr::ValueCodec::read_primitive_array(buffer,out,elements_,sizeof(Element)) ||

@@ -1396,7 +1396,7 @@ bool NativeData::matches_slot(const PayloadState& payload,const InstanceRecord& 
     }
 
 const TypeSpec& NativeData::field_spec(const PayloadState& payload,const AggregateValueSlots::Field& field) noexcept {
-        return payload.layout.state_->model.arena()->at(payload.layout.state_->model_nodes[field.resolved_node]);
+        return node_spec(payload,field.resolved_node);
     }
 
 Status NativeData::read_field(const PayloadState& payload,const InstanceRecord& record,std::size_t slot,

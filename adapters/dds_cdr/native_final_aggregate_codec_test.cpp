@@ -736,7 +736,7 @@ static void fixed_scalar_wire_equivalence(){
                 put(0,4,static_cast<std::uint32_t>(sample.id));
                 put(n-9,8,static_cast<std::uint64_t>(sample.ticks));
                 expected.back()=sample.active?1:0;
-                std::fill(cached.begin(),cached.end(),0xff);
+                std::fill(cached.begin(),cached.end(),std::uint8_t{0xff});
                 OperationBudget a({6,6,1,n}),b({6,6,1,n});
                 check(Codec::encode_atomic(sample,p,a,fresh)==Status::Ok && fresh==expected);
                 check(writer.encode_atomic(sample,b,cached)==Status::Ok && cached==expected);

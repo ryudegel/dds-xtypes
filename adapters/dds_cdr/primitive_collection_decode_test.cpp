@@ -1,3 +1,4 @@
+#include "PrimitiveArrayXcdr2.hpp"
 #include "CollectionTypeSupportConversion.hpp"
 #include "DynamicCodec.hpp"
 #include "../../tests/allocation_failure_fixture.hpp"
@@ -275,7 +276,45 @@ void unknown_default_replacement(){
     }
 }
 }
+static void direct_array_receive(){
+    constexpr std::size_t n=65537;
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+        for(auto order:{Endianness::BIG,Endianness::LITTLE}){
+            PrimitiveArrayCodec<std::byte> octets(order,n,n,version);
+            std::vector<std::uint8_t> wire(n+1);
+            for(std::size_t i=0;i<n;++i)wire[i+1]=static_cast<std::uint8_t>(i*37u);
+            std::vector<std::byte> output(n,std::byte{0x5a});
+            const auto old=output;
+            const ByteView input{wire.data()+1,n};
+            OperationBudget work({10000000,10000000,64,16000000});
+            OperationBudget denied({1,1,1,1});
+            check(octets.decode_exact_atomic(input,output.data(),n,denied)==Status::BudgetExceeded && output==old);
+            check(octets.decode_exact_atomic({input.data,n-1},output.data(),n,work)==Status::Malformed && output==old);
+            check(octets.decode_exact_atomic(input,reinterpret_cast<std::byte*>(wire.data()),n,work)==Status::InvalidArgument);
+            {
+                FailAllocation fail(0);
+                check(octets.decode_exact_atomic(input,output.data(),n,work)==Status::Ok);
+            }
+            for(std::size_t i=0;i<n;++i)check(output[i]==static_cast<std::byte>(wire[i+1]));
+            PrimitiveArrayCodec<std::uint8_t> flags(order,n,n,version);
+            std::vector<std::uint8_t> bits(n,1),target(n,0);
+            const auto saved=target;
+            bits.back()=2;
+            check(flags.decode_exact_atomic({bits.data(),n},target.data(),n,work)==Status::Malformed && target==saved);
+            bits.back()=0;
+            check(flags.decode_exact_atomic({bits.data(),n},target.data(),n,work)==Status::Ok && target==bits);
+            PrimitiveArrayCodec<std::int32_t> ints(order,513,4096,version);
+            std::vector<std::int32_t> values(513,-17829),decoded(513,0);
+            values.back()=12345678;
+            auto bytes=ints.encode(values.data(),values.size());
+            bytes.insert(bytes.begin(),std::uint8_t{0});
+            check(ints.decode_exact_atomic({bytes.data()+1,bytes.size()-1},decoded.data(),decoded.size(),work)==Status::Ok);
+            check(decoded==values);
+        }
+    }
+}
 int main(){
+    direct_array_receive();
     for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
         PrimitiveSequenceCodec<std::byte> octets(Endianness::BIG,4,32,version);
         const std::vector<std::byte> raw{std::byte{2},std::byte{255}};
