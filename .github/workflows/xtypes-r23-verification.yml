@@ -69,7 +69,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
-      CORE_SHA: f9363e7a68124da5746da2ca1a2cc6383116c353
+      CORE_SHA: 9bf67f579e0abb821f5bec50bad4392ba93e4fac
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -184,7 +184,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      CORE_SHA: f9363e7a68124da5746da2ca1a2cc6383116c353
+      CORE_SHA: 9bf67f579e0abb821f5bec50bad4392ba93e4fac
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -252,7 +252,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     env:
-      CORE_SHA: f9363e7a68124da5746da2ca1a2cc6383116c353
+      CORE_SHA: 9bf67f579e0abb821f5bec50bad4392ba93e4fac
       FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797
       FASTDDS_SHA: 22e61ddbf1877e213e5f5facb4fb0a9580b7ba91
       CYCLONE_SHA: e54e991f75a3e67f8e628da3171122e36ea5b872
