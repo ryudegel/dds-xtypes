@@ -464,6 +464,11 @@ int main() {
     std::get<w::MinimalStructType>(ar[h3.bytes]).members[0].flags=0x31;
     std::get<w::MinimalStructType>(aw[h3.bytes]).members[0].flags=0x31;
     check(nested(Encoding::Xcdr2,named)==yes);
+    // Key erasure does not erase the writer's must-understand requirement.
+    auto& extra_branch_field=std::get<w::MinimalStructType>(aw[h3.bytes]).members[1];
+    extra_branch_field.flags=0x11;
+    check(nested(Encoding::Xcdr2,named)==no);
+    extra_branch_field.flags=1;
     rejects<std::invalid_argument>([&]{(void)nested(static_cast<Encoding>(99));});
     check(w::MinimalAssignability::check_nested(c1,deps,c1,deps,Encoding::Xcdr2,groups,groups)==unknown);
     // Explicit source witnesses for information absent from Annex B enum_flags.

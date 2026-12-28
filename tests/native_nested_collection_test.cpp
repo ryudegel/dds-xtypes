@@ -1007,7 +1007,9 @@ int main(){
     check(root.read(member(2),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==3);
     // subtree copy는 독립 layout/owner로 읽고 동일 선언 target에 재매핑한다.
     auto copy_budget=enough();
-    check(NativeData::create(layout,{},option_limits,copy_budget,root)==Status::Ok);
+    auto copy_limits=option_limits;
+    copy_limits.max_live_loans=1;
+    check(NativeData::create(layout,{},copy_limits,copy_budget,root)==Status::Ok);
     check(root.resize(seq,2,copy_budget)==Status::Ok);
     check(root.write(element(seq,0),{Kind::Int32,std::int64_t{81}},copy_budget)==Status::Ok);
     NativeData independent;

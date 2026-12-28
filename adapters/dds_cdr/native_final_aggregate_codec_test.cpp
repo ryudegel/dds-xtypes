@@ -1368,13 +1368,14 @@ int main(){
             StaticKeyField<1,&KeySample::a>,StaticKeyField<10,&KeySample::flag>,StaticField<11,&KeySample::ignored>>;
         using Keyless=StaticFinalStructCodec<KeySample,StaticField<9,&KeySample::b>>;
         struct FloatKey {float value;};
-        using Unsupported=StaticFinalStructCodec<FloatKey,StaticKeyField<1,&FloatKey::value>>;
+        using FloatCodec=StaticFinalStructCodec<FloatKey,StaticKeyField<1,&FloatKey::value>>;
         OperationBudget gb({1000,1000,16,65536});
         std::size_t maximum=99;
         check(Key16::key_maximum_size(gb,maximum)==Status::Ok && maximum==16);
         check(Key17::key_maximum_size(gb,maximum)==Status::Ok && maximum==17);
         check(Keyless::key_maximum_size(gb,maximum)==Status::Precondition && maximum==17);
-        check(Unsupported::key_maximum_size(gb,maximum)==Status::Unsupported && maximum==17);
+        std::size_t float_size=0;
+        check(FloatCodec::key_maximum_size(gb,float_size)==Status::Ok && float_size==4);
         OperationBudget none({0,0,0,0});
         check(Key16::key_maximum_size(none,maximum)==Status::BudgetExceeded && maximum==17);
         KeySample sample{2,1,true,99};
@@ -1390,7 +1391,10 @@ int main(){
         check(Key17::calculate_key_hash(sample,16,gb,hash)==Status::LimitExceeded && hash==digest);
         check(Key17::calculate_key_hash(sample,17,none,hash)==Status::BudgetExceeded && hash==digest);
         check(Keyless::calculate_key_hash(sample,16,gb,hash)==Status::Precondition && hash==digest);
-        check(Unsupported::calculate_key_hash(FloatKey{1.0f},16,gb,hash)==Status::Unsupported && hash==digest);
+        check(FloatCodec::calculate_key_hash(FloatKey{1.0f},3,gb,hash)==Status::LimitExceeded && hash==digest);
+        const std::string float_bytes("\x3f\x80\0\0",4);
+        check(FloatCodec::calculate_key_hash(FloatKey{1.0f},4,gb,hash)==Status::Ok &&
+              hash==finish_key_hash(float_bytes,4));
     }
     // Owning @external key and inline key have the same canonical projection.
     {

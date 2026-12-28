@@ -355,6 +355,19 @@ int main() {
         OperationBudget execution_budget({100000,100000,64,16*1024*1024});
         std::shared_ptr<const DynamicExecutionTypeSupport> support;
         check(DynamicExecutionTypeSupport::create("Registered",evidence.native(),options,execution_budget,support)==Status::Ok);
+        // Annex B does not supply alias defaults. Bind an explicitly initialized
+        // root so the registry lifetime test retains the original metadata.
+        OwnedSample owned;
+        check(support->create_data(execution_budget,owned)==Status::InsufficientInformation && !owned);
+        NativeData alias_sample;
+        InitialValues alias_initial;
+        alias_initial.emplace_back();
+        alias_initial.back().value={Kind::Int32,std::int64_t{42}};
+        check(NativeData::create(support->layout(),alias_initial,options.limits,execution_budget,alias_sample)==Status::Ok);
+        BindingDataReference alias_owner;
+        check(BindingDataReference::make_root(std::move(alias_sample),execution_budget,alias_owner)==Status::Ok);
+        check(DynamicTypeSupport::bind("Registered",alias_owner,options,execution_budget,support,owned)==Status::Ok);
+        alias_owner=BindingDataReference{};
         check(DynamicExecutionTypeSupport::register_execution(executable,"alias",evidence,support,execution_budget,token)==Status::Ok);
         check(executable.pin_execution(token,execution_budget,pin)==Status::Ok && pin && pin!=support);
         const auto first_pin=pin;
@@ -408,8 +421,7 @@ int main() {
         TypeRegistry mutable_registry(3,4,1,64);
         RegistrationToken mutable_token{};
         check(DynamicTypeSupport::register_execution(mutable_registry,"mutable",evidence,mutable_copy,execution_budget,mutable_token)==Status::Ok);
-        OwnedSample owned;
-        check(support->create_data(execution_budget,owned)==Status::Ok);
+        check(support->create_data(execution_budget,owned)==Status::InsufficientInformation && owned);
         *mutable_copy=DynamicTypeSupport{};
         check(!*mutable_copy);
         std::shared_ptr<const TypeSupport> frozen_pin;
@@ -419,6 +431,9 @@ int main() {
         check(frozen_pin->borrow_data(static_cast<const OwnedSample&>(owned),owned_read)==Status::Ok);
         check(mutable_registry.unregister_type(mutable_token,execution_budget)==Status::Ok);
         check(frozen_pin->borrow_data(static_cast<const OwnedSample&>(owned),owned_read)==Status::Ok);
+        ValueInput registered_value{};
+        check(support->get(owned_read,{},execution_budget,registered_value)==Status::Ok &&
+              registered_value.kind==Kind::Int32 && std::get<std::int64_t>(registered_value.scalar)==42);
         check(executable.unregister_type(token,execution_budget)==Status::Ok);
         check(executable.find_record("alias",execution_budget,record)==Status::NotFound && record &&
             record->evidence.native().same_snapshot(evidence.native()));

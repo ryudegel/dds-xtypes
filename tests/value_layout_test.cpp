@@ -419,7 +419,7 @@ int main() {
         check(WireAssignability::compare(a,different,budget,result)==Status::Ok &&
             result.verdict==WireAssignmentVerdict::NotAssignable);
         check(WireAssignability::compare(a,moved,budget,result)==Status::Ok &&
-            result.verdict==WireAssignmentVerdict::Indeterminate);
+            result.verdict==WireAssignmentVerdict::NotAssignable);
     }
     // direct copy와 target owner의 string TryConstruct를 독립적으로 고정한다.
     {

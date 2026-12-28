@@ -126,7 +126,8 @@ int main() {
             TypeRef root;
         };
         TypeParser parser(std::make_shared<Resolver>(),std::make_shared<Backend>(first),{});
-        auto budget=OperationBudget({10000,10000,64,1024*1024});
+        // Shared by the full sequence of independent IDL documents below.
+        auto budget=OperationBudget({100000,100000,64,4*1024*1024});
         TypeParseOptions options{TypeSyntax::Idl,{}, {64,32,0,1,0,128}};
         ParsedTypeDocument output;
         check(parser.validate_configuration(options,budget)==Status::Unsupported);
@@ -564,12 +565,15 @@ int main() {
             options,budget,output)==Status::Ok && std::get<EnumSpec>(output.roots[0].spec()).bound==8);
         // enum/bitmask native descriptor에 extensibility와 bit_bound를 함께 전달한다.
         check(idl.load_document({"local:model.idl",
-            "@extensibility(FINAL) @bit_bound(8) enum Fixed { A }; @appendable bitmask Flags { Ready };"},
+            "@extensibility(FINAL) @bit_bound(8) enum FixedWidth { A }; @appendable bitmask Flags { Ready };"},
             options,budget,output)==Status::Ok && output.roots.size()==2);
         const auto& fixed=std::get<EnumSpec>(output.roots[0].spec());
         const auto& flags=std::get<BitmaskSpec>(output.roots[1].spec());
         check(fixed.ext==Extensibility::Final && fixed.bound==8 && flags.ext==Extensibility::Appendable);
         const auto saved_ext=output.roots[0];
+        // IDL keywords remain reserved regardless of case.
+        check(idl.load_document({"local:model.idl","enum Fixed { A };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_ext));
         check(idl.load_document({"local:model.idl","@mutable enum Bad { A };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_ext));
         check(idl.load_document({"local:model.idl","@mutable bitmask Bad { A };"},

@@ -17,6 +17,8 @@ using namespace dds::xtypes::detail;
 namespace {
 OperationBudget enough(){return OperationBudget({4000000,4000000,64,64*1024*1024});}
 constexpr DataAccessLimits cap{1,0,0,4*1024*1024};
+// Native control blocks and staged replacements have their own storage quota.
+constexpr std::size_t sample_storage_bytes=64*1024;
 ValueSelector at(std::uint64_t i){return ValueSelector{{IndexSelector{i}}};}
 }
 int main(){
@@ -929,12 +931,15 @@ int main(){
         const BarePrimitiveProfile diagnostic_wire{dds::cdr::Endianness::LITTLE,2,2};
         std::shared_ptr<const DynamicExecutionTypeSupport> dynamic_array;
         check(DynamicExecutionTypeSupport::create("Flags",TypeRef(diagnostic_builder.freeze(),1),
-            {diagnostic_wire,diagnostic_wire,{4,2,0,128}},budget,dynamic_array)==Status::Ok);
+            {diagnostic_wire,diagnostic_wire,{4,2,0,sample_storage_bytes}},budget,dynamic_array)==Status::Ok);
         std::vector<std::uint8_t> frame;
         check(to_cdr_buffer(*flags,booleans,budget,frame)==Status::Ok);
+        NativeData undersized_flags;
+        check(NativeData::create(dynamic_array->layout(),{},{4,2,0,128},budget,undersized_flags)==Status::LimitExceeded &&
+              !undersized_flags);
         OwnedSample dynamic_flags;ConstSampleRef dynamic_read;
-        check(from_cdr_buffer(*dynamic_array,{frame.data(),frame.size()},budget,dynamic_flags)==Status::Ok &&
-            dynamic_array->borrow_data(dynamic_flags,dynamic_read)==Status::Ok);
+        check(from_cdr_buffer(*dynamic_array,{frame.data(),frame.size()},budget,dynamic_flags)==Status::Ok);
+        check(dynamic_array->borrow_data(dynamic_flags,dynamic_read)==Status::Ok);
         const TypeSupport& common=*dynamic_array;
         std::string dyn_output="saved";
         check(common.data_to_string(dynamic_read,12,budget,dyn_output)==Status::LimitExceeded && dyn_output=="saved");
@@ -966,7 +971,7 @@ int main(){
         const BarePrimitiveProfile record_wire{dds::cdr::Endianness::LITTLE,8,2};
         std::shared_ptr<const DynamicExecutionTypeSupport> dynamic_record;
         check(DynamicExecutionTypeSupport::create("Final",TypeRef(record_builder.freeze(),2),
-            {record_wire,record_wire,{4,2,0,1024},true},budget,dynamic_record)==Status::Ok);
+            {record_wire,record_wire,{4,2,0,sample_storage_bytes},true},budget,dynamic_record)==Status::Ok);
         OwnedSample dynamic_struct;
         ConstSampleRef structure_read;
         check(from_cdr_buffer(*dynamic_record,{present.data(),present.size()},budget,dynamic_struct)==Status::Ok &&
@@ -1042,7 +1047,7 @@ int main(){
         const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,64,8};
         std::shared_ptr<const DynamicExecutionTypeSupport> support;
         check(DynamicExecutionTypeSupport::create("TextRecord",TypeRef(builder.freeze(),2),
-            {profile,profile,{4,8,0,4096},true},budget,support)==Status::Ok);
+            {profile,profile,{4,8,0,sample_storage_bytes},true},budget,support)==Status::Ok);
         OwnedSample sample;
         SampleRef write;ConstSampleRef read;
         check(support->create_data(budget,sample)==Status::Ok && support->borrow_data(sample,write)==Status::Ok &&
@@ -1068,10 +1073,10 @@ int main(){
         const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,64,8};
         std::shared_ptr<const DynamicExecutionTypeSupport> support;
         check(DynamicExecutionTypeSupport::create("Parent",TypeRef(builder.freeze(),2),
-            {profile,profile,{4,8,0,8192},true},budget,support)==Status::Ok);
+            {profile,profile,{4,8,0,sample_storage_bytes},true},budget,support)==Status::Ok);
         {
             NativeData document;
-            check(NativeData::create(support->layout(),{},{8,8,0,8192},budget,document)==Status::Ok);
+            check(NativeData::create(support->layout(),{},{8,8,0,sample_storage_bytes},budget,document)==Status::Ok);
             const std::string json=R"({"required":{"count":5},"missing":{"count":7}})";
             check(read_text(DataSyntax::Json,json,document,budget)==Status::Ok);
             check(read_text(DataSyntax::Json,R"({"required":{"count":0},"missing":{"count":2}}x)",document,budget)==Status::Malformed);
@@ -1110,10 +1115,10 @@ int main(){
         auto budget=enough();
         std::shared_ptr<const DynamicExecutionTypeSupport> support;
         check(DynamicExecutionTypeSupport::create("Collections",TypeRef(builder.freeze(),4),
-            {profile,profile,{8,8,0,8192},true},budget,support)==Status::Ok);
+            {profile,profile,{8,8,0,sample_storage_bytes},true},budget,support)==Status::Ok);
         {
             NativeData document;
-            check(NativeData::create(support->layout(),{},{8,8,0,8192},budget,document)==Status::Ok);
+            check(NativeData::create(support->layout(),{},{8,8,0,sample_storage_bytes},budget,document)==Status::Ok);
             const std::string json=R"({"flags":[true,false],"numbers":[1,-2],"missing":null})";
             check(read_text(DataSyntax::Json,json,document,budget)==Status::Ok);
             check(read_text(DataSyntax::Json,R"({"flags":[false,false],"numbers":[3,]})",document,budget)==Status::Malformed);
@@ -1157,9 +1162,9 @@ int main(){
         check(StaticTypeSupport<Array>::create("Array",{dds::cdr::Endianness::BIG,8},budget,stat)==Status::Ok);
         const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,8,2};
         std::shared_ptr<const DynamicExecutionTypeSupport> dyn,rank_two;
-        check(DynamicExecutionTypeSupport::create("Array",TypeRef(arena,1),{profile,profile,{4,4,0,4096}},
+        check(DynamicExecutionTypeSupport::create("Array",TypeRef(arena,1),{profile,profile,{4,4,0,sample_storage_bytes}},
             budget,dyn)==Status::Ok);
-        check(DynamicExecutionTypeSupport::create("Matrix",TypeRef(arena,2),{profile,profile,{4,4,0,4096}},
+        check(DynamicExecutionTypeSupport::create("Matrix",TypeRef(arena,2),{profile,profile,{4,4,0,sample_storage_bytes}},
             budget,rank_two)==Status::Ok);
         {
             using Host=dds::xtypes::codegen::GenerationPlan;
@@ -1237,9 +1242,9 @@ int main(){
         check(StaticTypeSupport<Sequence>::create("Short",{dds::cdr::Endianness::BIG,1,8},budget,limited)==Status::Ok);
         const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,8,3};
         std::shared_ptr<const DynamicExecutionTypeSupport> dyn,bounded;
-        check(DynamicExecutionTypeSupport::create("Flags",TypeRef(arena,1),{profile,profile,{4,4,0,4096}},
+        check(DynamicExecutionTypeSupport::create("Flags",TypeRef(arena,1),{profile,profile,{4,4,0,sample_storage_bytes}},
             budget,dyn)==Status::Ok);
-        check(DynamicExecutionTypeSupport::create("Short",TypeRef(arena,2),{profile,profile,{4,4,0,4096}},
+        check(DynamicExecutionTypeSupport::create("Short",TypeRef(arena,2),{profile,profile,{4,4,0,sample_storage_bytes}},
             budget,bounded)==Status::Ok);
         OwnedSample s,d,l,b;
         SampleRef sw,dw,lw,bw;
@@ -1333,9 +1338,9 @@ int main(){
             budget,stat)==Status::Ok);
         const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,16,8};
         std::shared_ptr<const DynamicExecutionTypeSupport> dyn,wrong;
-        check(DynamicExecutionTypeSupport::create("Reordered",TypeRef(arena,2),{profile,profile,{4,8,0,8192},true},
+        check(DynamicExecutionTypeSupport::create("Reordered",TypeRef(arena,2),{profile,profile,{4,8,0,sample_storage_bytes},true},
             budget,dyn)==Status::Ok);
-        check(DynamicExecutionTypeSupport::create("Wrong",TypeRef(arena,3),{profile,profile,{4,8,0,8192},true},
+        check(DynamicExecutionTypeSupport::create("Wrong",TypeRef(arena,3),{profile,profile,{4,8,0,sample_storage_bytes},true},
             budget,wrong)==Status::Ok);
         OwnedSample s,d,w;
         SampleRef sw,dw,ww;ConstSampleRef sr,dr;
@@ -1378,7 +1383,7 @@ int main(){
         std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
         check(Support::create("Widths",{profile.version,profile.endian,profile.max_bytes},budget,stat)==Status::Ok);
         check(DynamicExecutionTypeSupport::create("Widths",TypeRef(builder.freeze(),4),
-            {profile,profile,{8,8,0,8192},true},budget,dyn)==Status::Ok);
+            {profile,profile,{8,8,0,sample_storage_bytes},true},budget,dyn)==Status::Ok);
         OwnedSample s,d;
         SampleRef sw,dw;ConstSampleRef sr,dr;
         check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
@@ -1414,7 +1419,7 @@ int main(){
                 Support::create_delimited_exact("Appendable",stat_profile,budget,stat);
             check(created==Status::Ok && Support::create("Final",stat_profile,budget,wrong_final)==Status::Ok);
             std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
-            check(DynamicExecutionTypeSupport::create("Appendable",model,{profile,profile,{4,8,0,8192},true},
+            check(DynamicExecutionTypeSupport::create("Appendable",model,{profile,profile,{4,8,0,sample_storage_bytes},true},
                 budget,dyn)==Status::Ok);
             OwnedSample s,d,wrong;
             SampleRef sw,dw;ConstSampleRef sr,dr,wrong_read;
@@ -1454,9 +1459,9 @@ int main(){
         check(Support::create("Root",{profile.version,profile.endian,profile.max_bytes},budget,stat)==Status::Ok);
         std::shared_ptr<const DynamicExecutionTypeSupport> alias,scalar;
         check(DynamicExecutionTypeSupport::create("Second",TypeRef(arena,3),
-            {profile,profile,{4,4,0,4096},true},budget,alias)==Status::Ok);
+            {profile,profile,{4,4,0,sample_storage_bytes},true},budget,alias)==Status::Ok);
         check(DynamicExecutionTypeSupport::create("Scalar",TypeRef(arena,4),
-            {profile,profile,{4,4,0,4096},true},budget,scalar)==Status::Ok);
+            {profile,profile,{4,4,0,sample_storage_bytes},true},budget,scalar)==Status::Ok);
         OwnedSample s,d,w;
         SampleRef sw,dw,ww;ConstSampleRef sr,dr;
         check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
@@ -1493,7 +1498,7 @@ int main(){
         check(Support::create("Derived",static_profile,budget,stat)==Status::Ok &&
             Incomplete::create("MissingBase",static_profile,budget,incomplete)==Status::Ok &&
             DynamicExecutionTypeSupport::create("Derived",TypeRef(builder.freeze(),3),
-                {profile,profile,{4,8,0,8192},true},budget,dyn)==Status::Ok);
+                {profile,profile,{4,8,0,sample_storage_bytes},true},budget,dyn)==Status::Ok);
         OwnedSample s,d,w;
         SampleRef sw,dw;ConstSampleRef sr,dr,wrong_read;
         check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
@@ -1525,9 +1530,9 @@ int main(){
         std::shared_ptr<const DynamicExecutionTypeSupport> dyn,wrong;
         check(StaticTypeSupport<std::uint8_t>::create("U8",{profile.version,profile.endian,profile.max_bytes},
             budget,stat)==Status::Ok);
-        check(DynamicExecutionTypeSupport::create("U8",TypeRef(arena,1),{profile,profile,{1,1,0,1024},true},
+        check(DynamicExecutionTypeSupport::create("U8",TypeRef(arena,1),{profile,profile,{1,1,0,sample_storage_bytes},true},
             budget,dyn)==Status::Ok);
-        check(DynamicExecutionTypeSupport::create("Byte",TypeRef(arena,2),{profile,profile,{1,1,0,1024}},
+        check(DynamicExecutionTypeSupport::create("Byte",TypeRef(arena,2),{profile,profile,{1,1,0,sample_storage_bytes}},
             budget,wrong)==Status::Ok);
         OwnedSample s,d,w;
         SampleRef sw,dw,ww;ConstSampleRef sr,dr;
@@ -1581,7 +1586,7 @@ int main(){
         std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
         check(Keyed::create("Keyed",wire,budget,keyed)==Status::Ok && Unmarked::create("Unmarked",wire,budget,unmarked)==Status::Ok &&
             DynamicExecutionTypeSupport::create("Keyed",TypeRef(builder.freeze(),2),
-                {profile,profile,{4,8,0,8192},true},budget,dyn)==Status::Ok);
+                {profile,profile,{4,8,0,sample_storage_bytes},true},budget,dyn)==Status::Ok);
         const TypeSupport& static_base=*keyed;
         const TypeSupport& dynamic_base=*dyn;
         bool has_key=false;
@@ -1620,7 +1625,7 @@ int main(){
         const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,32,8};
         std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
         check(DynamicExecutionTypeSupport::create("Numeric",TypeRef(builder.freeze(),2),
-            {profile,profile,{4,8,0,4096},true},budget,dyn)==Status::Ok);
+            {profile,profile,{4,8,0,sample_storage_bytes},true},budget,dyn)==Status::Ok);
         OwnedSample sample;
         SampleRef write;ConstSampleRef read;
         check(dyn->create_data(budget,sample)==Status::Ok && dyn->borrow_data(sample,write)==Status::Ok &&
@@ -1647,9 +1652,9 @@ int main(){
         const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,32,2};
         std::shared_ptr<const DynamicExecutionTypeSupport> array,sequence;
         check(DynamicExecutionTypeSupport::create("Signed",TypeRef(arena,2),
-            {profile,profile,{4,4,0,4096}},budget,array)==Status::Ok);
+            {profile,profile,{4,4,0,sample_storage_bytes}},budget,array)==Status::Ok);
         check(DynamicExecutionTypeSupport::create("Unsigned",TypeRef(arena,3),
-            {profile,profile,{4,4,0,4096}},budget,sequence)==Status::Ok);
+            {profile,profile,{4,4,0,sample_storage_bytes}},budget,sequence)==Status::Ok);
         const std::vector<std::uint8_t> array_bytes{0xff,0xff,0,0x80};
         const std::vector<std::uint8_t> seq_bytes{1,0,0,0,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff};
         OwnedSample a,s;
@@ -1680,7 +1685,7 @@ int main(){
         std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
         check(Support::create("Child",{profile.version,profile.endian,profile.max_bytes},budget,stat)==Status::Ok);
         check(DynamicExecutionTypeSupport::create("Parent",TypeRef(builder.freeze(),3),
-            {profile,profile,{4,8,0,8192},true},budget,dyn)==Status::Ok);
+            {profile,profile,{4,8,0,sample_storage_bytes},true},budget,dyn)==Status::Ok);
         OwnedSample d,s;
         SampleRef dw,sw;ConstSampleRef dr,sr;
         check(dyn->create_data(budget,d)==Status::Ok && dyn->borrow_data(d,dw)==Status::Ok &&

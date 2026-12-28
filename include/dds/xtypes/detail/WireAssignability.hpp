@@ -617,7 +617,7 @@ private:
                 path_[depth]=ActivePair{{to,from},RelatedView::Data};
                 const ActiveScope scope{path_[depth]};
                 if(w.kind==Kind::Union)
-                    return compact_defaults_?union_partitions(r,w,depth,out):Status::Ok;
+                    return compact_defaults_?union_partitions(r,w,depth,out,true):Status::Ok;
                 if(!compact_order_ && w.extensibility!=WireAggregateExt::Mutable)return Status::Ok;
                 return extensible_structure(r,w,w.extensibility!=WireAggregateExt::Mutable,depth,out,true);
             }
@@ -755,7 +755,7 @@ private:
     // projection에도 적용한다. FINAL은 양쪽 명시 label 집합/default 존재가
     // 동일해야 하고 extensible은 공통 명시 label을 요구한다.
     Status union_partitions(const WireSchemaNode& reader,const WireSchemaNode& writer,
-                            std::size_t depth,WireAssignment& out) noexcept {
+                            std::size_t depth,WireAssignment& out,bool erase_keys=false) noexcept {
         WireAssignment discriminator;
         auto st=node(*reader.discriminator,*writer.discriminator,depth+1,discriminator);
         if(st!=Status::Ok)return st;
@@ -799,7 +799,10 @@ private:
         bool all_proven=true,common=false,invalid=false;
         const auto match=[&](const WireAggregateMember& r,const WireAggregateMember& w){
             WireAssignment child;
-            const auto result=node(r.child,w.child,depth+1,child);
+            // Preserve the KeyErased view through branch dispatch. The enclosing
+            // key member checks KeyHolder separately via union_key_coverage.
+            const auto result=erase_keys?member_data(r.child,w.child,depth+1,child)
+                                        :node(r.child,w.child,depth+1,child);
             if(result!=Status::Ok)return result;
             if(child.verdict==Verdict::NotAssignable)invalid=true;
             if(child.verdict!=Verdict::Assignable)all_proven=false;
