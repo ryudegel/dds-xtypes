@@ -500,7 +500,7 @@ Status DynamicTypeSupport::framed_size(const NativeData& data,OperationBudget& b
         if(!context)return Status::Unsupported;
         std::size_t body=0;
         const auto st=size(data,budget,body);
-        return st==Status::Ok?framed_extent(state_->options_.tx.version,*context,body,state_->options_.tx.max_bytes,out):st;
+        return st==Status::Ok?DynamicEncoder::framed_extent(state_->options_.tx.version,*context,body,state_->options_.tx.max_bytes,out):st;
     }
 
 Status DynamicTypeSupport::framed_maximum_size(OperationBudget& budget,GraphSizeBound& out) const noexcept {
@@ -512,7 +512,7 @@ Status DynamicTypeSupport::framed_maximum_size(OperationBudget& budget,GraphSize
         auto st=maximum_size(budget,bound);if(st!=Status::Ok)return st;
         if(bound.knowledge==GraphSizeBound::Knowledge::Exact){
             // 정렬된 frame 끝은 bare size에 단조이므로 달성 가능한 최대를 옮긴다.
-            st=framed_extent(state_->options_.tx.version,*context,bound.bytes,
+            st=DynamicEncoder::framed_extent(state_->options_.tx.version,*context,bound.bytes,
                 (std::numeric_limits<std::size_t>::max)(),bound.bytes);
             if(st!=Status::Ok)return st;
         }
@@ -523,21 +523,7 @@ Status DynamicTypeSupport::serialize_framed(const NativeData& data,OperationBudg
         if(!state_)return Status::Precondition;
         if(!state_->options_.tx_frame)return Status::Unsupported;
         const auto context=frame_context(*state_->options_.tx_frame);if(!context)return Status::Unsupported;
-        try {
-            std::vector<std::uint8_t> body;auto st=serialize(data,budget,body);if(st!=Status::Ok)return st;
-            const auto& profile=state_->options_.tx;
-            std::size_t n=0;
-            st=framed_extent(profile.version,*context,body.size(),profile.max_bytes,n);
-            if(st!=Status::Ok)return st;
-            st=budget.charge(1,0,n);if(st!=Status::Ok)return st;
-            cdr::CdrBuffer buffer(profile.version,profile.endian,profile.max_bytes);
-            if(!buffer.reserve_output(n) || !cdr::write_encapsulation(buffer,state_->tx_encoding_,*context) ||
-               !buffer.write_bytes(body.data(),body.size()))return Status::Error;
-            if(*context==cdr::WireContext::RTPS && !cdr::finish_rtps_encapsulation(buffer))return Status::Error;
-            if(buffer.input_size()!=n)return Status::Error;
-            std::vector<std::uint8_t> next;if(!buffer.exchange_output(next))return Status::Error;
-            out.swap(next);return Status::Ok;
-        }catch(const std::bad_alloc&){return Status::NoMemory;}catch(...){return Status::Error;}
+        return state_->encoder_.encode_sample(data,budget,out,&*context,state_->tx_encoding_);
     }
 
 Status DynamicTypeSupport::serialize_framed(const BindingDataReference& ref,OperationBudget& budget,
@@ -576,15 +562,6 @@ Status DynamicTypeSupport::deserialize_framed_exact(ByteView input,BindingDataRe
                                          OperationBudget& budget) const noexcept {
         const auto* root=owning_root(ref);
         return root?deserialize_framed_exact(input,**root,budget):Status::Precondition;
-    }
-
-Status DynamicTypeSupport::framed_extent(cdr::CdrVersion version,cdr::WireContext context,
-                                std::size_t body,std::size_t limit,std::size_t& out) noexcept {
-        cdr::CdrSizeCalculator size(version,limit);
-        if(!size.encapsulation() || !size.bytes(body) ||
-           (context==cdr::WireContext::RTPS && !size.finish_rtps_encapsulation()))
-            return Status::LimitExceeded;
-        out=size.size();return Status::Ok;
     }
 
 ValueLayout ValidatedProfile::layout() const noexcept {return layout_?*layout_:ValueLayout{};}

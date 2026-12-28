@@ -171,8 +171,6 @@ public:
     Status deserialize_framed_exact(ByteView input,NativeData& target,OperationBudget& budget) const noexcept;
     Status deserialize_framed_exact(ByteView input,BindingDataReference& ref,OperationBudget& budget) const noexcept;
 private:
-    static Status framed_extent(cdr::CdrVersion version,cdr::WireContext context,
-                                std::size_t body,std::size_t limit,std::size_t& out) noexcept;
     static std::optional<cdr::WireContext> frame_context(SampleFraming f) noexcept;
     static cdr::Encoding encoding(cdr::Extensibility ext,cdr::CdrVersion version) noexcept;
 

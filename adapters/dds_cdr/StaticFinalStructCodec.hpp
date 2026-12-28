@@ -318,6 +318,9 @@ public:
             if(profile!=Status::Ok)return profile;
             const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
             if(framing==StaticAggregateFraming::Mutable)return mutable_size(&sample,p,budget,out);
+            if constexpr(flat_scalars){
+                if(!delimited)return scalar_extent(p,budget,out);
+            }
             cdr::CdrSizeCalculator s(p.version,p.max_bytes);
             // DHEADER와 필드를 동일한 CDR 정렬 원점에서 센다.
             if(delimited && !s.dheader())return Status::LimitExceeded;
@@ -415,8 +418,8 @@ public:
                 }
                 if((delimited && !cdr::Xcdr2Codec::end_delimited(b,marker)) ||
                    b.input_size()!=measured)return Status::Error;
-                std::vector<std::uint8_t> next;if(!b.exchange_output(next))return Status::Error;
-                out.swap(next);return Status::Ok;
+                // Core publishes only after checking the completed append state.
+                return b.exchange_output(out)?Status::Ok:Status::Error;
             }catch(const std::bad_alloc&){return Status::NoMemory;}
              catch(...){return Status::Error;}
         }
@@ -500,6 +503,30 @@ private:
     template<class,auto,class,class...> friend class StaticUnionCodec;
     template<class,class...> friend struct StaticKeyRecord;
     template<class,class> friend struct StaticAppendableReader;
+
+    // Only top-level fixed scalar bodies start at origin zero and have a
+    // value-independent extent with no nested budget charges. Let Core derive
+    // each version's layout once. Never retain a caller's cap or budget.
+    static constexpr bool flat_scalars=!optional && !has_external_fields &&
+        ((!StaticFieldIsArray<Fields>::value && !Nested<Fields>::nested) && ...);
+    template<cdr::CdrVersion V>
+    static std::size_t scalar_bytes() noexcept {
+        static const std::size_t bytes=[]() -> std::size_t {
+            cdr::CdrSizeCalculator calc(V,(std::numeric_limits<std::size_t>::max)());
+            return (calc.scalar(Traits<Field<Fields>>::width) && ...)?calc.size():0;
+        }();
+        return bytes;
+    }
+    static Status scalar_extent(StaticScalarProfile p,OperationBudget& budget,std::size_t& out) noexcept {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
+        if(st!=Status::Ok)return st;
+        const auto bytes=p.version==cdr::CdrVersion::XCDR1?
+            scalar_bytes<cdr::CdrVersion::XCDR1>():scalar_bytes<cdr::CdrVersion::XCDR2>();
+        if(!bytes || bytes>p.max_bytes)return Status::LimitExceeded;
+        out=bytes;
+        return Status::Ok;
+    }
 
     static Status size_body(cdr::CdrSizeCalculator& size,const T& sample,OperationBudget& budget) {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();

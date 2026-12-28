@@ -773,8 +773,23 @@ Status DynamicEncoder::measure_bound(const NativeData& data,ConstBoundAccess& ac
       catch(...) {return Status::Error;}
 }
 
+Status DynamicEncoder::framed_extent(cdr::CdrVersion version,cdr::WireContext context,
+                                std::size_t body,std::size_t limit,std::size_t& out) noexcept {
+        cdr::CdrSizeCalculator size(version,limit);
+        if(!size.encapsulation() || !size.bytes(body) ||
+           (context==cdr::WireContext::RTPS && !size.finish_rtps_encapsulation()))
+            return Status::LimitExceeded;
+        out=size.size();return Status::Ok;
+    }
+
 Status DynamicEncoder::encode_atomic(const NativeData& data,OperationBudget& budget,
                                      std::vector<std::uint8_t>& out) const noexcept {
+    return encode_sample(data,budget,out,nullptr,cdr::Encoding::PLAIN);
+}
+
+Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& budget,
+                                     std::vector<std::uint8_t>& out,const cdr::WireContext* context,
+                                     cdr::Encoding encoding) const noexcept {
     ConstBoundAccess access;
     std::size_t count=0,bytes=0;
     ValueInput text_value{};
@@ -794,21 +809,34 @@ Status DynamicEncoder::encode_atomic(const NativeData& data,OperationBudget& bud
     try {
         cdr::CdrBuffer buffer(profile.version,profile.endian,profile.max_bytes);
         if(!buffer.set_string_validation(cdr::StringValidation::Strict))return Status::Error;
-        if(!buffer.reserve_output(bytes))return Status::LimitExceeded;
+        std::size_t extent=bytes;
+        if(context){
+            status=framed_extent(profile.version,*context,bytes,profile.max_bytes,extent);
+            if(status!=Status::Ok)return status;
+        }
+        if(!buffer.reserve_output(extent))return Status::LimitExceeded;
+        // Core sets the body origin after the header, including XCDR1 8-byte alignment.
+        if(context && !cdr::write_encapsulation(buffer,encoding,*context))return Status::Error;
+        const auto origin=buffer.input_size();
         if(graph){
             GraphWriter writer(*graph,access,budget);
             status=writer.write(buffer);
         }else status=write_leaves(buffer,access,count,bytes,text_value,budget);
         if(status!=Status::Ok)return status;
-        if(buffer.input_size()!=bytes)return Status::Error;
+        if(buffer.input_size()<origin || buffer.input_size()-origin!=bytes)return Status::Error;
         if(graph){
             status=budget.charge(1,0,2*bytes);
             if(status!=Status::Ok)return status;
         }
-        std::vector<std::uint8_t> next;
-        if(!buffer.exchange_output(next))return Status::Error;
-        out.swap(next);
-        return Status::Ok;
+        if(context){
+            // Keep the existing logical frame charge before publishing any bytes.
+            status=budget.charge(1,0,extent);
+            if(status!=Status::Ok)return status;
+            if(*context==cdr::WireContext::RTPS && !cdr::finish_rtps_encapsulation(buffer))
+                return Status::Error;
+            if(buffer.input_size()!=extent)return Status::Error;
+        }
+        return buffer.exchange_output(out)?Status::Ok:Status::Error;
     } catch(const std::bad_alloc&) {return Status::NoMemory;}
       catch(const std::length_error&) {return Status::LimitExceeded;}
       catch(...) {return Status::Error;}

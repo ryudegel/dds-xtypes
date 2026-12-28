@@ -765,6 +765,11 @@ public:
     Status encode_atomic(const NativeData& data,OperationBudget& budget,
                          std::vector<std::uint8_t>& out) const noexcept;
 private:
+    friend class DynamicTypeSupport;
+    static Status framed_extent(cdr::CdrVersion version,cdr::WireContext context,
+                                std::size_t body,std::size_t limit,std::size_t& out) noexcept;
+    Status encode_sample(const NativeData&,OperationBudget&,std::vector<std::uint8_t>&,
+                         const cdr::WireContext*,cdr::Encoding) const noexcept;
     // Core output은 owner quota 외부. max_bytes와 사전 잔여 budget에서
     // 제한한 buffer cap 내에서만 작성하고 실제 출력 비용을 발행 전에 차감한다.
     Status measure_bound(const NativeData&,ConstBoundAccess&,std::size_t&,OperationBudget&,

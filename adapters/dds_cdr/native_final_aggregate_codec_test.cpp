@@ -687,7 +687,44 @@ static void exact_receive_nested_text(bool deep=false){
         }
     }
 }
+static void fixed_scalar_extent_contract(){
+    struct Sample {std::int32_t id;std::int64_t ticks;bool active;};
+    using Codec=StaticFinalStructCodec<Sample,StaticField<1,&Sample::id>,
+        StaticField<2,&Sample::ticks>,StaticField<3,&Sample::active>>;
+    using Version=dds::cdr::CdrVersion;
+    const Sample sample{7,10000000007LL,true};
+    for(auto version:{Version::XCDR2,Version::XCDR1,Version::XCDR2}){
+        for(auto order:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
+            const std::size_t n=version==Version::XCDR1?17:13;
+            StaticScalarProfile p{version,order,n-1};
+            std::size_t measured=99;
+            OperationBudget small({3,3,1,0});
+            check(Codec::size(sample,p,small,measured)==Status::LimitExceeded && measured==99);
+            check(!small.remaining().steps && !small.remaining().items && small.remaining().depth==1);
+            p.max_bytes=n;
+            OperationBudget exact({3,3,1,0});
+            check(Codec::size(sample,p,exact,measured)==Status::Ok && measured==n);
+            OperationBudget denied({2,3,1,0});
+            check(Codec::size(sample,p,denied,measured)==Status::BudgetExceeded && measured==n);
+            std::vector<std::uint8_t> wire{42};
+            OperationBudget limited({5,6,1,n});
+            check(Codec::encode_atomic(sample,p,limited,wire)==Status::BudgetExceeded &&
+                  wire.size()==1 && wire.front()==42);
+            OperationBudget work({100,100,8,4096});
+            check(Codec::encode_atomic(sample,p,work,wire)==Status::Ok && wire.size()==n);
+            Sample out{};
+            check(Codec::decode_bare_exact({wire.data(),wire.size()},p,out,work)==Status::Ok &&
+                  out.id==sample.id && out.ticks==sample.ticks && out.active);
+            wire.back()=2;
+            out.id=91;
+            check(Codec::decode_bare_exact({wire.data(),wire.size()},p,out,work)==Status::Malformed &&
+                  out.id==91);
+        }
+    }
+}
+
 int main(){
+    fixed_scalar_extent_contract();
     exact_receive_nested_text();
     exact_receive_nested_text(true);
     exact_receive_nested_reader_only_scalar();
@@ -1179,6 +1216,14 @@ int main(){
             const auto expected=rtps?std::vector<std::uint8_t>{0,7,0,3,1,0,0,0}:
                 std::vector<std::uint8_t>{0,17,0,0,1};
             check(bytes==expected);
+            // The body fits, but the final frame debit must fail atomically.
+            OperationBudget body_work({10000,10000,64,65536});
+            std::vector<std::uint8_t> prior{99};
+            check(support.serialize(src,body_work,prior)==Status::Ok);
+            OperationBudget short_frame({10000,10000,64,65536-body_work.remaining().bytes+expected.size()-1});
+            prior.assign(1,99);
+            check(support.serialize_framed(src,short_frame,prior)==Status::BudgetExceeded &&
+                  prior.size()==1 && prior.front()==99);
             std::size_t size=0;GraphSizeBound maximum;
             check(support.framed_size(src,gb,size)==Status::Ok && size==bytes.size());
             check(support.framed_maximum_size(gb,maximum)==Status::Ok &&
