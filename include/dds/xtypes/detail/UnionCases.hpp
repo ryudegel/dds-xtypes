@@ -40,10 +40,10 @@ public:
         if (literals.empty()) throw std::invalid_argument("empty discriminator enum");
         if (literals.size() > max_literals) throw std::length_error("discriminator enum budget");
         DiscriminatorDomain d(true, 32);
-        d.enumerated_ = true;
+        d.enum_values_.emplace();
         d.default_value_ = std::int64_t(literals[default_literal_index(literals)].value);
         for (const auto& l : literals)
-            if (!d.enum_values_.insert(static_cast<std::uint64_t>(l.value)).second)
+            if (!d.enum_values_->insert(static_cast<std::uint64_t>(l.value)).second)
                 throw std::invalid_argument("duplicate discriminator enum value");
         return d;
     }
@@ -69,14 +69,14 @@ public:
         // Standalone UTF-16 BMP scalar: a surrogate is not a character.
         if (char16_ && key >= 0xd800u && key <= 0xdfffu)
             throw std::invalid_argument("Char16 surrogate code unit");
-        if (enumerated_ && enum_values_.count(key)==0)
+        if (enum_values_ && enum_values_->count(key)==0)
             throw std::invalid_argument("unknown discriminator enum value");
         return key;
     }
     // Count must be the number of distinct, already normalized domain values.
     // Avoid computing 2^64 (or 2^32 on a 32-bit size_t).
     bool all_values_covered(std::size_t count) const noexcept {
-        if (enumerated_) return count == enum_values_.size();
+        if (enum_values_) return count == enum_values_->size();
         if (char16_) return count == 65536u - 2048u;
         if (bits_ >= std::numeric_limits<std::size_t>::digits) return false;
         return count == (std::size_t{1} << bits_);
@@ -105,8 +105,9 @@ private:
     unsigned bits_;
     bool char16_;
     DiscriminatorValue default_value_;
-    bool enumerated_ = false;
-    std::unordered_set<std::uint64_t> enum_values_;
+    // An empty unordered_set can allocate a sentinel and buckets on MSVC.
+    // Primitive validation must remain allocation-free, including staged writes.
+    std::optional<std::unordered_set<std::uint64_t>> enum_values_;
 };
 
 struct UnionCaseLabels {

@@ -30,6 +30,9 @@ set(xtypes_tests_declaration_model scoped_declaration_model_test scoped_annotati
 set(xtypes_test_fixtures allocation_failure_fixture.hpp test_check.hpp)
 # Optional integration test spanning XML, IDL and the native data model.
 set(xtypes_shapes_source interop/omg_shapes_test.cpp)
+# Host generator and generated-header consumer belong to the CDR adapter.
+set(xtypes_static_generator_source generate_static_fixture.cpp)
+set(xtypes_static_consumer_source generated_static_consumer.cpp)
 
 set(xtypes_headers_model_ref TypeRef.hpp TypeEquality.hpp)
 set(xtypes_deps_model_ref foundation arena annotations)

@@ -625,10 +625,10 @@ int main(){
         for(auto* b:{&rb,&wb}){
             for(unsigned i=0;i<3;++i)b->reserve_node();
             b->define_node(0,PrimitiveSpec{Kind::Int32});
-            b->define_node(2,StructSpec{"Envelope",AggregateExt::Final,{},{{1,"nested",1,true}}});
+            b->define_node(2,StructSpec{"Envelope",AggregateExt::Final,{},{{1,"nested",1,true,false,true}}});
         }
-        rb.define_node(1,StructSpec{"Item",AggregateExt::Mutable,{},{{7,"id",0,true},{8,"data",0}}});
-        wb.define_node(1,StructSpec{"Item",AggregateExt::Mutable,{},{{8,"data",0},{7,"id",0,true}}});
+        rb.define_node(1,StructSpec{"Item",AggregateExt::Mutable,{},{{7,"id",0,true,false,true},{8,"data",0}}});
+        wb.define_node(1,StructSpec{"Item",AggregateExt::Mutable,{},{{8,"data",0},{7,"id",0,true,false,true}}});
         ValueLayout reader,writer;
         check(ValueLayout::compile(TypeRef(rb.freeze(),2),work,reader)==Status::Ok);
         check(ValueLayout::compile(TypeRef(wb.freeze(),2),work,writer)==Status::Ok);

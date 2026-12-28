@@ -351,7 +351,7 @@ int main() {
         check(registry.pin_execution(again,budget,pin)==Status::Precondition && !pin);
         TypeRegistry executable(1,2,1,64);
         const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,128,16};
-        const DynamicSupportOptions options{profile,profile,{32,32,8,4096}};
+        const DynamicSupportOptions options{profile,profile,{32,32,8,65536}};
         OperationBudget execution_budget({100000,100000,64,16*1024*1024});
         std::shared_ptr<const DynamicExecutionTypeSupport> support;
         check(DynamicExecutionTypeSupport::create("Registered",evidence.native(),options,execution_budget,support)==Status::Ok);

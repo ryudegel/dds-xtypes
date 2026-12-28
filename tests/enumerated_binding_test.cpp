@@ -46,7 +46,8 @@ int main() {
     check(live->check_descriptor_consistency(nullptr)==S::BadParameter);
     check(live->get_enum_literal(result)==S::Precondition);
     // Cross-binding equals uses the same verified enumeration projection.
-    // Explicit native edits lacking retained annotations stay unsupported.
+    // DCR-655 compares resolved schemas when descriptor evidence is unavailable.
+    // A retained builtin occurrence is distinct from an unannotated edit.
     const auto comparable=[&](bool mask,bool retain,std::string literal) {
         TypeBuilderCore owner(limits);
         if (mask) {
@@ -90,9 +91,8 @@ int main() {
             check(bc::traditional::AnnotationDescriptorOperations::equals(&av,&forged_value,&annotation_equal)==2 && annotation_equal);
         }
         bool equal=false;check(bc::traditional::return_code(a.native()->equal_to(b.native().get(),&equal))==0 && equal);
-        check(bc::traditional::return_code(a.native()->equal_to(unknown.native().get(),&equal))==2 && equal);
-        bool unsupported=false;try {(void)a.equals(unknown);} catch(const bc::modern::UnsupportedError&) {unsupported=true;}
-        check(unsupported);
+        check(bc::traditional::return_code(a.native()->equal_to(unknown.native().get(),&equal))==0 && !equal);
+        check(!a.equals(unknown) && !unknown.equals(a));
     }
     // Retain verbatim at the declaration and enumerator/flag, including
     // defaulted language/placement, explicit scope and application order.

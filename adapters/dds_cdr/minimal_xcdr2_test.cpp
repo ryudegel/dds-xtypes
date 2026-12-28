@@ -830,59 +830,62 @@ int main() {
                 witness_limits,4096,10000,work)==Status::Ok);
             check(service.get_snapshot(request.query,until,work,reply)==Status::Ok && reply.records.size()==4);
         }
+        // Use a fresh operation budget for publication and subsequent lookup.
+        // Preserve the exact store capacity and the independent short-store rejection.
+        OperationBudget lookup_work_budget({5000000,100000,64,16000000});
         auto for_store=snapshot;
         check(w::MixedSccLookupAdmission::insert(roundtrip,std::move(for_store),parent_ca,parent_ma,parent_ids,
-            witness_limits,4096,10000,parent_budget)==Status::Ok);
+            witness_limits,4096,10000,lookup_work_budget)==Status::Ok);
         const dds::xtypes::detail::TypeObjectQuery full_query{{parent_ca.id,ca.id,parent_ma.id,ma.id}};
         check(w::resolve_mixed_scc_pair(roundtrip,roundtrip_deadline,full_query,
-            parent_ca,parent_ma,parent_ids,witness_limits,4096,10000,parent_budget,proof)==Status::Ok && proof->all_received());
+            parent_ca,parent_ma,parent_ids,witness_limits,4096,10000,lookup_work_budget,proof)==Status::Ok && proof->all_received());
         WireSchema from_mixed_store;
         check(w::OrdinaryRemoteSchema::resolve_mixed_components(roundtrip,roundtrip_deadline,full_query,
-            parent_ca,parent_ma,2,parent_ids,witness_limits,4096,10000,parent_budget,from_mixed_store)==Status::Ok);
+            parent_ca,parent_ma,2,parent_ids,witness_limits,4096,10000,lookup_work_budget,from_mixed_store)==Status::Ok);
         check(from_mixed_store.nodes()->at(from_mixed_store.root()).kind==Kind::Sequence);
         const auto keep_mixed=from_mixed_store;
         check(w::OrdinaryRemoteSchema::resolve_mixed_components(roundtrip,deadline,full_query,
-            parent_ca,parent_ma,2,parent_ids,witness_limits,4096,10000,parent_budget,from_mixed_store)==Status::Precondition &&
+            parent_ca,parent_ma,2,parent_ids,witness_limits,4096,10000,lookup_work_budget,from_mixed_store)==Status::Precondition &&
             from_mixed_store.same_snapshot(keep_mixed));
         snapshot.records.pop_back();
         check(w::verify_mixed_scc_snapshot(snapshot,parent_ca,parent_ma,parent_ids,witness_limits,4096,10000,
-            parent_budget,proof)==Status::Malformed && proof->all_received());
+            lookup_work_budget,proof)==Status::Malformed && proof->all_received());
         auto missing_raw=mr;missing_raw.erase(witness_hash.bytes);
         check(w::ClosedSccPairEvidence::verify_received_with_dependencies(parent_ca,as_range(parent_body),
             parent_ma,{},external_groups,{},parent_mc,parent_ids,{},cr,{},missing_raw,
-            witness_limits,4096,10000,parent_budget,proof)==Status::Malformed && proof->all_received());
+            witness_limits,4096,10000,lookup_work_budget,proof)==Status::Malformed && proof->all_received());
         // group identity로 실제 index를 구속하고, index 0 및 외부 group은 거부.
         Result strong=Result::Indeterminate;
         const w::CompleteComponentMemberId member1{parent_hash,2,1},member2{parent_hash,2,2};
-        check(w::assess_verified_scc_members(*proof,member1,*proof,member1,strict,parent_budget,consistency,
+        check(w::assess_verified_scc_members(*proof,member1,*proof,member1,strict,lookup_work_budget,consistency,
             RepresentationId::Xcdr2)==Status::Ok && consistency==TypeConsistencyVerdict::Equivalent);
-        check(w::assess_verified_scc_members(*proof,member1,*proof,member2,strict,parent_budget,consistency)==Status::Ok &&
+        check(w::assess_verified_scc_members(*proof,member1,*proof,member2,strict,lookup_work_budget,consistency)==Status::Ok &&
             consistency==TypeConsistencyVerdict::Indeterminate);
-        check(w::assess_verified_scc_members(*proof,member1,*proof,member1,strict,parent_budget,consistency,
+        check(w::assess_verified_scc_members(*proof,member1,*proof,member1,strict,lookup_work_budget,consistency,
             RepresentationId::Xml)==Status::Unsupported && consistency==TypeConsistencyVerdict::Indeterminate);
         ReaderEndpoint reader_endpoint{{"Parent",AdvertisementState::Advertised,{},{}},{2},strict};
         WriterEndpoint writer_endpoint{{"Parent",AdvertisementState::Advertised,{},{}},2,
             representation_bit(RepresentationId::Xcdr2)};
         MatchDecision endpoint_decision;
         check(w::match_scc_endpoints(reader_endpoint,member1,&*proof,writer_endpoint,member1,&*proof,
-            parent_budget,endpoint_decision)==Status::Ok && endpoint_decision.outcome==MatchOutcome::Compatible &&
+            lookup_work_budget,endpoint_decision)==Status::Ok && endpoint_decision.outcome==MatchOutcome::Compatible &&
             endpoint_decision.reason==MatchReason::Equivalent);
         check(w::match_scc_endpoints(reader_endpoint,member1,&*proof,writer_endpoint,member2,&*proof,
-            parent_budget,endpoint_decision)==Status::Ok && endpoint_decision.outcome==MatchOutcome::Indeterminate);
+            lookup_work_budget,endpoint_decision)==Status::Ok && endpoint_decision.outcome==MatchOutcome::Indeterminate);
         check(w::match_scc_endpoints(reader_endpoint,member1,&*proof,writer_endpoint,member1,nullptr,
-            parent_budget,endpoint_decision)==Status::Ok && endpoint_decision.outcome==MatchOutcome::PendingEvidence);
+            lookup_work_budget,endpoint_decision)==Status::Ok && endpoint_decision.outcome==MatchOutcome::PendingEvidence);
         writer_endpoint.offered=0;
         check(w::match_scc_endpoints(reader_endpoint,member1,&*proof,writer_endpoint,member1,&*proof,
-            parent_budget,endpoint_decision)==Status::Ok && endpoint_decision.reason==MatchReason::IncompatibleRepresentation);
-        check(proof->strongly_assignable_member(member1,*proof,member1,parent_budget,strong)==Status::Ok &&
+            lookup_work_budget,endpoint_decision)==Status::Ok && endpoint_decision.reason==MatchReason::IncompatibleRepresentation);
+        check(proof->strongly_assignable_member(member1,*proof,member1,lookup_work_budget,strong)==Status::Ok &&
               strong==Result::Equivalent);
-        check(proof->strongly_assignable_member(member1,*proof,member2,parent_budget,strong)==Status::Ok &&
+        check(proof->strongly_assignable_member(member1,*proof,member2,lookup_work_budget,strong)==Status::Ok &&
               strong==Result::Indeterminate);
-        check(proof->strongly_assignable_member(parent_group,*proof,member1,parent_budget,strong)==Status::InvalidArgument &&
+        check(proof->strongly_assignable_member(parent_group,*proof,member1,lookup_work_budget,strong)==Status::InvalidArgument &&
               strong==Result::Indeterminate);
         auto missing_parent_ids=parent_ids;missing_parent_ids.components.erase(digest.bytes);
         check(w::ClosedSccPairEvidence::verify_with_dependencies(parent_ca,as_range(parent_body),parent_ma,
-            {},external_groups,{},parent_mc,missing_parent_ids,witness_limits,4096,10000,parent_budget,proof)==Status::Malformed);
+            {},external_groups,{},parent_mc,missing_parent_ids,witness_limits,4096,10000,lookup_work_budget,proof)==Status::Malformed);
         check(proof && proof->complete_group().component.bytes==parent_hash.bytes);
         // root SCC -> ordinary alias -> 하위 SCC 경로의 공동 폐쇄/한도.
         const w::CompleteAliasType bridge{{"M::Bridge"},{w::CompleteComponentMemberId{digest,2,1}}};

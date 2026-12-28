@@ -279,7 +279,7 @@ int main() {
         const auto& topic=result.metadata()->parts().usage->at(result.node()).topic;
         check(topic && topic->name.empty() && topic->platform=="*");
         check(parse("enum Shade { RED, BLUE }; struct Options { @default(TRUE) boolean enabled; "
-                    "@default(\"ab\") string<2> label; @default('A') char tag; @default(BLUE) Shade shade; };")==Status::Ok);
+                    "@default(\"ab\") string<2> label; @default('A') char tag; @default(BLUE) Shade selected; };")==Status::Ok);
         const auto saved=doc.roots.at(1);
         const auto& defaults=saved.metadata()->parts().defaults;
         const auto value=[&](std::size_t i)->const AnnotationValue& {
@@ -287,7 +287,9 @@ int main() {
         };
         check(std::get<bool>(value(0)) && std::get<std::string>(value(1))=="ab");
         check(std::get<std::uint64_t>(value(2))==65 && std::get<std::int64_t>(value(3))==1);
-        for(const auto* bad:{"@topic typedef long Bad;","@topic @topic struct S { long x; };",
+        // The introduced type name and the local member share a folded scope key.
+        for(const auto* bad:{"enum Shade { RED, BLUE }; struct Options { @default(BLUE) Shade shade; };",
+                             "@topic typedef long Bad;","@topic @topic struct S { long x; };",
                              "@topic(platform=\"unknown\") struct S { long x; };",
                              "@data_representation(XCDR2 | ) struct S { long x; };",
                              "@data_representation(0x100000000) typedef long Bad;",
@@ -301,8 +303,10 @@ int main() {
     {
         // 같은 이름과 수치의 열거값도 적용 스코프에서 다른 enum이면 거부한다.
         ParsedTypeDocument scoped;
+        auto scoped_options=options;
+        scoped_options.limits.type_count=3; // A::E, B::E and B::S
         const auto parse=[&](const char* source){
-            return idl.load_document({"local:model.idl",source},options,budget,scoped);
+            return idl.load_document({"local:model.idl",source},scoped_options,budget,scoped);
         };
         check(parse("module A { enum E { VALUE }; }; "
                     "module B { enum E { VALUE }; struct S { @default(::A::VALUE) ::A::E x; }; };")==Status::Ok);

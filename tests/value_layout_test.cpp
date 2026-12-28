@@ -289,7 +289,7 @@ int main() {
             TypeArenaBuilder b({{3,2},1000});for(unsigned i=0;i<3;++i)b.reserve_node();
             b.define_node(0,StringSpec{Kind::String8,limit});
             b.define_node(1,PrimitiveSpec{Kind::Boolean});
-            std::vector<StructMember> fields{{4,"key",0,true},{1,"flag",1}};
+            std::vector<StructMember> fields{{4,"key",0,true,false,true},{1,"flag",1}};
             if(reverse)std::swap(fields[0],fields[1]);
             b.define_node(2,StructSpec{"Record",AggregateExt::Final,{},std::move(fields)});
             WireSchema schema;

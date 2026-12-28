@@ -129,6 +129,8 @@ int main() {
         auto budget=OperationBudget({10000,10000,64,1024*1024});
         TypeParseOptions options{TypeSyntax::Idl,{}, {64,32,0,1,0,128}};
         ParsedTypeDocument output;
+        check(parser.validate_configuration(options,budget)==Status::Unsupported);
+        options.memory=ParserMemoryPolicy::SourceBoundedDom;
         check(parser.load_uri("model.idl",options,budget,output)==Status::Ok &&
               output.roots.size()==1 && output.roots.front().same_snapshot(first));
         check(parser.load_document({"unexpected","long"},options,budget,output)==Status::Malformed &&

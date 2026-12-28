@@ -978,17 +978,27 @@ private:
         MemberEdit(const MemberEdit&)=delete;
         template<class Map,class Match>
         static void move_keys(Map& values,Match matches,bool forward) noexcept {
-            // Map nodes retain their allocator. Extract all affected keys before
-            // reinsertion so adjacent indices cannot collide.
-            Map moved;
-            for(auto it=values.begin();it!=values.end();){
-                auto current=it++;
-                if(!matches(current->first))continue;
-                auto node=values.extract(current);
-                if(forward)++node.key().index;else --node.key().index;
-                moved.insert(std::move(node));
+            // Both keys order by owner/site, then index. Move the high end
+            // first on insertion and the low end first on rollback. A temporary
+            // map could allocate its sentinel inside this noexcept operation.
+            if(forward) {
+                auto cursor=values.end();
+                while(cursor!=values.begin()) {
+                    --cursor;
+                    if(!matches(cursor->first))continue;
+                    auto node=values.extract(cursor);
+                    ++node.key().index;
+                    cursor=values.insert(std::move(node)).position;
+                }
+            } else {
+                for(auto it=values.begin();it!=values.end();) {
+                    auto current=it++;
+                    if(!matches(current->first))continue;
+                    auto node=values.extract(current);
+                    --node.key().index;
+                    values.insert(std::move(node));
+                }
             }
-            values.merge(moved);
         }
         void shift(bool forward) noexcept;
         ~MemberEdit() noexcept;

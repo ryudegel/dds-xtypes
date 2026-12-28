@@ -875,7 +875,8 @@ int main(){
         const auto sa=sb.freeze();
         for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
             OperationBudget gb({100000,100000,64,1024*1024});
-            BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,4,version};
+            // The profile also bounds each string's code units.
+            BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,8,version};
             DynamicTypeSupport support;
             check(DynamicTypeSupport::create(TypeRef(sa,1),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
             NativeData sample;check(support.create_sample(gb,sample)==Status::Ok);

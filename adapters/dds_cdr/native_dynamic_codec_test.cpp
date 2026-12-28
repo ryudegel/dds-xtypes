@@ -195,7 +195,7 @@ int main(){
         const BarePrimitiveProfile dynamic_wire{profile.wire.endian,64,2,profile.wire.version};
         std::shared_ptr<const DynamicExecutionTypeSupport> dynamic;
         check(DynamicExecutionTypeSupport::create("Wide",TypeRef(builder.freeze(),0),
-            {dynamic_wire,dynamic_wire,{1,0,0,64}},budget,dynamic)==Status::Ok);
+            {dynamic_wire,dynamic_wire,cap},budget,dynamic)==Status::Ok);
         OwnedSample dyn_sample;
         SampleRef dyn_write;ConstSampleRef dyn_read;
         check(dynamic->create_data(budget,dyn_sample)==Status::Ok &&
@@ -312,7 +312,7 @@ int main(){
         const auto arena=builder.freeze();
         auto budget=enough();
         const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,8,2};
-        DynamicSupportOptions options{profile,profile,{1,0,0,128},true};
+        DynamicSupportOptions options{profile,profile,cap,true};
         std::shared_ptr<const DynamicExecutionTypeSupport> bare,framed,bounded,unbounded,legacy;
         check(DynamicExecutionTypeSupport::create("Bare",TypeRef(arena,0),options,budget,bare)==Status::Ok);
         check(DynamicExecutionTypeSupport::create("Bounded",TypeRef(arena,1),options,budget,bounded)==Status::Ok);

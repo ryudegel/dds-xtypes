@@ -93,6 +93,23 @@ int main() {
             return failed;
         });
     }
+    // Adjacent overrides must survive a failed front insertion and shift together on retry.
+    {
+        auto adjacent=TypeBuilderFactoryCore::create_type_copy(s.build().model_type(),limits);
+        adjacent->insert_aggregate_member(1,StructMember{8,"second",0},p);
+        adjacent->set_member_default(0,AnnotationValue{std::int64_t{11}});
+        adjacent->set_member_default(1,AnnotationValue{std::int64_t{22}});
+        const auto verify_defaults=[&](std::size_t offset) {
+            check(std::get<std::int64_t>(*adjacent->effective_member_by_index(offset)->explicit_default())==11);
+            check(std::get<std::int64_t>(*adjacent->effective_member_by_index(offset+1)->explicit_default())==22);
+        };
+        rejects<std::invalid_argument>([&]{
+            adjacent->insert_aggregate_member(0,StructMember{7,"duplicate",0},p);
+        });
+        verify_defaults(0);
+        adjacent->insert_aggregate_member(0,StructMember{9,"prefix",0},p);
+        verify_defaults(1);
+    }
     TypeBuilderCore derived(limits);
     TypeBuilderCore base_alias(limits);
     auto direct=base_alias.import_type(s.build().model_type());

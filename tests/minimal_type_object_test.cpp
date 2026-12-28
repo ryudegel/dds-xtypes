@@ -430,6 +430,8 @@ int main() {
     ar[h2.bytes]=ur;aw[h2.bytes]=ur;
     std::get<w::MinimalUnionType>(aw.at(h2.bytes)).discriminator_flags=0x21;
     check(nested(Encoding::Xcdr2,named)==yes); // nested union discriminator key erased
+    // Both holders must select the same member before varying the discriminator key.
+    std::get<w::MinimalStructType>(ar.at(h1.bytes)).members[0].flags=0x31;
     std::get<w::MinimalStructType>(aw.at(h1.bytes)).members[0].flags=0x31;
     check(nested(Encoding::Xcdr2,named)==no); // mismatched discriminator key in KeyHolder
     auto& kr=std::get<w::MinimalUnionType>(ar.at(h2.bytes));
