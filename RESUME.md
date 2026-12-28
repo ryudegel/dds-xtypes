@@ -1,3 +1,11 @@
+## 2026-12-28 · DCR-762 · 응용 성능시험 예산 분리
+
+[실행 52231331554](https://github.com/ryudegel/dds-xtypes/actions/runs/52231331554)에서 gate, Shapes 및 Linux·Windows archive ON/OFF 각각 CTest 161/161 통과. XCDR1 Dynamic 역직렬화 측정에서 BudgetExceeded로 중단했다. 일부 출력은 정식 성능 결과로 사용하지 않는다.
+
+81cd5665에서 256회가 공유하던 예산을 샘플별로 분리했다. DynamicDecoder::decode_sample의 Core 예약은 남은 steps와 items에 비례한다. 측정 전에 예산을 준비하며 한 샘플의 왕복 작업은 누적 차감을 유지한다. 실패 시 단계, 묶음, 샘플 및 잔여 예산을 출력한다. 제품 코드와 Core는 변경하지 않았다.
+
+로컬 성능시험은 실행하지 않았다. 전체 CI 재실행 및 CSV 16개 측정 행 확인 대기. B32 정식 판정 보류, AR-008 PARTIAL / 009b HOLD / 제품 NO-GO 유지.
+
 ## 2026-12-28 · DCR-761 · B28 로컬 회귀시험 7/7 통과
 
 사용자 승인 범위에서 [실행 52225102765](https://github.com/ryudegel/dds-xtypes/actions/runs/52225102765)의 실패 7종만 로컬 실행했다. 기준 33602b4b, Core f9363e7a68124da5746da2ca1a2cc6383116c353, Linux x86_64 GCC 14.2.0 C++17 -O0 -DNDEBUG 직접 빌드. 로컬 CMake가 없어 정식 구성과 XML 통합은 전체 CI에서 확인한다.
