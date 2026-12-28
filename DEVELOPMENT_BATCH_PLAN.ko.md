@@ -133,6 +133,17 @@ B06은 XTypes 1.3 기준으로 보류한다. XCDR1/XCDR2 Bitset 샘플 전송은
 
 [판정 및 후속 조치](design/r2_3/B27_DCR742.ko.md) · 검토 대상 c43088155fedc8f6f2e2a7d4ae07e89d07d97110. 32건 회신 중 소스상 해결 9, 부분 해결 21, 보류 수용 2. 후속 소스 451ba0a15694d4a7b33e3c5c9cc229a68f295b44는 재검토 전이다. NEW-05와 기존 미결, 특히 P0-01~03을 계속 추적한다. B18 현 상태와 B06, H13-1~3, H15-1, H18-1 유지. B27 PARTIAL · AR-008 PARTIAL · 009b HOLD · 제품 NO-GO. B28~33 HOLD. B27 구현 완료 판정 전 configure/build/compile/link/install/시험/CI/benchmark 금지. 이후 GitHub Actions 사용.
 
+## 2026-12-28 · DCR-766 · DDS-CDR 스칼라 경로 최적화 후보
+
+[이전 벤더 CI 52241379708](https://github.com/ryudegel/dds-xtypes/actions/runs/52241379708)는 DCR-765 및 이전 Core로 실행 성공, 직접 비교 28건 목표 미달, 참고 4건이다. XCDR2 정적 직렬화 49.819 ns, Fast-CDR 27.944 ns, 동적 프레임 직렬화 362.690 ns, Fast DDS 249.478 ns였다. 러너 간 절대 시간 차이를 변경 효과로 단정하지 않는다.
+
+사용자 승인에 따라 dds-cdr의 별도 xtypes-r23-scalar-performance 브랜치에서 고정 폭 복사, 1바이트 append, 읽기 범위 조회, 정렬 계산을 최적화했다. Core main은 변경하지 않았다. 9816a5d6에서 XTypes 빌드·응용·벤더 CI의 Core pin을 f9363e7a68124da5746da2ca1a2cc6383116c353에서 9bf67f579e0abb821f5bec50bad4392ba93e4fac로 변경했다. 문제 발생 시 세 경로를 함께 이전 SHA로 복원한다.
+
+- [Core 원본 및 재현 방법](https://github.com/ryudegel/dds-cdr/tree/1ea43a3dc4216c42c046117fe97c39baeadb796d/evidence/xtypes-r23-scalar). Linux GCC 14.2.0 기능 36개 및 XTypes 코덱 6개 통과, ASan+UBSan 6개 통과. ptrace 환경에서 LeakSanitizer는 실행 실패로 미확인.
+- 고정 CPU에서 순서를 교대한 6회 스칼라 측정의 조건별 중앙값 평균은 쓰기 25.84 → 21.99 ns, 읽기 20.45 → 13.67 ns였다. 응용 전체 또는 벤더 대비 속도 개선은 새 CI에서 판정한다.
+
+공통 직렬화 엔진 변경이므로 전체 및 벤더 CI 결과 확인 대기. B32 정식 판정 보류, AR-008 PARTIAL / 009b HOLD / 제품 NO-GO 유지.
+
 ## 2026-12-28 · DCR-765 · 정적 크기 계산 재사용과 동적 프레임 복사 제거
 
 [벤더 기준 실행 52238656293](https://github.com/ryudegel/dds-xtypes/actions/runs/52238656293)은 실행 성공, 비교 28건 목표 미달, 참고 4건이다. cb460735에서 다음 두 경로를 변경했다.
