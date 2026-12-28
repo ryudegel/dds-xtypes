@@ -1,3 +1,16 @@
+# DCR-774 · 배열 송신과 동적 고정 필드 처리
+
+[직전 전체 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52303192163)는 Linux ON/OFF 각각 161/161 통과, Windows 양쪽은 PrimitiveArrayXcdr2.hpp에서 C4127 경고로 컴파일 실패했다. [직전 벤더 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52303196304)에서 배열 수신은 15/16 우세였으나 송신은 8/16, 확장 DynamicData 필드 입력은 Fast DDS 대비 2/10 우세였다.
+
+- PrimitiveArrayCodec::direct_copy는 1바이트 원소를 if constexpr로 분리하고 나머지만 실행 중 엔디언을 확인한다. MSVC 경고 수준을 유지한다. encode는 한 바이트 원소의 경우 입력 범위에서 새 벡터를 직접 구성한다. Boolean 값 검증과 성공 후 교환, 다중 바이트 Core 경로는 유지한다.
+- ConstBoundAccess::visit_fixed_root의 내부 호출에서 ScalarValue와 ValueInput 임시값을 제거했다. PrimitiveScalarCodec::write_fixed가 기존 스칼라 변환을 공유한다. 텍스트 및 비고정 그래프의 유효성 검사는 유지한다. FixedScalarStorage::prepare는 기본형의 kind를 직접 확인하고 enum과 bitmask는 기존 binding_kind로 판정한다. 필드 입력과 소형 수신이 이 검사를 공유한다.
+- binary_lookup_steps는 매번 비트 수만큼 순회하던 계산을 256바이트 상수표와 8비트 단위 이동으로 대체한다. 빈 범위와 SIZE_MAX를 포함해 1+비트 길이의 논리 예산은 동일하다.
+- GCC 14.2 Linux에서 배열 집중 시험과 스칼라 범위·예산 집중 시험을 일반 빌드 및 ASan/UBSan으로 실행했다. LSan 제외. 배열 할당 실패와 잘못된 Boolean의 출력 보존, 기본형 불일치 시 예산 보존, 2의 거듭제곱 경계를 포함했다. DynamicCodec.cpp, DynamicDecode.cpp, native_dynamic_codec_test.cpp, primitive_collection_decode_test.cpp는 경고 오류화 구문 검사 통과. 전체 동적 실행과 Windows 복구 및 벤더 판정은 CI 대기다.
+
+## 로컬 배열 송신
+
+[측정 소스](evidence/dcr774/array_tx.cpp) · [원본 CSV](evidence/dcr774/tx.csv). 기준 11d43465와 후보 7486324d의 PrimitiveArrayXcdr2.hpp를 동일한 후보 공통 헤더 및 Core 15102fd8과 조합했다. 기존 측정처럼 GCC 14.2 -O3 -DNDEBUG, taskset -c 2, 준비 4배치 및 측정 101배치, 각 10회 순서를 교차했다. XCDR2 LITTLE 배치 p50 중앙값(ns/sample)은 64 B 29.27 → 12.31, 1 KiB 38.49 → 16.55, 64 KiB 1635.31 → 1615.94, 1 MiB 50787 → 49829였다. 큰 배열의 차이는 작아 반복 우위를 확정하지 않는다. DynamicData 수치는 별도 CI를 사용한다.
+
 # DCR-773 · 고정 배열 수신과 동적 필드 조회
 
 [이전 전체 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52296994041)는 Linux ON/OFF 각각 161/161 통과, Windows 두 구성은 native_final_aggregate_codec_test.cpp의 std::fill 정수 변환 경고 C4244로 컴파일 실패했다. 경고 정책을 유지하고 값을 std::uint8_t{0xff}로 명시했다. [벤더 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52296997763)에서 기존 22/28, 확장 44/112 우세였으나 고정 octet 배열 역직렬화는 양사 대비 0/16이었다.
