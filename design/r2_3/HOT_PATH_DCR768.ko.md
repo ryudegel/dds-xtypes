@@ -1,3 +1,26 @@
+# DCR-772 · 송수신 레이아웃 공유와 출력 버퍼 재사용
+
+직전 [전체 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52290521995)는 Linux와 Windows의 archive ON/OFF 각각 161/161 통과. [벤더 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52290525718)에서 XCDR2 3필드 정적 직렬화는 37.960 ns, 역직렬화는 8.518 ns였다. 직렬화만 측정해도 필드별 커서 계산과 벡터 확장을 거쳤다. 재사용 시에도 25.756 ns였다.
+
+- [Core NativeLayout](https://github.com/ryudegel/dds-cdr/commit/15102fd86e9c7baf4edd62936e40aa9d4d002b79)이 기존 CdrSizeCalculator로 필드 위치와 총 길이를 구한다. scalar_layout은 버전별로 한 번 구성하며 수신과 송신이 이를 공유한다. 본문 전체 길이와 필드 위치를 어댑터에서 따로 계산하지 않는다.
+- write_native_root는 write_body와 동일한 깊이와 필드 예산을 차감한다. 네이티브 엔디언, bare FINAL, 필수 비열거 기본형에 한정한다. 중첩, optional, external, 배열, Mutable, Delimited 및 반대 엔디언은 기존 스트림으로 처리한다.
+- 기본 encode_atomic은 벤더 기준과 같은 신규 출력 조건을 유지한다. ReusableEncoder는 기존 벡터 용량을 재사용한다. 인자를 먼저 값으로 확보하고 상한을 확인한 뒤 uint8_t 벡터의 크기를 필요할 때 한 번 변경한다. 실패 시 원본이 보존되고 이후에는 예외 없는 기록만 남는다. Boolean은 0/1, 정렬 간격은 0으로 덮는다. 크기가 증가할 때 벡터의 초기화는 남는다.
+- [시험](../../adapters/dds_cdr/native_final_aggregate_codec_test.cpp)의 fixed_scalar_wire_equivalence가 양쪽 엔디언, XCDR1·2, 서로 다른 4,096개 값을 조합한다. 각 16,384건에서 별도로 구성한 기대 바이트, 기본 및 재사용 송신, 예산 잔량, 수신 값을 대조했다. 기존 실패 후 보존 시험과 독립 static_evolution_test 통과. Core 기능 36종 및 ASan/UBSan 7종 통과. LSan 제외.
+
+## 로컬 측정
+
+[전후 원본](evidence/dcr772/profile.csv) · [확장 샘플 96행](evidence/dcr772/local-matrix.csv). Linux GCC 14.2 -O3 -DNDEBUG, CPU 2 고정. 기준 82068b11 및 Core 8ebe96b9, 후보 2f470e04 및 Core 15102fd8. 동일한 새 측정 코드를 사용해 변경 전후 헤더와 Core를 교체하고 미변경 객체를 재사용했다. GNU 컴파일러에서는 각 연산 후 메모리 장벽으로 중간 결과의 제거를 방지했다. xtypes_application_latency를 taskset -c 2로 변경 전후 순서를 교대해 각 10회 실행하고 batch_p50_ns 중앙값을 비교한다. 추가 표본은 --matrix로 실행한다.
+
+| 3필드 경로 (ns/sample) | XCDR1 전 → 후 | XCDR2 전 → 후 |
+|---|---:|---:|
+| 신규 출력 직렬화 | 38.40 → 21.97 | 37.55 → 19.37 |
+| 재사용 직렬화 | 26.73 → 6.96 | 26.16 → 5.98 |
+| 역직렬화 | 8.74 → 8.65 | 9.07 → 9.03 |
+| 신규 출력 왕복 | 45.22 → 30.57 | 45.30 → 28.80 |
+| 재사용 왕복 | 34.74 → 17.42 | 34.72 → 17.20 |
+
+재사용 경로는 참고용으로 분리한다. 벤더 순위는 같은 러너에서 신규 출력 기준 5회 평균의 중앙값으로 별도 판정한다. 대형 배열 수신과 DynamicData는 이번 최적화 범위 밖이다.
+
 # DCR-771 · 고정형 수신과 표본 범위
 
 직전 [전체 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52281743194)는 네 구성에서 각각 161종 통과, [벤더 비교](https://github.com/ryudegel/dds-xtypes/actions/runs/52281746772)는 9/28건 우세였다. 작은 표본 하나만으로 다른 크기의 성능을 판단할 수 없어 기존 기준을 보존하고 별도 시험을 추가했다.
