@@ -1,6 +1,12 @@
 # 응용 프로그램의 XTypes 호출 시간
 
-GitHub Actions의 네 가지 빌드·CTest 구성과 Shapes가 모두 통과하면 Ubuntu Release에서 별도 실행한다. 실행 요약과 application-latency-linux 아티팩트의 CSV에 결과가 남는다. revisions.txt에 프로젝트와 Core 커밋, CPU, 컴파일러 정보를 기록한다.
+GitHub Actions에서 변경 범위에 따라 시험을 선택한다. 두 경로 모두 활성 브랜치 HEAD와 B27 판정을 확인한다.
+
+- 응용 시험(application, 수동 실행 기본값)은 verify-app-r23-<전체 SHA> 브랜치 생성으로도 시작할 수 있다. Ubuntu Release에서 generated_static_consumer와 psm_dynamic_codec_test로 생성된 정적 코드와 두 C++ 동적 바인딩을 확인한 후 성능을 측정한다.
+- 전체 시험(full)은 verify-r23-<전체 SHA> 브랜치 생성으로도 시작할 수 있다. Linux와 Windows의 archive ON/OFF 네 구성과 Shapes가 모두 통과해야 성능을 측정한다. 공통 코드, 직렬화 형식, 공개 API, 플랫폼 또는 패키징 영향이 넓거나 불확실하면 이 경로를 사용한다.
+- 국소 변경은 영향받는 시험을 우선 실행한다. 응용 시험만으로 해당 변경을 검증할 수 없고 별도 검증이 어려우면 전체 시험을 선택한다. 문서만 바뀌면 CI를 생략할 수 있다.
+
+실행 요약과 application-latency-linux 아티팩트의 CSV에 결과가 남는다. revisions.txt에 프로젝트와 Core 커밋, CPU, 컴파일러 정보를 기록한다.
 
 FINAL Telemetry의 int32 id, int64 ticks, boolean active를 순서대로 사용한다. XCDR1과 XCDR2 little endian bare payload를 정적 구조체와 DynamicTypeSupport로 처리한다. 측정 전후에 두 경로의 바이트 일치와 복원된 세 값을 확인한다.
 

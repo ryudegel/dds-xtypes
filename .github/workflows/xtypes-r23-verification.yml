@@ -3,6 +3,12 @@ on:
   create:
   workflow_dispatch:
     inputs:
+      suite:
+        description: Verification scope
+        type: choice
+        required: true
+        default: application
+        options: [application, full]
       source_sha:
         description: Reviewed implementation commit (full SHA)
         required: true
@@ -17,7 +23,10 @@ jobs:
       github.repository == 'ryudegel/dds-xtypes' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire') ||
        (github.event_name == 'create' && github.event.ref_type == 'branch' &&
-        github.event.ref == format('verify-r23-{0}', github.sha)))
+        (github.event.ref == format('verify-r23-{0}', github.sha) ||
+         github.event.ref == format('verify-app-r23-{0}', github.sha))))
+    outputs:
+      suite: ${{ steps.scope.outputs.suite }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -36,8 +45,19 @@ jobs:
           awk -F '\t' '$1=="B27" {total++; if ($4=="IMPLEMENTED") approved++}
             END {exit !(total==1 && approved==1)}' DEVELOPMENT_BATCH_STATUS.tsv
 
+      - name: Select verification scope
+        id: scope
+        env:
+          APPLICATION_ONLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.suite == 'application') || (github.event_name == 'create' && github.event.ref == format('verify-app-r23-{0}', github.sha)) }}
+        run: |
+          suite=full
+          if [[ "$APPLICATION_ONLY" == true ]]; then suite=application; fi
+          echo "suite=$suite" >> "$GITHUB_OUTPUT"
+          echo "Verification scope — $suite" >> "$GITHUB_STEP_SUMMARY"
+
   build:
     needs: gate
+    if: needs.gate.outputs.suite == 'full'
     strategy:
       fail-fast: false
       matrix:
@@ -110,6 +130,7 @@ jobs:
 
   shapes:
     needs: gate
+    if: needs.gate.outputs.suite == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -150,7 +171,13 @@ jobs:
           retention-days: 14
 
   application-performance:
-    needs: [build, shapes]
+    needs: [gate, build, shapes]
+    if: >-
+      needs.gate.result == 'success' && !cancelled() &&
+      ((needs.gate.outputs.suite == 'application' &&
+        needs.build.result == 'skipped' && needs.shapes.result == 'skipped') ||
+       (needs.gate.outputs.suite == 'full' &&
+        needs.build.result == 'success' && needs.shapes.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -184,6 +211,15 @@ jobs:
           -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
           -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
           -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - name: Check generated static and both dynamic C++ bindings
+        if: needs.gate.outputs.suite == 'application'
+        run: |
+          set -euo pipefail
+          cmake --build build --parallel 2 --target generated_static_consumer psm_dynamic_codec_test
+          for target in generated_static_consumer psm_dynamic_codec_test; do
+            ctest --test-dir build -C Release --no-tests=error --output-on-failure \
+              -R "^${target}$" --output-junit "$target.xml"
+          done
       - name: Measure application operations
         run: |
           set -euo pipefail
@@ -203,4 +239,6 @@ jobs:
           name: application-latency-linux
           path: |
             application-latency.csv
+            build/generated_static_consumer.xml
+            build/psm_dynamic_codec_test.xml
             revisions.txt
