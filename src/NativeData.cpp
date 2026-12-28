@@ -1418,21 +1418,23 @@ Status NativeData::write_field_value(PayloadState& payload,AggregateValueSlots::
                                    const SampleStorageAllocator<AggregateValueSlots::Field>& owner,
                                    Kind input_kind,const ScalarValue& input,OperationBudget& budget) noexcept {
         const auto& spec=field_spec(payload,field);
-        const auto kind=binding_kind(spec);
-        if (!FixedScalarStorage::width(spec) && !std::holds_alternative<StringSpec>(spec)) return Status::Unsupported;
-        if (input_kind!=kind) return Status::InvalidArgument;
-        if (kind==Kind::String8) {
+        const auto* text_spec=std::get_if<StringSpec>(&spec);
+        if (text_spec && input_kind!=text_spec->kind) return Status::InvalidArgument;
+        if (text_spec && input_kind==Kind::String8) {
             const auto* text=std::get_if<std::string>(&input);
             if (!text) return Status::InvalidArgument;
-            return write_field_text<char>(field,*text,std::get<StringSpec>(spec),owner,budget);
+            return write_field_text<char>(field,*text,*text_spec,owner,budget);
         }
-        if (kind==Kind::String16) {
+        if (text_spec) {
             const auto* text=std::get_if<std::u16string>(&input);
             if (!text) return Status::InvalidArgument;
-            return write_field_text<char16_t>(field,*text,std::get<StringSpec>(spec),owner,budget);
+            return write_field_text<char16_t>(field,*text,*text_spec,owner,budget);
         }
         FixedScalarValue candidate;
-        const auto status=prepare_node_scalar(payload,field.resolved_node,input_kind,input,budget,candidate);
+        // Only declared enums need the arena's sorted literal index.
+        const auto status=std::holds_alternative<EnumSpec>(spec) && input_kind==Kind::Enum
+            ?prepare_node_scalar(payload,field.resolved_node,input_kind,input,budget,candidate)
+            :FixedScalarStorage::prepare(spec,input_kind,input,budget,candidate);
         // 고정 값 후보 검증 후에만 optional presence를 생성한다.
         if (status==Status::Ok) field.value.emplace(std::in_place_type<FixedScalarValue>,candidate);
         return status;

@@ -22,6 +22,26 @@ constexpr std::size_t sample_storage_bytes=64*1024;
 ValueSelector at(std::uint64_t i){return ValueSelector{{IndexSelector{i}}};}
 }
 int main(){
+    // Widened carriers must not truncate or overwrite a previously stored value.
+    {
+        auto work=enough();
+        FixedScalarValue result{false};
+        const auto put=[&](Kind k,const ScalarValue& value){
+            return FixedScalarStorage::prepare(PrimitiveSpec{k},k,value,work,result);
+        };
+        check(put(Kind::Int32,std::int64_t{-2147483648LL})==Status::Ok);
+        check(put(Kind::Int32,std::int64_t{-2147483649LL})==Status::InvalidArgument);
+        check(put(Kind::Int32,std::int64_t{2147483648LL})==Status::InvalidArgument);
+        check(put(Kind::Int32,std::uint64_t{1})==Status::InvalidArgument);
+        check(std::get<std::int64_t>(result)==-2147483648LL);
+        check(put(Kind::Byte,std::uint64_t{255})==Status::Ok);
+        check(put(Kind::Byte,std::uint64_t{256})==Status::InvalidArgument);
+        check(put(Kind::Char16,std::uint64_t{0xd800})==Status::InvalidArgument);
+        check(std::get<std::uint64_t>(result)==255);
+        check(put(Kind::Boolean,true)==Status::Ok);
+        check(put(Kind::Boolean,std::int64_t{1})==Status::InvalidArgument);
+        check(std::get<bool>(result));
+    }
     // The writer layout owns the tail. Reader policy applies only after
     // successful exact decoding, including validation of the omitted field.
     for(auto ext:{AggregateExt::Appendable,AggregateExt::Mutable}){
