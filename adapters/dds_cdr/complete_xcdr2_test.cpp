@@ -1356,7 +1356,7 @@ int main() {
         const auto min_parent_id=w::MinimalXcdr2Wire::canonical_hash(min_parent);
         const w::MinimalDependencies min_parents{{min_parent_id.bytes,min_parent}};
         w::CompleteToMinimalIds mapping;mapping.objects.emplace(parent_id.bytes,min_parent_id);
-        const auto resolve_derived=[&](const w::CompleteStructType& derived,Status expected){
+        const auto resolve_derived=[&](const w::CompleteStructType& derived){
             const auto bytes=X::encode_wire_object(derived);
             const auto id=X::canonical_hash(derived);
             const auto c=X::decode_ordinary_evidence(id,range(bytes),parents);
@@ -1373,18 +1373,29 @@ int main() {
             check(store.insert(X::decode_ordinary_evidence(parent_id,range(parent_bytes)).take_lookup_object(),budget)==Status::Ok);
             check(store.insert(X::decode_ordinary_evidence(id,range(bytes),parents).take_lookup_object(),budget)==Status::Ok);
             std::optional<w::OrdinaryRemoteSchema> remote;
-            check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,budget,remote)==expected);
-            if(expected==Status::Ok){
+            check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,budget,remote)==Status::Ok && remote);
+            {
                 const auto schema=remote->schema();const auto& node=(*schema.nodes())[schema.root()];
                 check(node.members.size()==2 && node.members[0].name=="base_value" && node.members[1].name=="local_value");
                 const auto native=X::decode_type_ref(id,range(bytes),limits,parents);
                 WireAssignment result;
                 check(remote->compare_native_reader(native,budget,result)==Status::Ok &&
                     result.verdict==WireAssignmentVerdict::Assignable);
-            }else check(!remote);
+            }
         };
-        resolve_derived(w::CompleteStructType{1,{"RemoteDerived"},{parent_id},{{2,1,integer,"local_value"}}},Status::Ok);
-        resolve_derived(w::CompleteStructType{1,{"RemoteConflict"},{parent_id},{{1,1,integer,"local_value"}}},Status::Malformed);
+        resolve_derived(w::CompleteStructType{1,{"RemoteDerived"},{parent_id},{{2,1,integer,"local_value"}}});
+        // A duplicate inherited ID cannot produce a verified Minimal closure.
+        // Check both validation boundaries before constructing remote information.
+        const w::CompleteStructType conflict{1,{"RemoteConflict"},{parent_id},{{1,1,integer,"local_value"}}};
+        const auto conflict_bytes=X::encode_wire_object(conflict);
+        const auto conflict_id=X::canonical_hash(conflict);
+        const auto conflict_min=w::MinimalProjection::project(w::CompleteTypeObject{conflict},mapping);
+        rejects<std::invalid_argument>([&]{
+            (void)w::MinimalXcdr2Wire::encode_object(conflict_min,min_parents);
+        });
+        rejects<std::invalid_argument>([&]{
+            (void)X::decode_type_ref(conflict_id,range(conflict_bytes),limits,parents);
+        });
     }
     {
         using namespace dds::xtypes::detail;
@@ -1427,19 +1438,28 @@ int main() {
     }
     {
         using namespace dds::xtypes::detail;
-        const w::CompleteEnumeratedType en{0,8,{"RemoteChoiceEnum"},{{-2,0,"Neg"},{3,0x40,"Pos"}}};
+        const w::CompleteEnumeratedType en{0,8,{"RemoteChoiceEnum"},{{-2,0,"Neg"},{3,0,"Pos"}}};
         const auto eb=X::encode_wire_object(en);const auto ei=X::canonical_hash(en);
         const w::CompleteDependencies ed{{ei.bytes,en}};
         const auto em=w::MinimalProjection::project(w::CompleteTypeObject{en},{});
         const auto emi=w::MinimalXcdr2Wire::canonical_hash(em);
         const w::MinimalDependencies emd{{emi.bytes,em}};
         w::CompleteToMinimalIds ids;ids.objects.emplace(ei.bytes,emi);
+        // Native import additionally requires declaration order and extensibility.
+        auto declared=en;
+        declared.projection=w::EnumeratedProjection{Extensibility::Appendable,{0,1}};
+        const w::CompleteDependencies source_deps{{ei.bytes,declared}};
         const auto resolve_enum_union=[&](std::uint16_t ext,std::int32_t label,Status expected){
             const w::CompleteUnionType choice{ext,{"RemoteChoice"},1,{ei},
-                {{1,1,integer,{label},"pick"},{2,0x41,integer,{},"fallback"}}};
+                {{1,1,integer,{label},"pick"},{2,1,integer,{label==-2?3:-2},"other"}}};
             const auto cb=X::encode_wire_object(choice);const auto ci=X::canonical_hash(choice);
             const auto c=X::decode_ordinary_evidence(ci,range(cb),ed);
             const auto mo=w::MinimalProjection::project(w::CompleteTypeObject{choice},ids);
+            if(expected==Status::Malformed){
+                rejects<std::invalid_argument>([&]{(void)w::MinimalXcdr2Wire::encode_object(mo,emd);});
+                rejects<std::invalid_argument>([&]{(void)CompleteObjectImport::import(choice,source_deps,limits);});
+                return;
+            }
             const auto mb=w::MinimalXcdr2Wire::encode_object(mo,emd);
             const auto m=w::MinimalXcdr2Wire::decode_ordinary_evidence(w::MinimalXcdr2Wire::canonical_hash(mo,emd),range(mb),emd);
             OperationBudget budget({100000,1000,64,1000000});
@@ -1456,7 +1476,19 @@ int main() {
                 check(n.kind==Kind::Union && n.extensibility==(ext==2?WireAggregateExt::Appendable:WireAggregateExt::Mutable) &&
                     (*schema.nodes())[*n.discriminator].kind==Kind::Enum &&
                     n.members[0].labels.front()==static_cast<std::uint64_t>(static_cast<std::int64_t>(label)) &&
-                    n.members[1].default_branch && n.members[1].reachable);
+                    !n.members[1].default_branch && n.members[1].reachable);
+                // Default bits differ between the numeric and named Minimal masks.
+                // Exercise default reachability with Complete evidence independently.
+                auto fallback=choice;
+                fallback.members[1]={2,0x41,integer,{},"fallback"};
+                rejects<std::invalid_argument>([&]{
+                    (void)w::MinimalProjection::project(w::CompleteTypeObject{fallback},ids);
+                });
+                const auto native=CompleteObjectImport::import(fallback,source_deps,limits);
+                WireSchema fs;
+                check(NativeSchema::from_type(native,budget,fs)==Status::Ok);
+                const auto& branch=fs.nodes()->at(fs.root()).members.at(1);
+                check(branch.default_branch && branch.reachable);
             }else check(!remote);
         };
         resolve_enum_union(2,-2,Status::Ok);resolve_enum_union(4,3,Status::Ok);
@@ -1547,13 +1579,13 @@ int main() {
         check(WireSchema::validate_graph({leaf,seq},1,budget,schema)==Status::Malformed && schema.same_snapshot(old));
         seq.element_flags.try_construct.reset();seq.key_flags.external=false;
         check(WireSchema::validate_graph({leaf,seq},1,budget,schema)==Status::Malformed && schema.same_snapshot(old));
-        // 명시 external storage는 제한된 wire comparison에서 양의 근거가 아니다.
+        // DCR-622: external은 저장 방식만 바꾸며 wire의 원소 타입은 유지한다.
         seq.key_flags.external.reset();seq.element_flags.external=true;
         WireSchema external;
         check(WireSchema::validate_graph({leaf,seq},1,budget,external)==Status::Ok);
         WireAssignment external_result;
         check(WireAssignability::compare(external,old,budget,external_result)==Status::Ok &&
-              external_result.verdict==WireAssignmentVerdict::Indeterminate);
+              external_result.verdict==WireAssignmentVerdict::Assignable);
         auto different_leaf=leaf;different_leaf.kind=Kind::Boolean;
         WireSchema incompatible;
         check(WireSchema::validate_graph({different_leaf,seq},1,budget,incompatible)==Status::Ok);
