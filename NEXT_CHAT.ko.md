@@ -1,0 +1,43 @@
+# DDS XTypes R2.3 새 채팅 인계 · 2026-12-29
+
+저장소 [ryudegel/dds-xtypes](https://github.com/ryudegel/dds-xtypes), 활성 브랜치 `xtypes-redesign-r2-1-impl-wire`. 먼저 GitHub의 활성 브랜치 HEAD를 조회한다. 이 인계 문서가 들어간 커밋은 문서와 원장만 변경했다. 이후 커밋이 있으면 그 내용을 우선한다. 이전 채팅이나 임시 작업 디렉터리에 의존하지 않는다.
+
+## 바로 이어서 할 일
+
+1. [DCR-774 전체 실행](https://github.com/ryudegel/dds-xtypes/actions/runs/52401255910)과 벤더 시험은 모두 성공했다. 새 HEAD와 이후 실행 유무를 확인하고 이미 성공한 작업은 반복하지 않는다.
+2. [벤더 실행](https://github.com/ryudegel/dds-xtypes/actions/runs/52401257382)의 vendor-comparison-linux 아티팩트에서 comparison.md, matrix.md 및 CSV를 대조한다. 새 개발 우선순위는 **DynamicData 고정형 송수신에서 Cyclone 런타임 기술자와의 시간 차이를 줄이는 것**이다. 동일한 bare 본문을 기준으로 계획 조회, 필드 접근, Core 처리, 수신 후보 검증·반영 비용을 분리한다.
+3. [DynamicCodec.cpp](adapters/dds_cdr/DynamicCodec.cpp)의 WirePlan 컴파일 및 DynamicEncoder::encode_sample, [DynamicDecode.cpp](adapters/dds_cdr/DynamicDecode.cpp)의 고정 루트 수신, [NativeDataAccess.cpp](src/NativeDataAccess.cpp)의 commit_decoded_scalars를 함수별로 대조한다. 8필드 이하와 9필드 이상 경로의 차이를 반드시 조사한다. 반복 비용이 확인된 곳부터 구현하고 예산, 실패 시 값·revision 보존, 비정상 입력 회귀 시험을 추가한다. 성능 이득을 측정 전에 확정하지 않는다.
+4. 다음 설계 변경 번호는 원장 끝을 다시 확인해 정한다. 인계 시점 마지막 번호는 DCR-775다. 실제 변경 내용과 사유를 설계, DCR, 배치 상태, 인계 문서에 기록한다. 활성 브랜치에 non-force로 커밋하고 메시지에 [skip ci]를 넣는다. 원격 HEAD와 파일을 재확인한다.
+
+## 기준 커밋과 시험 근거
+
+| 구분 | 기준 |
+|---|---|
+| 소스 DCR-774 | [7486324d](https://github.com/ryudegel/dds-xtypes/commit/7486324d9d2c745bf70371423481a1ad7ba69837) |
+| 전체·벤더 실행 대상 | [41a17c34](https://github.com/ryudegel/dds-xtypes/commit/41a17c34e5f851de335596220255f9af4d00ee11) |
+| Actions 변경 DCR-775 | [6dca9247](https://github.com/ryudegel/dds-xtypes/commit/6dca924779380b866fb370a94aac826683c29166) · 신규 선택 실행은 아직 미검증 |
+| DDS-CDR Core | [15102fd8](https://github.com/ryudegel/dds-cdr/commit/15102fd86e9c7baf4edd62936e40aa9d4d002b79) · xtypes-r23-scalar-performance |
+
+Linux와 Windows의 archive ON/OFF 네 구성 모두 빌드 성공, 각각 CTest 161/161 통과. Shapes 성공. 이전 Windows C4244·C4127 문제는 이 실행에서 재발하지 않았다. [응용 성능](https://github.com/ryudegel/dds-xtypes/actions/runs/52401255910/job/162102462518)도 성공했다. XCDR2 기본 3필드의 송신·수신 평균은 Static 15.70·8.11 ns, Dynamic 55.36·77.04 ns였다. 벤더 실행과 다른 러너의 측정값이다. DCR-775에서 추가한 실행 방식의 성공 여부는 별도로 확인해야 한다.
+
+벤더 실행 성공. 5회 평균의 중앙값 기준 기본 23/28, 확장 XCDR1 30/56 및 XCDR2 29/56 우세. 확장 Fast DDS DynamicData 33/40, Cyclone 런타임 0/40, 고정 배열 송신 14/16 및 수신 12/16 우세다. 확장 Cyclone의 필드 입력 및 왕복에는 직접 메모리 저장이 포함되므로 API 동등 비교에서 제외해 해석한다.
+
+| XCDR2 3필드, ns/sample | 우리 송신 | 상대 송신 | 우리 수신 | 상대 수신 |
+|---|---:|---:|---:|---:|
+| Static / Fast CDR | 28.712 | 43.662 | 12.301 | 26.612 |
+| Static / Cyclone | 28.712 | 37.248 | 12.301 | 38.035 |
+| Dynamic RTPS / Fast DDS | 167.420 | 253.080 | 161.478 | 275.344 |
+| Dynamic bare / Cyclone runtime | 124.478 | 37.233 | 151.693 | 38.095 |
+
+두 벤더보다 높은 성능이 목표다. 공유 러너 간 절대 시간 차이에 주의하고 같은 실행의 비율을 우선한다. 기본 3필드와 확장 1·8·9·32·128필드, 64 B·1 KiB·64 KiB·1 MiB를 유지한다. 예제는 기존 것을 보존하고 추가한다. 출력 재사용은 신규 할당 기준과 따로 보고한다.
+
+## 사용자 결정과 검증 절차
+
+- **빌드와 시험은 GitHub Actions에서만 실행한다.** 로컬 configure, 빌드, 시험, 벤치마크를 진행하지 않는다. 영향받은 대상만 먼저 실행하고 성공한 뒤 필요한 후속 시험을 진행한다. 전체 CI와 벤더를 동시에 요청하지 않는다. 실행 결과 확인을 사용자가 맡겠다고 하면 새 실행 링크까지 전달한다.
+- [워크플로](.github/workflows/xtypes-r23-verification.yml)의 활성 HEAD 전체 SHA를 사용한다. Windows 배열 한정은 `verify-windows-array-r23-<SHA>`, 관련 코덱 3종 Linux·Windows ON은 `verify-codecs-r23-<SHA>`, 이들 통과 후 벤더까지 필요한 경우 `verify-codecs-then-vendors-r23-<SHA>` 하나만 생성한다. 기존 응용·벤더·전체는 각각 `verify-app-r23-<SHA>`, `verify-vendors-r23-<SHA>`, `verify-r23-<SHA>`다. 전체는 영향 범위가 넓을 때 선택한다.
+- OMG DDS-XTypes 1.3과 프로젝트 등록 표준 문서, 최신 저장소를 기준으로 한다. Core 엔진을 재사용하고 main, DynamicType, canonical 계약과 기존 핀을 보호한다. Core 최적화는 필요 시 별도 성능 브랜치에서 근거를 남기고 핀 변경을 명시한다. 범용 XTypes와 CDR 명칭을 쓴다. 같은 기능의 헤더·구현 파일은 현황 집계 시 하나로 센다.
+- B01~B27 중 B06 HOLD(1.3 Bitset 샘플 전송 미지원), B18 PARTIAL(사용자 요청으로 현 상태 유지), 나머지 IMPLEMENTED. H13-1~3, H15-1, H18-1 기존 결정 유지. B28 IN_PROGRESS, B29~B33 HOLD. 성능 측정 성공으로 B32나 제품 승인을 선언하지 않는다. AR-008 PARTIAL / 009b HOLD / 제품 NO-GO 유지.
+
+## 우선 읽을 자료
+
+[AGENTS](AGENTS.md) · [RESUME](RESUME.md) · [HANDOFF](HANDOFF.md) · [체크포인트](CURRENT_CHECKPOINT.ko.md) · [개발 계획](DEVELOPMENT_BATCH_PLAN.ko.md) · [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv) · [DCR](design/r2_3/DESIGN_CHANGE_REGISTER_R23.tsv) · [아키텍처](ARCHITECTURE.md) · [성능 변경 근거](design/r2_3/HOT_PATH_DCR768.ko.md) · [AR-008](design/r2_3/AR_008_GEMINI_FINAL_168.ko.md) · [B11~16](design/r2_3/B11_B16_DCR638.ko.md)

@@ -1,3 +1,7 @@
+## 2026-12-29 · 새 채팅 시작점
+
+[최신 인계와 다음 작업](NEXT_CHAT.ko.md). DCR-774 전체·벤더 실행 완료. Linux와 Windows ON/OFF 네 구성 각각 161/161 통과, Shapes와 응용 성능 성공. 벤더 기본 23/28, 확장 59/112 우세. 다음은 DynamicData 고정형 송수신과 Cyclone 런타임 경로 비교다. DCR-775 선택 실행은 아직 미검증이며 빌드와 시험은 GitHub Actions에서만 순차 진행한다. 아래 이전 진행 중 표시는 당시 기록이다.
+
 ## 2026-12-29 · DCR-775 · GitHub Actions 단계별 실행
 
 사용자 지시에 따라 빌드·시험은 GitHub Actions에서 수행한다. 변경에 해당하는 빌드와 시험을 먼저 실행하고 성공 후 필요한 후속 작업만 시작한다. 같은 변경의 전체 검증과 벤더 비교를 동시에 요청하지 않는다. [실행 설정](.github/workflows/xtypes-r23-verification.yml).
