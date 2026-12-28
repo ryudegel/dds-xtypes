@@ -144,6 +144,8 @@ int main() {
     const auto tree_ref=native::CompleteObjectImport::import_component(tree_id,group,{},limits);
     const auto& tree_type=std::get<native::StructSpec>(tree_ref.spec());
     const auto children_ref=tree_ref.related(tree_type.members[0].type);
+    const auto child_form=children_ref.collection_identity_record();
+    check(child_form && child_form->empty() && !tree_ref.collection_identity_record());
     const auto& sequence_type=std::get<native::SequenceSpec>(children_ref.spec());
     check(sequence_type.bound==12 && children_ref.related(sequence_type.element).same_node(tree_ref));
     const auto seq_root=native::CompleteObjectImport::import_component(seq_id,group,{},limits);

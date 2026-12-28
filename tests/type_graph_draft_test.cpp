@@ -684,13 +684,15 @@ int main() {
             empty_hash[0]->lexical->at("value").empty() && bare_hash[0]->lexical && bare_hash[0]->lexical->empty());
         check(idl.load_document({"local:model.idl","@mutable struct Wrong { @hashid(\"\\0\") long x; };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(hash_ids));
+        check(idl.load_document({"local:model.idl","typedef long Local;"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(hash_ids));
         check(idl.load_document({"local:model.idl",
-            "module M { typedef long Number; }; module M { module Inner { typedef Number Local; }; "
-            "struct Packet { ::M :: Inner :: Local value; }; };"},options,budget,output)==Status::Ok &&
+            "module M { typedef long Number; }; module M { module Inner { typedef Number LocalNumber; }; "
+            "struct Packet { ::M :: Inner :: LocalNumber value; }; };"},options,budget,output)==Status::Ok &&
             output.roots.size()==3);
         const auto& scoped_alias=std::get<AliasSpec>(output.roots[1].spec());
         const auto& scoped_struct=std::get<StructSpec>(output.roots[2].spec());
-        check(scoped_alias.name=="M::Inner::Local" && scoped_alias.base==output.roots[0].node() &&
+        check(scoped_alias.name=="M::Inner::LocalNumber" && scoped_alias.base==output.roots[0].node() &&
             scoped_struct.name=="M::Packet" && scoped_struct.members[0].type==output.roots[1].node() &&
             output.roots[0].arena()==output.roots[2].arena());
         // module 기본값 상속, bare/explicit false, 재개방과 잘못된 적용 site를 분리한다.

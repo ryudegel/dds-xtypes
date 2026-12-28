@@ -36,7 +36,7 @@ public:
         : arena_(std::move(arena)),names_(std::move(names)) {
         validate(count_limit,name_bytes,false);
     }
-    // Explicit native form records; anonymous form is not invented by import.
+    // Explicit forms from native declarations or received Complete collection objects.
     CollectionDeclarationIdentity(TypeArena::Ref arena,Names forms,
             std::size_t count_limit,std::size_t name_bytes,RetainedFormsTag)
         : arena_(std::move(arena)),names_(std::move(forms)) {

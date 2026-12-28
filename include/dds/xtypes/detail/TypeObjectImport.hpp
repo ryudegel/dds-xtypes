@@ -88,7 +88,8 @@ private:
         publish_unknown_defaults(arena,parts);
         if (!collection_names_.empty())
             parts.collections=std::make_shared<const CollectionDeclarationIdentity>(
-                arena,std::move(collection_names_),sidecar_entries_,collection_name_limit_);
+                arena,std::move(collection_names_),sidecar_entries_,collection_name_limit_,
+                CollectionDeclarationIdentity::RetainedFormsTag{});
         if (!parts.defaults && !parts.collections && pending_.empty() && builtin_types_.empty() && builtin_members_.empty())
             return TypeRef(std::move(arena),root);
         AttachmentLimits attachment_limits;
