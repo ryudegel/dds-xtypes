@@ -3,13 +3,13 @@ General-purpose, vendor-neutral standards-first C++17 implementation; namespace 
 
 ## R2.3 status
 
-[GitHub Actions verification and B27 follow-up](design/r2_3/B27_DCR681.ko.md) — the manual workflow is staged on the development branch. The implementation decision is pending.
+[B27 implementation scope](design/r2_3/B27_DCR749.ko.md) is closed for the supported subset. B28 verification is in progress. See the [current checkpoint](CURRENT_CHECKPOINT.ko.md), [sample processing design](ARCHITECTURE.md) and [DCR-765–768 changes, rationale and limits](design/r2_3/HOT_PATH_DCR768.ko.md).
 
 The [CDR component design](design/r2_3/CDR_ADAPTER_DCR673.ko.md) assigns the existing 37 wire headers to 11 groups. TypeLookupService now requires the wire library. The public header paths remain available.
 
 B27 tracks 42 contracts across 154 product units (185 physical files). A header and its separately compiled implementations count once. See the [inventory](design/r2_3/B27_PRODUCT_INVENTORY.tsv), [declaration trace](design/r2_3/B27_METHOD_TRACE.tsv) and [audit limits](design/r2_3/B27_DCR671.ko.md). Candidate matches do not establish conformance.
 
-B27 remains partial. Independent review is pending. No configure, build, compile, link, install, tests, CI or benchmarks before that decision. AR-008 PARTIAL / 009b HOLD / product NO-GO.
+B32 performance acceptance and B33 final review remain on hold. AR-008 PARTIAL / 009b HOLD / product NO-GO.
 
 ## Historical command reference (verification runs in GitHub Actions)
 

@@ -1,3 +1,7 @@
+## 2026-12-28 · DCR-769 · 샘플 처리 설계와 구현 대조
+
+[변경 전후와 선택 근거](design/r2_3/HOT_PATH_DCR768.ko.md) · [아키텍처](ARCHITECTURE.md). DCR-765~768의 고정형 크기 계산, Core pin, 값 입력, 송수신 경로를 대조했다. 소형 동적 수신은 StagedWrite 생성 대신 지역 후보를 검증해 반영한다. 실패 시 기존 값 보존은 유지한다. 기본 API의 부분 쓰기 허용은 미채택이다. 설계 기록만 변경했으며 제품 소스는 f043bda4다. [전체 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52276765944) 및 [벤더 비교](https://github.com/ryudegel/dds-xtypes/actions/runs/52276768506)의 대상은 62bb9342다. AR-008 PARTIAL / 009b HOLD / B32 HOLD / 제품 NO-GO 유지.
+
 ## 2026-12-28 · DCR-768 · FINAL 기본형 샘플 처리
 
 [동작 계약, Gemini 제안별 판단 및 실측](design/r2_3/HOT_PATH_DCR768.ko.md). f043bda4에서 필수 기본형만 있는 조밀한 FINAL 루트의 크기를 Core로 미리 계산하고 8필드 이하 수신에 스택 후보를 쓴다. 정적 송신 버퍼 재사용은 선택 경로다. 기존 실패 시 원본 보존, 수신 검증, canonical 및 Core pin 유지. Linux 관련 시험 6개와 별도 ASan/UBSan 집중 시험 통과. ptrace에서 LSan 미확인. 전체 CI 및 벤더 재비교 대기. AR-008 PARTIAL, 009b HOLD, B32 HOLD, 제품 NO-GO 유지.

@@ -1,3 +1,7 @@
+## 2026-12-28 · DCR-769 · 샘플 처리 설계와 구현 대조
+
+[변경 전후와 선택 근거](design/r2_3/HOT_PATH_DCR768.ko.md) · [아키텍처](ARCHITECTURE.md). DCR-765~768의 고정형 크기 계산, Core pin, 값 입력, 송수신 경로를 대조했다. 소형 동적 수신은 StagedWrite 생성 대신 지역 후보를 검증해 반영한다. 실패 시 기존 값 보존은 유지한다. 기본 API의 부분 쓰기 허용은 미채택이다. 설계 기록만 변경했으며 제품 소스는 f043bda4다. [전체 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52276765944) 및 [벤더 비교](https://github.com/ryudegel/dds-xtypes/actions/runs/52276768506)의 대상은 62bb9342다. AR-008 PARTIAL / 009b HOLD / B32 HOLD / 제품 NO-GO 유지.
+
 ## 2026-12-23 · DCR-628~638 · B11~B16 TypeObject 및 Discovery
 
 코드 HEAD 752dbf0dc9c5e0a4fe172dd6d0fcf00dca48cda0. [구현 근거와 세부 HOLD](design/r2_3/B11_B16_DCR638.ko.md) 및 [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv)을 우선한다. B11~B16은 명시된 지원 범위에서 IMPLEMENTED. H13-1~3 및 H15-1 제외. B06 Bitset 샘플 전송 HOLD 유지. 다음 B17 IDL Parser. B27 구현 판정 전 빌드·시험·CI 금지. NOT RUN / 성능 NOT MEASURED / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO / 독립 32건 PENDING.

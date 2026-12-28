@@ -2,6 +2,33 @@
 
 적용 기준은 9dd9a15f와 Core 9bf67f57이다. Gemini 지침의 과거 대상 버전과 현행 코드를 구분했다. [직전 비교](https://github.com/ryudegel/dds-xtypes/actions/runs/52245026448)는 직접 비교 4/28건 우세, 참고 4건이다.
 
+## 변경 전후와 선택 근거
+
+2026-12-28 · DCR-769 문서 대조 · [기준 트리](https://github.com/ryudegel/dds-xtypes/tree/62bb93421481c60d10acb0fa858958b915ab7070) · [아키텍처](../../ARCHITECTURE.md) · [어댑터 책임](CDR_ADAPTER_DCR673.ko.md) · [설계 변경 원장](DESIGN_CHANGE_REGISTER_R23.tsv)
+
+B22·B24의 샘플 처리에서 반복 작업을 줄였다. 처리 결과와 내부 절차를 나누어 대조했다. 아래 링크는 각 변경 당시의 소스이며, 마지막 열은 최적화가 적용되지 않는 조건과 유지할 동작이다.
+
+| 변경과 구현 | 이전 방식과 비용 | 선택한 방식과 이유 | 유지한 경계 |
+|---|---|---|---|
+| [765 정적 크기](https://github.com/ryudegel/dds-xtypes/commit/cb4607351f1f4cec3fb00f0df723158431561919) · [StaticFinalStructCodec::scalar_extent](../../adapters/dds_cdr/StaticFinalStructCodec.hpp) | 고정 필드도 호출마다 정렬과 크기를 다시 계산했다. | 필드 구성과 XCDR 버전이 같으면 값으로 길이가 바뀌지 않는다. Core 계산 결과를 두 버전별로 재사용한다. | 호출별 상한·깊이·작업량은 유지한다. optional, external, 중첩, 배열, DHEADER, mutable은 일반 계산을 쓴다. |
+| [765 동적 프레임](https://github.com/ryudegel/dds-xtypes/commit/cb4607351f1f4cec3fb00f0df723158431561919) · [DynamicTypeSupport::serialize_framed](../../adapters/dds_cdr/DynamicTypeSupport.cpp) | 본문을 만든 뒤 프레임으로 복사했다. | DynamicEncoder::encode_sample이 같은 Core 버퍼에 헤더와 본문을 쓴다. 전체 본문 복사가 사라진다. | 헤더 뒤 정렬 원점과 RTPS 마무리는 Core가 관리한다. 길이를 확인한 뒤 결과를 교환한다. |
+| [766 Core 교체](https://github.com/ryudegel/dds-xtypes/commit/9816a5d60c555820d66357ed217428031dd2472c) · [CdrBuffer, CdrSizeCalculator](https://github.com/ryudegel/dds-cdr/commit/9bf67f579e0abb821f5bec50bad4392ba93e4fac) | 작은 표본에서는 매 필드의 정렬·복사·잔여 길이 계산 비용이 컸다. | 고정 폭 복사, 1바이트 추가, 읽기 잔여량 조회와 정렬 계산을 Core에서 최적화했다. XTypes 안에 바이트 코덱을 복제하지 않는다. | [CI](../../.github/workflows/xtypes-r23-verification.yml)의 세 경로가 같은 SHA를 사용한다. 회귀 시 세 곳 모두 이전 f9363e7a로 복귀한다. |
+| [767 필드 입력](https://github.com/ryudegel/dds-xtypes/commit/89c744727de2667f36a94688ebd2914752d1f6dd) · [NativeData::write_field_value](../../src/NativeData.cpp), [FixedScalarStorage::prepare](../../src/FixedScalarStorage.cpp) | 기본형도 선언을 재조회하고 주석 상수로 변환해 검사했다. | 저장형에 맞춰 직접 값을 준비한다. 응용 의미는 응용SW가 판단한다. 로컬 XCDR2 세 필드 입력은 119.99 → 84.68 ns였다. | 타입 불일치와 정수 축소 범위 초과는 거부한다. Char16, enum, bitmask 및 문자열의 별도 규칙은 유지한다. |
+| [768 동적 송신](https://github.com/ryudegel/dds-xtypes/commit/f043bda4d297c2896b5ef2fdd860ef866d4fa106) · [WirePlan::compile, DynamicEncoder::measure_bound](../../adapters/dds_cdr/DynamicCodec.cpp) | GraphSizer와 GraphWriter가 같은 기본형 슬롯을 두 번 읽었다. | 선언이 고정한 본문 길이와 스칼라 바이트 비용을 계획에 저장한다. 크기 계산의 작업량을 한 번에 차감하고 실제 값은 쓸 때만 읽는다. | 필수 기본형만 있는 빈틈없는 native FINAL 루트에 한한다. 일반 그래프는 실측한다. 송신에는 8필드 제한이 없다. |
+| [768 동적 수신](https://github.com/ryudegel/dds-xtypes/commit/f043bda4d297c2896b5ef2fdd860ef866d4fa106) · [DynamicDecoder::decode_sample](../../adapters/dds_cdr/DynamicDecode.cpp), [NativeData::commit_decoded_scalars](../../src/NativeDataAccess.cpp) | 13 B 표본에서도 기존 경로는 임시 payload 구성에 힙 할당이 필요했다. | 동일 조건에서 최대 8필드까지 지역 후보로 읽고 저장 가능 여부를 모두 확인한 후 반영한다. 8은 스택 사용을 제한하는 구현 선택이며 표준 상한이나 실측 최적점은 아니다. | 9필드 이상은 기존 StagedWrite 경로다. 실패 시 값·revision·prefix 진행량을 유지하고 성공 시 revision을 한 번 올린다. |
+| [768 정적 송신](https://github.com/ryudegel/dds-xtypes/commit/f043bda4d297c2896b5ef2fdd860ef866d4fa106) · [StaticFinalStructCodec::ReusableEncoder](../../adapters/dds_cdr/StaticFinalStructCodec.hpp) | 매번 만든 CdrBuffer가 교환 후 이전 벡터 용량을 반납했다. | 호출자가 인코더와 출력 벡터를 함께 유지하면 두 버퍼의 용량을 재사용한다. 기존 송신과 emit_sample을 공유한다. | 평면 고정 스칼라 bare 전용 선택 경로다. 기본 encode_atomic 및 벤더 비교의 API는 그대로다. 동일 인코더의 동시 사용을 전제하지 않는다. |
+
+## 계약과 구현의 대조
+
+| 기준 | 소스 대조 결과 | 판정 |
+|---|---|---|
+| [SUP_COMMON](../r2/contracts/SUP_COMMON.hpp) serialize_into | [serialize_into_checked](../../include/dds/xtypes/detail/TypeSupport.hpp)는 정상적인 비중첩 인수에서 written을 0으로 설정하고 완성된 후보만 복사한다. 관리 객체와 출력이 겹치면 written을 쓰기 전에 거부한다. | 출력 보호 유지. 중첩 인수는 별도 전제조건이다. |
+| [DYN](../r2/contracts/DYN.hpp) encode_direct | 계약에서 실패 시 출력 바이트를 보장하지 않는 직접 쓰기 API와 SUP_COMMON의 출력 보존 API는 다르다. | 직접 쓰기 규칙을 상위 API에 확대하지 않았다. |
+| DYN decode_exact 및 decode_bare_prefix, [DAT](../r2/contracts/DAT.hpp) | 기존 설계는 대상 소유 StagedWrite의 begin_decode → fill → seal → commit을 명시한다. 소형 경로는 같은 대상의 레이아웃과 쓰기 권한을 확인하되 스택 후보를 사용하며 StagedWrite를 생성하지 않는다. | 결과 보존은 일치한다. 내부 절차와 예산 산정은 다르므로 R2.3 구현 상세 변경으로 기록하고 독립 검토를 남긴다. |
+| [STAT](../r2/contracts/STAT.hpp) | 정적 수신은 작은 타입에 기존 지역 후보를 쓴다. 송신에만 재사용 경로를 추가했다. | 실패 시 대상 값을 미보장하는 기본 디코드는 도입하지 않았다. |
+
+향후 기본 경로를 직접 덮어쓰기 방식으로 바꾸려면 대상의 실패 후 상태, 자원 해제와 재사용, 대여 관계, written·consumed 및 기존 호출자 호환성을 먼저 정해야 한다. 이번 변경으로 canonical 헤더나 기존 실패 보장을 바꾸지 않았다.
+
 ## 원본 보존과 표준
 
 [OMG DDS-XTypes 1.3](https://www.omg.org/spec/DDS-XTypes/1.3/PDF) §7.2.2.7의 DISCARD, USE_DEFAULT, TRIM은 타입 간 객체 구성 실패 처리다. 내부 디코더가 모든 오류에서 기존 목적지의 이전 값을 복원해야 한다는 일반 조항은 확인하지 못했다. 손상된 입력을 유효한 샘플로 발행하지 않는다. [DDS 1.4](https://www.omg.org/spec/DDS/1.4/PDF) §2.2.2.5.3.20의 대여 중 불변성은 별도로 유지한다.
