@@ -1,3 +1,7 @@
+## 2026-12-28 · DCR-773 · Windows 시험 코드 수정과 배열 수신
+
+[구현](https://github.com/ryudegel/dds-xtypes/commit/153520b810abd19a1bb4cbf6608d78239b973f98) · [변경 근거와 측정](design/r2_3/HOT_PATH_DCR768.ko.md). MSVC C4244 발생 지점의 바이트 타입을 명시했다. 고정 기본형 배열은 전체 검사 후 대상에 직접 쓰며 기존 논리 예산을 유지한다. 동적 필드 조회는 node_spec을 재사용한다. 로컬 배열 집중 시험 Release 및 ASan/UBSan 통과. 다음은 Windows 빌드 복구와 전체 CI 및 벤더 결과 확인이다. Core 15102fd8 유지. B18 유지. AR-008 PARTIAL / 009b HOLD / B32 HOLD / 제품 NO-GO.
+
 ## 2026-12-28 · DCR-772 · 정적 고정형 송수신 레이아웃 공유
 
 [구현](https://github.com/ryudegel/dds-xtypes/commit/2f470e046f6f7c95c48896de39be97c297af2aab) · [설계 변경 근거와 측정](design/r2_3/HOT_PATH_DCR768.ko.md) · [Core](https://github.com/ryudegel/dds-cdr/commit/15102fd86e9c7baf4edd62936e40aa9d4d002b79). 기본 출력은 새 벡터에 쓰고 ReusableEncoder는 기존 출력 용량을 사용한다. 네이티브 순서의 고정 스칼라 FINAL에 한정한다. Linux 로컬에서 두 출력 경로를 예상 바이트 16,384건과 대조했다. 다음은 Linux/Windows 전체와 벤더 CI 결과 확인이다. B18 유지. AR-008 PARTIAL / 009b HOLD / B32 HOLD / 제품 NO-GO.

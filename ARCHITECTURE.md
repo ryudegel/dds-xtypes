@@ -1,3 +1,9 @@
+# DCR-773 · 고정 기본형 배열의 원본 보존
+
+기존 수신은 실패 시 원본을 유지하기 위해 모든 배열에 임시 공간을 사용했다. PrimitiveArrayCodec::decode_exact_atomic은 원점 0의 고정 배열에 한해 길이·겹침·논리 예산과 Boolean 값 전체를 쓰기 전에 검사한다. 이후 한 번의 복사 또는 Core의 검증 후 Endian 변환만 수행한다. 이 방식으로 원본 보존 계약과 예산 판정을 유지하면서 임시 배열을 제거한다. 소유자가 버퍼를 제공하는 decode_to와 가변 길이 시퀀스의 계약은 유지한다.
+
+[설계와 측정 근거](design/r2_3/HOT_PATH_DCR768.ko.md)
+
 # DCR-772 · 고정형 송신 비용 절감
 
 수신에서 이미 알고 있는 필드 위치를 송신 때 다시 계산하던 비용을 줄였다. Core ValueCodec::NativeLayout이 CdrSizeCalculator로 구한 원점 0의 버전별 위치와 크기를 제공한다. StaticFinalStructCodec은 기존 필드 선택, 상한, 깊이 및 예산을 유지한다. 기본 송신은 새 벡터에 완성한 본문을 교환한다. ReusableEncoder는 모든 실패 가능 검사를 마치고 값들을 확보한 뒤 호출자의 벡터를 재사용한다. 상대 엔디언, 열거형 및 복합 구조는 기존 스트림 경로를 유지한다.

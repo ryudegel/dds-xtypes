@@ -1,3 +1,22 @@
+# DCR-773 · 고정 배열 수신과 동적 필드 조회
+
+[이전 전체 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52296994041)는 Linux ON/OFF 각각 161/161 통과, Windows 두 구성은 native_final_aggregate_codec_test.cpp의 std::fill 정수 변환 경고 C4244로 컴파일 실패했다. 경고 정책을 유지하고 값을 std::uint8_t{0xff}로 명시했다. [벤더 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52296997763)에서 기존 22/28, 확장 44/112 우세였으나 고정 octet 배열 역직렬화는 양사 대비 0/16이었다.
+
+- PrimitiveArrayCodec::decode_exact_atomic은 512바이트 초과 시 임시 벡터를 생성하고 수신 후 다시 복사했다. 이제 입력과 출력의 정확한 크기, 예산, 겹침을 확인하고 canonical_boolean_octets로 Boolean 전체를 사전 검사한다. 예산 차감량은 기존과 동일하다. 원점 0의 1바이트 또는 동일 엔디언 기본형은 memcpy 한 번으로 끝난다. 반대 엔디언은 Core ValueCodec::read_primitive_array → CdrBuffer::read_array_ordered가 전체 검사 후 변환한다. 쓰기 후 실패하는 분기는 없다. 시퀀스와 중첩 가변형에 이 규칙을 확대하지 않았다.
+- NativeData::field_spec에서 TypeRef::arena()의 공유 소유권 복사 대신 기존 node_spec과 TypeRef::spec_at을 사용한다. payload가 layout과 arena 수명을 보장한다. 종류 및 값 검사를 유지한다. DynamicData와 Cyclone의 런타임 기술자 차이는 남아 있다.
+- [배열 시험](../../adapters/dds_cdr/primitive_collection_decode_test.cpp)의 direct_array_receive를 동일한 할당 실패 fixture로 분리해 GCC 14.2 Linux Release 및 ASan/UBSan에서 확인했다. LSan 제외. XCDR1/2, 양쪽 Endian, 65537 octet 할당 실패 주입, 잘린 입력·겹침·예산 미달, 마지막 Boolean 오류와 513개 비정렬 Int32 복원을 포함한다. Windows 및 동적 경로는 CI 확인 전이다.
+
+## 국소 성능 재현
+
+[측정 소스](evidence/dcr773/array_latency.cpp) · [원본 CSV](evidence/dcr773/array.csv). 기준 75d0c9f0과 후보 153520b8, Core 15102fd8. 각 XTypes 루트에서 CORE에 Core 루트 경로, BENCH에 같은 후보 측정 소스의 절대 경로를 지정하고 아래와 같이 빌드한다.
+
+```bash
+g++ -O3 -DNDEBUG -std=c++17 -ffunction-sections -fdata-sections -Iinclude -Iadapters/dds_cdr -I"$CORE/include" "$BENCH" "$CORE"/src/{CdrBuffer,CdrBufferStorage,CdrSizeCalculator,ValueCodec}.cpp -Wl,--gc-sections -o array_latency
+taskset -c 2 ./array_latency
+```
+
+XCDR2 LITTLE, 4배치 준비 후 101배치, 각 배치 안에서 큰 예산 하나를 공유한다. 전후 순서를 교대로 10회 실행한 배치 p50 중앙값(ns/sample)은 64 B 28.38 → 5.17, 1 KiB 71.41 → 10.30, 64 KiB 4497.81 → 1653.06, 1 MiB 131499 → 35240.5다. 벤더 순위는 동일 러너의 별도 비교를 사용한다.
+
 # DCR-772 · 송수신 레이아웃 공유와 출력 버퍼 재사용
 
 직전 [전체 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52290521995)는 Linux와 Windows의 archive ON/OFF 각각 161/161 통과. [벤더 CI](https://github.com/ryudegel/dds-xtypes/actions/runs/52290525718)에서 XCDR2 3필드 정적 직렬화는 37.960 ns, 역직렬화는 8.518 ns였다. 직렬화만 측정해도 필드별 커서 계산과 벡터 확장을 거쳤다. 재사용 시에도 25.756 ns였다.
