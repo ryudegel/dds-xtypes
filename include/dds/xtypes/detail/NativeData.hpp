@@ -590,6 +590,8 @@ private:
     static Status write_field(PayloadState& payload,InstanceRecord& record,std::size_t slot,
                               const ValueInput& input,OperationBudget& budget) noexcept;
     // 기존 구조체/문자열 저장 검증을 map의 key/value에도 적용한다.
+    static Status write_fixed_field(PayloadState&,AggregateValueSlots::Field&,const TypeSpec&,
+                                    Kind,const ScalarValue&,OperationBudget&) noexcept;
     static Status write_field_value(PayloadState& payload,AggregateValueSlots::Field& field,
                                    const SampleStorageAllocator<AggregateValueSlots::Field>& owner,
                                    Kind input_kind,const ScalarValue& input,OperationBudget& budget) noexcept;

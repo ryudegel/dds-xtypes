@@ -4,4 +4,8 @@ module Bench {
         @id(2) long long ticks;
         @id(3) boolean active;
     };
+    @final struct Block64 { octet payload[64]; };
+    @final struct Block1024 { octet payload[1024]; };
+    @final struct Block65536 { octet payload[65536]; };
+    @final struct Block1048576 { octet payload[1048576]; };
 };

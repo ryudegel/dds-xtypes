@@ -513,6 +513,11 @@ public:
             st=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));if(st!=Status::Ok)return st;
             st=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));if(st!=Status::Ok)return st;
             try{
+                // The exact extent, disjoint ranges and logical charges were checked above.
+                if constexpr(flat_scalars && (!std::is_enum_v<Value<Fields>> && ...)){
+                    if(!mut && !delimited && cdr::ValueCodec::native_order(p.endian))
+                        return read_native_root(input,p,target,budget);
+                }
                 cdr::CdrBuffer b(p.version,p.endian,p.max_bytes);
                 if(!b.configure_decode_budgets(callbacks,input.size,8) ||
                    !b.borrow_input(input.data,input.size))return Status::Error;
@@ -546,20 +551,52 @@ private:
     // each version's layout once. Never retain a caller's cap or budget.
     static constexpr bool flat_scalars=!optional && !has_external_fields &&
         ((!StaticFieldIsArray<Fields>::value && !Nested<Fields>::nested) && ...);
+    struct ScalarLayout {
+        std::array<std::size_t,sizeof...(Fields)> offsets{};
+        std::size_t bytes=0;
+    };
     template<cdr::CdrVersion V>
-    static std::size_t scalar_bytes() noexcept {
-        static const std::size_t bytes=[]() -> std::size_t {
+    static const ScalarLayout& scalar_layout() noexcept {
+        static const ScalarLayout layout=[](){
+            ScalarLayout result;
             cdr::CdrSizeCalculator calc(V,(std::numeric_limits<std::size_t>::max)());
-            return (calc.scalar(Traits<Field<Fields>>::width) && ...)?calc.size():0;
+            std::size_t i=0;
+            for(auto width:std::array<std::size_t,sizeof...(Fields)>{Traits<Field<Fields>>::width...}){
+                if(!calc.scalar(width))return ScalarLayout{};
+                result.offsets[i++]=calc.size()-width;
+            }
+            result.bytes=calc.size();
+            return result;
         }();
-        return bytes;
+        return layout;
+    }
+    template<class F>
+    static bool read_native_field(ByteView input,std::size_t offset,T& candidate) noexcept {
+        const auto value=cdr::ValueCodec::read_native_at<Value<F>>(input.data,input.size,offset);
+        if(!value)return false;
+        candidate.*F::pointer=*value;
+        return true;
+    }
+    static Status read_native_root(ByteView input,StaticScalarProfile profile,T& target,OperationBudget& budget) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
+        if(st!=Status::Ok)return st;
+        const auto& layout=profile.version==cdr::CdrVersion::XCDR1?
+            scalar_layout<cdr::CdrVersion::XCDR1>():scalar_layout<cdr::CdrVersion::XCDR2>();
+        return with_static_candidate(target,[&](T& candidate){
+            std::size_t i=0;
+            if(!(read_native_field<Fields>(input,layout.offsets[i++],candidate) && ...))
+                return Status::Malformed;
+            target=candidate;
+            return Status::Ok;
+        });
     }
     static Status scalar_extent(StaticScalarProfile p,OperationBudget& budget,std::size_t& out) noexcept {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
         const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
         if(st!=Status::Ok)return st;
         const auto bytes=p.version==cdr::CdrVersion::XCDR1?
-            scalar_bytes<cdr::CdrVersion::XCDR1>():scalar_bytes<cdr::CdrVersion::XCDR2>();
+            scalar_layout<cdr::CdrVersion::XCDR1>().bytes:scalar_layout<cdr::CdrVersion::XCDR2>().bytes;
         if(!bytes || bytes>p.max_bytes)return Status::LimitExceeded;
         out=bytes;
         return Status::Ok;

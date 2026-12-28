@@ -10,6 +10,10 @@
 #include <memory>
 
 extern "C" {
+const unsigned char* bench_write(const dds_topic_descriptor_t*,uint32_t,const void*,uint32_t);
+bool bench_read(const dds_topic_descriptor_t*,uint32_t,void*);
+bool bench_record_open(unsigned);
+const dds_topic_descriptor_t* bench_record_descriptor(void);
 bool bench_cyclone_open(void);
 void bench_cyclone_close(void);
 const unsigned char* bench_cyclone_encode(bool,uint32_t,const Bench_Telemetry*,uint32_t);
@@ -57,11 +61,12 @@ struct Cyclone {
         require(bench_cyclone_decode(runtime,version,&output),"Cyclone stream read");
     }
 };
-inline auto make_type(){
+inline auto make_type(unsigned count){
     auto factory=fd::DynamicTypeBuilderFactory::get_instance();
     auto td=fd::traits<fd::TypeDescriptor>::make_shared();
     td->kind(fd::TK_STRUCTURE);
-    td->name("RuntimeTelemetry");
+    const std::string label=count?"Record"+std::to_string(count):"RuntimeTelemetry";
+    td->name(label.c_str());
     td->extensibility_kind(fd::ExtensibilityKind::FINAL);
     auto builder=factory->create_type(td);
     require(bool(builder),"Fast DDS builder");
@@ -72,20 +77,24 @@ inline auto make_type(){
         md->type(factory->get_primitive_type(kind));
         check_rc(builder->add_member(md));
     };
-    member(1,"id",fd::TK_INT32);
-    member(2,"ticks",fd::TK_INT64);
-    member(3,"active",fd::TK_BOOLEAN);
+    if(count){
+        for(unsigned j=1;j<=count;++j)member(j,("v"+std::to_string(j)).c_str(),fd::TK_INT32);
+    }else{
+        member(1,"id",fd::TK_INT32);
+        member(2,"ticks",fd::TK_INT64);
+        member(3,"active",fd::TK_BOOLEAN);
+    }
     auto type=builder->build();
     require(bool(type),"Fast DDS type");
     return type;
 }
 struct FastDynamic {
-    fd::traits<fd::DynamicType>::ref_type type=make_type();
+    fd::traits<fd::DynamicType>::ref_type type;
     fd::DynamicPubSubType codec{type};
     fd::traits<fd::DynamicData>::ref_type input=fd::DynamicDataFactory::get_instance()->create_data(type);
     fd::traits<fd::DynamicData>::ref_type output=fd::DynamicDataFactory::get_instance()->create_data(type);
     Payload wire;
-    FastDynamic(){require(input && output,"Fast DDS data");}
+    explicit FastDynamic(unsigned count=0):type(make_type(count)){require(input && output,"Fast DDS data");}
     void set(int i){
         check_rc(input->set_int32_value(1,i));
         check_rc(input->set_int64_value(2,10000000000LL+i));

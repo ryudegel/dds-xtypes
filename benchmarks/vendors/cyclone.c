@@ -2,6 +2,7 @@
 #include <dds/cdr/dds_cdrstream.h>
 #include "Telemetry.h"
 #include <stdlib.h>
+#include <stdio.h>
 #include <stddef.h>
 
 // The generated and runtime descriptors share the same native FINAL layout.
@@ -34,8 +35,41 @@ bool bench_cyclone_open(void)
            ops[5] == offsetof(Bench_Telemetry,active);
 }
 
+const unsigned char *bench_write(const dds_topic_descriptor_t *,uint32_t,const void *,uint32_t);
+bool bench_read(const dds_topic_descriptor_t *,uint32_t,void *);
+static dds_topic_descriptor_t *record;
+
+const dds_topic_descriptor_t *bench_record_descriptor(void) { return record; }
+
+bool bench_record_open(unsigned count)
+{
+    if (!count || count > 128) return false;
+    if (record) dds_delete_topic_descriptor(record);
+    record = NULL;
+    char name[32], fields[128][16];
+    snprintf(name,sizeof(name),"Record%u",count);
+    dds_dynamic_type_t type = dds_dynamic_type_create(participant,
+        (dds_dynamic_type_descriptor_t){.kind=DDS_DYNAMIC_STRUCTURE, .name=name});
+    if (type.ret != DDS_RETCODE_OK) return false;
+    bool ok = dds_dynamic_type_set_extensibility(&type,DDS_DYNAMIC_TYPE_EXT_FINAL) == DDS_RETCODE_OK;
+    for (unsigned j=0; ok && j<count; ++j) {
+        snprintf(fields[j],sizeof(fields[j]),"v%u",j+1);
+        ok = dds_dynamic_type_add_member(&type,DDS_DYNAMIC_MEMBER_ID_PRIM(DDS_DYNAMIC_INT32,fields[j],j+1)) == DDS_RETCODE_OK;
+    }
+    dds_typeinfo_t *info = NULL;
+    ok = ok && dds_dynamic_type_register(&type,&info) == DDS_RETCODE_OK &&
+        dds_create_topic_descriptor(DDS_FIND_SCOPE_LOCAL_DOMAIN,participant,info,0,&record) == DDS_RETCODE_OK;
+    if (info) dds_free_typeinfo(info);
+    dds_dynamic_type_unref(&type);
+    if (!ok || record->m_size != count*sizeof(int32_t)) return false;
+    for (unsigned j=0; j<count; ++j)
+        if (record->m_ops[2*j+1] != j*sizeof(int32_t)) return false;
+    return true;
+}
+
 void bench_cyclone_close(void)
 {
+    if (record) dds_delete_topic_descriptor(record);
     if (writer.m_buffer) dds_ostream_fini(&writer,&alloc);
     if (runtime) dds_delete_topic_descriptor(runtime);
     if (participant > 0) dds_delete(participant);
@@ -43,7 +77,11 @@ void bench_cyclone_close(void)
 
 const unsigned char *bench_cyclone_encode(bool dynamic, uint32_t version, const Bench_Telemetry *sample, uint32_t expected)
 {
-    const dds_topic_descriptor_t *desc = dynamic ? runtime : &Bench_Telemetry_desc;
+    return bench_write(dynamic ? runtime : &Bench_Telemetry_desc,version,sample,expected);
+}
+
+const unsigned char *bench_write(const dds_topic_descriptor_t *desc,uint32_t version,const void *sample,uint32_t expected)
+{
     dds_ostream_t next;
     dds_ostream_init(&next,&alloc,expected,version);
     if (!dds_stream_write(&next,&alloc,(const char *)sample,desc->m_ops) || next.m_index != expected) {
@@ -58,7 +96,11 @@ const unsigned char *bench_cyclone_encode(bool dynamic, uint32_t version, const 
 bool bench_cyclone_decode(bool dynamic, uint32_t version, Bench_Telemetry *out)
 {
     // Only this process's own checked, little-endian, fixed-layout payloads.
-    const dds_topic_descriptor_t *desc = dynamic ? runtime : &Bench_Telemetry_desc;
+    return bench_read(dynamic ? runtime : &Bench_Telemetry_desc,version,out);
+}
+
+bool bench_read(const dds_topic_descriptor_t *desc,uint32_t version,void *out)
+{
     dds_istream_t reader;
     dds_istream_init(&reader,writer.m_index,writer.m_buffer,version);
     bool ok = dds_stream_read(&reader,(char *)out,&alloc,desc->m_ops) != NULL &&

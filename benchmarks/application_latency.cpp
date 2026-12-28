@@ -1,3 +1,4 @@
+#include "PrimitiveArrayXcdr2.hpp"
 #include "DynamicTypeSupport.hpp"
 #include "StaticFinalStructCodec.hpp"
 #include <algorithm>
@@ -33,10 +34,9 @@ struct SampleWork {
     OperationBudget budget{Limits{100000000,10000000,64,512u*1024*1024}};
 };
 
-template<class Operation>
+template<int batch=256,class Operation>
 void measure(Version version,const char* api,const char* phase,std::size_t bytes,Operation op){
     using Clock=std::chrono::steady_clock;
-    constexpr int batch=256;
     std::array<double,101> times{};
     double total=0;
     for(int run=-4;run<static_cast<int>(times.size());++run){
@@ -264,9 +264,11 @@ void run_profile(Version version){
     measure(version,"static_reuse","round_trip",a.size(),reuse_round);
     verify(cached==a && output.id==input.id && output.ticks==input.ticks && output.active==input.active);
 }
+
+#include "sample_matrix.hpp"
 }
 
-int main(){
+int main(int argc,char** argv){
     try{
         std::cout<<"version,api,phase,payload_bytes,samples,mean_ns,batch_p50_ns,batch_p95_ns,batch_p99_ns,samples_per_s\n";
 #ifdef XTYPES_VENDOR_RUN
@@ -276,6 +278,12 @@ int main(){
         struct Cleanup {~Cleanup(){bench_cyclone_close();}} cleanup;
         comparison::require(opened,"Cyclone runtime type registration or native layout");
 #endif
+        if(argc==2 && std::string(argv[1])=="--matrix"){
+            run_matrix(Version::XCDR1);
+            run_matrix(Version::XCDR2);
+            return 0;
+        }
+        if(argc!=1)throw std::runtime_error("expected optional --matrix");
         run_profile(Version::XCDR1);
         run_profile(Version::XCDR2);
     }catch(const std::exception& error){

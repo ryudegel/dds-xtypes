@@ -687,7 +687,35 @@ static void exact_receive_nested_text(bool deep=false){
         }
     }
 }
+static void mixed_scalar_receive(){
+    struct Reading {std::uint8_t tag;double time;float voltage;std::int16_t count;bool valid;};
+    using Codec=StaticFinalStructCodec<Reading,StaticField<1,&Reading::tag>,StaticField<2,&Reading::time>,
+        StaticField<3,&Reading::voltage>,StaticField<4,&Reading::count>,StaticField<5,&Reading::valid>>;
+    const Reading sample{254,1024.125,-1.25f,-123,true};
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+        for(auto endian:{dds::cdr::Endianness::LITTLE,dds::cdr::Endianness::BIG}){
+            StaticScalarProfile p{version,endian,64};
+            OperationBudget work({10000,10000,16,65536});
+            std::vector<std::uint8_t> bytes;
+            check(Codec::encode_atomic(sample,p,work,bytes)==Status::Ok);
+            const auto n=bytes.size();
+            check(n==(version==dds::cdr::CdrVersion::XCDR1?23u:19u));
+            bytes.insert(bytes.begin(),0);
+            Reading value{};
+            check(Codec::decode_bare_exact({bytes.data()+1,n},p,value,work)==Status::Ok);
+            check(value.tag==254 && value.time==sample.time && value.voltage==sample.voltage &&
+                  value.count==-123 && value.valid);
+            value.tag=9;
+            bytes.back()=2;
+            check(Codec::decode_bare_exact({bytes.data()+1,n},p,value,work)==Status::Malformed);
+            check(Codec::decode_bare_exact({bytes.data()+1,n-1},p,value,work)==Status::Malformed);
+            check(value.tag==9 && value.valid);
+        }
+    }
+}
+
 static void fixed_scalar_extent_contract(){
+    mixed_scalar_receive();
     struct Sample {std::int32_t id;std::int64_t ticks;bool active;};
     using Codec=StaticFinalStructCodec<Sample,StaticField<1,&Sample::id>,
         StaticField<2,&Sample::ticks>,StaticField<3,&Sample::active>>;

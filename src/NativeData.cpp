@@ -1425,7 +1425,12 @@ Status NativeData::read_field_value(const PayloadState& payload,const AggregateV
 Status NativeData::write_field(PayloadState& payload,InstanceRecord& record,std::size_t slot,
                               const ValueInput& input,OperationBudget& budget) noexcept {
         if (slot>=record.aggregate.fields.size() || (record.choice && record.choice->active!=slot)) return Status::NotFound;
-        return write_field_value(payload,record.aggregate.fields[slot],record.aggregate.fields.get_allocator(),
+        // get_allocator() copies the shared storage account. Only text can allocate.
+        auto& field=record.aggregate.fields[slot];
+        const auto& spec=field_spec(payload,field);
+        if(!std::holds_alternative<StringSpec>(spec))
+            return write_fixed_field(payload,field,spec,input.kind,input.scalar,budget);
+        return write_field_value(payload,field,record.aggregate.fields.get_allocator(),
                                  input.kind,input.scalar,budget);
     }
 
@@ -1445,6 +1450,12 @@ Status NativeData::write_field_value(PayloadState& payload,AggregateValueSlots::
             if (!text) return Status::InvalidArgument;
             return write_field_text<char16_t>(field,*text,*text_spec,owner,budget);
         }
+        return write_fixed_field(payload,field,spec,input_kind,input,budget);
+    }
+
+Status NativeData::write_fixed_field(PayloadState& payload,AggregateValueSlots::Field& field,
+                                    const TypeSpec& spec,Kind input_kind,const ScalarValue& input,
+                                    OperationBudget& budget) noexcept {
         FixedScalarValue candidate;
         // Only declared enums need the arena's sorted literal index.
         const auto status=std::holds_alternative<EnumSpec>(spec) && input_kind==Kind::Enum

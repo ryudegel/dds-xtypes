@@ -69,7 +69,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
-      CORE_SHA: 214d210318012d512c5f1354682434789e82ff2e
+      CORE_SHA: 8ebe96b9aacfc687ea880626dc5c4a283a39dc61
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -184,7 +184,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      CORE_SHA: 214d210318012d512c5f1354682434789e82ff2e
+      CORE_SHA: 8ebe96b9aacfc687ea880626dc5c4a283a39dc61
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -230,6 +230,7 @@ jobs:
           lscpu >> revisions.txt
           c++ --version >> revisions.txt
           ./build/adapters/dds_cdr/xtypes_application_latency | tee application-latency.csv
+          ./build/adapters/dds_cdr/xtypes_application_latency --matrix | tee application-matrix.csv
           {
             echo '### Telemetry FINAL, 3 fields, little endian, Release'
             echo 'Percentiles use 101 batch means of 256 samples. No transport.'
@@ -242,6 +243,7 @@ jobs:
           name: application-latency-linux
           path: |
             application-latency.csv
+            application-matrix.csv
             build/generated_static_consumer.xml
             build/psm_dynamic_codec_test.xml
             revisions.txt
@@ -252,7 +254,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     env:
-      CORE_SHA: 214d210318012d512c5f1354682434789e82ff2e
+      CORE_SHA: 8ebe96b9aacfc687ea880626dc5c4a283a39dc61
       FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797
       FASTDDS_SHA: 22e61ddbf1877e213e5f5facb4fb0a9580b7ba91
       CYCLONE_SHA: e54e991f75a3e67f8e628da3171122e36ea5b872
@@ -330,13 +332,17 @@ jobs:
           c++ --version >> revisions.txt
           for i in 1 2 3 4 5; do
             ./build/benchmarks/vendors/vendor_latency > "vendor-$i.csv"
+            ./build/benchmarks/vendors/vendor_latency --matrix > "matrix-$i.csv"
           done
           python3 benchmarks/vendors/report.py | tee comparison.md >> "$GITHUB_STEP_SUMMARY"
+          python3 benchmarks/vendors/matrix_report.py | tee matrix.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
           name: vendor-comparison-linux
           path: |
             vendor-*.csv
+            matrix-*.csv
+            matrix.md
             revisions.txt
             comparison.md
