@@ -1,3 +1,14 @@
+## 2026-12-28 · DCR-758 · B28 공통 CTest 실패 8건 수정
+
+[실행 52201195556](https://github.com/ryudegel/dds-xtypes/actions/runs/52201195556)에서 gate 및 Shapes 성공. Windows와 Ubuntu의 archive ON/OFF 모두 빌드 성공, 구성별 153/161 통과. 455834e4에 다음 변경을 반영했다.
+
+- minimal_type_object에서 KeyErased 비교가 중첩 union 분기 아래에서 일반 비교로 전환되던 문제를 WireAssignability::union_partitions에서 수정했다. KeyHolder의 분기별 키 보존 검사와 추가 must_understand 거부 시험을 유지한다.
+- value_layout은 FINAL 명시 label 불일치를 거부한다. native_nested_collection은 복사 시험의 읽기 loan 한 개를 허용한다. type_graph_draft는 예약어 Fixed를 음성 사례로 분리하고 여러 IDL 문서의 누적 작업량을 반영한다.
+- native_final_aggregate_codec은 DCR-645에 따라 float 키의 최대 크기, 한도 실패와 canonical 바이트를 확인한다. native_dynamic_codec은 표본 저장 한도를 wire 제한과 구분하고 128바이트 저장 한도 실패를 별도 검사한다.
+- complete_xcdr2의 원격 alias는 기본값을 알 수 없다. 자동 생성의 InsufficientInformation 및 출력 보존을 검사하고 명시적으로 초기화한 root를 바인딩해 등록 해제 후 값까지 읽는다. minimal_xcdr2는 SCC 준비와 크기 불일치·만료 검사의 작업 예산을 분리했다. 기존 복합 조건에서 반환 코드가 기록되지 않아 예산 소진 여부는 재실행 확인이 필요하다.
+
+로컬 빌드·시험 미실시. 새 실행 결과는 사용자가 확인한다. B27 IMPLEMENTED / B28 IN_PROGRESS / B29~33 HOLD / AR-008 PARTIAL / 009b HOLD / 제품 NO-GO 유지.
+
 ## 2026-12-28 · DCR-757 · B28 Windows 및 Linux 시험 수정
 
 [실행 52195999917](https://github.com/ryudegel/dds-xtypes/actions/runs/52195999917)에서 네 구성 모두 빌드 성공. Ubuntu archive ON/OFF는 각각 150/161, Windows ON/OFF는 각각 142/161 통과. Gate와 별도 Shapes 성공. 이전 실행의 실패 19종에 대한 수정 커밋은 93129db7이다.
