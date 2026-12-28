@@ -452,17 +452,19 @@ private:
             collect_custom({node,AnnotationSiteKind::AliasBase},alias->related_ann_custom,depth,enclosing);
             collect_builtin({node,AnnotationSiteKind::Type},alias->related_ann_builtin);
         } else if (const auto* sequence=std::get_if<type_object_preview::CompleteSequenceType>(&input)) {
-            if (sequence->detail) remember_collection_name(node,sequence->detail->type_name);
+            // A received Complete collection is declaration evidence even without a name.
+            // Keep the empty record distinct from an inferred plain identifier.
+            remember_collection_name(node,sequence->detail ? sequence->detail->type_name : std::string{});
             collect_custom({node,AnnotationSiteKind::CollectionElement},sequence->element_ann_custom,depth,enclosing);
             collect_builtin({node,AnnotationSiteKind::CollectionElement},sequence->element_ann_builtin);
         } else if (const auto* map=std::get_if<type_object_preview::CompleteMapType>(&input)) {
-            if (map->detail) remember_collection_name(node,map->detail->type_name);
+            remember_collection_name(node,map->detail ? map->detail->type_name : std::string{});
             collect_custom({node,AnnotationSiteKind::MapKey},map->key_ann_custom,depth,enclosing);
             collect_builtin({node,AnnotationSiteKind::MapKey},map->key_ann_builtin);
             collect_custom({node,AnnotationSiteKind::CollectionElement},map->element_ann_custom,depth,enclosing);
             collect_builtin({node,AnnotationSiteKind::CollectionElement},map->element_ann_builtin);
         } else if (const auto* array=std::get_if<type_object_preview::CompleteArrayType>(&input)) {
-            if (!array->detail.type_name.empty()) remember_collection_name(node,array->detail.type_name);
+            remember_collection_name(node,array->detail.type_name);
             collect_custom({node,AnnotationSiteKind::Type},array->ann_custom,depth,enclosing);
             collect_custom({node,AnnotationSiteKind::CollectionElement},array->element_ann_custom,depth,enclosing);
             collect_builtin({node,AnnotationSiteKind::CollectionElement},array->element_ann_builtin);

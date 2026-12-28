@@ -853,6 +853,8 @@ int main() {
             check(service.begin_assembly(peer,all,first,work,ticket)==Status::Ok);
             check(service.cancel_peer(peer,work)==Status::Ok && service.cancel(ticket)==Status::Precondition);
             check(service.usage(usage)==Status::Ok && usage.assemblies==0 && usage.records==4);
+            const auto declaration=paired_native->native().collection_identity_record();
+            check(declaration && declaration->empty());
             w::LookupAdvertisementLease lease,overflow;
             check(service.pin_advertisement(paired_native->native(),dds::cdr::Endianness::LITTLE,
                   {0,0,false,false},4096,4096,work,lease)==Status::Ok);

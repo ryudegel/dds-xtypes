@@ -93,7 +93,6 @@ public:
             auto st=validate(nodes,root,budget);if(st!=Status::Ok)return st;
             st=charge_nodes(nodes.size(),budget);if(st!=Status::Ok)return st;
             for(const auto& node:nodes){
-                if(node.enum_ignore_literal_names)return Status::Malformed;
                 st=budget.charge(node.dimensions.size(),0,node.dimensions.size()*sizeof(std::uint32_t));
                 if(st!=Status::Ok)return st;
             }
@@ -132,6 +131,8 @@ private:
         auto st=budget.charge(count,count,count);if(st!=Status::Ok)return st;
         const auto edge=[count](const auto& item){return !item || *item<count;};
         for(const auto& node:nodes){
+            // Only trusted native and verified remote projections can supply this policy.
+            if(!remote_enumerated && node.enum_ignore_literal_names)return Status::Malformed;
             const auto kind=node.kind;
             const bool collection=kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map;
             const bool text=kind==Kind::String8 || kind==Kind::String16;

@@ -1827,7 +1827,7 @@ int main(){
         key_builder.define_node(0,PrimitiveSpec{Kind::Int64});
         key_builder.define_node(1,PrimitiveSpec{Kind::Boolean});
         key_builder.define_node(2,StructSpec{"Keyed",AggregateExt::Final,{},
-            {{9,"b",0,true},{1,"a",0,true},{10,"flag",1,true},{11,"ignored",0}}});
+            {{9,"b",0,true,false,true},{1,"a",0,true,false,true},{10,"flag",1,true,false,true},{11,"ignored",0}}});
         auto budget=enough();
         struct Keyed {std::int64_t b,a;bool flag;std::int64_t ignored;};
         using Support=StaticTypeSupport<Keyed,StaticKeyField<9,&Keyed::b>,StaticKeyField<1,&Keyed::a>,
@@ -1896,10 +1896,10 @@ int main(){
             kb.define_node(1,PrimitiveSpec{Kind::Boolean});
             kb.define_node(2,PrimitiveSpec{Kind::Int32});
             kb.define_node(3,StructSpec{"KeyFields",AggregateExt::Final,{},
-                {{7,"number",2},{2,"flag",1,explicit_child}}});
+                {{7,"number",2},{2,"flag",1,explicit_child,false,explicit_child}}});
             kb.define_node(4,AliasSpec{"KeyAlias",3});
             kb.define_node(5,StructSpec{"NestedKey",AggregateExt::Final,{},
-                {{8,"child",4,true},{1,"first",0,true},{9,"ignored",2}}});
+                {{8,"child",4,true,false,true},{1,"first",0,true,false,true},{9,"ignored",2}}});
             const auto arena=kb.freeze();
             const StaticScalarProfile sp{dds::cdr::CdrVersion::XCDR1,dds::cdr::Endianness::LITTLE,128};
             const BarePrimitiveProfile dp{dds::cdr::Endianness::LITTLE,128,16};

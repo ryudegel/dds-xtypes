@@ -148,3 +148,59 @@ jobs:
             build/shapes.xml
             build/Testing/Temporary/LastTest.log
           retention-days: 14
+
+  application-performance:
+    needs: [build, shapes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CORE_SHA: f9363e7a68124da5746da2ca1a2cc6383116c353
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Verify source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
+      - name: Linux XML dependency
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxml2-dev
+      - name: Configure C++17 with both PSMs and XML
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
+          -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
+          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
+          -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
+          -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - name: Measure application operations
+        run: |
+          set -euo pipefail
+          cmake --build build --target xtypes_application_latency --parallel 2
+          lscpu >> revisions.txt
+          c++ --version >> revisions.txt
+          ./build/adapters/dds_cdr/xtypes_application_latency | tee application-latency.csv
+          {
+            echo '### Telemetry FINAL, 3 fields, little endian, Release'
+            echo 'Percentiles use 101 batch means of 256 samples. No transport.'
+            echo '```csv'
+            cat application-latency.csv
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: application-latency-linux
+          path: |
+            application-latency.csv
+            revisions.txt

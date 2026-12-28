@@ -1422,8 +1422,8 @@ int main(){
         TypeArenaBuilder kb({{4,8},1000});
         for(unsigned i=0;i<4;++i)kb.reserve_node();
         kb.define_node(0,PrimitiveSpec{Kind::Int64});kb.define_node(1,PrimitiveSpec{Kind::Boolean});
-        kb.define_node(2,StructSpec{"Key16",AggregateExt::Final,{},{{9,"b",0,true},{1,"a",0,true}}});
-        kb.define_node(3,StructSpec{"Key17",AggregateExt::Final,{},{{9,"b",0,true},{1,"a",0,true},{10,"flag",1,true}}});
+        kb.define_node(2,StructSpec{"Key16",AggregateExt::Final,{},{{9,"b",0,true,false,true},{1,"a",0,true,false,true}}});
+        kb.define_node(3,StructSpec{"Key17",AggregateExt::Final,{},{{9,"b",0,true,false,true},{1,"a",0,true,false,true},{10,"flag",1,true,false,true}}});
         auto a=kb.freeze();
         for(NodeId id:{2u,3u}){
             OperationBudget gb({100000,100000,64,1024*1024});
@@ -1448,7 +1448,7 @@ int main(){
         kb.define_node(2,PrimitiveSpec{Kind::Int32});
         kb.define_node(3,StructSpec{"KeyFields",AggregateExt::Appendable,{},{{7,"number",2},{2,"flag",1}}});
         kb.define_node(4,StructSpec{"NestedKey",AggregateExt::Final,{},
-            {{8,"fields",3,true},{9,"ignored",2},{1,"first",0,true}}});
+            {{8,"fields",3,true,false,true},{9,"ignored",2},{1,"first",0,true,false,true}}});
         const auto a=kb.freeze();
         OperationBudget gb({100000,100000,64,1024*1024});
         ValueLayout l;check(ValueLayout::compile(TypeRef(a,4),gb,l)==Status::Ok);
@@ -1514,7 +1514,7 @@ int main(){
         TypeArenaBuilder kb({{3,3},1000});for(unsigned i=0;i<3;++i)kb.reserve_node();
         kb.define_node(0,StringSpec{Kind::String8,12});
         kb.define_node(1,PrimitiveSpec{Kind::Int64});
-        kb.define_node(2,StructSpec{"TextKey",AggregateExt::Final,{},{{2,"id",1,true},{1,"label",0,true}}});
+        kb.define_node(2,StructSpec{"TextKey",AggregateExt::Final,{},{{2,"id",1,true,false,true},{1,"label",0,true,false,true}}});
         const auto a=kb.freeze();
         OperationBudget gb({100000,100000,64,1024*1024});
         ValueLayout l;check(ValueLayout::compile(TypeRef(a,2),gb,l)==Status::Ok);

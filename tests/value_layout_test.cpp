@@ -524,7 +524,11 @@ int main() {
     check(layout.identity()==old);
     OperationBudget short_budget({100,100,1,1});
     check(ValueLayout::compile(root_type,short_budget,layout)==Status::BudgetExceeded);
-    check(layout.identity()==old && short_budget.remaining().steps<100);
+    // A PMR container may allocate a sentinel before the first graph step.
+    check(layout.identity()==old);
+    OperationBudget one_step({1,100,64,1024*1024});
+    check(ValueLayout::compile(root_type,one_step,layout)==Status::BudgetExceeded);
+    check(layout.identity()==old && one_step.remaining().steps==0);
     OperationBudget no_items({100,0,1,1000});
     check(ValueLayout::compile(root_type,no_items,layout)==Status::BudgetExceeded);
     check(layout.identity()==old);

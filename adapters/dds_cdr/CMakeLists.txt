@@ -162,6 +162,11 @@ if(XTYPES_BUILD_TESTS AND "dynamic_data" IN_LIST selected_modules)
   xtypes_strict(native_dynamic_codec_extended_test)
   add_test(NAME native_dynamic_codec_extended_test COMMAND native_dynamic_codec_extended_test)
   set_tests_properties(native_dynamic_codec_extended_test PROPERTIES LABELS "dynamic_data;wire;integration")
+  add_executable(xtypes_application_latency EXCLUDE_FROM_ALL
+    "${PROJECT_SOURCE_DIR}/benchmarks/application_latency.cpp")
+  target_link_libraries(xtypes_application_latency PRIVATE dds::xtypes_dynamic_primitive_xcdr2)
+  xtypes_strict(xtypes_application_latency)
+
   add_executable(native_dynamic_codec_test native_dynamic_codec_test.cpp)
   target_link_libraries(native_dynamic_codec_test PRIVATE dds::xtypes_dynamic_primitive_xcdr2)
   xtypes_strict(native_dynamic_codec_test)
