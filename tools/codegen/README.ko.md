@@ -21,7 +21,7 @@ python3 tools/codegen/xtypes_idlgen.py --traditional benchmarks/vendors/Telemetr
 |GEN-04|enum, bitmask, 판별식 union, 구조체 상속, key/id/autoid/optional/must_understand/bit_bound/position/value 및 확장성.|
 |GEN-05|생성한 구조체의 TypeSupport가 같은 타입을 직접 처리한다. 필드 ID와 멤버 포인터를 생성할 때 확정한다.|
 |GEN-06|기존 Core의 XCDR1·2, 양쪽 엔디언, bare 크기 및 최대 크기, 독립 수신 후보와 완전 소비 검사. 최대 크기가 유한하지 않거나 계산 한도를 넘으면 빈 optional이다.|
-|GEN-07|기본 키의 ID순 XCDR2 BE 투영과 기존 KeyHash 정책. publish_metadata는 기존 project_objects로 Complete·Minimal 객체를 조회 저장소에 반영하고 TypeInformation을 반환한다.|
+|GEN-07|기본 키의 ID순 XCDR2 BE 투영과 기존 KeyHash 정책. publish_metadata는 project_generated_objects로 Complete·Minimal 객체를 조회 저장소에 반영하고 TypeInformation을 반환한다.|
 |GEN-08|여러 입력 파일, 중첩 모듈, 상대 include 및 -I 검색 경로, 중복 포함 제거·순환 거부, 의존 파일 목록과 원자적 헤더 교체.|
 
 ```cpp
@@ -32,6 +32,8 @@ xtypes_gen::Bytes body;
 using Support = Bench::TrackData::TypeSupport;
 bool ok = Support::serialize(sample, xtypes_gen::Version::XCDR2, xtypes_gen::Endian::LITTLE, body);
 ```
+
+생성된 IDL에서 별도의 선언 정보가 없는 익명 배열·시퀀스·맵은 원소와 키의 식별자, 경계, 플래그를 담은 plain TypeIdentifier로 표현한다. 이미 보존한 TypeObject 결정이 있으면 이를 우선한다. 일반 project_objects의 입력 정책은 그대로 유지한다.
 
 ### 제한
 

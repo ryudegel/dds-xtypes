@@ -129,9 +129,14 @@ int main(){
         std::cout<<"Metadata status "<<static_cast<int>(rc)<<'\n';
         CHECK(rc==native::Status::Ok && result.information && !result.body.empty());
         object::NativePublication track_info;
+        CHECK(object::project_objects(schema,store,Endian::LITTLE,{},1048576,1048576,budget,track_info)
+              ==native::Status::InsufficientInformation);
         const auto track_rc=publish_metadata<Bench::TrackData>(store,budget,track_info);
         std::cout<<"TrackData metadata status "<<static_cast<int>(track_rc)<<'\n';
         CHECK(track_rc==native::Status::Ok && track_info.information && !track_info.body.empty());
+        object::NativePublication block_info;
+        CHECK(publish_metadata<Bench::Block1048576>(store,budget,block_info)==native::Status::Ok);
+        CHECK(block_info.information && !block_info.body.empty());
         std::cout<<"Generated C++ types, XCDR, keys and metadata passed\n";
     }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
 }

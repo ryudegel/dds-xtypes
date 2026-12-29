@@ -216,6 +216,9 @@ struct AdvertisementLimits {
 };
 detail::Status project_objects(const detail::TypeRef&,detail::TypeLookupStore&,cdr::Endianness,
         AdvertisementLimits,std::size_t,std::size_t,detail::OperationBudget&,NativePublication&) noexcept;
+// Only for a schema parsed from the restricted generated IDL source.
+detail::Status project_generated_objects(const detail::TypeRef&,detail::TypeLookupStore&,cdr::Endianness,
+        AdvertisementLimits,std::size_t,std::size_t,detail::OperationBudget&,NativePublication&) noexcept;
 
 detail::Status publish_native_closed_group(const detail::TypeRef&,detail::TypeLookupStore&,
         detail::ArenaLimits,std::size_t,std::size_t,detail::OperationBudget&,NativeClosedGroup&) noexcept;

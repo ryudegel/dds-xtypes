@@ -27,6 +27,6 @@ native::Status publish_metadata(native::TypeLookupStore& store,native::Operation
     native::TypeRef type;
     const auto rc=load_schema<T>(work,type);
     if(rc!=native::Status::Ok)return rc;
-    return object::project_objects(type,store,::dds::cdr::Endianness::LITTLE,{},1048576,1048576,work,result);
+    return object::project_generated_objects(type,store,::dds::cdr::Endianness::LITTLE,{},1048576,1048576,work,result);
 }
 }

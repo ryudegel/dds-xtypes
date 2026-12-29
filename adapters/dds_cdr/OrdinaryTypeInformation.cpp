@@ -66,6 +66,48 @@ class NativeOrdinaryProjection final {
     static std::uint16_t flags(detail::CollectionFlags value){
         return flags(value.try_construct,value.external);
     }
+    // Python's supported IDL grammar declares inline collections without
+    // collection annotations. Retained object identities still take precedence.
+    TypeIdentifier inline_collection(Node node,const detail::TypeSpec& spec){
+        if(visiting.size()>=64 || !visiting.insert(node).second)throw Status::Unsupported;
+        site(node,Site::CollectionElement);
+        using Plain=TypeIdentifier::PlainCollection;
+        Plain id{};
+        id.equivalence_kind=0xf3;
+        auto add=[&](Node n){
+            auto entry=child(n);
+            const auto* nested=std::get_if<Plain>(&entry.value);
+            if(std::holds_alternative<CompleteHash>(entry.value) ||
+               (nested && nested->equivalence_kind==0xf2))id.equivalence_kind=0xf2;
+            id.children.push_back(std::move(entry));
+        };
+        if(const auto* seq=std::get_if<detail::SequenceSpec>(&spec)){
+            id.discriminator=0x80;
+            id.bounds={seq->bound};
+            id.element_flags=flags(seq->element_flags);
+            add(seq->element);
+        }else if(const auto* arr=std::get_if<detail::ArraySpec>(&spec)){
+            if(arr->dimensions.size()>32)throw Status::LimitExceeded;
+            id.discriminator=0x90;
+            id.bounds=arr->dimensions;
+            id.element_flags=flags(arr->element_flags);
+            add(arr->element);
+        }else{
+            site(node,Site::MapKey);
+            const auto& map=std::get<detail::MapSpec>(spec);
+            id.discriminator=0xa0;
+            id.bounds={map.bound};
+            id.element_flags=flags(map.element_flags);
+            id.key_flags=flags(map.key_flags);
+            add(map.element);
+            add(map.key);
+        }
+        check(budget.charge(id.bounds.size(),1,id.bounds.size()*sizeof(std::uint32_t)+
+                            id.children.size()*sizeof(TypeIdentifier)));
+        for(auto bound:id.bounds)if(bound>255)id.discriminator|=1;
+        visiting.erase(node);
+        return {std::move(id)};
+    }
     TypeIdentifier child(Node node){
         site(node,Site::Type);
         const auto& spec=root.spec_at(node);
@@ -81,6 +123,10 @@ class NativeOrdinaryProjection final {
             if(!allow_external)throw Status::Unsupported;
             // A node outside the root SCC cannot have a path back into it.
             // Use the ordinary memoized projection for its dependency DAG.
+        }
+        if(generated_idl && detail::CollectionDeclarationIdentity::is_collection(spec)){
+            const auto ref=root.related(node);
+            if(!ref.collection_identity_record())return inline_collection(node,spec);
         }
         const auto known=done.find(node);
         if(known!=done.end())return {known->second};
@@ -269,6 +315,7 @@ class NativeOrdinaryProjection final {
         return pair;
     }
 public:
+    bool generated_idl=false;
     NativeOrdinaryProjection(const detail::TypeRef& source,detail::OperationBudget& account,
                              std::size_t limit,std::size_t work)
         :root(source),budget(account),bytes(limit),steps(work){}
@@ -511,14 +558,15 @@ detail::Status prepare_native_ordinary_advertisement(const detail::TypeRef& type
     return st;
 }
 
-detail::Status project_objects(const detail::TypeRef& type,detail::TypeLookupStore& store,
+static detail::Status project_impl(const detail::TypeRef& type,detail::TypeLookupStore& store,
         cdr::Endianness endian,AdvertisementLimits limits,std::size_t suboperation_bytes,
-        std::size_t suboperation_steps,detail::OperationBudget& budget,NativePublication& out) noexcept {
+        std::size_t suboperation_steps,detail::OperationBudget& budget,NativePublication& out,bool generated) noexcept {
     using detail::Status;
     if(!type || !suboperation_bytes || !suboperation_steps ||
        (endian!=cdr::Endianness::LITTLE && endian!=cdr::Endianness::BIG))return Status::InvalidArgument;
     try{
         NativeOrdinaryProjection session(type,budget,suboperation_bytes,suboperation_steps);
+        session.generated_idl=generated;
         std::optional<OrdinaryTypeInformation> information;
         std::vector<detail::VerifiedLookupObject> records;
         auto st=session.describe(information,&records);if(st!=Status::Ok)return st;
@@ -536,6 +584,18 @@ detail::Status project_objects(const detail::TypeRef& type,detail::TypeLookupSto
      catch(const std::length_error&){return Status::LimitExceeded;}
      catch(const std::invalid_argument&){return Status::Unsupported;}
      catch(...){return Status::Error;}
+}
+
+detail::Status project_objects(const detail::TypeRef& type,detail::TypeLookupStore& store,
+        cdr::Endianness endian,AdvertisementLimits limits,std::size_t suboperation_bytes,
+        std::size_t suboperation_steps,detail::OperationBudget& budget,NativePublication& out) noexcept {
+    return project_impl(type,store,endian,limits,suboperation_bytes,suboperation_steps,budget,out,false);
+}
+
+detail::Status project_generated_objects(const detail::TypeRef& type,detail::TypeLookupStore& store,
+        cdr::Endianness endian,AdvertisementLimits limits,std::size_t suboperation_bytes,
+        std::size_t suboperation_steps,detail::OperationBudget& budget,NativePublication& out) noexcept {
+    return project_impl(type,store,endian,limits,suboperation_bytes,suboperation_steps,budget,out,true);
 }
 
 // Existing semantic proof entry points: preserve strict importer, budgets,
