@@ -518,11 +518,29 @@ class IdlTypeParser::Session {
             // Reserve names in the declaring scope even for metadata constants
             // that are not integer expressions or DynamicData members.
             if(floating_kind(kind) || std::holds_alternative<StringSpec>(declared)){
-                if(floating_kind(kind))(void)floating_constant(kind);
-                else (void)string_constant(std::get<StringSpec>(declared));
+                auto value=[&]() -> AnnotationValue {
+                    if(token_.kind!=IdlTokenKind::Identifier && token_.lexeme!="::")
+                        return floating_kind(kind)?floating_constant(kind):string_constant(std::get<StringSpec>(declared));
+                    const bool absolute=accept("::");
+                    const auto spelling=scoped_identifier(name(),absolute);
+                    idl_check(budget_.charge(spelling.size()+1,0,0));
+                    const auto& saved=[&]() -> const AnnotationValue& {
+                        ParserSemanticWork work(budget_);
+                        const auto id=builder_.resolve_constant(spelling,work.remaining());
+                        debit_validation_steps(work.remaining(),binary_lookup_steps(literal_constants_.size()));
+                        const auto found=literal_constants_.find(id);
+                        idl_require(found!=literal_constants_.end() && found->second.first==kind);
+                        if(const auto* spec=std::get_if<StringSpec>(&declared))
+                            AnnotationConstant::validate(*spec,found->second.second,work.remaining());
+                        return found->second.second;
+                    }();
+                    charge_value_copy(saved);
+                    return saved;
+                }();
                 expect(";");
-                idl_check(budget_.charge(token.size()+1,1,token.size()));
-                (void)builder_.declare_other(token,ScopeSymbolKind::Constant);
+                idl_check(budget_.charge(token.size()+1,1,token.size()+sizeof(AnnotationValue)));
+                literal_constants_.emplace(builder_.declare_other(token,ScopeSymbolKind::Constant),
+                                           std::make_pair(kind,std::move(value)));
                 return;
             }
             const auto value=integer_expression(kind,";");
@@ -1901,6 +1919,7 @@ class IdlTypeParser::Session {
         std::vector<PendingBuiltin> builtins_;
         std::map<ScopeSymbolId,IntegerValue> constants_;
         std::map<ScopeSymbolId,bool> boolean_constants_;
+        std::map<ScopeSymbolId,std::pair<Kind,AnnotationValue>> literal_constants_;
     };
 
 // 기존 grammar/admission과 성공 시에만 root 발행하는 경계를 그대로 유지한다.

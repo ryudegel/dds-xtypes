@@ -24,7 +24,7 @@ for width in (8, 16, 32, 64):
         PRIMITIVES[f"{prefix}{width}"] = f"std::{prefix}{width}_t"
 
 
-def sources(paths, includes, defines=()):
+def sources(paths, includes, defines=(), *, trace=None):
     macros = {}
     remaining = 1048576
 
@@ -74,6 +74,8 @@ def sources(paths, includes, defines=()):
             if not line.lstrip().startswith("#"):
                 if enabled:
                     lines.append(expand(line) if macros else line)
+                    if trace is not None:
+                        trace["lines"].append(path)
                 continue
             directive = line.lstrip()[1:].strip()
             cond = re.fullmatch(r"(ifdef|ifndef)\s+(\w+)", directive)
@@ -113,12 +115,18 @@ def sources(paths, includes, defines=()):
             for base in roots:
                 candidate = (base / name).resolve()
                 if not name.is_absolute() and candidate.is_relative_to(base.resolve()) and candidate.is_file():
+                    if trace is not None:
+                        trace["edges"].append((len(trace["lines"]),path,candidate))
                     lines.append(visit(candidate))
+                    if trace is not None:
+                        trace["lines"].append(path)  # newline after included text
                     break
             else:
                 raise ValueError(f"{path}:{i}: include not found: {name}")
         if conditions:
             raise ValueError(f"{path}: missing #endif")
+        if trace is not None and not lines:
+            trace["lines"].append(path)
         active.remove(path)
         return "\n".join(lines) + "\n"
     text = "".join(visit(path) for path in paths)
@@ -169,6 +177,9 @@ class Parser:
         self.forward_names = {}
         self.custom = {}
         self.constants = {}
+        # 암시적 열거 리터럴과 명시적 상수 선언을 분리한다.
+        self.xml_events = []
+        self.const_decls = {}
         self.defaults = {}
 
     def peek(self):
@@ -410,6 +421,7 @@ class Parser:
             if self.peek() == "@" and self.i+1 < len(self.tokens) and self.tokens[self.i+1][0] == "annotation":
                 self.annotation_definition()
                 continue
+            start = self.tokens[self.i].start()
             ann = self.annotations({"autoid","final","appendable","mutable","bit_bound","nested"})
             kind = self.pop()
             if kind == "module":
@@ -427,7 +439,24 @@ class Parser:
                 self.need("=")
                 if name in self.constants:
                     raise ValueError("duplicate constant " + name)
-                if typ.kind in ("double","float"):
+                literal_start = self.i
+                actual = typ
+                while actual.kind in self.declarations and self.declarations[actual.kind].kind=="typedef":
+                    actual = self.declarations[actual.kind].target
+                reference = (actual.kind in ("string","double","float","boolean") and
+                             self.peek().lower() not in ("true","false") and
+                             re.match(r"^(?:[a-zA-Z_]|::)",self.peek()))
+                if reference:
+                    ref = self.qualified(self.const_decls)
+                    source_type = self.const_decls[ref][0]
+                    while source_type.kind in self.declarations and self.declarations[source_type.kind].kind=="typedef":
+                        source_type = self.declarations[source_type.kind].target
+                    if actual.kind != source_type.kind:
+                        raise ValueError("constant type mismatch")
+                    value = self.constants[ref]
+                    if actual.kind=="string" and actual.bound and len(value.encode("utf-8"))>actual.bound:
+                        raise ValueError("string literal exceeds bound")
+                elif actual.kind in ("double","float"):
                     sign = -1 if self.accept("-") else 1
                     if sign == 1:
                         self.accept("+")
@@ -435,15 +464,22 @@ class Parser:
                     if not re.fullmatch(r"(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?",token):
                         raise ValueError("floating literal expected")
                     value = sign * float(token)
-                    if not math.isfinite(value) or (typ.kind=="float" and abs(value)>3.4028234663852886e38):
+                    if not math.isfinite(value) or (actual.kind=="float" and abs(value)>3.4028234663852886e38):
                         raise ValueError("floating literal out of range")
-                elif typ.kind=="string":
-                    value = self.literal(typ)
-                    if typ.bound and len(value.encode("utf-8"))>typ.bound:
+                elif actual.kind=="boolean":
+                    value = self.literal(actual)
+                elif actual.kind=="string":
+                    value = self.literal(actual)
+                    if actual.bound and len(value.encode("utf-8"))>actual.bound:
                         raise ValueError("string literal exceeds bound")
                 else:
                     value = self.number()
                 self.constants[name] = value
+                spelling = "".join(tok[0] for tok in self.tokens[literal_start:self.i])
+                if reference:
+                    spelling = self.const_decls[ref][1]
+                self.const_decls[name] = (typ, spelling)
+                self.xml_events.append((start,"const",name))
             else:
                 target = self.type() if kind == "typedef" else None
                 name, target = self.declarator(target) if target else (self.ident(), None)
@@ -459,6 +495,7 @@ class Parser:
                 d = Decl(kind, full, ann, target=target)
                 if kind in ("struct","union"):
                     if self.accept(";"):
+                        self.xml_events.append((start,"forward",full))
                         self.forward_names[full] = kind
                         self.forwards[full] = kind
                         continue
@@ -488,6 +525,7 @@ class Parser:
                 elif kind != "typedef":
                     raise ValueError("unsupported definition " + kind)
                 self.declarations[full] = d
+                self.xml_events.append((start,"type",full))
             self.need(";")
 
     def parse(self):
@@ -495,7 +533,7 @@ class Parser:
             self.definitions()
             if self.forwards:
                 raise ValueError("unresolved forward declaration " + next(iter(self.forwards)))
-            if self.peek() or not self.declarations:
+            if self.peek() or not (self.declarations or self.const_decls):
                 raise ValueError("invalid document")
             return self
         except ValueError as exc:

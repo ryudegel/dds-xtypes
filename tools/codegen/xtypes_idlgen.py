@@ -32,17 +32,17 @@ def schema_json(model):
     return json.dumps(document, sort_keys=True, indent=2) + "\n"
 
 
-def schema_xml(model):
+def schema_xml(model, profile="omg", events=None):
     """Emit the type subset understood by XmlTypeSource."""
     import xml.etree.ElementTree as ET
     from idl_model import PRIMITIVES, TOKEN
     escaped_names = {tok[1:] for tok in TOKEN.findall(model.source) if tok.startswith("_")}
 
     def spelling(name):
-        return "_"+name if name in escaped_names else name
+        return "_"+name if profile=="rti" and name in escaped_names else name
 
     def qualified(name):
-        return "::"+"::".join(map(spelling,name.split("::")))
+        return ("" if profile=="rti" else "::")+"::".join(map(spelling,name.split("::")))
 
     primitive = {"octet":"byte", "char":"char8", "wchar":"char16",
                  "short":"int16", "unsigned short":"uint16", "long":"int32",
@@ -73,9 +73,12 @@ def schema_xml(model):
             t = t.args[0]
         return result | simple(t)
 
-    root = ET.Element("types", xmlns="http://www.omg.org/dds")
-    # Reopen a module when returning to it after a sibling dependency.
-    # Reusing its first XML node would move users ahead of declarations.
+    if profile=="rti":
+        document = ET.Element("dds")
+        root = ET.SubElement(document,"types")
+    else:
+        document = root = ET.Element("types", xmlns="http://www.omg.org/dds")
+    # 모듈을 다시 열어 의존 타입과 사용 선언의 원래 순서를 유지한다.
     stack = [("", root)]
 
     def owner(full):
@@ -97,22 +100,35 @@ def schema_xml(model):
                 scope = decl.name.rpartition("::")[0]
                 for literal, value in decl.values.items():
                     if value == label:
-                        return qualified((scope+"::" if scope else "")+literal)
+                        token = qualified((scope+"::" if scope else "")+literal)
+                        return "("+token+")" if profile=="rti" else token
                 raise ValueError("unknown enum case in "+decl.name)
             if decl.kind != "typedef":
                 raise ValueError("unsupported discriminator "+decl.name)
             t = decl.target
         if t.kind == "boolean":
-            return str(bool(label)).lower()
+            return str(bool(label)).upper()
         return str(label)
 
     if model.custom:
         raise ValueError("custom annotation definitions require JSON export")
-    for full, kind in model.forward_names.items():
+    for _, event, full in model.xml_events if events is None else events:
+        if event=="include":
+            del stack[1:]
+            ET.SubElement(root,"include" if profile=="rti" else "include2",file=full)
+            continue
         parent, name = owner(full)
-        ET.SubElement(parent,"forward_dcl",name=name,kind=kind)
-    for d in model.declarations.values():
-        parent, name = owner(d.name)
+        if event=="forward":
+            ET.SubElement(parent,"forward_dcl",name=name,kind=model.forward_names[full])
+            continue
+        if event=="const":
+            typ, literal = model.const_decls[full]
+            attrs = simple(typ)
+            # Annex A의 constDecl에는 stringMaxLength가 없다.
+            attrs.pop("stringMaxLength",None)
+            ET.SubElement(parent,"const",attrs,name=name,value=literal)
+            continue
+        d = model.declarations[full]
         node = ET.SubElement(parent,d.kind,name=name)
         if d.kind == "typedef":
             node.attrib.update(attributes(d.target))
@@ -130,7 +146,7 @@ def schema_xml(model):
         if d.base:
             node.set("baseType",qualified(d.base))
         if "autoid" in d.annotations:
-            node.set("autoid", "hash" if d.annotations["autoid"] in ("hash",True) else "sequential")
+            node.set("autoid", "hash" if d.annotations["autoid"] in ("hash",True) else "sequencial")
         if "nested" in d.annotations:
             node.set("nested",str(d.annotations["nested"]).lower())
         if d.kind == "union":
@@ -152,8 +168,29 @@ def schema_xml(model):
                 if flag in m.annotations:
                     attrs["mustUnderstand" if flag=="must_understand" else flag] = str(m.annotations[flag]).lower()
             ET.SubElement(container,"member",attrs,name=spelling(m.name))
-    ET.indent(root)
-    return ET.tostring(root, encoding="unicode", xml_declaration=True) + "\n"
+    ET.indent(document)
+    return ET.tostring(document, encoding="unicode", xml_declaration=True) + "\n"
+
+
+def split_xml(model, trace, deps, entry, output, profile):
+    """Reconstruct the active include graph without re-parsing isolated files."""
+    from bisect import bisect_right
+    base = Path(os.path.commonpath([p.parent for p in deps]))
+    destinations = {p:output.parent/p.relative_to(base).with_suffix(".xml") for p in deps}
+    destinations[entry.resolve()] = output
+    if len(set(p.resolve() for p in destinations.values()))!=len(deps):
+        raise ValueError("two IDL files map to one XML destination")
+    events = {p:[] for p in deps}
+    for line, source, target in trace["edges"]:
+        location = os.path.relpath(destinations[target],destinations[source].parent)
+        events[source].append((line,"include",Path(location).as_posix()))
+    newlines = [i for i,c in enumerate(model.source) if c=="\n"]
+    for offset, kind, name in model.xml_events:
+        line = bisect_right(newlines,offset)
+        source = trace["lines"][line]
+        events[source].append((line,kind,name))
+    return {destinations[p]:schema_xml(model,profile,sorted(items,key=lambda x:x[0]))
+            for p,items in events.items()}
 
 
 def main():
@@ -163,6 +200,10 @@ def main():
     mapping.add_argument("--modern", action="store_true")
     mapping.add_argument("--xml", action="store_true", help="export DDS XML type definitions")
     mapping.add_argument("--json", action="store_true", help="export resolved IDL model JSON")
+    layout = cli.add_mutually_exclusive_group()
+    layout.add_argument("--flatten",action="store_true",help="expand IDL dependencies (default)")
+    layout.add_argument("--preserve-includes",action="store_true",help="write the XML dependency tree below the output directory")
+    cli.add_argument("--profile",choices=("omg","rti"),help="XML representation (default omg)")
     cli.add_argument("files", type=Path, nargs="+")
     cli.add_argument("-I", dest="includes", action="append", default=[], type=Path)
     cli.add_argument("-o", "--output", type=Path)
@@ -179,7 +220,14 @@ def main():
             cli.error("specify the output path with -o")
         args.output = args.files.pop()  # Previous single-file CLI syntax.
     try:
-        source, deps = sources(args.files, args.includes, args.defines)
+        if not args.xml and (args.profile or args.preserve_includes or args.flatten):
+            raise ValueError("XML profile and layout options require --xml")
+        if args.preserve_includes and len(args.files)!=1:
+            raise ValueError("--preserve-includes requires one entry IDL")
+        profile = args.profile or "omg"
+        trace = {"lines":[], "edges":[]} if args.preserve_includes else None
+        extra = {}
+        source, deps = sources(args.files, args.includes, args.defines,trace=trace)
         model = Parser(source).parse()
         wire = args.wire or args.metadata
         if (args.xml or args.json) and wire:
@@ -189,8 +237,11 @@ def main():
                 raise ValueError("--support requires a standalone C++ mapping")
             from support_emitter import Support
             output = Support(model,args.modern).render(args.support)
+        elif args.preserve_includes:
+            extra = split_xml(model,trace,deps,args.files[0],args.output,profile)
+            output = extra.pop(args.output)
         else:
-            output = (schema_xml(model) if args.xml else schema_json(model) if args.json
+            output = (schema_xml(model,profile) if args.xml else schema_json(model) if args.json
                       else Cpp(model, args.modern, wire, args.metadata).render())
         headers = []
         if wire:
@@ -201,7 +252,7 @@ def main():
         deps.extend(base / name for name in headers + ["idl_model.py","cpp_emitter.py","xtypes_idlgen.py"])
         if args.support is not None:
             deps.append(base/"support_emitter.py")
-        targets = [args.output] + [args.output.parent / h for h in headers]
+        targets = [args.output,*extra] + [args.output.parent / h for h in headers]
         if args.depfile:
             targets.append(args.depfile)
         if args.manifest:
@@ -210,12 +261,17 @@ def main():
         resolved = {path.resolve() for path in targets}
         if len(resolved)!=len(targets) or resolved.intersection(deps):
             raise ValueError("conflicting input/output paths")
+        for path, content in extra.items():
+            if not path.resolve().is_relative_to(args.output.parent.resolve()):
+                raise ValueError("XML output escapes destination")
+        for path, content in extra.items():
+            replace(path,content)
         for name in headers:
             replace(args.output.parent/name, (base/name).read_text(encoding="utf-8"))
         if args.depfile:
             def escape(path):
                 return path.as_posix().replace("$","$$").replace(" ","\\ ").replace("#","\\#")
-            replace(args.depfile, escape(args.output)+": "+" ".join(map(escape,deps))+"\n")
+            replace(args.depfile, " ".join(escape(p) for p in [args.output,*extra])+": "+" ".join(map(escape,deps))+"\n")
         if args.manifest:
             replace(args.manifest, manifest)
         replace(args.output,output)

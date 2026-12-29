@@ -25,6 +25,7 @@ def cpp_model(source):
         for m in d.members:
             m.name, m.type = escaped(m.name), mapped(m.type)
     model.declarations = {d.name:d for d in model.declarations.values()}
+    model.const_decls = {name:(mapped(t),raw) for name,(t,raw) in source.const_decls.items()}
     return model
 
 
@@ -308,4 +309,23 @@ class Cpp:
                 check(m.type, bool(m.annotations.get("external")))
             lines += [""] + self.definition(d)
             self.complete.add(d.name)
+        # 열거 리터럴의 조회용 별칭을 중복 생성하지 않는다.
+        for full,(typ,_) in self.model.const_decls.items():
+            scope,_,name = escaped(full).rpartition("::")
+            value = self.model.constants[full]
+            cpp = self.types(typ)[0]
+            if isinstance(value,str):
+                # typedef를 포함한 문자열 매핑을 유지한다.
+                decl = f"inline const {cpp} {name} = {json.dumps(value,ensure_ascii=False)};"
+            else:
+                literal = json.dumps(value)
+                if type(value) is int:
+                    if value == -(1<<63):
+                        literal = "(-9223372036854775807LL-1)"
+                    elif value > (1<<63)-1:
+                        literal += "ULL"
+                if type(value) is float or typ.kind in self.model.declarations:
+                    literal = f"static_cast<{cpp}>({literal})"
+                decl = f"inline constexpr {cpp} {name} = {literal};"
+            lines.append(f"namespace {scope} {{ {decl} }}" if scope else decl)
         return "\n".join(lines)+"\n"

@@ -15,6 +15,10 @@ inline bool idl_alpha(char c) noexcept {
 inline std::string idl_fold(std::string_view s) {
     return ascii_fold(s);
 }
+inline bool idl_keyword(std::string_view token) {
+    constexpr std::string_view keywords = " abstract any alias attribute bitfield bitmask bitset boolean case char component connector const consumes context custom default double exception emits enum eventtype factory false finder fixed float getraises home import in inout interface local long manages map mirrorport module multiple native object octet oneway out primarykey private port porttype provides public publishes raises readonly setraises sequence short string struct supports switch true truncatable typedef typeid typename typeprefix unsigned union uses valuebase valuetype void wchar wstring int8 uint8 int16 int32 int64 uint16 uint32 uint64 ";
+    return keywords.find(" " + idl_fold(token) + " ") != std::string_view::npos;
+}
 inline std::string idl_identifier(std::string_view token) {
     const bool escaped = !token.empty() && token.front() == '_';
     if (escaped) token.remove_prefix(1);
@@ -22,8 +26,7 @@ inline std::string idl_identifier(std::string_view token) {
     for (auto c : token)
         if (!idl_alpha(c) && !(c >= '0' && c <= '9') && c != '_')
             throw std::invalid_argument("IDL identifier");
-    constexpr std::string_view keywords = " abstract any alias attribute bitfield bitmask bitset boolean case char component connector const consumes context custom default double exception emits enum eventtype factory false finder fixed float getraises home import in inout interface local long manages map mirrorport module multiple native object octet oneway out primarykey private port porttype provides public publishes raises readonly setraises sequence short string struct supports switch true truncatable typedef typeid typename typeprefix unsigned union uses valuebase valuetype void wchar wstring int8 uint8 int16 int32 int64 uint16 uint32 uint64 ";
-    if (!escaped && keywords.find(" " + idl_fold(token) + " ") != std::string_view::npos)
+    if (!escaped && idl_keyword(token))
         throw std::invalid_argument("IDL keyword");
     return std::string(token);
 }

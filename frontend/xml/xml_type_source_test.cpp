@@ -193,6 +193,18 @@ int main(){
             @Rank(value=7) struct Row { @Rank(value=9) long n; };
         };)"},"Meta::Row",options,work,paired)==model::Status::Ok);
         check(model::same_binding_schema(row,paired));
+        model::TypeRef constants_type;
+        check(idl.load_named_document({"app:constants",R"(module Test {
+            const string Original = "Test::Record";
+            const string TopicName = Original;
+            const double Scale = 1.25;
+            const double CopiedScale = Scale;
+            const long Count = 2;
+            enum State { READY, ACTIVE };
+            typedef State States[Count];
+            struct Record { States items; };
+        };)"},"Test::Record",options,work,constants_type)==model::Status::Ok);
+        check(std::get<model::StructSpec>(constants_type.spec()).members.size()==1);
         const auto& attrs=row.custom_annotations({row.node(),model::AnnotationSiteKind::Type,0});
         const auto& fields=row.custom_annotations({row.node(),model::AnnotationSiteKind::StructMember,0});
         check(attrs.size()==1 && fields.size()==1 && attrs.front().declaration==fields.front().declaration);
@@ -274,6 +286,12 @@ int main(){
     const auto& signed_union=std::get<model::UnionSpec>(aliased[1].spec());
     check(std::get<std::int64_t>(signed_union.branches[0].cases.labels[0])==-127);
     check(source.load_document("<types><const name='Size' type='uint64' value='1'/></types>",{},limits).empty());
+    check(source.load_document(R"(<types><const name="Scale" type="float32" value="-1.5e3"/>
+        <const name="Scaled" type="float64" value="(Scale + 2) / 3"/>
+        <const name="TopicName" type="string" value="&quot;UMAA::T&quot;"/></types>)",{},limits).empty());
+    Source rti(dds::xtypes::frontend::XmlProfile::Rti);
+    check(rti.load_document("<dds><types><directive kind='copyC'>ignored</directive><struct name='T'/></types></dds>",{},limits).size()==1);
+    rejects<std::invalid_argument>([&]{(void)rti.load_document("<dds><types/><types/></dds>",{},limits);});
     Source final_default(model::AggregateExt::Final);const auto f=final_default.load_document("<types><struct name='Empty'/></types>",{},limits);
     check(std::get<model::StructSpec>(f[0].spec()).ext==model::AggregateExt::Final);
     for(const auto* bad:{"<types><struct name='Bad'><member name='x' type='int32' stringMaxLength='5'/></struct></types>",
@@ -286,7 +304,11 @@ int main(){
         "<types><const name='Self' type='int32' value='Self+1'/></types>",
         "<types><const name='Size' type='int32' value='4'/><const name='Size' type='int32' value='3'/></types>",
         "<types><struct name='Bad'><const name='Item' type='int32' value='3'/><member name='Item' type='int32'/></struct></types>",
-        "<types><const name='Size' type='float32' value='1.5'/></types>",
+        "<types><const name='Size' type='float32' value='1.5e99'/></types>",
+        "<types><const name='Bad' type='float64' value='NaN'/></types>",
+        "<types><const name='Bad' type='float64' value='1/0'/></types>",
+        "<types><const name='Bad' type='string' value='unquoted'/></types>",
+        "<dds><types/></dds>", "<types><directive kind='copyC'/></types>",
         "<types><const name='Size' type='nonBasic' value='5'/></types>",
         "<types><struct name='Bad'><member name='x' type='nonBasic' nonBasicTypeName='Missing'/></struct></types>",
         "<types><struct name='Bad'><member name='x' type='nonBasic' nonBasicTypeName='Bad'/></struct></types>",

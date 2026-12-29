@@ -10,8 +10,12 @@ on:
         description: Include generated XML, both C++ mappings, metadata and all 16 directions
         type: boolean
         default: false
+      profiles_xml:
+        description: All 397 topics, OMG XSD, split XML and RTI XML interoperability
+        type: boolean
+        default: false
   workflow_run:
-    # One-shot DCR-811..815 XML and static interoperability after the summary-only retry.
+    # One-shot DCR-816..822 XML and static interoperability after the summary-only retry.
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
     types: [completed]
@@ -25,11 +29,11 @@ jobs:
       github.repository == 'ryudegel/dds-xtypes' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 9 &&
+        github.event.workflow_run.run_attempt == 10 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 240
     env:
       CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
       UMAA_SHA256: 15e71e24df4663e8b4891c461f0e37823bce5087f0b5d5a52667f3c25cb56d08
@@ -43,6 +47,15 @@ jobs:
           repository: ryudegel/dds-cdr
           ref: ${{ env.CORE_SHA }}
           path: _core
+          persist-credentials: false
+      - name: Fetch original RTI XML fixtures
+        if: github.event_name == 'workflow_run' || inputs.profiles_xml
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: rticommunity/rticonnextdds-usecases-umaa
+          ref: ecb923646e7f3fe569b773c3946444e793d8a8be
+          path: _rti
+          sparse-checkout: datamodel/umaa/xml_flat
           persist-credentials: false
       - name: Verify inputs and build the dynamic consumer
         run: |
@@ -62,10 +75,25 @@ jobs:
           cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
             -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
             -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON \
-            -DXTYPES_ENABLE_PSM2012_PREVIEW=ON -DXTYPES_TEST_UMAA=ON
-          cmake --build build --target umaa_dynamic --parallel 2
+            -DXTYPES_ENABLE_PSM2012_PREVIEW=ON -DXTYPES_TEST_UMAA=ON -DXTYPES_BUILD_TESTS=ON
+          cmake --build build --target umaa_dynamic xml_type_source_test scoped_integer_constants_test integer_expression_test --parallel 2
+          ctest --test-dir build --output-on-failure -R '^(xml_type_source_test|scoped_integer_constants_test|integer_expression_test)$' --no-tests=error
       - name: Run IDL samples and selected C++ interoperability checks
-        run: python3 -B tests/umaa/suite.py ${{ (github.event_name == 'workflow_run' || inputs.matrix_xml) && '--matrix' || inputs.static_cpp && '--static' || '' }}
+        run: python3 -B tests/umaa/suite.py ${{ (github.event_name == 'workflow_run' || inputs.profiles_xml) && '--profiles' || inputs.matrix_xml && '--matrix' || inputs.static_cpp && '--static' || '' }}
+      - name: Validate flat and split OMG XML with the published XSD
+        if: ${{ !cancelled() && (github.event_name == 'workflow_run' || inputs.profiles_xml) && hashFiles('_cases/*/model.xml') != '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p _xsd
+          if ! /usr/bin/python3 -c 'import lxml.etree'; then
+            sudo apt-get update
+            sudo apt-get install -y python3-lxml
+          fi
+          for schema in dds-xtypes_type_definition{,_nonamespace}.xsd; do
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --retry 3 \
+              "https://www.omg.org/spec/DDS-XTypes/20190301/$schema" -o "_xsd/$schema"
+          done
+          /usr/bin/python3 -B tests/umaa/validate_xml.py
       - name: Keep only inventory, stage results and diagnostics
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

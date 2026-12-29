@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
@@ -50,7 +51,7 @@ void attrs(Node n,std::initializer_list<std::string_view> allowed) {
         const auto name=view(a->name);
         // Schema hints are inert. Never resolve them or run XSD validation
         // that could fetch an external schema. Only root hints are accepted.
-        if (a->ns && tag(n)=="types" && view(a->ns->href)=="http://www.w3.org/2001/XMLSchema-instance" &&
+        if (a->ns && (tag(n)=="types" || tag(n)=="dds") && view(a->ns->href)=="http://www.w3.org/2001/XMLSchema-instance" &&
             (name=="schemaLocation" || name=="noNamespaceSchemaLocation")) continue;
         if (a->ns || std::find(allowed.begin(),allowed.end(),name)==allowed.end()) invalid("unsupported XML attribute");
     }
@@ -134,6 +135,7 @@ void initialize_xml() {
 
 class Session {
     ExternalTypeLimits limits_;
+    XmlProfile profile_=XmlProfile::Omg;
     AggregateExt fallback_;
     std::size_t bytes_, elements_=65536, include_calls_=0;
     TypeArenaBuilder arena_{{{65536,262144},4000000}};
@@ -228,23 +230,102 @@ class Session {
         std::size_t budget=4096;
         return resolve_alias_node(node,[&](NodeId id)->const TypeSpec& {return arena_.defined_at(id);},budget);
     }
+    std::map<ScopeSymbolId,double> reals_;
+    double real_expression(ScopeSymbolId owner,std::string_view& text,unsigned minimum=0,unsigned depth=0){
+        if(depth>=64 || (options_ && depth>=options_->limits.syntax_depth))
+            throw std::length_error("floating expression depth");
+        text=trim(text);
+        if(text.empty())invalid("missing floating operand");
+        double result=0;
+        const auto first=text.front();
+        if(first=='+' || first=='-' || first=='('){
+            text.remove_prefix(1);
+            result=real_expression(owner,text,first=='('?0:3,depth+1);
+            if(first=='-')result=-result;
+            if(first=='('){
+                if(text.empty() || text.front()!=')')invalid("unclosed floating expression");
+                text.remove_prefix(1);
+            }
+        }else if(idl_alpha(first) || first=='_' || first==':'){
+            std::size_t count=0;
+            for(const auto c:text){
+                if(!idl_alpha(c) && !(c>='0' && c<='9') && c!='_' && c!=':')break;
+                ++count;
+            }
+            const auto it=reals_.find(resolve_symbol(owner,text.substr(0,count)));
+            if(it==reals_.end())invalid("expected earlier floating constant");
+            result=it->second;
+            text.remove_prefix(count);
+        }else{
+            const auto parsed=std::from_chars(text.data(),text.data()+text.size(),result,std::chars_format::general);
+            if(parsed.ec!=std::errc{} || !std::isfinite(result))invalid("invalid floating operand");
+            text.remove_prefix(static_cast<std::size_t>(parsed.ptr-text.data()));
+        }
+        for(;;){
+            text=trim(text);
+            if(text.empty() || text.front()==')')return result;
+            const auto op=text.front();
+            const unsigned priority=(op=='+' || op=='-')?1:(op=='*' || op=='/')?2:0;
+            if(!priority)invalid("unknown floating operator");
+            if(priority<minimum)return result;
+            text.remove_prefix(1);
+            const auto rhs=real_expression(owner,text,priority+1,depth+1);
+            if(op=='/' && rhs==0)invalid("floating division by zero");
+            result=op=='+'?result+rhs:op=='-'?result-rhs:op=='*'?result*rhs:result/rhs;
+            if(!std::isfinite(result))invalid("floating overflow");
+        }
+    }
     void constant(Node n,ScopeSymbolId owner) {
         attrs(n,{"name","type","nonBasicTypeName","value"});
         leaf(n);
         const auto type=required(n,"type");
         const auto alias_name=attr(n,"nonBasicTypeName");
         Kind kind;
+        std::uint32_t bound_value=0;
         if(type=="nonBasic") {
             if(!alias_name)invalid("missing XML constant type name");
-            const auto node=resolve_alias(lookup(owner,*alias_name));
-            const auto* primitive=std::get_if<PrimitiveSpec>(&arena_.defined_at(node));
-            if(!primitive)invalid("XML constant type is not an integer primitive or alias");
-            kind=primitive->kind;
+            const auto& spec=arena_.defined_at(resolve_alias(lookup(owner,*alias_name)));
+            if(const auto* primitive=std::get_if<PrimitiveSpec>(&spec))kind=primitive->kind;
+            else if(const auto* str=std::get_if<StringSpec>(&spec)){
+                kind=str->kind;bound_value=str->bound;
+            }else invalid("unsupported XML constant alias");
         } else {
             if(alias_name)invalid("unexpected XML constant type name");
-            kind=primitive_kind(type);
+            kind=type=="string"?Kind::String8:primitive_kind(type);
         }
-        constants_.declare(owner,required(n,"name"),kind,required(n,"value"));
+        const auto name=xml_token(n),raw=required(n,"value");
+        auto value=trim(raw);
+        if(kind==Kind::String8 || kind==Kind::Boolean || kind==Kind::Float32 || kind==Kind::Float64){
+            if(budget_)require_ok(budget_->charge(value.size()+1,1,value.size()*8));
+            if(kind==Kind::String8){
+                if(value.size()<2 || value.front()!='"' || value.back()!='"')invalid("expected quoted string");
+                value.remove_prefix(1);value.remove_suffix(1);
+                for(std::size_t i=0;i<value.size();++i){
+                    if(value[i]=='"')invalid("unescaped string quote");
+                    if(value[i]=='\\' && ++i==value.size())invalid("incomplete escape");
+                }
+                auto decode=[&](std::size_t& steps){
+                    const auto decoded=AnnotationLiteral::parse_string_content(kind,value,steps);
+                    if(bound_value && std::get<std::string>(decoded).size()>bound_value)invalid("string bound");
+                };
+                if(budget_){ParserSemanticWork work(*budget_);decode(work.remaining());}
+                else {std::size_t steps=4000000;decode(steps);}
+            }else if(kind==Kind::Boolean){
+                if(value!="TRUE" && value!="FALSE" && value!="true" && value!="false")invalid("invalid boolean literal");
+            }else{
+                auto number_value=real_expression(owner,value);
+                if(!value.empty())invalid("unexpected floating suffix");
+                if(kind==Kind::Float32){
+                    if(std::abs(number_value)>(std::numeric_limits<float>::max)())invalid("float32 overflow");
+                    const auto rounded=static_cast<float>(number_value);
+                    if(number_value!=0 && rounded==0)invalid("float32 underflow");
+                    number_value=rounded;
+                }
+                reals_.emplace(scope_.declare(owner,name,ScopeSymbolKind::Constant),number_value);
+                return;
+            }
+            (void)scope_.declare(owner,name,ScopeSymbolKind::Constant);
+        }else constants_.declare(owner,name,kind,raw);
     }
     NodeId simple(Node n,ScopeSymbolId owner,const char* type_key,const char* name_key,const char* string_key) {
         const auto t=required(n,type_key);const auto name=attr(n,name_key);const auto length=attr(n,string_key);
@@ -438,6 +519,12 @@ class Session {
         }
     }
 
+    // XML 의미 이름이 IDL 키워드인 경우 공통 스코프에 전달할 때만 이스케이프한다.
+    static std::string xml_token(Node n){
+        auto value=required(n,"name");
+        if(idl_keyword(value))value.insert(value.begin(),'_');
+        return value;
+    }
     void structure(Node n,ScopeSymbolId parent) {
         attrs(n,{"name","baseType","extensibility","nested","autoid"});
         const auto token=required(n,"name");std::optional<NodeId> base;
@@ -454,7 +541,7 @@ class Session {
             if(tag(m)!="member")invalid("unsupported struct child");
             attrs(m,{"name","type","nonBasicTypeName","stringMaxLength","sequenceMaxLength","arrayDimensions","mapMaxLength",
                 "mapKeyType","mapKeyNonBasicTypeName","mapKeyStringMaxLength","id","key","optional","mustUnderstand","nonSerialized","external","tryConstruct"});
-            auto mt=required(m,"name");const auto type=member_type(m,owner);
+            auto mt=xml_token(m);const auto type=member_type(m,owner);
             StructMemberDeclaration d{idl_identifier(mt),type,{},{},{},{},{},{},{},{}};
             if(const auto a=attr(m,"id"))d.id=number<std::uint32_t>(*a);
             d.key=boolean(m,"key");d.optional=boolean(m,"optional");d.must_understand=boolean(m,"mustUnderstand");
@@ -475,7 +562,16 @@ class Session {
         const auto resolved=resolve_alias(disc);
         const auto& spec=arena_.defined_at(resolved);
         if(const auto* en=std::get_if<EnumSpec>(&spec)) {
-            const auto& literal=scope_.at(resolve_symbol(owner,trim(text)));
+            text=trim(text);
+            for(unsigned depth=0;text.size()>=2 && text.front()=='(' && text.back()==')';++depth){
+                if(depth>=64 || (options_ && depth>=options_->limits.syntax_depth))
+                    throw std::length_error("enum expression depth");
+                text=trim(text.substr(1,text.size()-2));
+            }
+            std::string token(text);
+            const auto offset=token.find_last_of(':')+1;
+            if(idl_keyword(text.substr(offset)))token.insert(offset,"_");
+            const auto& literal=scope_.at(resolve_symbol(owner,token));
             if(!literal.enumerator || scope_.at(literal.enumerator->enumeration).node!=resolved)invalid("wrong enum discriminator literal");
             return std::int64_t(en->literals.at(literal.enumerator->index).value);
         }
@@ -527,7 +623,7 @@ class Session {
                         attrs(c,{"name","type","nonBasicTypeName","stringMaxLength","sequenceMaxLength","arrayDimensions","mapMaxLength",
                             "mapKeyType","mapKeyNonBasicTypeName","mapKeyStringMaxLength","external","tryConstruct"});
                         elements(c,[&](Node a){debit_element();custom(a,owner,{id,AnnotationSiteKind::UnionBranch,branches.size()});});
-                        auto token=required(c,"name");const auto type=member_type(c,owner);
+                        auto token=xml_token(c);const auto type=member_type(c,owner);
                         UnionBranchDeclaration d{idl_identifier(token),type,std::move(cases)};
                         d.external=boolean(c,"external");if(const auto a=attr(c,"tryConstruct"))d.try_construct=AnnotationSetting<TryConstruct>::explicit_value(try_construct(*a));
                         if((attr(c,"sequenceMaxLength")||attr(c,"arrayDimensions")||attr(c,"mapMaxLength"))&&
@@ -558,7 +654,7 @@ class Session {
         elements(n,[&](Node m){debit_element();
             if(tag(m)=="annotate" && values.empty()){custom(m,parent,{id,AnnotationSiteKind::Type,0});return;}
             if(tag(m)!="enumerator")invalid("unsupported enum child");
-            attrs(m,{"name","value","defaultLiteral"});elements(m,[&](Node a){debit_element();custom(a,parent,{id,AnnotationSiteKind::EnumLiteral,values.size()});});auto name=required(m,"name");
+            attrs(m,{"name","value","defaultLiteral"});elements(m,[&](Node a){debit_element();custom(a,parent,{id,AnnotationSiteKind::EnumLiteral,values.size()});});auto name=xml_token(m);
             const auto v=attr(m,"value");values.push_back({idl_identifier(name),v?std::optional<std::int64_t>{integer<std::int32_t>(parent,*v,32)}:std::nullopt,boolean(m,"defaultLiteral").resolve(false,true)});tokens.push_back(std::move(name));});
         std::vector<std::string_view> names;for(const auto& t:tokens)names.push_back(t);
         scope_.declare_enumeration(parent,token,id,names,[&](const ScopeRegistry& registry,ScopeSymbolId owner){
@@ -604,6 +700,14 @@ class Session {
                 const auto ref=required(child,"file");
                 if(resolver_)include_source(uri,ref,include_depth+1,owner);
                 else file(find_include(ref,directory),depth+1,owner);}
+            else if(t=="directive" && profile_==XmlProfile::Rti){
+                attrs(child,{"kind"});
+                if(required(child,"kind")!="copyC")invalid("unknown RTI directive");
+                // 지시문 본문을 실행하거나 생성 코드에 복사하지 않는다.
+                for(auto* p=child->children;p;p=p->next)
+                    if(p->type!=XML_TEXT_NODE && p->type!=XML_CDATA_SECTION_NODE)
+                        invalid("invalid RTI directive");
+            }
             else if(t=="const")constant(child,owner);
             else if(t=="struct")structure(child,owner);
             else if(t=="union")union_type(child,owner);
@@ -642,7 +746,17 @@ class Session {
         // No NOENT, DTDLOAD, DTDATTR, HUGE, RECOVER or XInclude processing.
         Doc doc(xmlReadMemory(text.data(),static_cast<int>(text.size()),nullptr,"UTF-8",XML_PARSE_NONET|XML_PARSE_NOERROR|XML_PARSE_NOWARNING),xmlFreeDoc);
         if(!doc||doc->intSubset||doc->extSubset)invalid("malformed XML or prohibited DTD");
-        const auto root=xmlDocGetRootElement(doc.get());if(!root||tag(root)!="types"||(ns(root)!=dds_ns&&!ns(root).empty()))invalid("expected DDS types root");
+        Node root=xmlDocGetRootElement(doc.get());
+        if(root && profile_==XmlProfile::Rti && tag(root)=="dds" && ns(root).empty()){
+            attrs(root,{"version"});
+            Node types=nullptr;
+            elements(root,[&](Node child){
+                if(types || tag(child)!="types")invalid("expected a single RTI types section");
+                types=child;
+            });
+            root=types;
+        }
+        if(!root||tag(root)!="types"||(ns(root)!=dds_ns&&!ns(root).empty()))invalid("expected DDS types root");
         attrs(root,{});declarations(root,owner,directory,uri.empty()?depth:0,uri,depth);
     }
 public:
@@ -661,6 +775,7 @@ public:
          constants_(scope_,budget.remaining().steps,budget,options.limits.syntax_depth),
          options_(&options),resolver_(&resolver),budget_(&budget),failure_(failure) {}
 
+    void profile(XmlProfile value) noexcept {profile_=value;}
     void resolved_document(const ParserSourceText& source,std::size_t depth=0,ScopeSymbolId owner=0) {
         with_source_diagnostic(source.uri,nullptr,[&]{
         require_ok(parser_source_extent(source,limits_.path_bytes,limits_.source_bytes,bytes_));
@@ -721,7 +836,9 @@ XmlTypeSource::XmlTypeSource(detail::AggregateExt default_ext):default_ext_(defa
     // before starting worker threads. Never call process-global cleanup here.
     initialize_xml();
 }
+XmlTypeSource::XmlTypeSource(XmlProfile profile,detail::AggregateExt ext):XmlTypeSource(ext){profile_=profile;}
 XmlParserBackend::XmlParserBackend(){initialize_xml();}
+XmlParserBackend::XmlParserBackend(XmlProfile profile):XmlParserBackend(){profile_=profile;}
 detail::Status XmlParserBackend::parse(const detail::ParserSourceText& source,const detail::TypeParseOptions& options,
         detail::TypeSourceResolver& resolver,detail::OperationBudget& budget,
         detail::ParsedTypeDocument& out) const noexcept {
@@ -739,6 +856,7 @@ detail::Status XmlParserBackend::parse_with_failure(const detail::ParserSourceTe
         return fail(detail::Status::Unsupported);
     try{
         Session session(options,resolver,budget,failure?&witness:nullptr);
+        session.profile(profile_);
         session.resolved_document(source);
         detail::ParsedTypeDocument next;next.roots=session.finish();out.swap(next);return detail::Status::Ok;
     }catch(const XmlParseFailure& e){return fail(e.status);}
@@ -749,9 +867,9 @@ detail::Status XmlParserBackend::parse_with_failure(const detail::ParserSourceTe
      catch(...){return fail(detail::Status::Error);}
 }
 std::vector<detail::TypeRef> XmlTypeSource::load_uri(std::string_view uri,const std::vector<std::string>& includes,const detail::ExternalTypeLimits& limits) const {
-    Session session(limits,default_ext_,includes);session.file(file_uri(uri,limits));return session.finish();
+    Session session(limits,default_ext_,includes);session.profile(profile_);session.file(file_uri(uri,limits));return session.finish();
 }
 std::vector<detail::TypeRef> XmlTypeSource::load_document(std::string_view document,const std::vector<std::string>& includes,const detail::ExternalTypeLimits& limits) const {
-    Session session(limits,default_ext_,includes);session.document(document);return session.finish();
+    Session session(limits,default_ext_,includes);session.profile(profile_);session.document(document);return session.finish();
 }
 } // namespace dds::xtypes::frontend

@@ -3,26 +3,51 @@
 #include "OrdinaryTypeInformation.hpp"
 #include <dds/xtypes/detail/TypeLookupStore.hpp>
 
-// A generated document is self-contained. Never fall back to an IDL input.
-struct NoIncludes final:n::TypeSourceResolver {
-    n::Status resolve(const n::ParserSourceRequest&,n::OperationBudget&,
-                      n::ParserSourceText&) noexcept override {return n::Status::Unsupported;}
+#include <filesystem>
+namespace fs=std::filesystem;
+struct XmlFiles final:n::TypeSourceResolver {
+    fs::path root;
+    explicit XmlFiles(const fs::path& base):root(fs::canonical(base)){}
+    n::Status resolve(const n::ParserSourceRequest& req,n::OperationBudget& budget,
+                      n::ParserSourceText& out) noexcept override {
+        try{
+            const fs::path ref(req.reference);
+            if(req.kind!=n::SourceRequestKind::XmlInclude || ref.is_absolute() ||
+               ref.extension()!=".xml")return n::Status::Unsupported;
+            const auto file=fs::canonical(fs::path(req.referring_uri).parent_path()/ref);
+            const auto rel=file.lexically_relative(root);
+            if(rel.empty() || *rel.begin()==".." || !fs::is_regular_file(file))return n::Status::Malformed;
+            const auto size=fs::file_size(file);
+            if(size>req.max_bytes)return n::Status::LimitExceeded;
+            const auto status=budget.charge(size,1,size);
+            if(status!=n::Status::Ok)return status;
+            std::ifstream input(file,std::ios::binary);
+            out.uri=file.string();
+            out.text.resize(size);
+            if(!input.read(out.text.data(),size) || input.peek()!=std::char_traits<char>::eof())
+                return n::Status::Malformed;
+            return n::Status::Ok;
+        }catch(...){return n::Status::Error;}
+    }
 };
-static Type load_xml(const std::string& dir,const std::string& name){
-    std::ifstream in(dir+"model.xml",std::ios::binary);
+static Type load_xml(const fs::path& file,const std::string& name,bool tree,bool rti){
+    using namespace dds::xtypes::frontend;
+    const auto path=fs::canonical(file);
+    require(fs::file_size(path)<=(8u<<20),"XML size");
+    std::ifstream in(path,std::ios::binary);
     require(in.good(),"open XML");
     std::string xml{std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>()};
     require(!in.bad() && !xml.empty(),"read XML");
-    n::TypeParser parser(std::make_shared<NoIncludes>(),{},
-                         std::make_shared<dds::xtypes::frontend::XmlParserBackend>());
-    n::TypeParseOptions opts{n::TypeSyntax::Xml,{}, {8u<<20,512,0,16384,0,256u<<20,128,1000000}};
+    n::TypeParser parser(std::make_shared<XmlFiles>(path.parent_path()),{},
+                         std::make_shared<XmlParserBackend>(rti?XmlProfile::Rti:XmlProfile::Omg));
+    n::TypeParseOptions opts{n::TypeSyntax::Xml,{}, {8u<<20,1024,tree?4096u:0u,16384,tree?64u:0u,256u<<20,128,1000000}};
     opts.memory=n::ParserMemoryPolicy::SourceBoundedDom;
     n::OperationBudget budget(work);
     n::ParseFailure failure{};
     auto builder=t::DynamicTypeBuilderFactory::create_type_w_document_from(
-        parser,{"local:model.xml",xml},name,opts,budget,&failure);
+        parser,{path.string(),xml},name,opts,budget,&failure);
     require(bool(builder),"XML status "+std::to_string(int(failure.status))+
-                          " line "+std::to_string(failure.line));
+                          " file "+fs::path(failure.uri.data()).filename().string()+" line "+std::to_string(failure.line));
     auto result=builder->build();
     require(result && result->get_name()==name,"XML type name");
     return result;
@@ -69,10 +94,10 @@ static void identity(const Type& idl,const Type& xml,const std::string& dir,Run&
 
 template<class Run>
 static void matrix(const std::string& name,const std::string& root,const std::string& path,
-                   const std::string& dir,Run& run){
+                   const std::string& dir,Run& run,const char* file,bool rti){
     Type idl,xml;
     run("matrix-idl",[&]{idl=load(root,path,name);});
-    run("xml-create",[&]{xml=load_xml(dir,name);});
+    run("xml-create",[&]{xml=load_xml(file?std::string(file):dir+"model.xml",name,file!=nullptr,rti);});
     if(!xml)return;
     if(idl)run("xml-descriptors",[&]{descriptors(idl,xml);});
     auto test=[&](const Type& receiver,const std::string& sender,const std::string& prefix){

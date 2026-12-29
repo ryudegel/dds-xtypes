@@ -304,9 +304,10 @@ static void exercise(const Type& type,const std::string& dir,bool full,Run& run,
 #include "matrix.hpp"
 #endif
 int main(int argc,char** argv){
-    if(argc!=5 && argc!=6)return 2;
-    const std::string mapping=argc==6?argv[5]:"";
+    if(argc!=5 && argc!=6 && argc!=8)return 2;
+    const std::string mapping=argc>=6?argv[5]:"";
     if(argc==6 && mapping!="matrix" && mapping!="traditional" && mapping!="modern")return 2;
+    if(argc==8 && (mapping!="matrix" || (std::string(argv[7])!="omg" && std::string(argv[7])!="rti")))return 2;
     std::cout<<std::unitbuf;
     Type type;
     bool failed=false;
@@ -318,7 +319,7 @@ int main(int argc,char** argv){
     };
     if(mapping=="matrix"){
 #ifdef UMAA_XML_MATRIX
-        matrix(argv[1],argv[2],argv[3],argv[4],run);
+        matrix(argv[1],argv[2],argv[3],argv[4],run,argc==8?argv[6]:nullptr,argc==8 && std::string(argv[7])=="rti");
         return failed?1:0;
 #else
         return 2;

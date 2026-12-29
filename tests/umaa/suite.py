@@ -15,8 +15,10 @@ from idl_model import COMMENTS, TOKEN
 from cpp_emitter import escaped
 from static_samples import emit_samples
 import matrix
+from idl_model import Parser, sources
 
-MATRIX = "--matrix" in sys.argv
+EXTRA = "--profiles" in sys.argv
+MATRIX = EXTRA or "--matrix" in sys.argv
 
 MODES = ("traditional","modern") if MATRIX or "--static" in sys.argv else ()
 PROFILES = ("xcdr1-le","xcdr1-be","xcdr2-le","xcdr2-be")
@@ -147,6 +149,14 @@ def generate(group, mode, key):
         row(name,mode+"-samples","PASS")
     target = "umaa_"+mode+key
     lines = ['#include "static.hpp"', 'int main(int argc,char**){']
+    model = Parser(sources(paths,[IDL])[0]).parse()
+    for full in model.const_decls:
+        value = model.constants[full]
+        symbol = "::"+escaped(full)
+        if isinstance(value,str):
+            lines.append(f'  if ({symbol} != {json.dumps(value,ensure_ascii=False)}) return 3;')
+        elif isinstance(value,(int,float)):
+            lines.append(f'  static_assert({symbol} == static_cast<decltype(+{symbol})>({json.dumps(value)}));')
     for name in group:
         lines.append(f'  exercise_static<::{escaped(name)}>("{name}","{cases[name]}/","{mode}",argc==2);')
     lines.append('}')
@@ -323,6 +333,9 @@ try:
         if MATRIX:
             report(False)
             matrix.execute(cases,idls,targets,BUILD,GEN,IDL,row,command)
+            if EXTRA:
+                report(False)
+                matrix.profiles(cases,idls,targets,BUILD,GEN,IDL,row,command,PAIRS,REPORT)
 finally:
     report()
 sys.exit(1 if problems else 0)
