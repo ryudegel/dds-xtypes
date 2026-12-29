@@ -63,7 +63,7 @@ void track_profile(Version version,unsigned count){
         for(unsigned j=0;j<=count;++j)
             r.points[j]={37.5+i*0.01-j*0.001,127.0-i*0.02+j*0.0001,100.5f+speed-static_cast<float>(j)};
     }
-    // XCDR1 aligns each Position to eight. XCDR2 adds a sequence DHEADER.
+    // XCDR1 aligns each PositionData to eight. XCDR2 adds a sequence DHEADER.
     const unsigned body=84+count*(version==Version::XCDR1?24u:20u);
     const BarePrimitiveProfile dp{dds::cdr::Endianness::LITTLE,65536,1024,version};
     const auto type=bench_schema::type("TrackData");
@@ -71,7 +71,7 @@ void track_profile(Version version,unsigned count){
     verify(members.size()==8 && members[0].key);
     for(unsigned id=0;id<8;++id)verify(members[id].id==id && members[id].key==(id==0));
     const auto& position=std::get<StructSpec>(type.arena()->at(members[3].type));
-    verify(position.members.size()==3 && position.name=="Bench::Position");
+    verify(position.members.size()==3 && position.name=="Bench::PositionData");
     for(unsigned id=0;id<3;++id)verify(position.members[id].id==id);
     const auto& history=std::get<SequenceSpec>(type.arena()->at(members[7].type));
     verify(history.bound==100 && history.element==members[3].type);

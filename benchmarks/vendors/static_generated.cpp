@@ -61,7 +61,7 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     auto& x=*input;
 #ifdef BENCH_CYCLONE
     constexpr bool track=std::is_same_v<T,Bench_TrackData>;
-    Bench_Position points[100]{};
+    Bench_PositionData points[100]{};
     if constexpr(track){
         x.history._buffer=points;
         x.history._maximum=100;

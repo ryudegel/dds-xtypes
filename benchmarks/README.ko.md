@@ -1,3 +1,7 @@
+## 2026-12-29 · DCR-789 · 세 생성기 공통 IDL의 PositionData 타입명
+
+DCR-788 실행 52462348714에서 Fast DDS-Gen이 선행 :: 한정자와 Position·position 이름 충돌을 거부해 측정 전에 중단됐다. 세 생성기에 동일한 Telemetry.idl을 전달한다. Bench 모듈 내부에서 PositionData를 직접 참조하고 Cyclone 생성 타입 사용처와 동적 스키마 이름 검사도 갱신했다. position 필드명, 키, 멤버 순서, 이력 상한 100과 전송 레이아웃은 유지한다. 타입명이 바뀌므로 기존 Complete TypeObject의 식별자와 같다고 가정하지 않는다. static-vendors만 재실행한다.
+
 ## DCR-788 · 생성 코드 기반 정적 성능 비교
 
 Actions의 static-vendors 범위는 vendors/Telemetry.idl 한 파일을 수정 없이 Python Modern C++ 생성기, Fast DDS-Gen 4.3.0, Cyclone idlc에 전달한다. 이름 충돌을 피하기 위해 실행 파일을 구분한다. XTypes TypeSupport, Fast DDS-Gen이 생성한 CdrAux와 Fast CDR, Cyclone C 생성 descriptor와 dds_stream을 사용한다. 정적 코덱 비용을 비교하며 DDS 엔티티, 네트워크, 캡슐화, IDL 생성 시간은 포함하지 않는다. 이전의 수동 필드 나열 방식과 결과를 합산하지 않는다.

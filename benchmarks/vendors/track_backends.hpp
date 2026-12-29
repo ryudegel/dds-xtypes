@@ -53,7 +53,7 @@ void track_cyclone(Version version,unsigned count,const std::string& name,unsign
         Bench_TrackData* sample;
         ~Release(){bench_track_fini(sample);}
     } release{&output};
-    std::array<Bench_Position,100> history{};
+    std::array<Bench_PositionData,100> history{};
     input.history._buffer=history.data();
     input.history._maximum=100;
     input.history._length=count;

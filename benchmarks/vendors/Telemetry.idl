@@ -4,7 +4,7 @@ module Bench {
         @id(2) long long ticks;
         @id(3) boolean active;
     };
-    @final struct Position {
+    @final struct PositionData {
         double latitude;
         double longitude;
         float altitude;
@@ -13,11 +13,11 @@ module Bench {
         @key unsigned long track_id;
         unsigned long long timestamp;
         string<64> name;
-        ::Bench::Position position;
+        PositionData position;
         float velocity[3];
         float acceleration[3];
         boolean valid;
-        sequence<::Bench::Position, 100> history;
+        sequence<PositionData, 100> history;
     };
 
     @final struct Record1 {
