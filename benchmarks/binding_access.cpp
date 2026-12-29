@@ -1,6 +1,12 @@
 #include "binding_samples.hpp"
 #include "schema.hpp"
 #include "TraditionalDynamicCodec.hpp"
+#ifdef XTYPES_BENCH_MODERN
+#include "ModernDynamicCodec.hpp"
+#include <dds/core/xtypes/TypeProvider.hpp>
+#else
+namespace dds::core::xtypes { class DynamicData; }
+#endif
 #include <cstddef>
 #include <fstream>
 #include <iterator>
@@ -18,7 +24,12 @@ namespace n=dds::xtypes::detail;
 using Clock=std::chrono::steady_clock;
 constexpr n::Limits work{100000000,10000000,64,512u*1024*1024};
 constexpr n::DataAccessLimits storage{2000000,2000000,64,128u*1024*1024};
-using Bridge=tr::preview_detail::DataCodecAccess;
+namespace mo=dds::core::xtypes;
+template<class T> constexpr bool modern=std::is_same_v<std::decay_t<T>,mo::DynamicData>;
+template<class T> bool valid_type(const T& type){return bool(type);}
+#ifdef XTYPES_BENCH_MODERN
+bool valid_type(const mo::DynamicType& type){return !type.is_nil();}
+#endif
 void ok(n::Status status){
     if(status!=n::Status::Ok)throw std::runtime_error("XTypes status "+std::to_string(static_cast<int>(status)));
 }
@@ -37,7 +48,7 @@ auto load_type(const char* file,const std::string& name,const char* api,Build bu
         n::TypeParser parser(std::make_shared<bench_schema::ClosedSource>(),std::make_shared<n::IdlTypeParser>(),{});
         auto type=build(parser,source,qualified,opts,budget);
         const auto stop=Clock::now();
-        require_ok(bool(type) && source.text==benchmark_idl);
+        require_ok(valid_type(type) && source.text==benchmark_idl);
         if(i>=0)elapsed+=std::chrono::duration<double,std::nano>(stop-start).count();
         if(i==10){
             std::cout<<name<<','<<api<<",idl_to_type,11,"<<elapsed/11<<'\n';
@@ -60,8 +71,13 @@ void wire_time(const std::string& name,const char* api,unsigned batch,unsigned v
     }
     std::cout<<name<<','<<api<<','<<phase<<"_xcdr"<<version<<','<<batch*101<<','<<total/(batch*101)<<'\n';
 }
-struct LocalWire {
-    tr::DynamicDataRef input;
+template<class Data,class Bridge>
+struct BindingWire {
+    Data& input;
+    static void project(n::BindingDataReference& ref,n::OperationBudget& budget,Data& output){
+        if constexpr(modern<Data>)ok(Bridge::project_modern_data(ref,budget,output,{work,storage}));
+        else ok(Bridge::project_traditional_data(ref,budget,output,{work,storage}));
+    }
     std::array<std::vector<std::uint8_t>,2> bytes;
     template<class Validate>
     void operator()(const std::string& name,const char* api,unsigned batch,Validate validate){
@@ -76,8 +92,8 @@ struct LocalWire {
             ok(Bridge::bind(input,opts,setup,support));
             n::BindingDataReference received;
             ok(support.create_sample(setup,received));
-            tr::DynamicDataRef output;
-            ok(Bridge::project_traditional_data(received,setup,output,{work,storage}));
+            Data output;
+            project(received,setup,output);
             auto& payload=bytes[v-1];
             wire_time(name,api,batch,v,"serialize",[&](auto& w){
                 ok(Bridge::serialize_framed(support,input,w,payload));
@@ -96,9 +112,10 @@ struct LocalWire {
         }
     }
 };
+using LocalWire=BindingWire<tr::DynamicDataRef,tr::preview_detail::DataCodecAccess>;
 #ifdef XTYPES_VENDOR_RUN
-// Compare the generated and runtime descriptors on the same checked byte layout.
-void block_body(const LocalWire& local,const dds_topic_descriptor_t* runtime){
+template<class Data,class Bridge>
+std::vector<std::uint8_t> block_bytes(const BindingWire<Data,Bridge>& local,const char* api){
     constexpr unsigned size=1048576;
     const std::string name="Block1048576";
     const n::BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,2097152,size,dds::cdr::CdrVersion::XCDR2};
@@ -107,19 +124,27 @@ void block_body(const LocalWire& local,const dds_topic_descriptor_t* runtime){
     ok(Bridge::bind(local.input,{profile,profile,storage,true},setup,support));
     n::BindingDataReference ref;
     ok(support.create_sample(setup,ref));
-    tr::DynamicDataRef output;
-    ok(Bridge::project_traditional_data(ref,setup,output,{work,storage}));
+    Data output;
+    BindingWire<Data,Bridge>::project(ref,setup,output);
     std::vector<std::uint8_t> body;
-    wire_time(name,"xtypes_body",1,2,"serialize",[&](auto& w){
+    wire_time(name,api,1,2,"serialize",[&](auto& w){
         ok(Bridge::serialize(support,local.input,w,body));
     });
     require_ok(body.size()==size && local.bytes[1].size()==size+4 &&
                std::equal(body.begin(),body.end(),local.bytes[1].begin()+4));
-    wire_time(name,"xtypes_body",1,2,"deserialize",[&](auto& w){
+    wire_time(name,api,1,2,"deserialize",[&](auto& w){
         ok(Bridge::deserialize(support,{body.data(),body.size()},profile,output,w));
     });
     std::vector<std::uint8_t> received;
-    require_ok(output->get_byte_values(received,0)==tr::RETCODE_OK && received==body);
+    if constexpr(modern<Data>)require_ok(output.template value<std::vector<std::uint8_t>>(0)==body);
+    else require_ok(output->get_byte_values(received,0)==tr::RETCODE_OK && received==body);
+    return body;
+}
+// Compare both PSM bodies with Cyclone's generated and runtime descriptors.
+void block_body(const LocalWire& local,const dds_topic_descriptor_t* runtime){
+    constexpr unsigned size=1048576;
+    const std::string name="Block1048576";
+    const auto body=block_bytes(local,"xtypes_body");
     require_ok(runtime && runtime->m_size==size && runtime->m_ops &&
                runtime->m_nops>=1 && runtime->m_ops[1]==offsetof(Bench_Block1048576,payload));
     const auto* desc=&Bench_Block1048576_desc;
@@ -188,14 +213,24 @@ void fields(const std::string& name,const char* api,Data& data,Check check,Wire&
         using Values=std::tuple<std::int32_t,std::int64_t,bool>;
         access(name,api,data,Values{17,10000000017LL,true},Values{18,10000000018LL,false},32,
             [&](auto& s,const Values& v){
-                check(s->set_int32_value(1,std::get<0>(v)));
-                check(s->set_int64_value(2,std::get<1>(v)));
-                check(s->set_boolean_value(3,std::get<2>(v)));
+                if constexpr(modern<Data>){
+                    s.value(1,std::get<0>(v));
+                    s.value(2,std::get<1>(v));
+                    s.value(3,std::get<2>(v));
+                }else{
+                    check(s->set_int32_value(1,std::get<0>(v)));
+                    check(s->set_int64_value(2,std::get<1>(v)));
+                    check(s->set_boolean_value(3,std::get<2>(v)));
+                }
             },
             [&](auto& s,Values& v){
-                check(s->get_int32_value(std::get<0>(v),1));
-                check(s->get_int64_value(std::get<1>(v),2));
-                check(s->get_boolean_value(std::get<2>(v),3));
+                if constexpr(modern<Data>){
+                    v={s.template value<std::int32_t>(1),s.template value<std::int64_t>(2),s.template value<bool>(3)};
+                }else{
+                    check(s->get_int32_value(std::get<0>(v),1));
+                    check(s->get_int64_value(std::get<1>(v),2));
+                    check(s->get_boolean_value(std::get<2>(v),3));
+                }
             },std::ref(wire));
         return;
     }
@@ -209,18 +244,30 @@ void fields(const std::string& name,const char* api,Data& data,Check check,Wire&
             b[i]=static_cast<std::uint8_t>(a[i]^255u);
         }
         access(name,api,data,a,b,size<=1024?32u:size<=65536?4u:1u,
-            [&](auto& s,const Bytes& v){check(s->set_byte_values(id,v));},
-            [&](auto& s,Bytes& v){check(s->get_byte_values(v,id));},std::ref(wire));
+            [&](auto& s,const Bytes& v){
+                if constexpr(modern<Data>)s.value(id,v);
+                else check(s->set_byte_values(id,v));
+            },
+            [&](auto& s,Bytes& v){
+                if constexpr(modern<Data>)v=s.template value<Bytes>(id);
+                else check(s->get_byte_values(v,id));
+            },std::ref(wire));
         return;
     }
     std::vector<std::uint32_t> ids;
     for(const auto& m:members)ids.push_back(m.id);
     record(name,api,data,static_cast<unsigned>(ids.size()),
         [&](auto& s,const Row& v){
-            for(std::size_t i=0;i<ids.size();++i)check(s->set_int32_value(ids[i],v[i]));
+            for(std::size_t i=0;i<ids.size();++i){
+                if constexpr(modern<Data>)s.value(ids[i],v[i]);
+                else check(s->set_int32_value(ids[i],v[i]));
+            }
         },
         [&](auto& s,Row& v){
-            for(std::size_t i=0;i<ids.size();++i)check(s->get_int32_value(v[i],ids[i]));
+            for(std::size_t i=0;i<ids.size();++i){
+                if constexpr(modern<Data>)v[i]=s.template value<std::int32_t>(ids[i]);
+                else check(s->get_int32_value(v[i],ids[i]));
+            }
         },std::ref(wire));
 }
 struct Point {
@@ -242,15 +289,35 @@ struct Track {
 };
 template<class Ref,class Check,class F>
 void loan(Ref& owner,unsigned id,Check check,F use){
-    auto value=owner->loan_value(id);
-    require_ok(bool(value));
-    try{use(value);}
-    catch(...){owner->return_loaned_value(value);throw;}
-    check(owner->return_loaned_value(value));
+    if constexpr(modern<Ref>){
+        auto value=owner.loan_value(id);
+        require_ok(!value.is_nil());
+        try{use(value);}
+        catch(...){owner.return_loaned_value(value);throw;}
+        owner.return_loaned_value(value);
+    }else{
+        auto value=owner->loan_value(id);
+        require_ok(bool(value));
+        try{use(value);}
+        catch(...){owner->return_loaned_value(value);throw;}
+        check(owner->return_loaned_value(value));
+    }
 }
 template<bool Write,class Ref,class T,class Check>
 void track_fields(Ref& data,T& row,Check check){
-    if constexpr(Write){
+    if constexpr(modern<Ref>){
+        if constexpr(Write){
+            data.value(0,row.id);
+            data.value(1,row.stamp);
+            data.value(2,row.label);
+            data.value(6,row.valid);
+        }else{
+            row.id=data.template value<std::uint32_t>(0);
+            row.stamp=data.template value<std::uint64_t>(1);
+            row.label=data.template value<std::string>(2);
+            row.valid=data.template value<bool>(6);
+        }
+    }else if constexpr(Write){
         check(data->set_uint32_value(0,row.id));
         check(data->set_uint64_value(1,row.stamp));
         check(data->set_string_value(2,row.label));
@@ -264,12 +331,25 @@ void track_fields(Ref& data,T& row,Check check){
     for(unsigned id:{4u,5u})loan(data,id,check,[&](auto& array){
         auto& axes=id==4?row.velocity:row.acceleration;
         for(unsigned j=0;j<3;++j){
-            if constexpr(Write)check(array->set_float32_value(j,axes[j]));
+            if constexpr(modern<Ref>){
+                if constexpr(Write)array.value(j,axes[j]);
+                else axes[j]=array.template value<float>(j);
+            }else if constexpr(Write)check(array->set_float32_value(j,axes[j]));
             else check(array->get_float32_value(axes[j],j));
         }
     });
     auto point=[&](auto& sample,auto& p){
-        if constexpr(Write){
+        if constexpr(modern<Ref>){
+            if constexpr(Write){
+                sample.value(0,p.lat);
+                sample.value(1,p.lon);
+                sample.value(2,p.alt);
+            }else{
+                p.lat=sample.template value<double>(0);
+                p.lon=sample.template value<double>(1);
+                p.alt=sample.template value<float>(2);
+            }
+        }else if constexpr(Write){
             check(sample->set_float64_value(0,p.lat));
             check(sample->set_float64_value(1,p.lon));
             check(sample->set_float32_value(2,p.alt));
@@ -281,7 +361,10 @@ void track_fields(Ref& data,T& row,Check check){
     };
     loan(data,3,check,[&](auto& v){point(v,row.points[0]);});
     loan(data,7,check,[&](auto& history){
-        if constexpr(!Write)row.points.resize(1u+history->get_item_count());
+        if constexpr(!Write){
+            if constexpr(modern<Ref>)row.points.resize(1u+history.item_count());
+            else row.points.resize(1u+history->get_item_count());
+        }
         for(unsigned j=1;j<row.points.size();++j)
             loan(history,j-1,check,[&](auto& v){point(v,row.points[j]);});
     });
@@ -300,7 +383,8 @@ void track(unsigned count,const char* api,Ref& data,Check check,Wire& wire){
         [&](auto& sample,const Track& r){track_fields<true>(sample,r,check);},
         [&](auto& sample,Track& r){track_fields<false>(sample,r,check);},std::ref(wire));
 }
-void run(const char* file){
+void run(const char* file,unsigned trial){
+    unsigned ordinal=trial;
     std::cout<<"sample,api,phase,samples,mean_ns\n";
     generated_access();
 #ifdef XTYPES_VENDOR_RUN
@@ -309,12 +393,34 @@ void run(const char* file){
     for(const std::string name:{"Block1048576","Telemetry","Record1","Record8","Record9","Record32","Record128",
                                 "GnssFix","Imu6","Battery12","Block64","Block1024","Block65536","TrackData"}){
         std::cerr<<"Loading "<<name<<'\n';
-        auto type=load_type(file,name,"xtypes_dynamic",[](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
-            auto builder=tr::DynamicTypeBuilderFactory::get_instance()->create_type_w_document_from(
-                parser,source,root,opts,budget);
-            require_ok(bool(builder));
-            return builder->build();
-        });
+        const auto traditional_type=[&]{
+            return load_type(file,name,"xtypes_dynamic",[](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
+                auto builder=tr::DynamicTypeBuilderFactory::get_instance()->create_type_w_document_from(
+                    parser,source,root,opts,budget);
+                require_ok(bool(builder));
+                return builder->build();
+            });
+        };
+#ifdef XTYPES_BENCH_MODERN
+        const auto modern_type=[&]{
+            return load_type(file,name,"xtypes_modern",[](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
+                return mo::TypeProvider::load_type_from_document(parser,source,root,opts,budget);
+            });
+        };
+        const bool first_modern=(ordinal++%2)!=0;
+        // Alternate the mapping measured first across samples and processes.
+        auto types=first_modern ? [&]{
+            auto m=modern_type();
+            return std::make_pair(traditional_type(),std::move(m));
+        }() : [&]{
+            auto t=traditional_type();
+            return std::make_pair(std::move(t),modern_type());
+        }();
+        auto& type=types.first;
+#else
+        (void)ordinal;
+        auto type=traditional_type();
+#endif
 #ifdef XTYPES_VENDOR_RUN
         auto other=load_type(file,name,"fastdds_dynamic",[](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
             n::TypeRef model;
@@ -337,11 +443,31 @@ void run(const char* file){
             require_ok(bool(local));
             LocalWire wire{local,{}};
             const auto check=[](auto rc){require_ok(rc==tr::RETCODE_OK);};
-            if(name=="TrackData"){
-                // Fixed length reuse. Only setup uses the preview resize extension.
-                if(count)loan(local,7,check,[&](auto& h){check(h->resize(count));});
-                track(count,"xtypes_dynamic",local,check,wire);
-            }else fields(name,"xtypes_dynamic",local,check,wire);
+            const auto traditional_run=[&]{
+                if(name=="TrackData"){
+                    // Fixed length reuse. Only setup uses the preview resize extension.
+                    if(count)loan(local,7,check,[&](auto& h){check(h->resize(count));});
+                    track(count,"xtypes_dynamic",local,check,wire);
+                }else fields(name,"xtypes_dynamic",local,check,wire);
+            };
+#ifdef XTYPES_BENCH_MODERN
+            mo::DynamicData sample(types.second,{work,storage});
+            BindingWire<mo::DynamicData,mo::preview_detail::DataCodecAccess> modern_wire{sample,{}};
+            const auto modern_run=[&]{
+                if(name=="TrackData"){
+                    if(count)loan(sample,7,check,[&](auto& h){h.resize(count);});
+                    track(count,"xtypes_modern",sample,check,modern_wire);
+                }else fields(name,"xtypes_modern",sample,check,modern_wire);
+            };
+            if(first_modern){modern_run();traditional_run();}
+            else {traditional_run();modern_run();}
+            if(wire.bytes!=modern_wire.bytes)throw std::runtime_error(name+" PSM payload mismatch");
+#ifdef XTYPES_VENDOR_RUN
+            if(name=="Block1048576")block_bytes(modern_wire,"xtypes_modern_body");
+#endif
+#else
+            traditional_run();
+#endif
 #ifdef XTYPES_VENDOR_RUN
             comparison::FastDynamic fast(other);
             FastWire vendor{fast,wire,descriptor.get()};
@@ -354,7 +480,7 @@ void run(const char* file){
 }
 }
 int main(int argc,char** argv){
-    if(argc!=2)return 2;
-    try{access_bench::run(argv[1]);}
+    if(argc!=2 && argc!=3)return 2;
+    try{access_bench::run(argv[1],argc==3?static_cast<unsigned>(std::stoul(argv[2])):0u);}
     catch(const std::exception& ex){std::cerr<<ex.what()<<'\n';return 1;}
 }

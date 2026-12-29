@@ -296,7 +296,7 @@ public:
      * @param budget 호출 누적 작업량
      * @return 권한/타입/범위/할당 오류 시 기존 출력 보존.
      */
-    template<class T,Kind K=DataValueTraits<T>::kind>
+    template<class T,Kind K=DataValueTraits<T>::kind,bool ResolveOctet=false>
     Status read_typed_values(MemberId id,std::vector<T>& out,OperationBudget& budget) const noexcept {
         static_assert(binding_collection_kind<T,K>(),"exact scalar collection element required");
         View view{};const auto inspected=inspect(view);
@@ -319,6 +319,9 @@ public:
                 std::vector<Binary128> raw;
                 const auto st=NativeData::read_typed_block(block,K,budget,raw);
                 return st==Status::Ok?exact_float128_values(raw,out,budget):st;
+            }else if constexpr(ResolveOctet && std::is_same_v<T,std::uint8_t> && K==Kind::UInt8){
+                const auto kind=block.element_kind()==Kind::Byte?Kind::Byte:K;
+                return NativeData::read_typed_block(block,kind,budget,out);
             }else return NativeData::read_typed_block(block,K,budget,out);
         }
     }
@@ -327,7 +330,7 @@ public:
      * @note root와 ReadWrite active loan만 허용. 입력은 호출 동안만 읽는다.
      *       검증/할당 실패 및 빈 입력의 Kind 불일치에도 원본/revision 유지.
      */
-    template<class T,Kind K=DataValueTraits<T>::kind>
+    template<class T,Kind K=DataValueTraits<T>::kind,bool ResolveOctet=false>
     Status write_typed_values(MemberId id,const std::vector<T>& input,OperationBudget& budget) noexcept {
         static_assert(binding_collection_kind<T,K>(),"exact scalar collection element required");
         ValueSelector path;const auto status=collection_selector(id,path,budget);
@@ -351,6 +354,10 @@ public:
                 std::vector<Binary128> raw;
                 const auto st=exact_float128_values(input,raw,budget);if(st!=Status::Ok)return st;
                 changed=NativeData::replace_typed_block<Binary128,K>(block,raw,budget);
+            }else if constexpr(ResolveOctet && std::is_same_v<T,std::uint8_t> && K==Kind::UInt8){
+                changed=block.element_kind()==Kind::Byte?
+                    NativeData::replace_typed_block<T,Kind::Byte>(block,input,budget):
+                    NativeData::replace_typed_block<T,K>(block,input,budget);
             }else changed=NativeData::replace_typed_block<T,K>(block,input,budget);
         }
         if(changed==Status::Ok) ++state->revision;

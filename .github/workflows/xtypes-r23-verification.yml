@@ -523,13 +523,13 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
             -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
             -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON \
-            -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
+            -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
           cmake --build build --target vendor_access --parallel 2
           sha256sum benchmarks/vendors/Telemetry.idl >> revisions.txt
           lscpu >> revisions.txt
           c++ --version >> revisions.txt
           for i in 1 2 3 4 5; do
-            ./build/benchmarks/vendors/vendor_access benchmarks/vendors/Telemetry.idl > "access-$i.csv"
+            ./build/benchmarks/vendors/vendor_access benchmarks/vendors/Telemetry.idl "$i" > "access-$i.csv"
           done
           python3 benchmarks/access_report.py vendors | tee access.md
           cat access.md >> "$GITHUB_STEP_SUMMARY"

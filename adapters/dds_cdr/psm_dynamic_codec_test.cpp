@@ -160,6 +160,14 @@ int main(){
                 const n::BarePrimitiveProfile profile{order,65536,1024,version};
                 n::DynamicTypeSupport direct;
                 check(ClassicAccess::bind(packet,{profile,profile,options.limits,true},budget,direct)==n::Status::Ok);
+                n::BindingDataReference handle;
+                check(direct.create_sample(budget,handle)==n::Status::Ok);
+                mo::DynamicData modern_packet;
+                check(ModernAccess::project_modern_data(handle,budget,modern_packet)==n::Status::Ok);
+                modern_packet.value(1,bytes);
+                check(modern_packet.value<std::vector<std::uint8_t>>(1)==bytes);
+                std::vector<std::uint8_t> roundtrip;
+                check(ModernAccess::serialize(direct,modern_packet,budget,roundtrip)==n::Status::Ok && roundtrip==bytes);
                 const std::vector<std::uint8_t> candidate{7,8,9,10,11};
                 for(auto len:{0u,3u,5u}){
                     check(ClassicAccess::deserialize(direct,{candidate.data(),len},profile,packet,budget)==n::Status::Malformed);

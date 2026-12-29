@@ -1,3 +1,20 @@
+## DCR-795 동적 C++ 매핑 비교
+
+동일한 Telemetry.idl을 읽어 14개 루트에서 Traditional과 Modern 타입을 독립적으로 만든다. TrackData는 이력 0·10·100개로 구분해 총 16개 입력을 비교한다. 기존 xtypes_dynamic은 Traditional을 의미하며 Modern은 xtypes_modern으로 기록한다.
+
+|측정 구간|Traditional|Modern|
+|---|---|---|
+|파일 열기부터 타입 생성까지|create_type_w_document_from 및 build|TypeProvider::load_type_from_document|
+|준비된 표본에 값 입력|set_int32_value 등과 set_byte_values|DynamicData::value(id, 값)|
+|중첩 구조체와 배열|loan_value 및 return_loaned_value|loan_value 및 return_loaned_value|
+|직렬화·역직렬화|TraditionalDynamicCodec|ModernDynamicCodec|
+
+두 매핑이 공유하는 네이티브 코덱은 같은 XCDR1·2 LE 프로필과 4바이트 헤더를 사용한다. 매핑별 데이터 객체는 독립적이다. 순서를 표본·회차별로 교대한다. 송수신 객체 준비와 이력 길이 설정은 구간 밖이다. 입력 값과 복원 값, 두 매핑의 직렬화 바이트를 측정 후 검사한다. 1 MiB XCDR2 본문은 각 매핑에서 헤더를 뺀 결과와 대조한다.
+
+Modern의 vector<uint8_t>는 IDL octet과 uint8이 같은 C++ 저장 타입을 사용하므로 이미 찾은 블록의 선언 종류로 분기한다. Boolean 등 다른 종류는 허용하지 않는다. Traditional의 명시적 Byte·UInt8 구분도 유지한다.
+
+bindings-then-vendors는 바인딩 회귀 시험과 로컬 응용 경로 성공 후 벤더 측정을 실행한다. 벤더 결과는 5회 평균값의 중앙값이다. access.md 및 access-comparison.csv의 M/T가 1 미만이면 Modern이 더 빠르다. Cyclone 동적 기술자 CDR과 DynamicData를 구분한다. 정적 매핑별 비교는 static.md에 유지한다.
+
 ## DCR-794 정적 매핑 비교
 
 같은 Telemetry.idl에서 XTypes Traditional(공개 멤버), XTypes Modern(접근자), Fast DDS-Gen, Cyclone idlc를 별도 프로세스로 생성·측정한다. 7종 입력 × 두 XCDR 버전 × 네 구현 × 5회로 280행이다. 실행 순서를 회차마다 회전하고 매 회차 LE 본문이 일치해야 한다. static.md 한 표의 각 칸은 필드 입력 / 직렬화 / 역직렬화 순으로 프로세스 평균의 중앙값(ns)을 표시한다. 동적 API 비교는 access.md에서 별도로 해석한다.

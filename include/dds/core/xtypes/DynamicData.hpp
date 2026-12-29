@@ -148,7 +148,10 @@ private:
             if(status==Status::Ok) out.options_=options_;
             return status;
         } else if constexpr(dds::xtypes::detail::BindingVectorTraits<T>::enabled) {
-            return ref_.read_typed_values(id,out,budget);
+            // Modern uses the same vector holder for IDL octet and uint8.
+            if constexpr(std::is_same_v<T,std::vector<std::uint8_t>>)
+                return ref_.read_typed_values<std::uint8_t,dds::xtypes::detail::Kind::UInt8,true>(id,out,budget);
+            else return ref_.read_typed_values(id,out,budget);
         } else return dds::xtypes::detail::binding_read(ref_,id,out,budget);
     }
     template<class T> Status write_value(std::uint32_t id,const T& input,Budget& budget) const noexcept {
@@ -156,7 +159,10 @@ private:
             // Traditional과 같은 checked 복사 경계에서 대상 owner로 발행한다.
             return ref_.write_complex_copy(id,input.ref_,budget);
         } else if constexpr(dds::xtypes::detail::BindingVectorTraits<T>::enabled) {
-            return ref_.write_typed_values(id,input,budget);
+            // Modern uses the same vector holder for IDL octet and uint8.
+            if constexpr(std::is_same_v<T,std::vector<std::uint8_t>>)
+                return ref_.write_typed_values<std::uint8_t,dds::xtypes::detail::Kind::UInt8,true>(id,input,budget);
+            else return ref_.write_typed_values(id,input,budget);
         } else return dds::xtypes::detail::binding_write(ref_,id,input,budget);
     }
     static void require(Status status,Operation operation=Operation::General) {
