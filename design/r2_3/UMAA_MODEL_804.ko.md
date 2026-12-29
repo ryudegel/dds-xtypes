@@ -4,7 +4,7 @@
 
 [UMAA 모델 고정본](https://github.com/rticommunity/rticonnextdds-usecases-umaa/tree/ecb923646e7f3fe569b773c3946444e793d8a8be/datamodel/umaa)을 CI에서만 읽는다. 외부 소스와 생성 코드, 실행파일, 전송 바이트를 저장소나 결과물에 포함하지 않는다. 도메인 예제는 토픽 및 등록 타입 목록 조회에만 사용한다. 엔드포인트나 QoS를 생성하지 않는다.
 
-GitHub Actions → XTypes UMAA model → Run workflow → main으로 독립 실행한다. DCR-803의 52512021382 첫 실행 성공 이벤트에도 한 번 연결한다. 이 워크플로가 등록되기 전에 발생한 이벤트는 재생되지 않는다. 일반 빌드에서 XTYPES_TEST_UMAA는 OFF다. DCR-803의 성능 비교 커밋이나 벤더 시험 입력은 바꾸지 않는다.
+GitHub Actions → XTypes UMAA model → Run workflow → main으로 독립 실행한다. 컴파일 수정본 c8c3d8aa의 검증은 52498597060의 결과 집계 작업 5차 성공 이벤트에 한 번만 연결한다. 기존 성능 시험 자동 연결은 종료했다. 이 워크플로가 등록되기 전에 발생한 이벤트는 재생되지 않는다. 일반 빌드에서 XTYPES_TEST_UMAA는 OFF다. DCR-803의 성능 비교 커밋이나 벤더 시험 입력은 바꾸지 않는다.
 
 ## 시험과 판정
 
