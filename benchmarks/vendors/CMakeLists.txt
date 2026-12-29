@@ -10,3 +10,15 @@ target_link_libraries(vendor_latency PRIVATE dds::xtypes_dynamic_primitive_xcdr2
 
 include("${PROJECT_SOURCE_DIR}/benchmarks/BenchmarkIdl.cmake")
 xtypes_benchmark_idl(vendor_latency)
+
+if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND NOT CMAKE_CROSSCOMPILING)
+  xtypes_binding_benchmark(vendor_access)
+  foreach(target IN ITEMS vendor_access vendor_access_typed)
+    target_compile_definitions(${target} PRIVATE XTYPES_VENDOR_RUN=1)
+    target_link_libraries(${target} PRIVATE CycloneDDS::ddsc)
+  endforeach()
+  target_link_libraries(vendor_access_typed PRIVATE bench_telemetry)
+  target_include_directories(vendor_access PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  target_link_libraries(vendor_access PRIVATE fastcdr fastdds)
+  add_dependencies(vendor_access vendor_access_typed)
+endif()

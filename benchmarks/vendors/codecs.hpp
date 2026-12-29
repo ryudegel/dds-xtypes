@@ -76,6 +76,7 @@ inline FastType make_type(const ::dds::xtypes::detail::TypeRef& source){
     const auto& spec=source.spec();
     if(const auto* p=std::get_if<PrimitiveSpec>(&spec)){
         switch(p->kind){
+        case Kind::Byte:return factory->get_primitive_type(fd::TK_BYTE);
         case Kind::Int32:return factory->get_primitive_type(fd::TK_INT32);
         case Kind::Int64:return factory->get_primitive_type(fd::TK_INT64);
         case Kind::UInt32:return factory->get_primitive_type(fd::TK_UINT32);
@@ -120,7 +121,8 @@ struct FastDynamic {
     fd::traits<fd::DynamicData>::ref_type input=fd::DynamicDataFactory::get_instance()->create_data(type);
     fd::traits<fd::DynamicData>::ref_type output=fd::DynamicDataFactory::get_instance()->create_data(type);
     Payload wire;
-    explicit FastDynamic(const ::dds::xtypes::detail::TypeRef& schema):type(make_type(schema)){
+    explicit FastDynamic(const ::dds::xtypes::detail::TypeRef& schema):FastDynamic(make_type(schema)){}
+    explicit FastDynamic(FastType built):type(std::move(built)){
         require(input && output,"Fast DDS data");
     }
     void set(int i){

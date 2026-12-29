@@ -1,3 +1,20 @@
+## DCR-780 · IDL 응용 시험 기준
+
+기존 NativeData 직접 입력, Fast CDR 및 Cyclone 내부 스트림 시험은 병목을 찾는 용도로 유지한다. 응용에서 쓰는 필드 접근과 바인딩 비용이 빠지므로 새 결과와 합산하지 않는다. [공통 원본](vendors/Telemetry.idl)을 기준으로 생성 타입과 DynamicData를 구분한다. DDS 전송 계층의 DataWriter.write 및 DataReader.take 지연은 포함하지 않는다.
+
+|단계|측정 범위|단위|
+|---|---|---|
+|1. idl_to_type|실제 파일 열기, 전체 내용 읽기, IDL 파싱, 이름으로 선택한 타입의 빌드 완료까지. 타입별 1회 준비 후 11회 평균. OS 파일 캐시 유지|ms/타입|
+|2. set_fields|미리 준비한 두 입력을 번갈아 재사용 샘플에 대입. 정수·문자열·실수·Boolean setter, 바이트 배열 일괄 입력, 중첩 loan과 반환 포함|ns/샘플|
+|3. serialize|입력이 완료된 샘플에서 4바이트 캡슐화 헤더 포함 페이로드 생성. XCDR1과 XCDR2 개별 측정|ns/샘플|
+|4. deserialize|같은 구현이 생성한 페이로드를 독립 수신 객체에 복원. 모든 값과 이력 길이의 getter 검증은 측정 후 수행|ns/샘플|
+
+- XTypes는 Traditional C++ preview의 문서 로딩 확장과 build, DynamicDataFactory, 표준 매핑의 set/get 및 loan_value, return_loaned_value를 사용한다. 직렬화와 역직렬화는 기존 DataCodecAccess를 통해 DynamicTypeSupport를 호출한다. 바인딩 내부 연결 함수와 생성 옵션은 표준 공개 DDS API로 간주하지 않는다.
+- Fast DDS는 동일한 XTypes IDL 파서로 해석한 선언을 DynamicTypeBuilder에 전달한다. 따라서 1단계는 공통 파서를 포함한 준비 비용이다. Fast DDS 자체 파일 로더의 독립 성능을 뜻하지 않는다. 이후 DynamicDataFactory와 동일한 필드 API 및 DynamicPubSubType을 사용한다. 송수신 객체 생성과 바인딩, Fast DDS 버퍼 준비는 시간에서 제외한다. 양쪽 모두 재사용 상태에서 측정한다.
+- Telemetry, Record 1·8·9·32·128, GNSS, IMU, 배터리, 고정 배열 64 B·1 KiB·64 KiB·1 MiB, TrackData 이력 0·10·100개를 사용한다. TrackData 타입 생성은 한 행으로 공유하며 이력 길이는 준비 단계에서 설정한다. XTypes는 준비 중 resize 확장을 사용하고 Fast DDS는 첫 입력에서 이력을 채운다.
+- 생성 타입은 제품 코드 생성기와 Cyclone idlc의 실제 Record·센서 필드 대입 및 읽기만 별도로 표시한다. 이 시험에서 Cyclone의 동등한 DynamicData 호출은 제공하지 않는다. 직접 Core 호출로 TrackData 정적 경로를 대체하거나 Fast CDR 수치를 Fast DDS 정적 결과에 넣지 않는다.
+- 단계 2~4는 4개 예열 배치 이후 101개 배치의 평균이다. 응용 실행 1회 검증 후 벤더 실행은 5회 평균값의 중앙값을 표시한다. access_report.py가 중복·누락·표본 수와 유한 양수 여부를 검사한다. Actions 요약 및 access.md, access-*.csv, revisions.txt에서 확인한다.
+
 [DCR-779 검증 결과 및 TrackData 측정표](TrackData_DCR779.ko.md)
 
 ## DCR-779 · 공통 IDL과 TrackData

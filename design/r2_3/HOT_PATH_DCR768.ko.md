@@ -1,3 +1,9 @@
+## 2026-12-29 · DCR-780 · IDL 응용 시험
+
+[측정 경로와 제약](../../benchmarks/README.ko.md). 공통 IDL 파일 읽기부터 타입 생성, DynamicData 필드 입력, 직렬화, 역직렬화를 분리한다. 생성 타입 필드 접근은 별도 표로 제공한다. Actions `bindings-then-vendors`에서 응용 검증 성공 후에만 동일 SHA 벤더 비교를 진행한다. 사용자가 결과 확인 예정이며 아직 성능 판정을 내리지 않았다. Core 508825bf, B28 IN_PROGRESS, B18 유지, AR-008 PARTIAL, B32 HOLD, 제품 NO-GO. 아래 기록은 이전 시점이다.
+
+기존 내부 경로만으로는 생성 타입과 DynamicData의 응용 호출 비용을 구분할 수 없다. 시험 전용 정적 코덱을 추가하지 않고 실제 생성기와 Traditional 바인딩을 사용한다. 파일 파싱과 타입 생성은 반복 송수신 비용에서 분리한다. 제품 동작과 Core pin은 유지한다.
+
 # DCR-779 · 공통 IDL 기반 복합형 비교
 
 기존 코드는 XTypes와 Fast DDS 및 Cyclone의 구조 선언을 따로 작성해 멤버 ID와 상한, 키가 달라도 감지하기 어려웠다. [단일 IDL](../../benchmarks/vendors/Telemetry.idl)과 [검증 범위](../../benchmarks/README.ko.md)에 따라 같은 선언을 사용한다. 기존 성능 표본은 유지하고 복합형만 별도 집계한다. 제품 및 Core 소스 변경 없음.
