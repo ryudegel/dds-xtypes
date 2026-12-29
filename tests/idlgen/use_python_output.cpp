@@ -37,6 +37,26 @@ void roundtrip(const T& x,Verify verify){
         }
     }
 }
+// Reference path always invokes the original Core element callback, even
+// when both optimized serializers would otherwise agree on the same error.
+Bytes reference_track(const Bench::TrackData& track,Version version,Endian endian){
+    Buffer stream(version,endian,65536);
+    CHECK(stream.set_string_validation(c::StringValidation::Strict));
+    CHECK(each(Bench::TrackData::xt_fields(),[&](auto field){
+        if constexpr(decltype(field)::id!=7)return field.write(stream,track,false);
+        else{
+            const auto* points=&FIELD(track,history);
+            return Collection::write(stream,CK::SEQUENCE,false,points->size(),100,
+                [](Buffer& b,std::size_t i,void* arg){
+                    const auto& values=**static_cast<const std::vector<Bench::PositionData>**>(arg);
+                    return Bench::PositionData::xt_schema::write(b,values[i]);
+                },&points);
+        }
+    }));
+    Bytes result;
+    CHECK(stream.exchange_output(result));
+    return result;
+}
 void cross_read(const native::TypeRef& schema,const Bench::TrackData& track,unsigned count){
     const native::ValueSelector history{{native::MemberSelector{7}}};
     for(auto version:{Version::XCDR1,Version::XCDR2}){
@@ -49,10 +69,17 @@ void cross_read(const native::TypeRef& schema,const Bench::TrackData& track,unsi
             CHECK(support.create_sample(work,data)==native::Status::Ok);
             Bytes body,again;
             CHECK(Bench::TrackData::TypeSupport::serialize(track,version,endian,body));
+            CHECK(body==reference_track(track,version,endian));
             CHECK(support.deserialize_bare_exact({body.data(),body.size()},profile,data,work)==native::Status::Ok);
             std::size_t n=0;
             CHECK(data.item_count(history,n,work)==native::Status::Ok && n==count);
             CHECK(support.serialize(data,work,again)==native::Status::Ok && body==again);
+            if(count){
+                native::OperationBudget shallow({1000000,1000000,2,8*1024*1024});
+                Bytes retained{11,22};
+                CHECK(support.serialize(data,shallow,retained)==native::Status::BudgetExceeded);
+                CHECK(retained==Bytes({11,22}));
+            }
         }
     }
 }
@@ -102,8 +129,14 @@ int main(){
         native::TypeRef schema;
         native::OperationBudget setup({500000000,100000000,128,512u*1024*1024});
         CHECK(load_schema<Bench::TrackData>(setup,schema)==native::Status::Ok);
-        for(unsigned count:{0u,10u,100u}){
+        static_assert(Bench::PositionData::xt_packed_width==20);
+        for(unsigned count:{0u,1u,10u,42u,43u,51u,52u,100u}){
             FIELD(track,history).assign(count,FIELD(track,position));
+            for(unsigned i=0;i<count;++i){
+                auto& point=FIELD(track,history)[i];
+                FIELD(point,longitude)=-127.25+i;
+                FIELD(point,altitude)=i*0.5f;
+            }
             cross_read(schema,track,count);
             CHECK(Wire::serialized_size(track,Version::XCDR1)==84u+24u*count);
             CHECK(Wire::serialized_size(track,Version::XCDR2)==84u+20u*count);
@@ -112,7 +145,12 @@ int main(){
                 CHECK(FIELD(y,timestamp)==1234567890123ULL && FIELD(y,name)=="TRK-0001");
                 CHECK(FIELD(y,velocity)[1]==1.5f && FIELD(y,acceleration)[2]==-2.0f);
                 CHECK(FIELD(y,history).size()==count);
-                for(const auto& point:FIELD(y,history))CHECK(FIELD(point,latitude)==37.5);
+                for(unsigned i=0;i<count;++i){
+                    const auto& point=FIELD(y,history)[i];
+                    CHECK(FIELD(point,latitude)==37.5);
+                    CHECK(FIELD(point,longitude)==-127.25+i);
+                    CHECK(FIELD(point,altitude)==i*0.5f);
+                }
             });
         }
         Bytes retained{1};

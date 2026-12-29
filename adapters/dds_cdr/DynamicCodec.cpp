@@ -1,4 +1,5 @@
 #include "AggregateSize.hpp"
+#include "NativeSequence.hpp"
 #include "DynamicCodec.hpp"
 
 namespace dds::xtypes::detail {
@@ -63,6 +64,37 @@ Status WirePlan::compile(const SerializationIR& ir,BarePrimitiveProfile profile,
         // Bind only complete, dense roots. A missing local-only slot, optional,
         // collection or non-primitive keeps the existing graph execution.
         if(layout){
+            // The scalar slot offsets are independent of the enclosing cursor
+            // when fields are ordered widest first. Bind each element once.
+            if(cdr::ValueCodec::native_order(profile.endian)){
+                for(const auto& sequence:state->entries){
+                    if(sequence.kind!=Kind::Sequence || sequence.primitive_collection || !sequence.element)continue;
+                    const auto i=*sequence.element;
+                    auto& item=state->entries.at(i);
+                    if(item.packed_width)continue;
+                    const auto fields=item.members.size();
+                    if(item.kind!=Kind::Structure || item.extensibility!=cdr::Extensibility::FINAL ||
+                       !fields || fields>native_limit || fields!=layout.nodes()->at(i).slots.size())continue;
+                    status=budget.charge(fields,0,0);
+                    if(status!=Status::Ok)return status;
+                    std::size_t width=0,previous=8,slot=0;
+                    for(auto& m:item.members){
+                        const auto& child=state->entries.at(m.child);
+                        if(m.optional || m.address.slot!=slot || !is_primitive(child.kind) ||
+                           !child.leaf || child.leaf.text() || child.leaf.collection())break;
+                        const auto w=child.leaf.width();
+                        if(!w || w>previous)break;
+                        m.native.kind=child.leaf.element();
+                        if(!m.native.apply([](auto,auto){return true;}))break;
+                        m.native.offset=static_cast<std::uint8_t>(width);
+                        if(!slot)item.first_width=static_cast<std::uint8_t>(w);
+                        width+=w;
+                        previous=w;
+                        ++slot;
+                    }
+                    if(slot==fields)item.packed_width=static_cast<std::uint16_t>(width);
+                }
+            }
             auto& root=state->entries.at(ir.root());
             const auto count_fields=root.members.size();
             if(root.kind==Kind::Structure && root.extensibility==cdr::Extensibility::FINAL &&
@@ -531,6 +563,23 @@ Status GraphSizer::node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::ui
         const auto form=e.collection_form(plan_.profile().version,plan_.map_profile());
         std::size_t start=0;
         if(!size_collection_prefix(size,form,start))return Status::LimitExceeded;
+        if(e.kind==Kind::Sequence && child.packed_width){
+            if(count && (depth>=graph_stack_limit || depth>=budget_.remaining().depth))
+                return Status::BudgetExceeded;
+            const auto fields=child.members.size();
+            // Element, child lookup, node, then presence + read per field.
+            const auto work=3+2*fields;
+            for(std::size_t i=0;i<count;++i){
+                st=budget_.charge(work,work,child.packed_width);
+                if(st!=Status::Ok)return st;
+                st=access_.visit_fixed_element(id,i,*e.element,fields,
+                    [](std::size_t,const FixedScalarValue&){return true;});
+                if(st!=Status::Ok)return st;
+            }
+            if(!NativeSequence::measure(size,plan_.profile().version,count,child.first_width,
+                                        child.packed_width))return Status::LimitExceeded;
+            return check_extent(size,start,form.delimited);
+        }
         for(std::size_t i=0;i<count;++i){
             st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
             std::uint64_t instance=0;
@@ -750,7 +799,28 @@ Status GraphWriter::node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t ins
                 return PrimitiveBlockCodec::write_collection(b,access_,instance,count,leaf,e.limit,
                                                              e.kind==Kind::Sequence,budget_);
             }
-            ok=cdr::CollectionCodec::write(b,collection_kind(e.kind),e.primitive_collection,count,e.limit,
+            const auto& item=plan_.entry(*e.element);
+            if(e.kind==Kind::Sequence && item.packed_width){
+                if(count && (depth>=graph_stack_limit || depth>=budget_.remaining().depth))
+                    return Status::BudgetExceeded;
+                const auto fields=item.members.size();
+                const auto work=3+fields; // element, child lookup, node and reads
+                ok=NativeSequence::write(b,count,item.first_width,item.packed_width,
+                    [&](std::size_t i,std::uint8_t* dst){
+                        context.status=budget_.charge(work,work,item.packed_width);
+                        if(context.status!=Status::Ok)return false;
+                        context.status=access_.visit_fixed_element(instance,i,*e.element,fields,
+                            [&](std::size_t j,const FixedScalarValue& value){
+                                const auto& slot=item.members[j].native;
+                                return slot.apply([&](auto wire,auto carrier){
+                                    const auto* v=std::get_if<decltype(carrier)>(&value);
+                                    return v && cdr::ValueCodec::write_native_at(
+                                        dst,item.packed_width,slot.offset,static_cast<decltype(wire)>(*v));
+                                });
+                            });
+                        return context.status==Status::Ok;
+                    });
+            }else ok=cdr::CollectionCodec::write(b,collection_kind(e.kind),e.primitive_collection,count,e.limit,
                                           e.kind==Kind::Map?map_body:element_body,&context,plan_.map_profile());
         } else return Status::Unsupported;
         return ok?Status::Ok:context.status==Status::Ok?Status::Error:context.status;

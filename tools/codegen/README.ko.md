@@ -11,6 +11,10 @@ python3 tools/codegen/xtypes_idlgen.py --traditional benchmarks/vendors/Telemetr
 
 기본 출력은 독립 헤더다. 같은 프로그램에는 같은 IDL의 매핑 하나만 사용한다. `--wire`는 같은 C++ 타입에 TypeSupport를 연결하고 공통 템플릿 헤더를 복사한다. DDS-CDR Core, XTypes 헤더와 라이브러리가 필요하다. `--metadata`는 wire를 포함하며 추가로 기존 XTypes 파서와 TypeObject 어댑터에 링크한다. 등록 시점에만 포함된 IDL을 읽어 표준 객체를 투영한다. 빌드 예시는 [CMake](CMakeLists.txt)와 [소비자](../../tests/idlgen/use_python_output.cpp)를 참조한다.
 
+## DCR-796 고정 구조체 시퀀스
+
+`--wire` 생성 코드는 같은 버전의 XTypes wire 헤더(NativeSequence.hpp 포함)를 사용한다. 필수 스칼라의 폭이 선언 순서대로 같거나 작아지는 FINAL 구조체를 대상으로 Python이 필드별 저장 위치를 확정한다. 포인터·가상 함수·C++ 구조체 패딩을 전송하지 않는다. 송신 바이트 순서가 호스트와 다르면 기존 원소별 코덱을 쓴다. 사용자 호출은 TypeSupport::serialize로 동일하다.
+
 ## 구현 범위와 근거
 
 |단계|구현 및 검증 대상|

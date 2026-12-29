@@ -1,6 +1,11 @@
 #pragma once
 // Static operations shared by Python-emitted headers. No run-time IDL loading
 // or DynamicData conversion is used on the sample path.
+#if __has_include(<dds/xtypes/wire/NativeSequence.hpp>)
+#include <dds/xtypes/wire/NativeSequence.hpp>
+#else
+#include "NativeSequence.hpp"
+#endif
 #include <dds/cdr/AggregateCodec.h>
 #include <dds/cdr/CdrSizeCalculator.h>
 #include <dds/cdr/CollectionCodec.h>
@@ -101,6 +106,12 @@ template<bool Wide,std::size_t Bound> struct Text : Composite {
         else return VC::read_string(r.b,v,limit);
     }
 };
+template<class T> struct Record;
+template<class E,class=void> struct Packed {static constexpr std::size_t width=0;};
+template<class T> struct Packed<Record<T>,std::void_t<decltype(T::xt_packed_width)>> {
+    static constexpr std::size_t width=T::xt_packed_width;
+};
+using NativeSequence=::dds::xtypes::detail::NativeSequence;
 template<class E,std::size_t N,bool Fixed> struct List : Composite {
     using T=typename E::value;
     using value=std::conditional_t<Fixed,std::array<T,N>,std::vector<T>>;
@@ -113,11 +124,18 @@ template<class E,std::size_t N,bool Fixed> struct List : Composite {
         if(n>limit)return false;
         if constexpr(E::primitive)return Fixed?s.calc.array(n,sizeof(T)):s.calc.sequence(n,sizeof(T));
         if(!s.take(n) || (s.version==Version::XCDR2&&!s.calc.dheader()) || (!Fixed&&!s.calc.scalar(4)))return false;
+        if constexpr(!Fixed && Packed<E>::width!=0)
+            return NativeSequence::measure(s.calc,s.version,n,T::xt_first_width,Packed<E>::width);
         for(std::size_t i=0;i<n;++i)if(!E::size(s,p?&(*p)[i]:nullptr))return false;
         return true;
     }
     static bool write(Buffer& b,const value& v){
         if(v.size()>limit)return false;
+        if constexpr(!Fixed && Packed<E>::width!=0){
+            if(VC::native_order(b.endianness()))
+                return NativeSequence::write(b,v.size(),T::xt_first_width,Packed<E>::width,
+                    [&](std::size_t i,std::uint8_t* dst){return v[i].xt_pack(dst,Packed<E>::width);});
+        }
         if constexpr(bulk){
             if constexpr(!Fixed){
                 auto n=static_cast<std::uint32_t>(v.size());

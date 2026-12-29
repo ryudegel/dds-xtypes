@@ -451,6 +451,9 @@ public:
         std::vector<MemberId> required;
         std::optional<std::uint32_t> element,key,discriminator;
         std::size_t extent=0,limit=0;
+        // Nonzero only for a dense, required FINAL element with no internal gaps.
+        std::uint16_t packed_width=0;
+        std::uint8_t first_width=0;
         bool primitive_collection=false;
         bool mutable_union_zero=false;
         bool discriminator_only=false;

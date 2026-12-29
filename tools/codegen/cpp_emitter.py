@@ -142,6 +142,34 @@ class Cpp:
         lines.append("    static constexpr auto xt_keys() { return std::make_tuple("+",".join(fields)+"); }")
         return lines
 
+    def packed_record(self, d):
+        # Descending wire widths prove that alignment cannot insert gaps.
+        # Keep the normal codec for variable, inherited or constrained fields.
+        if d.base or d.ext != "final" or not 1 <= len(d.members) <= 32:
+            return []
+        widths = {"boolean":1, "octet":1, "char":1, "short":2, "unsigned short":2,
+                  "long":4, "unsigned long":4, "long long":8, "unsigned long long":8,
+                  "float":4, "double":8}
+        for bits in (8,16,32,64):
+            for prefix in ("int","uint"):
+                widths[prefix+str(bits)] = bits//8
+        first = previous = offset = 0
+        writes = []
+        for m in d.members:
+            width = widths.get(m.type.kind)
+            if (not width or (previous and previous < width) or
+                    m.annotations.get("optional") or m.annotations.get("external")):
+                return []
+            first = first or width
+            previous = width
+            writes.append(f"::xtypes_gen::VC::write_native_at(dst,xt_packed_width,{offset},this->{self.storage(m)})")
+            offset += width
+        return [f"    static constexpr std::size_t xt_packed_width={offset};",
+                f"    static constexpr std::size_t xt_first_width={first};",
+                "    bool xt_pack(std::uint8_t* dst,std::size_t capacity) const noexcept {",
+                "        if(capacity<xt_packed_width)return false;",
+                "        return " + " &&\n            ".join(writes) + ";", "    }"]
+
     def structure(self, d, name):
         suffix = f" : public ::{d.base}" if d.base else ""
         lines = [f"struct {name}{suffix} {{"]
@@ -181,6 +209,7 @@ class Cpp:
             lines.extend(["public:"]+methods)
         if self.wire:
             lines.extend(self.support(d,name,f"::xtypes_gen::Record<{name}>"))
+            lines.extend(self.packed_record(d))
         return lines+["};"]
 
     def union(self, d, name):

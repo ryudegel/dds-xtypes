@@ -1269,6 +1269,27 @@ public:
     Status with_collection_block(std::uint64_t instance,BulkRequest request,void* context,
                                  ReadBlockFn read,OperationBudget& budget) const noexcept;
 private:
+    // Called only with a plan bound to a dense FINAL sequence element.
+    // Resolve one child per row, keeping parent, node and revision checks.
+    template<class Sink>
+    Status visit_fixed_element(std::uint64_t parent,std::size_t index,std::uint32_t node,
+                               std::size_t fields,Sink&& sink) const {
+        if(!valid())return Status::Precondition;
+        const auto& payload=*control_->payload;
+        const auto* collection=NativeData::record_at(payload,parent);
+        if(!collection || !collection->elements || index>=collection->elements->size())return Status::NotFound;
+        const auto* row=NativeData::record_at(payload,(*collection->elements)[index]);
+        if(!row || row->parent_id!=parent || row->node!=node ||
+           row->aggregate.fields.size()!=fields)return Status::Error;
+        for(std::size_t i=0;i<fields;++i){
+            const auto& field=row->aggregate.fields[i];
+            if(!field.value)return Status::Error;
+            const auto* scalar=std::get_if<FixedScalarValue>(&*field.value);
+            if(!scalar || !sink(i,*scalar))return Status::Error;
+        }
+        return Status::Ok;
+    }
+
     // Only DynamicEncoder calls this after binding the complete required
     // primitive root. The internal sink cannot retain a field or invoke user code.
     template<class Sink>
@@ -1308,6 +1329,7 @@ private:
     friend class NativeData;
     friend class DynamicEncoder;
     friend class GraphSizer;
+    friend class GraphWriter;
     std::shared_ptr<NativeData::StorageState> control_;
     std::uint64_t layout_id_=0,revision_=0;
 };
