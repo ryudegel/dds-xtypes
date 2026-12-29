@@ -16,6 +16,26 @@ struct NativeLeafObjects {
 };
 
 namespace native_projection {
+// The enclosing member already reserves one step for its root identifier.
+// MinimalProjection additionally debits each bound and child identifier.
+inline detail::Status reserve_inline_steps(const TypeIdentifier& id,detail::OperationBudget& budget,
+                                           std::size_t& steps,std::size_t depth=0){
+    using detail::Status;
+    if(depth>64)return Status::LimitExceeded;
+    const auto* collection=std::get_if<TypeIdentifier::PlainCollection>(&id.value);
+    if(!collection)return Status::Ok;
+    const auto extra=collection->bounds.size()+collection->children.size();
+    if(extra>(std::numeric_limits<std::size_t>::max)()-steps)return Status::LimitExceeded;
+    const auto rc=budget.charge(extra,0,0);
+    if(rc!=Status::Ok)return rc;
+    steps+=extra;
+    for(const auto& child:collection->children){
+        const auto nested=reserve_inline_steps(child,budget,steps,depth+1);
+        if(nested!=Status::Ok)return nested;
+    }
+    return Status::Ok;
+}
+
 inline bool unsupported_structure_annotation(const detail::TypeRef& root,detail::AnnotationSite site){
     if(!root.custom_annotations(site).empty())return true;
     const bool type=site.kind==detail::AnnotationSiteKind::Type;
@@ -118,6 +138,8 @@ detail::Status structure(const detail::TypeRef& root,
                 id.value=StringIdentifier{static_cast<std::uint8_t>(tag),str->bound};
             }else {
                 st=resolve(m.type,id);
+                if(st!=Status::Ok)return st;
+                st=reserve_inline_steps(id,budget,projection_steps);
                 if(st!=Status::Ok)return st;
             }
             if((std::holds_alternative<detail::PrimitiveSpec>(child) ||
