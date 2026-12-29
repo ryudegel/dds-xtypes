@@ -65,7 +65,29 @@ bool GraphReader::mutable_structure(cdr::CdrBuffer& b,Context& c) {
 
 bool GraphReader::structure_body(cdr::CdrBuffer& b,void* opaque) {
         auto& c=*static_cast<Context*>(opaque);
-        for(const auto& m:c.self.plan_.entry(c.node).members) {
+        const auto& entry=c.self.plan_.entry(c.node);
+        if(entry.packed_width){
+            // The plan proved all slots required, dense and unrestricted.
+            // Keep Core's scalar alignment, Boolean check and enclosing guards.
+            auto& budget=c.self.budget_;
+            c.status=c.self.stage_.decode_fixed_record(c.instance,entry.members.front().address,
+                entry.members.size(),budget,[&](std::size_t i,FixedScalarValue& out){
+                    const auto& slot=entry.members[i].native;
+                    Status result=Status::Malformed;
+                    slot.apply([&](auto wire,auto carrier){
+                        if(!ReviewedStaticScalar<decltype(wire)>::read(b,wire))return false;
+                        // Preserve write_slot and FixedScalarStorage debits in order.
+                        result=budget.charge(1,1,0);
+                        if(result==Status::Ok)result=budget.charge(1,1,sizeof(wire));
+                        if(result!=Status::Ok)return false;
+                        out=static_cast<decltype(carrier)>(wire);
+                        return true;
+                    });
+                    return result;
+                });
+            return c.status==Status::Ok;
+        }
+        for(const auto& m:entry.members) {
             if(m.optional) {
                 if(!c.self.optional(b,c,m)) return false;
                 continue;

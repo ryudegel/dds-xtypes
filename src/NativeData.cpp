@@ -914,8 +914,12 @@ const NativeData::InstanceRecord* NativeData::record_at(const PayloadState& payl
         if (id==1) return std::get_if<InstanceRecord>(&payload.value);
         if(id<2 || id>=payload.next_child) return nullptr;
         const auto& records=payload.children;
-        if(id-2<records.size()){
-            const auto& direct=records[static_cast<std::size_t>(id-2)];
+        // A new decode stage inherits next_child, not the previous rows.
+        // Compaction can leave holes, so still verify the predicted identity.
+        if(records.empty() || id<records.front().identity)return nullptr;
+        const auto offset=id-records.front().identity;
+        if(offset<records.size()){
+            const auto& direct=records[static_cast<std::size_t>(offset)];
             if(direct.identity==id)return direct.alive?&direct:nullptr;
         }
         const auto found=std::lower_bound(records.begin(),records.end(),id,

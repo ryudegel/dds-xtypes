@@ -74,6 +74,10 @@ constexpr bool binding_collection_kind() noexcept {
  *       name/index 매핑은 기존 preview 정책이며 최종 표준 ABI가 아니다.
  */
 class BindingDataReference final {
+    struct WriteAccess {
+        NativeData::StorageState* state=nullptr;
+        NativeData::InstanceRecord* record=nullptr;
+    };
     struct View {const NativeData::PayloadState* payload=nullptr;std::uint64_t id=0;Kind kind=Kind::None;};
 public:
     BindingDataReference()=default;
@@ -198,24 +202,50 @@ public:
     Status write(MemberId id,const ValueInput& value,OperationBudget& budget) noexcept {
         View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;
-        return write_inspected(view,id,value,budget,nullptr);
+        return write_inspected(view,id,value,budget);
     }
     // Only the stack frame of this call owns the resolved slot. No member
     // location survives a mutation, a returned loan or a change of sample.
     Status write_typed(MemberId id,ValueInput& value,OperationBudget& budget) noexcept {
         View view{};
-        auto status=inspect(view);
+        WriteAccess access;
+        auto status=inspect(view,&access);
         if(status!=Status::Ok)return status;
         std::size_t slot=0;
+        if(view.kind==Kind::Structure){
+            if(!access.record)return Status::Error;
+            auto& record=*access.record;
+            status=NativeData::find_slot(*view.payload,record,id,slot,budget);
+            if(status!=Status::Ok)return status;
+            auto& field=record.aggregate.fields[slot];
+            const auto& spec=NativeData::field_spec(*view.payload,field);
+            const auto* primitive=std::get_if<PrimitiveSpec>(&spec);
+            if(!primitive || primitive->kind!=value.kind){
+                status=convert_access_value(spec,value,value.kind,true,budget);
+                if(status!=Status::Ok)return status;
+            }
+            // Keep the selector debit and failure order even for a read-only loan.
+            status=validate_scalar_id(view,id,budget);
+            if(status!=Status::Ok)return status;
+            auto* state=access.state;
+            if(!state)return Status::Precondition;
+            if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
+            if(!budget.remaining().depth)return Status::BudgetExceeded;
+            status=primitive?
+                NativeData::write_fixed_field(*state->payload,field,spec,value.kind,value.scalar,budget):
+                NativeData::write_field(*state->payload,record,slot,value,budget);
+            if(status==Status::Ok)++state->revision;
+            return status;
+        }
         status=promote_inspected(view,id,value,value.kind,true,budget,slot);
         if(status!=Status::Ok)return status;
-        return write_inspected(view,id,value,budget,view.kind==Kind::Structure?&slot:nullptr);
+        return write_inspected(view,id,value,budget);
     }
 private:
     static Status promote_inspected(const View&,MemberId,ValueInput&,Kind,bool,
                                     OperationBudget&,std::size_t&) noexcept;
     Status write_inspected(const View& view,MemberId id,const ValueInput& value,
-                           OperationBudget& budget,const std::size_t* resolved) noexcept {
+                           OperationBudget& budget) noexcept {
         auto status=Status::Ok;
         if((view.kind==Kind::String8 || view.kind==Kind::String16) && id!=self_id)
             return edit_text_unit(id,&value,budget);
@@ -266,8 +296,7 @@ private:
                id==discriminator_id(std::get<UnionSpec>(NativeData::node_spec(payload,record->node))))
                 return NativeData::select_union_instance(*state,view.id,value,budget);
             std::size_t slot=0;
-            if(resolved)slot=*resolved;
-            else status=NativeData::find_slot(payload,*record,id,slot,budget);
+            status=NativeData::find_slot(payload,*record,id,slot,budget);
             if(status==Status::Ok && record->choice && record->choice->active!=slot)
                 return activate_branch(*state,view.id,*record,slot,id,value,budget);
             if(status==Status::Ok) status=NativeData::write_field(payload,*record,slot,value,budget);
@@ -402,19 +431,24 @@ private:
         const auto* loan=std::get_if<Lease>(&owner_);
         return loan?(*loan)->token_.view_id:0;
     }
-    Status inspect(View& out) const noexcept {
+    Status inspect(View& out,WriteAccess* access=nullptr) const noexcept {
         if(const auto* root=std::get_if<Root>(&owner_)) {
             const auto& state=(*root)->state_;
             if(!NativeData::available(state)) return Status::Precondition;
-            out={state->payload.get(),1,state->payload->kind};return Status::Ok;
+            out={state->payload.get(),1,state->payload->kind};
+            if(access && out.kind==Kind::Structure)
+                *access={state.get(),NativeData::record_at(*state->payload,1)};
+            return Status::Ok;
         }
         if(const auto* loan=std::get_if<Lease>(&owner_)) {
             const auto* active=(*loan)->active();
             if(!active) return Status::Precondition;
-            const auto& payload=*(*loan)->control_->payload;
-            const auto* record=NativeData::record_at(payload,active->instance);
+            auto& payload=*(*loan)->control_->payload;
+            auto* record=NativeData::record_at(payload,active->instance);
             if(!record) return Status::Error;
             out={&payload,active->instance,payload.layout.state_->nodes[record->node].kind};
+            if(access && out.kind==Kind::Structure)
+                *access={active->mode==LoanMode::ReadWrite?(*loan)->control_.get():nullptr,record};
             return Status::Ok;
         }
         return Status::Precondition;

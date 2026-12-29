@@ -1541,6 +1541,27 @@ private:
     friend class NativeData;
     friend class DynamicDecoder;
     friend class GraphReader;
+    // Only GraphReader supplies a complete, ordered FINAL primitive layout.
+    // This synchronous source has no user callbacks and cannot retain a slot.
+    template<class Source>
+    Status decode_fixed_record(std::uint64_t instance,LayoutAddress first,std::size_t count,
+                               OperationBudget& budget,Source&& source) {
+        if(!open() || purpose_!=Purpose::Decode)return Status::Precondition;
+        auto& payload=*control_->staged_payload;
+        const auto ready=isolate(payload,instance,budget);
+        if(ready!=Status::Ok)return ready;
+        auto* record=NativeData::record_at(payload,instance);
+        if(!record || !NativeData::matches_slot(payload,*record,first) ||
+           record->aggregate.fields.size()!=count)return Status::Error;
+        for(std::size_t i=0;i<count;++i){
+            FixedScalarValue value;
+            const auto status=source(i,value);
+            if(status!=Status::Ok)return status;
+            record->aggregate.fields[i].value.emplace(std::in_place_type<FixedScalarValue>,value);
+        }
+        return Status::Ok;
+    }
+
     // Decode 목적의 Map은 기존 target entries를 먼저 후보에서 제거하고
     // 모든 새 key를 unique insert한다. 일반 Edit의 upsert 경로와 구별.
     Status reset_map_for_decode(std::uint64_t instance,OperationBudget& budget) noexcept;

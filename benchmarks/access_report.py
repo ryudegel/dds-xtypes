@@ -44,7 +44,7 @@ for i in range(1, runs + 1):
         raise ValueError((i, expected.keys() - seen))
 
 
-print("## 공통 IDL 성능 비교")
+print("## 동적 타입 · DynamicType 및 DynamicData")
 print(f"실행 {runs}회 평균값의 중앙값입니다. 가장 짧은 시간을 굵게 표시합니다.")
 print("IDL → 타입은 공통 XTypes 파서와 각 구현의 타입 구성을 포함합니다. 파일 캐시 예열 후 측정합니다.")
 print("DynamicData는 4바이트 헤더를 포함합니다. RTPS 후행 패딩과 네트워크 전송은 제외합니다.")
@@ -65,8 +65,17 @@ if vendors:
 header.append("M/T")
 if vendors:
     header.extend(["T/벤더", "M/벤더", "정적 필드/Cyclone"])
-print("|" + "|".join(header) + "|")
-print("|---|---|---|---|" + "---:|" * (len(header)-4))
+# Keep the CSV schema stable. Show only comparable columns in each table.
+dynamic_columns = [0, 1, 2, 3, 4, 5] + ([7, 8, 9, 10, 11] if vendors else [7])
+static_columns = [0, 2, 3, 6] + ([8, 12] if vendors else [])
+
+
+def start_table(columns, text_columns):
+    print("|" + "|".join(header[i] for i in columns) + "|")
+    print("|" + "---|" * text_columns + "---:|" * (len(columns) - text_columns))
+
+
+start_table(dynamic_columns, 4)
 
 
 def emit(writer, name, phase, path="DynamicData"):
@@ -102,7 +111,9 @@ def emit(writer, name, phase, path="DynamicData"):
             ratio(numbers[index], numbers[3] if numbers[3] is not None else numbers[4])
         ratio(numbers[2], numbers[4])
     writer.writerow(prefix + rendered)
-    print("|" + "|".join(prefix + cells) + "|")
+    row = prefix + cells
+    columns = static_columns if path == "Static" else dynamic_columns
+    print("|" + "|".join(row[i] for i in columns) + "|")
 
 
 with open("access-comparison.csv", "w", encoding="utf-8-sig", newline="") as stream:
@@ -128,6 +139,8 @@ with open("access-comparison.csv", "w", encoding="utf-8-sig", newline="") as str
         for sample in samples:
             for phase in phases:
                 emit(writer, sample, phase)
-        if root in typed:
-            for phase in ("set_fields", "get_fields"):
-                emit(writer, root, phase, "Static")
+    print("\n## 정적 타입 · 생성 코드 필드 접근\n")
+    start_table(static_columns, 3)
+    for root in typed:
+        for phase in ("set_fields", "get_fields"):
+            emit(writer, root, phase, "Static")

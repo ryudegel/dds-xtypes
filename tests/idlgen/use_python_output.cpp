@@ -75,6 +75,20 @@ void cross_read(const native::TypeRef& schema,const Bench::TrackData& track,unsi
             CHECK(data.item_count(history,n,work)==native::Status::Ok && n==count);
             CHECK(support.serialize(data,work,again)==native::Status::Ok && body==again);
             if(count){
+                // Reuse a populated target so the next child range no longer
+                // starts at 2. A partial or trailing sample must not publish.
+                auto changed=track;
+                FIELD(FIELD(changed,history).back(),altitude)=-12.5f;
+                Bytes replacement;
+                CHECK(Bench::TrackData::TypeSupport::serialize(changed,version,endian,replacement));
+                CHECK(replacement!=body);
+                CHECK(support.deserialize_bare_exact({replacement.data(),replacement.size()-1},profile,data,work)!=native::Status::Ok);
+                replacement.push_back(0);
+                CHECK(support.deserialize_bare_exact({replacement.data(),replacement.size()},profile,data,work)!=native::Status::Ok);
+                replacement.pop_back();
+                CHECK(support.serialize(data,work,again)==native::Status::Ok && again==body);
+                CHECK(support.deserialize_bare_exact({replacement.data(),replacement.size()},profile,data,work)==native::Status::Ok);
+                CHECK(support.serialize(data,work,again)==native::Status::Ok && again==replacement);
                 native::OperationBudget shallow({1000000,1000000,2,8*1024*1024});
                 Bytes retained{11,22};
                 CHECK(support.serialize(data,shallow,retained)==native::Status::BudgetExceeded);

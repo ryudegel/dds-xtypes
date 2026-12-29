@@ -17,6 +17,7 @@ for run in range(5):
             rows[key] = int(length),data
 if len(rows)!=5*len(vendors)*2*len(samples):
     raise ValueError("incomplete matrix")
+print("## 정적 타입 · 생성 코드 입력 / 직렬화 / 역직렬화\n")
 print("| XCDR | Sample | Bytes | XTypes Traditional (ns) | XTypes Modern (ns) | Fast DDS-Gen (ns) | Cyclone DDS (ns) |")
 print("|---|---|---:|---:|---:|---:|---:|")
 for version in (1,2):

@@ -186,6 +186,37 @@ int main(){
         check(packet->get_byte_values(received,1)==tr::RETCODE_OK &&
               received==std::vector<std::uint8_t>({255,0,1,2}));
     }
+    {
+        tr::TypeDescriptor scalar_desc;
+        scalar_desc.kind=tr::TK_STRUCTURE;scalar_desc.name="ScalarRecord";
+        auto scalars=factory->create_type(&scalar_desc);
+        tr::MemberDescriptor field;
+        field.type=factory->get_primitive_type(tr::TK_INT32);
+        field.name="reading";field.id=42;
+        check(scalars && scalars->add_member(&field)==tr::RETCODE_OK);
+        auto scalar_sample=data_factory->create_data(scalars->build());
+        check(scalar_sample && scalar_sample->set_int32_value(42,-13)==tr::RETCODE_OK);
+        check(scalar_sample->set_int32_value(41,17)!=tr::RETCODE_OK);
+        check(scalar_sample->set_int64_value(42,17)!=tr::RETCODE_OK);
+        check(scalar_sample->get_int32_value(value,42)==tr::RETCODE_OK && value==-13);
+        check(scalar_sample->set_int32_value(42,18)==tr::RETCODE_OK);
+        check(scalar_sample->get_int32_value(value,42)==tr::RETCODE_OK && value==18);
+    }
+    {
+        const mo::StructType point("Point",mo::StructType{},
+            {mo::MemberType("reading",mo::PrimitiveType<std::int32_t>())});
+        const mo::StructType outer("Outer",mo::StructType{},{mo::MemberType("point",point)});
+        mo::DynamicData owner(outer);
+        auto child=owner.loan_value(0);
+        child.value<std::int32_t>(0,-31);
+        child.value<std::int32_t>(0,97);
+        owner.return_loaned_value(child);
+        auto read_only=owner.loan_readonly_value(0);
+        bool rejected=false;
+        try{read_only.value<std::int32_t>(0,12);}catch(...){rejected=true;}
+        check(rejected && read_only.value<std::int32_t>(0)==97);
+        owner.return_loaned_value(read_only);
+    }
     auto classic_record=data_factory->create_data(builder->build());
     check(bool(classic_record));
     check(classic_record->set_int32_values(6,{8,9})==tr::RETCODE_OK);
