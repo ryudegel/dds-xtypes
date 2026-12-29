@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_EVENT_NAME" != schedule || $(date -u +%F) == 2026-12-29 ]] || exit 0
-          open=$(gh api --paginate "repos/$GITHUB_dds-xtypes/pulls?state=open" --jq '.[] | .head.ref, .base.ref')
+          open=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open" --jq '.[] | .head.ref, .base.ref')
           refs=()
           leases=()
           while IFS=$'\t' read -r name expected mode; do
