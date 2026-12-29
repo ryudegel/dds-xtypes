@@ -1,15 +1,40 @@
 """Traditional and Modern C++17 emitters share one resolved IDL model."""
 import hashlib
 import json
-from idl_model import PRIMITIVES
+from copy import deepcopy
+from idl_model import CPP, PRIMITIVES, Type
+
+
+def escaped(name):
+    return "::".join("_cxx_" + part if part in CPP else part for part in name.split("::"))
+
+
+def cpp_model(source):
+    model = deepcopy(source)
+    def mapped(t):
+        if not isinstance(t, Type):
+            return t
+        kind = escaped(t.kind) if t.kind in source.declarations else t.kind
+        return Type(kind, tuple(map(mapped, t.args)), t.bound)
+
+    for d in model.declarations.values():
+        d.idl_name = d.name
+        d.name, d.base = escaped(d.name), escaped(d.base)
+        d.target = mapped(d.target)
+        d.values = {escaped(k):v for k,v in d.values.items()}
+        for m in d.members:
+            m.name, m.type = escaped(m.name), mapped(m.type)
+    model.declarations = {d.name:d for d in model.declarations.values()}
+    return model
 
 
 class Cpp:
     def __init__(self, model, modern, wire, metadata):
-        self.model, self.modern, self.wire, self.metadata = model, modern, wire, metadata
+        self.model, self.modern, self.wire, self.metadata = cpp_model(model), modern, wire, metadata
+        self.complete = set()
         self.document = "source_" + hashlib.sha256(model.source.encode()).hexdigest()[:20]
 
-    def types(self, t):
+    def types(self, t, projection=False):
         k, n = t.kind, t.bound
         if k in PRIMITIVES:
             cpp = PRIMITIVES[k]
@@ -19,7 +44,7 @@ class Cpp:
             return ("std::u16string" if wide else "std::string",
                     f"::xtypes_gen::Text<{str(wide).lower()},{n}>")
         if k in ("sequence", "array"):
-            cpp, spec = self.types(t.args[0])
+            cpp, spec = self.types(t.args[0], projection)
             if k == "sequence":
                 return f"std::vector<{cpp}>", f"::xtypes_gen::List<{spec},{n},false>"
             for dim in reversed(t.args[1:]):
@@ -33,18 +58,47 @@ class Cpp:
         d = self.model.declarations[k]
         cpp = "::" + k
         if d.kind == "typedef":
-            return cpp, self.types(d.target)[1]
+            return cpp, self.types(d.target, projection)[1]
         if d.kind in ("enum", "bitmask"):
             bits = d.annotations.get("bit_bound", 32)
             params = "true" if d.kind=="bitmask" else "false," + ",".join(map(str,d.values.values()))
             return cpp, f"::xtypes_gen::Enum<{cpp},{bits},{params}>"
+        if projection and d.kind == "struct":
+            return cpp, f"::xtypes_gen::KeyRecord<{cpp}>"
+        if k not in self.complete:
+            return cpp, f"::xtypes_gen::Deferred<{cpp}>"
         return cpp, cpp+"::xt_schema"
+
+    def member_type(self,m,projection=False):
+        cpp,spec = self.types(m.type,projection)
+        if m.annotations.get("external"):
+            return f"std::shared_ptr<{cpp}>", f"::xtypes_gen::External<{spec}>"
+        return cpp,spec
+
+    def validate_key(self,t):
+        if t.kind in PRIMITIVES or t.kind in ("string","wstring"):
+            return
+        if t.kind == "array":
+            return self.validate_key(t.args[0])
+        d = self.model.declarations.get(t.kind)
+        if d and d.kind == "typedef":
+            return self.validate_key(d.target)
+        if d and d.kind in ("enum","bitmask"):
+            return
+        if d and d.kind == "struct" and d.name in self.complete:
+            members = self.model.members(d)
+            for m in [x for x in members if x.annotations.get("key")] or members:
+                if m.annotations.get("optional") or m.annotations.get("external"):
+                    raise ValueError("indirect or optional nested key")
+                self.validate_key(m.type)
+            return
+        raise ValueError("unsupported key projection " + t.kind)
 
     def storage(self, m):
         return m.name + ("_" if self.modern else "")
 
-    def field(self, d, m):
-        _, spec = self.types(m.type)
+    def field(self, d, m, projection=False):
+        _, spec = self.member_type(m,projection)
         optional = str(bool(m.annotations.get("optional"))).lower()
         mu = str(bool(m.annotations.get("must_understand") or m.annotations.get("key"))).lower()
         return (f"::xtypes_gen::Field<{spec},&::{d.name}::{self.storage(m)},"
@@ -54,10 +108,15 @@ class Cpp:
         lines = [f"    static constexpr auto xt_ext = ::xtypes_gen::Ext::{d.ext.upper()};",
                  f"    using xt_schema = {schema};",
                  f"    using TypeSupport = ::xtypes_gen::TypeSupport<{name}>;",
-                 f'    static constexpr const char* xt_name = "{d.name}";']
+                 f'    static constexpr const char* xt_name = "{d.idl_name}";']
         if self.metadata:
             lines.append(f"    static const char* xt_idl() {{ return ::xtypes_gen::{self.document}; }}")
         if d.kind == "union":
+            if d.ext == "mutable":
+                ids = ",".join(str(m.id)+"u" for m in d.members)
+                flags = ",".join(str(bool(m.annotations.get("must_understand"))).lower() for m in d.members)
+                lines.extend([f"    inline static constexpr std::uint32_t xt_ids[] = {{0,{ids}}};",
+                              f"    inline static constexpr bool xt_mu[] = {{false,{flags}}};"])
             lines.append("    static constexpr bool xt_keyed = false;")
             return lines
         fields = [self.field(d,m) for m in d.members]
@@ -69,14 +128,18 @@ class Cpp:
             own = f"std::tuple_cat(::{d.base}::xt_fields(),{own})"
         lines.append(f"    static constexpr auto xt_fields() {{ return {own}; }}")
         lines.append(f"    static constexpr bool xt_keyed = {str(bool(keys)).lower()};")
-        if d.base:
-            lines.append(f"    static constexpr auto xt_keys() {{ return ::{d.base}::xt_keys(); }}")
-        else:
-            for m in keys:
-                if m.type.kind not in PRIMITIVES and m.type.kind not in ("string","wstring","array"):
-                    raise ValueError(f"unsupported key projection {d.name}::{m.name}")
-            key_fields = ",".join(self.field(d,m) for m in keys)
-            lines.append("    static constexpr auto xt_keys() { return std::make_tuple("+key_fields+"); }")
+        for m in keys:
+            if m.annotations.get("external"):
+                raise ValueError("external key unsupported")
+            self.validate_key(m.type)
+        projected = keys or sorted(self.model.members(d),key=lambda m:m.id)
+        fields = []
+        for m in projected:
+            owner = d
+            while owner.base and m not in owner.members:
+                owner = self.model.declarations[owner.base]
+            fields.append(self.field(owner,m,True))
+        lines.append("    static constexpr auto xt_keys() { return std::make_tuple("+",".join(fields)+"); }")
         return lines
 
     def structure(self, d, name):
@@ -85,22 +148,29 @@ class Cpp:
         methods = []
         if self.modern:
             lines.append("private:")
+            for child in self.model.declarations.values():
+                parent = child.base
+                while parent:
+                    if parent == d.name:
+                        lines.append(f"    friend ::{child.name};")
+                        break
+                    parent = self.model.declarations[parent].base
         names = {m.name for m in self.model.members(d)}
         for m in d.members:
             if (m.name in (name,"TypeSupport") or m.name.startswith("xt_") or
                     (self.modern and (m.name+"_" in names or m.name.endswith("_")))):
                 raise ValueError(f"reserved generated field {m.name}")
-            cpp, _ = self.types(m.type)
+            cpp, _ = self.member_type(m)
             if m.annotations.get("optional"):
                 cpp = f"std::optional<{cpp}>"
             var = self.storage(m)
             initial = ""
             decl = self.model.declarations.get(m.type.kind)
-            if decl and decl.kind == "enum" and not m.annotations.get("optional"):
+            if decl and decl.kind == "enum" and not (m.annotations.get("optional") or m.annotations.get("external")):
                 initial = cpp+"::"+next(iter(decl.values))
             lines.append(f"    {cpp} {var}{{{initial}}};")
             if self.modern:
-                scalar = m.type.kind in PRIMITIVES and not m.annotations.get("optional")
+                scalar = m.type.kind in PRIMITIVES and not (m.annotations.get("optional") or m.annotations.get("external"))
                 arg = cpp if scalar else "const "+cpp+"&"
                 methods.extend([f"    {arg} {m.name}() const noexcept {{ return {var}; }}",
                                 f"    {cpp}& {m.name}() noexcept {{ return {var}; }}",
@@ -115,7 +185,7 @@ class Cpp:
 
     def union(self, d, name):
         disc, ds = self.types(d.target)
-        branches = [self.types(m.type) for m in d.members]
+        branches = [self.member_type(m) for m in d.members]
         cases, default = [], 0
         for i,m in enumerate(d.members,1):
             for label in m.cases:
@@ -165,7 +235,7 @@ class Cpp:
 
     def render(self):
         lines = ["#pragma once", "// Generated from IDL. Regenerate to update."]
-        for h in "array cstdint cstddef map optional stdexcept string tuple utility variant vector".split():
+        for h in "array cstdint cstddef map memory optional stdexcept string tuple utility variant vector".split():
             lines.append(f"#include <{h}>")
         if self.wire:
             lines.append('#include "xtypes_generated.hpp"')
@@ -175,5 +245,23 @@ class Cpp:
             lines += [json.dumps(x,ensure_ascii=False) for x in self.model.source.splitlines(True)]
             lines += [";", "}"]
         for d in self.model.declarations.values():
+            if d.kind in ("struct", "union"):
+                scope, _, name = d.name.rpartition("::")
+                lines.append(f"namespace {scope} {{ struct {name}; }}" if scope else f"struct {name};")
+        def check(t, indirect=False):
+            if not isinstance(t,Type):
+                return
+            target = self.model.declarations.get(t.kind)
+            if target and target.kind == "typedef":
+                check(target.target, indirect)
+            elif target and not indirect and t.kind not in self.complete:
+                raise ValueError("incomplete by-value type " + t.kind)
+            for arg in t.args:
+                check(arg, indirect or t.kind == "sequence")
+        for d in self.model.declarations.values():
+            check(d.target)
+            for m in d.members:
+                check(m.type, bool(m.annotations.get("external")))
             lines += [""] + self.definition(d)
+            self.complete.add(d.name)
         return "\n".join(lines)+"\n"

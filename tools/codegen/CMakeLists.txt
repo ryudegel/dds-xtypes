@@ -33,9 +33,11 @@ find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 set(generator "${CMAKE_CURRENT_SOURCE_DIR}/xtypes_idlgen.py")
 foreach(mode IN ITEMS traditional modern)
   set(dir "${CMAKE_CURRENT_BINARY_DIR}/python/${mode}")
-  set(outputs "${dir}/TelemetryPython.hpp" "${dir}/Device.hpp"
+  set(outputs "${dir}/Telemetry.xml" "${dir}/Telemetry.json" "${dir}/TelemetryPython.hpp" "${dir}/Device.hpp"
       "${dir}/xtypes_generated.hpp" "${dir}/xtypes_metadata.hpp")
   add_custom_command(OUTPUT ${outputs}
+    COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --xml "${schema}" -o "${dir}/Telemetry.xml"
+    COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --json "${schema}" -o "${dir}/Telemetry.json"
     COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --${mode} "${schema}"
             --metadata -o "${dir}/TelemetryPython.hpp"
     COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --${mode} -I "${test_dir}/shared"
@@ -47,6 +49,10 @@ foreach(mode IN ITEMS traditional modern)
   target_include_directories(python_idl_${mode} PRIVATE "${dir}")
   target_link_libraries(python_idl_${mode} PRIVATE dds::xtypes_type_parser dds::xtypes_type_object_xcdr2
       dds::xtypes_dynamic_primitive_xcdr2)
+  if(XTYPES_ENABLE_XML_FRONTEND)
+    target_link_libraries(python_idl_${mode} PRIVATE dds::xtypes_xml_frontend)
+    target_compile_definitions(python_idl_${mode} PRIVATE XTYPES_SAMPLE_XML="${dir}/Telemetry.xml")
+  endif()
   add_test(NAME python_idl_${mode} COMMAND python_idl_${mode})
 endforeach()
 target_compile_definitions(python_idl_modern PRIVATE CHECK_MODERN=1)

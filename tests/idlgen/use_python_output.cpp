@@ -2,6 +2,11 @@
 #include "Device.hpp"
 #include "DynamicTypeSupport.hpp"
 #include <iostream>
+#ifdef XTYPES_SAMPLE_XML
+#include <dds/xtypes/frontend/XmlTypeSource.hpp>
+#include <fstream>
+#include <iterator>
+#endif
 #include <stdexcept>
 
 #ifdef CHECK_MODERN
@@ -54,6 +59,13 @@ void cross_read(const native::TypeRef& schema,const Bench::TrackData& track,unsi
 
 int main(){
     try{
+#ifdef XTYPES_SAMPLE_XML
+        std::ifstream file(XTYPES_SAMPLE_XML);
+        CHECK(file.good());
+        const std::string document{std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>()};
+        ::dds::xtypes::frontend::XmlTypeSource reader;
+        CHECK(reader.load_document(document,{},{}).size()==15);
+#endif
         static_assert(DirectBytes<Bench::Block1048576>::direct);
         static_assert(!DirectBytes<Bench::TrackData>::direct);
         static_assert(!DirectBytes<Example::Reading>::direct);
@@ -138,6 +150,52 @@ int main(){
         roundtrip(options,[](const auto& y){CHECK(FIELD(y,level).value()==3);});
         FIELD(options,level).reset();
         roundtrip(options,[](const auto& y){CHECK(!FIELD(y,level));});
+
+        Additional::Sample sample;
+        FIELD(FIELD(sample,identity),number)=0x01020304;
+        CHECK(Additional::Sample::TypeSupport::key_hash(sample,key) && key==expected);
+        FIELD(FIELD(sample,identity),ignored)=99;
+        CHECK(Additional::Sample::TypeSupport::key_hash(sample,key) && key==expected);
+        CHECK(!Additional::Sample::TypeSupport::serialized_size(sample,Version::XCDR2));
+        FIELD(sample,counter)=std::make_shared<std::int32_t>(17);
+        roundtrip(sample,[](const auto& y){
+            CHECK(FIELD(y,counter) && *FIELD(y,counter)==17);
+            CHECK(FIELD(FIELD(y,identity),ignored)==99);
+        });
+        Additional::Before old_sample;
+        FIELD(old_sample,number)=81;
+        for(auto v:{Version::XCDR1,Version::XCDR2}){
+            Bytes body;
+            Additional::After upgraded;
+            CHECK(Additional::Before::TypeSupport::serialize(old_sample,v,Endian::LITTLE,body));
+            CHECK(Additional::After::TypeSupport::deserialize(body,v,Endian::LITTLE,upgraded));
+            CHECK(FIELD(upgraded,number)==81 && !FIELD(upgraded,quality));
+            FIELD(upgraded,quality)=5;
+            CHECK(Additional::After::TypeSupport::serialize(upgraded,v,Endian::LITTLE,body));
+            CHECK(Additional::Before::TypeSupport::deserialize(body,v,Endian::LITTLE,old_sample));
+            CHECK(FIELD(old_sample,number)==81);
+        }
+        Additional::Choice variant;
+        variant.number(1,123);
+        roundtrip(variant,[](const auto& y){CHECK(y.number()==123);});
+        variant.label(2,"example");
+        roundtrip(variant,[](const auto& y){CHECK(y.label()=="example");});
+        Additional::Node tree;
+        FIELD(tree,children).resize(1);
+        FIELD(FIELD(tree,children)[0],_cxx_class)=21;
+        for(auto v:{Version::XCDR1,Version::XCDR2}){
+            using Tree=Additional::Node::TypeSupport;
+            CHECK(!Tree::maximum_size(v));
+            for(auto endian:{Endian::BIG,Endian::LITTLE}){
+                Bytes body;
+                Additional::Node other;
+                CHECK(Tree::serialize(tree,v,endian,body));
+                CHECK(Tree::serialized_size(tree,v)==body.size());
+                CHECK(Tree::deserialize(body,v,endian,other));
+                CHECK(FIELD(other,children).size()==1);
+                CHECK(FIELD(FIELD(other,children)[0],_cxx_class)==21);
+            }
+        }
 
         native::TypeLookupStore store(128,32*1024*1024,128);
         native::OperationBudget budget({500000000,100000000,128,512u*1024*1024});

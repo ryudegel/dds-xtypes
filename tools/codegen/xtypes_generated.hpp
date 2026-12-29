@@ -259,6 +259,49 @@ template<class S,auto Ptr,std::uint32_t Id,bool Optional,bool Must> struct Field
         }else return S::read(r,v);
     }
 };
+// Delay schema lookup until the definition of a recursive aggregate is visible.
+template<class T> struct Deferred : Composite {
+    using value=T;
+    inline static thread_local unsigned depth=0;
+    struct Guard { Guard(){++depth;} ~Guard(){--depth;} };
+    static bool size(Size& s,const T* p){
+        Guard guard;
+        using S=typename T::xt_schema;
+        return depth<=64 && (p || depth==1) && S::size(s,p);
+    }
+    static bool write(Buffer& b,const T& v){
+        Guard guard;
+        using S=typename T::xt_schema;
+        return depth<=64 && S::write(b,v);
+    }
+    static bool read(Read& r,T& v){
+        Guard guard;
+        using S=typename T::xt_schema;
+        return depth<=64 && S::read(r,v);
+    }
+};
+template<class S> struct External : Composite {
+    using T=typename S::value;
+    using value=std::shared_ptr<T>;
+    static bool size(Size& s,const value* p){return (!p || *p) && S::size(s,p?p->get():nullptr);}
+    static bool write(Buffer& b,const value& p){return p && S::write(b,*p);}
+    static bool read(Read& r,value& p){
+        if(!r.take(sizeof(T)))return false;
+        auto candidate=std::make_shared<T>();
+        if(!S::read(r,*candidate))return false;
+        p=std::move(candidate);
+        return true;
+    }
+};
+template<class T> struct KeyRecord : Composite {
+    using value=T;
+    static bool size(Size& s,const T* p){
+        return each(T::xt_keys(),[&](auto f){return f.size(s,p,false);});
+    }
+    static bool write(Buffer& b,const T& t){
+        return each(T::xt_keys(),[&](auto f){return f.write(b,t,false);});
+    }
+};
 template<class T> struct Record : Composite {
     using value=T;
     static constexpr bool mut=T::xt_ext==Ext::MUTABLE;
@@ -303,25 +346,72 @@ template<class T,class D,class... Branch> struct Choice : Composite {
         return index==0 || ((index==I+1 && fn(Branch{},std::integral_constant<std::size_t,I+1>{}))||...);
     }
     using Indices=std::index_sequence_for<Branch...>;
+    static constexpr bool mut=T::xt_ext==Ext::MUTABLE;
+    struct State { const T* src; T* dst; Read* reader; };
+    static bool disc(Buffer& b,void* ctx){
+        auto& st=*static_cast<State*>(ctx);
+        return st.src?D::write(b,st.src->discriminator):D::read(*st.reader,st.dst->discriminator);
+    }
+    static bool payload(Buffer& b,void* ctx){
+        auto& st=*static_cast<State*>(ctx);
+        const auto index=st.src?st.src->data.index():T::xt_select(st.dst->discriminator);
+        return select(index,[&](auto branch,auto i){
+            constexpr auto n=decltype(i)::value;
+            return st.src?branch.write(b,std::get<n>(st.src->data)):
+                branch.read(*st.reader,st.dst->data.template emplace<n>());
+        },Indices{});
+    }
+    static bool resolve(void* ctx,std::uint32_t& id,c::BodyCodec& body){
+        auto& st=*static_cast<State*>(ctx);
+        const auto index=st.src?st.src->data.index():T::xt_select(st.dst->discriminator);
+        id=T::xt_ids[index];
+        body=index?payload:nullptr;
+        return true;
+    }
+    template<class S> static bool measure(Size& s,std::size_t index,const typename S::value* p){
+        if constexpr(mut){
+            if(!s.calc.sized_member_header(T::xt_ids[index]))return false;
+            if(s.version==Version::XCDR1){
+                c::CdrSizeCalculator::ScopedOrigin local(s.calc);
+                return S::size(s,p);
+            }
+        }
+        return S::size(s,p);
+    }
     static bool size(Size& s,const T* p){
         if(T::xt_ext!=Ext::FINAL && s.version==Version::XCDR2 && !s.calc.dheader())return false;
-        if(!D::size(s,p?&p->discriminator:nullptr))return false;
+        if constexpr(mut){
+            Size width(s.version);
+            if(!D::size(width,nullptr))return false;
+            const auto n=static_cast<std::uint32_t>(width.calc.size());
+            if(!(s.version==Version::XCDR1?s.calc.parameter_header(0,n):s.calc.compact_emheader(n))
+                || !s.calc.bytes(n))return false;
+        }else if(!D::size(s,p?&p->discriminator:nullptr))return false;
         if(!p){
             const auto origin=s;
-            const auto measure=[&](auto branch){
+            std::size_t index=0;
+            const auto visit=[&](auto branch){
                 auto candidate=origin;
-                if(!branch.size(candidate,nullptr))return false;
+                if(!measure<decltype(branch)>(candidate,++index,nullptr))return false;
                 if(candidate.calc.size()>s.calc.size())s=candidate;
                 return true;
             };
-            return (measure(Branch{})&&...);
-        }
-        return p->data.index()==T::xt_select(p->discriminator) &&
-            select(p->data.index(),[&](auto branch,auto i){
-                return branch.size(s,&std::get<decltype(i)::value>(p->data));
-            },Indices{});
+            if(!(visit(Branch{})&&...))return false;
+        }else if(p->data.index()!=T::xt_select(p->discriminator) ||
+            !select(p->data.index(),[&](auto branch,auto i){
+                return measure<decltype(branch)>(s,i,&std::get<decltype(i)::value>(p->data));
+            },Indices{}))return false;
+        return !mut || s.version!=Version::XCDR1 || s.calc.sentinel();
     }
     static bool write(Buffer& b,const T& v){
+        if constexpr(mut){
+            if(v.data.index()!=T::xt_select(v.discriminator))return false;
+            Size width(b.version());
+            if(!D::size(width,nullptr))return false;
+            State st{&v,nullptr,nullptr};
+            return Aggregate::write_mutable_union_sized(b,disc,
+                static_cast<std::uint32_t>(width.calc.size()),resolve,&st,T::xt_mu[v.data.index()]);
+        }
         const T* p=&v;
         return Aggregate::write(b,T::xt_ext,[](Buffer& stream,void* ctx){
             const auto& x=**static_cast<const T**>(ctx);
@@ -332,6 +422,10 @@ template<class T,class D,class... Branch> struct Choice : Composite {
         },&p);
     }
     static bool read(Read& r,T& v){
+        if constexpr(mut){
+            State st{nullptr,&v,&r};
+            return Aggregate::read_mutable_union(r.b,disc,resolve,&st);
+        }
         struct Context {Read& r;T& v;} ctx{r,v};
         return Aggregate::read(r.b,T::xt_ext,[](Buffer&,void* x){
             auto& a=*static_cast<Context*>(x);

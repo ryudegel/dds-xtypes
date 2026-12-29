@@ -261,11 +261,13 @@ jobs:
           set -euo pipefail
           python3 --version | tee -a revisions.txt
           python3 -S -B tests/idlgen/check_python.py
+      - name: Install XML type reader dependency
+        run: sudo apt-get update && sudo apt-get install -y libxml2-dev
       - name: Build the IDL generator and its Traditional and Modern C++ consumers
         run: |
           set -euo pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
-            -DXTYPES_BUILD_TESTS=ON -DXTYPES_TEST_IDLGEN=ON \
+            -DXTYPES_BUILD_TESTS=ON -DXTYPES_TEST_IDLGEN=ON -DXTYPES_ENABLE_XML_FRONTEND=ON \
             -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
           cmake --build build --parallel 2 --target python_idl_traditional python_idl_modern
           ctest --test-dir build -C Release --no-tests=error --output-on-failure \
@@ -295,6 +297,8 @@ jobs:
             build/tools/codegen/traditional/*.hpp
             build/tools/codegen/modern/*.hpp
             build/tools/codegen/python/**/*.hpp
+            build/tools/codegen/python/**/*.xml
+            build/tools/codegen/python/**/*.json
             build/python-idl.xml
             build/idlgen.xml
             revisions.txt
@@ -493,18 +497,19 @@ jobs:
             -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
             -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON \
             -DXTYPES_STATIC_COMPARE=ON -DFASTDDSGEN_JAR="$PWD/_fastgen/share/fastddsgen/java/fastddsgen.jar"
-          cmake --build build-static --parallel 2 --target static_XTYPES static_FAST static_CYCLONE
+          cmake --build build-static --parallel 2 --target static_XTYPES static_TRADITIONAL static_FAST static_CYCLONE
       - name: Compare generated bodies and measure static operations
         if: needs.gate.outputs.suite == 'static-vendors' || needs.gate.outputs.suite == 'generated-bindings'
         run: |
           set -euo pipefail
-          vendors=(XTYPES FAST CYCLONE)
+          vendors=(XTYPES TRADITIONAL FAST CYCLONE)
           for i in 0 1 2 3 4; do
-            for j in 0 1 2; do
-              v=${vendors[$(((i+j)%3))]}
+            for j in 0 1 2 3; do
+              v=${vendors[$(((i+j)%4))]}
               "./build-static/benchmarks/vendors/static_$v" >> "static-$i.csv"
             done
             for f in XTypes-*.bin; do
+              cmp "$f" "Traditional-${f#XTypes-}"
               cmp "$f" "FastDDS-${f#XTypes-}"
               cmp "$f" "Cyclone-${f#XTypes-}"
             done

@@ -1,4 +1,6 @@
 """Run with python3 -S before any C++ toolchain step."""
+import json
+import xml.etree.ElementTree as ET
 import subprocess
 import sys
 import tempfile
@@ -36,8 +38,26 @@ with tempfile.TemporaryDirectory() as tmp:
         invoke(mode, root/"benchmarks/vendors/Telemetry.idl", "--metadata", "-o", out)
         if b"TypeSupport" not in out.read_bytes():
             raise RuntimeError("missing support")
+    schema = root/"benchmarks/vendors/Telemetry.idl"
+    invoke("--xml", schema, "-o", out)
+    xml = ET.parse(out)
+    track = xml.find(".//{*}struct[@name='TrackData']")
+    if track is None or track.find("{*}member[@name='history']").get("sequenceMaxLength") != "100":
+        raise RuntimeError("lost XML sequence bound")
+    if xml.find(".//{*}struct[@name='Block1048576']/{*}member").get("arrayDimensions") != "1048576":
+        raise RuntimeError("lost XML array")
+    invoke("--json", "-DEXAMPLE_CAPACITY=8", "-I", here/"shared", here/"Device.idl", "-o", out)
+    model = {d["name"]:d for d in json.loads(out.read_text())["types"]}
+    if model["Additional::Children"]["target"]["bound"] != 8:
+        raise RuntimeError("missing macro override")
+    if model["Additional::Node"]["members"][0]["annotations"]["@Additional::Unit"]["value"] != "km":
+        raise RuntimeError("lost custom annotation")
+    if model["Additional::Choice"]["members"][1]["id"] != 12:
+        raise RuntimeError("lost branch id")
     previous = out.read_bytes()
-    for bad in ['#include "Extra.idl"', '#include "missing.idl"', 'struct Bad { long a; long a; };',
+    for bad in ['struct Missing;', 'struct Bad { Bad x; };',
+                '#ifdef NEVER', '#define N N\nstruct Bad { long x[N]; };',
+                '@mutable union Bad switch(long) { case 1: @id(0) long a; };', '#include "Extra.idl"', '#include "missing.idl"', 'struct Bad { long a; long a; };',
                 'struct Bad { @id(1) long a; @id(1) long b; };',
                 'struct Bad { sequence<long,0> values; };', 'struct Bad { Unknown type; };',
                 'struct Bad { @key @optional long id; };', 'struct Bad { @unknown long x; };']:

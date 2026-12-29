@@ -13,7 +13,11 @@
 
 #if defined(BENCH_XTYPES)
 #include "XTelemetry.hpp"
+#ifdef BENCH_TRADITIONAL
+constexpr auto vendor="Traditional";
+#else
 constexpr auto vendor="XTypes";
+#endif
 #elif defined(BENCH_FAST)
 #include "TelemetryCdrAux.ipp"
 namespace fc=eprosima::fastcdr;
@@ -33,7 +37,11 @@ constexpr auto vendor="Cyclone";
 #define FIELD(x,m) ((x).m)
 #define RUN(t,n,len) measure<Bench_##t>(#t,n,v,len,&Bench_##t##_desc)
 #else
+#ifdef BENCH_TRADITIONAL
+#define FIELD(x,m) ((x).m)
+#else
 #define FIELD(x,m) ((x).m())
+#endif
 #define RUN(t,n,len) measure<Bench::t>(#t,n,v,len)
 #endif
 
@@ -81,9 +89,13 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
             x.history._length=count;
             auto* history=points;
 #else
+#ifdef BENCH_TRADITIONAL
+            x.name="TRK-0001";
+#else
             x.name("TRK-0001");
-            x.history().resize(count);
-            auto* history=x.history().data();
+#endif
+            FIELD(x,history).resize(count);
+            auto* history=FIELD(x,history).data();
 #endif
             for(unsigned i=0;i<3;++i){
                 FIELD(x,velocity)[i]=i+0.25f;

@@ -35,9 +35,24 @@ bool ok = Support::serialize(sample, xtypes_gen::Version::XCDR2, xtypes_gen::End
 
 생성된 IDL에서 별도의 선언 정보가 없는 익명 배열·시퀀스·맵은 원소와 키의 식별자, 경계, 플래그를 담은 plain TypeIdentifier로 표현한다. 이미 보존한 TypeObject 결정이 있으면 이를 우선한다. 일반 project_objects의 입력 정책은 그대로 유지한다.
 
+### DCR-794 타입 변환 및 매핑 확장
+
+```sh
+python3 tools/codegen/xtypes_idlgen.py --xml benchmarks/vendors/Telemetry.idl -o out/Telemetry.xml
+python3 tools/codegen/xtypes_idlgen.py --json benchmarks/vendors/Telemetry.idl -o out/Telemetry.json
+python3 tools/codegen/xtypes_idlgen.py --modern --wire -DEXAMPLE_CAPACITY=8 -I tests/idlgen/shared tests/idlgen/Device.idl --manifest out/Device.json -o out/Device.hpp
+```
+
+- XML은 XmlTypeSource의 types 문서다. 등록 및 엔티티 생성은 호출자가 담당한다. 숫자 상수는 참조 위치에 반영된다. XML로 표현하지 못하는 사용자 주석 정의, 명시적 union 분기 ID·must_understand, 일부 중첩 컬렉션은 오류로 보고한다.
+- JSON은 프로젝트 고유의 dds-xtypes/idl-model-v1이다. 타입 선언과 주석, 상수, 멤버 ID, 분기, 경계를 보존한다. OMG DDS-JSON 호환 및 런타임 JSON 로딩은 제공하지 않는다.
+- 객체형 매크로, -D, define/undef, ifdef/ifndef/else/endif를 지원한다. 사용자 주석의 정수·문자열·Boolean 인자는 JSON에 보존한다. 함수형 매크로, 일반 상수식과 주석의 전체 의미 검사는 범위 밖이다.
+- struct/union 전방 선언 및 sequence와 shared_ptr 기반 간접 참조를 허용한다. 값으로 미완성 타입을 넣으면 C++ 생성을 거절한다. 순환 경로에는 깊이 제한을 적용하고 재귀 최대 크기는 미정으로 반환한다. 필수 external의 null 송신은 실패한다.
+- C++ 키워드에 _cxx_ 접두사를 사용하며 IDL 이름은 유지한다. mutable union의 판별자 ID 0과 분기 ID를 구분한다. 구조체 키는 ID순으로 재귀 투영하며 중첩 키가 없으면 전체를 쓴다. optional·external 중첩 키와 시퀀스·맵·union 키는 지원하지 않는다.
+- 생성기 검증은 두 매핑에서 XML 재로딩, XCDR1·2 왕복, mutable optional 멤버 추가 전후 양방향 호환을 포함한다. 메타데이터는 등록 시점에 투영한다.
+
 ### 제한
 
-이 구현은 지원 범위가 명시된 생성기다. 전체 IDL 문법, 매크로 전처리, 전방 참조·재귀 타입, 외부 저장 필드, 사용자 정의 annotation, mutable union, 복합 키 및 모든 이름 이스케이프는 지원하지 않는다. 단일 파일과 확장 IDL은 각각 최대 1 MiB, 생성된 wire 샘플은 64 MiB, 비기본 컬렉션 반복은 별도 한도가 있다. 기본 컨테이너 자체는 IDL 상한을 강제하지 않는다. 복합 선언을 모두 등록할 수 있는지는 기존 ordinary projection의 지원 범위에 따른다. 상이한 버전의 스키마 간 진화, 전체 언어 매핑 인증과 DDS 엔티티 통합 검증은 별도다. Bitset 전송과 벤더 성능 비교는 보류한다.
+전체 IDL 문법은 지원하지 않는다. 단일 파일과 확장 IDL은 각각 최대 1 MiB, 생성된 wire 샘플은 64 MiB, 비기본 컬렉션 반복은 별도 한도가 있다. 기본 컨테이너 자체는 IDL 상한을 강제하지 않는다. 복합 선언을 모두 등록할 수 있는지는 기존 ordinary projection의 지원 범위에 따른다. 상이한 버전의 스키마 간 진화, 전체 언어 매핑 인증과 DDS 엔티티 통합 검증은 별도다. Bitset 전송은 보류한다. 벤더 비교는 generated-bindings에서 생성기와 바인딩 검증 후 수행한다.
 
 ## 이전 C++ 호스트 도구
 

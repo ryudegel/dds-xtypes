@@ -4,7 +4,7 @@ import math
 from pathlib import Path
 from statistics import median
 
-vendors = ("XTypes", "FastDDS", "Cyclone")
+vendors = ("Traditional", "XTypes", "FastDDS", "Cyclone")
 samples = ["Block64","Block1024","Block65536","Block1048576","TrackData-0","TrackData-10","TrackData-100"]
 rows = {}
 for run in range(5):
@@ -15,10 +15,10 @@ for run in range(5):
             if key in rows or len(data)!=3 or not all(math.isfinite(x) and x>0 for x in data):
                 raise ValueError(key)
             rows[key] = int(length),data
-if len(rows)!=210:
+if len(rows)!=5*len(vendors)*2*len(samples):
     raise ValueError("incomplete matrix")
-print("| XCDR | Sample | Bytes | XTypes (ns) | Fast DDS-Gen (ns) | Cyclone DDS (ns) |")
-print("|---|---|---:|---:|---:|---:|")
+print("| XCDR | Sample | Bytes | XTypes Traditional (ns) | XTypes Modern (ns) | Fast DDS-Gen (ns) | Cyclone DDS (ns) |")
+print("|---|---|---:|---:|---:|---:|---:|")
 for version in (1,2):
     for name in samples:
         reference = None

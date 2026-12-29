@@ -2,6 +2,8 @@
 """Generate C++17 value types and optional static XTypes support from IDL."""
 import argparse
 import os
+import json
+from dataclasses import asdict
 from pathlib import Path
 import tempfile
 
@@ -21,23 +23,135 @@ def replace(path, content):
             temp.unlink(missing_ok=True)
 
 
+def schema_json(model):
+    document = {"format": "dds-xtypes/idl-model-v1",
+                "types": [asdict(d) for d in model.declarations.values()],
+                "constants": model.constants,
+                "annotations": {k: {n: [asdict(t), v] for n, (t,v) in params.items()}
+                                for k,params in model.custom.items()}}
+    return json.dumps(document, sort_keys=True, indent=2) + "\n"
+
+
+def schema_xml(model):
+    """Emit the type subset understood by XmlTypeSource."""
+    import xml.etree.ElementTree as ET
+    from idl_model import PRIMITIVES
+    primitive = {"octet":"byte", "char":"char8", "wchar":"char16",
+                 "short":"int16", "unsigned short":"uint16", "long":"int32",
+                 "unsigned long":"uint32", "long long":"int64", "unsigned long long":"uint64",
+                 "float":"float32", "double":"float64"}
+
+    def simple(t):
+        if t.kind in PRIMITIVES:
+            return {"type": primitive.get(t.kind, t.kind)}
+        if t.kind in ("string","wstring"):
+            return {"type":t.kind, **({"stringMaxLength":str(t.bound)} if t.bound else {})}
+        if t.kind in model.declarations:
+            return {"type":"nonBasic", "nonBasicTypeName":"::"+t.kind}
+        raise ValueError("XML collection nesting requires a named typedef")
+
+    def attributes(t):
+        result = {}
+        if t.kind == "map":
+            result["mapMaxLength"] = str(t.bound or -1)
+            for name, value in simple(t.args[0]).items():
+                result["mapKey"+name[0].upper()+name[1:]] = value
+            t = t.args[1]
+        if t.kind == "array":
+            result["arrayDimensions"] = ",".join(map(str,t.args[1:]))
+            t = t.args[0]
+        if t.kind == "sequence":
+            result["sequenceMaxLength"] = str(t.bound or -1)
+            t = t.args[0]
+        return result | simple(t)
+
+    root = ET.Element("types", xmlns="http://www.omg.org/dds")
+    modules = {"": root}
+
+    def owner(full):
+        scope, _, name = full.rpartition("::")
+        if scope not in modules:
+            base, part = owner(scope)
+            modules[scope] = ET.SubElement(base,"module",name=part)
+        return modules[scope], name
+
+    if model.custom:
+        raise ValueError("custom annotation definitions require JSON export")
+    for full, kind in model.forward_names.items():
+        parent, name = owner(full)
+        ET.SubElement(parent,"forward_dcl",name=name,kind=kind)
+    for d in model.declarations.values():
+        parent, name = owner(d.name)
+        node = ET.SubElement(parent,d.kind,name=name)
+        if d.kind == "typedef":
+            node.attrib.update(attributes(d.target))
+            continue
+        if d.kind in ("enum","bitmask"):
+            if "bit_bound" in d.annotations:
+                node.set("bitBound",str(d.annotations["bit_bound"]))
+            for literal, number in d.values.items():
+                if d.kind == "enum":
+                    ET.SubElement(node,"enumerator",name=literal,value=str(number))
+                else:
+                    ET.SubElement(node,"flag",name=literal,position=str(number))
+            continue
+        node.set("extensibility",d.ext)
+        if d.base:
+            node.set("baseType","::"+d.base)
+        if "autoid" in d.annotations:
+            node.set("autoid", "hash" if d.annotations["autoid"] in ("hash",True) else "sequential")
+        if "nested" in d.annotations:
+            node.set("nested",str(d.annotations["nested"]).lower())
+        if d.kind == "union":
+            ET.SubElement(node,"discriminator",simple(d.target))
+        for m in d.members:
+            container = node
+            attrs = attributes(m.type)
+            if "external" in m.annotations and m.type.kind in ("map","sequence","array"):
+                raise ValueError("XML external collection requires a named typedef")
+            if m.cases:
+                if "id" in m.annotations or "must_understand" in m.annotations:
+                    raise ValueError("XML union branch id or must_understand unsupported by XmlTypeSource")
+                container = ET.SubElement(node,"case")
+                for label in m.cases:
+                    token = "default" if label is None else str(label)
+                    if d.target.kind == "boolean" and label is not None:
+                        token = str(bool(label)).lower()
+                    ET.SubElement(container,"caseDiscriminator",value=token)
+            elif "id" in m.annotations:
+                attrs["id"] = str(m.id)
+            for flag in ("key","optional","external","must_understand"):
+                if flag in m.annotations:
+                    attrs["mustUnderstand" if flag=="must_understand" else flag] = str(m.annotations[flag]).lower()
+            ET.SubElement(container,"member",attrs,name=m.name)
+    ET.indent(root)
+    return ET.tostring(root, encoding="unicode", xml_declaration=True) + "\n"
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     mapping = cli.add_mutually_exclusive_group(required=True)
     mapping.add_argument("--traditional", action="store_true")
     mapping.add_argument("--modern", action="store_true")
+    mapping.add_argument("--xml", action="store_true", help="export DDS XML type definitions")
+    mapping.add_argument("--json", action="store_true", help="export resolved IDL model JSON")
     cli.add_argument("files", type=Path, nargs="+")
     cli.add_argument("-I", dest="includes", action="append", default=[], type=Path)
     cli.add_argument("-o", "--output", type=Path, required=True)
     cli.add_argument("--wire", action="store_true", help="emit static TypeSupport for each aggregate")
     cli.add_argument("--metadata", action="store_true", help="include the TypeObject publication adapter")
+    cli.add_argument("-D", dest="defines", action="append", default=[])
+    cli.add_argument("--manifest", type=Path, help="resolved IDL declarations and annotations (JSON)")
     cli.add_argument("--depfile", type=Path)
     args = cli.parse_args()
     try:
-        source, deps = sources(args.files, args.includes)
+        source, deps = sources(args.files, args.includes, args.defines)
         model = Parser(source).parse()
         wire = args.wire or args.metadata
-        output = Cpp(model, args.modern, wire, args.metadata).render()
+        if (args.xml or args.json) and wire:
+            raise ValueError("--wire and --metadata require a C++ mapping")
+        output = (schema_xml(model) if args.xml else schema_json(model) if args.json
+                  else Cpp(model, args.modern, wire, args.metadata).render())
         headers = []
         if wire:
             headers.append("xtypes_generated.hpp")
@@ -48,6 +162,9 @@ def main():
         targets = [args.output] + [args.output.parent / h for h in headers]
         if args.depfile:
             targets.append(args.depfile)
+        if args.manifest:
+            targets.append(args.manifest)
+            manifest = schema_json(model)
         resolved = {path.resolve() for path in targets}
         if len(resolved)!=len(targets) or resolved.intersection(deps):
             raise ValueError("conflicting input/output paths")
@@ -57,6 +174,8 @@ def main():
             def escape(path):
                 return path.as_posix().replace("$","$$").replace(" ","\\ ").replace("#","\\#")
             replace(args.depfile, escape(args.output)+": "+" ".join(map(escape,deps))+"\n")
+        if args.manifest:
+            replace(args.manifest, manifest)
         replace(args.output,output)
     except (ValueError, OSError, RecursionError) as error:
         cli.error(str(error))

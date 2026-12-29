@@ -15,3 +15,21 @@ module Example {
     };
     @final struct Options { @optional @id(8) long level; };
 };
+
+#ifndef EXAMPLE_CAPACITY
+#define EXAMPLE_CAPACITY 3
+#endif
+module Additional {
+    @annotation Unit { string value default "m"; };
+    struct Node;
+    typedef sequence<Node, EXAMPLE_CAPACITY> Children;
+    @final struct Node { @Unit("km") long class; Children children; };
+    @final struct Id { @id(2) long ignored; @key @id(1) long number; };
+    @final struct Sample { @key Id identity; @external long counter; };
+    @mutable struct Before { @id(1) long number; };
+    @mutable struct After { @id(1) long number; @id(7) @optional long quality; };
+    @mutable union Choice switch(long) {
+        case 1: @id(8) long number;
+        case 2: @id(12) @must_understand string<16> label;
+    };
+};

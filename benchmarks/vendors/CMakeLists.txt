@@ -11,11 +11,15 @@ if(XTYPES_STATIC_COMPARE)
     COMMAND "${Python3_EXECUTABLE}" -S -B "${gen}/xtypes_idlgen.py" --modern --wire "${idl}" -o XTelemetry.hpp
     DEPENDS "${idl}" "${gen}/xtypes_idlgen.py" "${gen}/idl_model.py" "${gen}/cpp_emitter.py" "${gen}/xtypes_generated.hpp"
     VERBATIM)
+  add_custom_command(OUTPUT traditional/XTelemetry.hpp traditional/xtypes_generated.hpp
+    COMMAND "${Python3_EXECUTABLE}" -S -B "${gen}/xtypes_idlgen.py" --traditional --wire "${idl}" -o traditional/XTelemetry.hpp
+    DEPENDS "${idl}" "${gen}/xtypes_idlgen.py" "${gen}/idl_model.py" "${gen}/cpp_emitter.py" "${gen}/xtypes_generated.hpp"
+    VERBATIM)
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fast")
   add_custom_command(OUTPUT fast/Telemetry.hpp fast/TelemetryCdrAux.hpp fast/TelemetryCdrAux.ipp
     COMMAND "${Java_JAVA_EXECUTABLE}" -jar "${FASTDDSGEN_JAR}" -replace -no-typeobjectsupport -d fast "${idl}"
     DEPENDS "${idl}" "${FASTDDSGEN_JAR}" VERBATIM)
-  foreach(v IN ITEMS XTYPES FAST CYCLONE)
+  foreach(v IN ITEMS XTYPES TRADITIONAL FAST CYCLONE)
     add_executable(static_${v} EXCLUDE_FROM_ALL static_generated.cpp)
     target_compile_features(static_${v} PRIVATE cxx_std_17)
     target_compile_definitions(static_${v} PRIVATE BENCH_${v}=1)
@@ -23,6 +27,10 @@ if(XTYPES_STATIC_COMPARE)
   target_sources(static_XTYPES PRIVATE XTelemetry.hpp)
   target_include_directories(static_XTYPES PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
   target_link_libraries(static_XTYPES PRIVATE dds::xtypes_dynamic_primitive_xcdr2)
+  target_sources(static_TRADITIONAL PRIVATE traditional/XTelemetry.hpp)
+  target_include_directories(static_TRADITIONAL PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/traditional")
+  target_link_libraries(static_TRADITIONAL PRIVATE dds::xtypes_dynamic_primitive_xcdr2)
+  target_compile_definitions(static_TRADITIONAL PRIVATE BENCH_XTYPES=1)
   target_sources(static_FAST PRIVATE fast/Telemetry.hpp)
   target_include_directories(static_FAST PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/fast")
   target_link_libraries(static_FAST PRIVATE fastcdr)

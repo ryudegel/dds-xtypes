@@ -1,5 +1,6 @@
 """Single-pass IDL front end for the static C++ generator. No external preprocessor."""
 import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,7 +23,37 @@ for width in (8, 16, 32, 64):
         PRIMITIVES[f"{prefix}{width}"] = f"std::{prefix}{width}_t"
 
 
-def sources(paths, includes):
+def sources(paths, includes, defines=()):
+    macros = {}
+    remaining = 1048576
+
+    def define(name, value):
+        if not re.fullmatch(r"[a-zA-Z_]\w*", name, re.ASCII) or (name in macros and macros[name] != value):
+            raise ValueError("invalid or conflicting macro " + name)
+        macros[name] = value
+
+    for item in defines:
+        name, sep, value = item.partition("=")
+        define(name, value if sep else "1")
+
+    def expand(line, stack=()):
+        nonlocal remaining
+        pieces = []
+        for token in TOKEN.findall(line):
+            if token in macros:
+                if token in stack or len(stack) >= 64:
+                    raise ValueError("recursive macro " + token)
+                remaining -= 1
+                if remaining < 0:
+                    raise ValueError("macro expansion limit")
+                pieces.append(expand(macros[token], stack + (token,)))
+            else:
+                remaining -= len(token) + 1
+                if remaining < 0:
+                    raise ValueError("expanded IDL exceeds 1 MiB")
+                pieces.append(token)
+        return " ".join(pieces)
+
     seen, active = set(), set()
     def visit(path):
         path = path.resolve(strict=True)
@@ -36,10 +67,40 @@ def sources(paths, includes):
         seen.add(path)
         raw = path.read_text(encoding="utf-8-sig")
         raw = COMMENTS.sub(lambda m: m[0] if m[0][0] == '"' else " " + "\n"*m[0].count("\n"), raw)
-        lines = []
+        lines, conditions = [], []
+        enabled = True
         for i, line in enumerate(raw.splitlines(), 1):
             if not line.lstrip().startswith("#"):
-                lines.append(line)
+                if enabled:
+                    lines.append(expand(line) if macros else line)
+                continue
+            directive = line.lstrip()[1:].strip()
+            cond = re.fullmatch(r"(ifdef|ifndef)\s+(\w+)", directive)
+            if cond:
+                conditions.append((enabled, False))
+                enabled = enabled and ((cond[2] in macros) == (cond[1] == "ifdef"))
+                continue
+            if directive in ("else", "endif"):
+                if not conditions:
+                    raise ValueError(f"{path}:{i}: unmatched {directive}")
+                parent, alternate = conditions.pop()
+                if directive == "else":
+                    if alternate:
+                        raise ValueError("duplicate #else")
+                    conditions.append((parent, True))
+                    enabled = parent and not enabled
+                else:
+                    enabled = parent
+                continue
+            if not enabled:
+                continue
+            definition = re.fullmatch(r"define\s+(\w+)(?:\s+(.*))?", directive)
+            if definition:
+                define(definition[1], definition[2] or "")
+                continue
+            undef = re.fullmatch(r"undef\s+(\w+)", directive)
+            if undef:
+                macros.pop(undef[1], None)
                 continue
             if re.fullmatch(r"\s*#\s*pragma\s+once\s*", line):
                 continue
@@ -55,6 +116,8 @@ def sources(paths, includes):
                     break
             else:
                 raise ValueError(f"{path}:{i}: include not found: {name}")
+        if conditions:
+            raise ValueError(f"{path}: missing #endif")
         active.remove(path)
         return "\n".join(lines) + "\n"
     text = "".join(visit(path) for path in paths)
@@ -101,6 +164,9 @@ class Parser:
         self.i = 0
         self.scope = []
         self.declarations = {}
+        self.forwards = {}
+        self.forward_names = {}
+        self.custom = {}
         self.constants = {}
         self.defaults = {}
 
@@ -125,7 +191,7 @@ class Parser:
 
     def ident(self):
         name = self.pop()
-        if not re.fullmatch("[A-Za-z][A-Za-z_0-9]*", name) or "__" in name or name in CPP:
+        if not re.fullmatch("[A-Za-z][A-Za-z_0-9]*", name) or "__" in name:
             raise ValueError(f"invalid or reserved C++ identifier {name!r}")
         return name
 
@@ -152,9 +218,71 @@ class Parser:
             raise ValueError("invalid collection bound")
         return value
 
+    def literal(self, typ):
+        if typ.kind == "string":
+            value = self.pop()
+            if not value.startswith('"') or len(value) < 2:
+                raise ValueError("string annotation literal expected")
+            return json.loads(value)
+        if typ.kind == "boolean":
+            value = self.pop().lower()
+            if value not in ("true", "false"):
+                raise ValueError("boolean annotation literal expected")
+            return value == "true"
+        return self.number()
+
+    def annotation_definition(self):
+        self.need("@")
+        self.need("annotation")
+        name = "::".join(self.scope + [self.ident()])
+        if name in self.custom or name in self.declarations:
+            raise ValueError("duplicate annotation " + name)
+        params = {}
+        self.need("{")
+        while not self.accept("}"):
+            typ = self.type()
+            if typ.kind not in (set(PRIMITIVES) - {"float","double","char","wchar"}) | {"string"}:
+                raise ValueError("unsupported annotation parameter")
+            key = self.ident()
+            if key in params:
+                raise ValueError("duplicate annotation parameter")
+            params[key] = (typ, self.literal(typ) if self.accept("default") else None)
+            self.need(";")
+        self.need(";")
+        self.custom[name] = params
+
+    def annotation_arguments(self, name):
+        params = self.custom[name]
+        values = {}
+        if self.accept("(") and not self.accept(")"):
+            while True:
+                if self.i+1 < len(self.tokens) and self.tokens[self.i+1][0] == "=":
+                    key = self.ident()
+                    self.need("=")
+                elif len(params) == 1:
+                    key = next(iter(params))
+                else:
+                    raise ValueError("named annotation parameter expected")
+                if key not in params or key in values:
+                    raise ValueError("unknown or duplicate annotation parameter " + key)
+                values[key] = self.literal(params[key][0])
+                if not self.accept(","):
+                    break
+            self.need(")")
+        for key, (_, default) in params.items():
+            if values.setdefault(key, default) is None:
+                raise ValueError("missing annotation parameter " + key)
+        return values
+
     def annotations(self, allowed):
         out = {}
         while self.accept("@"):
+            if self.peek() not in allowed and self.peek() != "extensibility":
+                key = "@" + self.qualified(self.custom)
+                if key in out:
+                    raise ValueError("duplicate annotation " + key)
+                out[key] = self.annotation_arguments(key[1:])
+                continue
             key = self.pop()
             value = True
             if self.accept("("):
@@ -202,7 +330,7 @@ class Parser:
             if key not in PRIMITIVES:
                 raise ValueError("unsupported primitive " + key)
             return Type(key)
-        return Type(self.qualified(self.declarations))
+        return Type(self.qualified(self.declarations | self.forwards) if self.forwards else self.qualified(self.declarations))
 
     def declarator(self, base):
         name = self.ident()
@@ -221,8 +349,7 @@ class Parser:
             self.need("(")
             d.target = self.type()
             self.need(")")
-            if d.ext == "mutable":
-                raise ValueError("mutable union support is not available")
+
         elif self.accept(":"):
             d.base = self.qualified(self.declarations)
             parent = self.declarations[d.base]
@@ -231,6 +358,8 @@ class Parser:
         self.need("{")
         inherited = self.members(d)
         ids, names, labels = {m.id for m in inherited}, {m.name for m in inherited}, set()
+        if d.kind == "union":
+            ids.add(0)
         next_id = max(ids, default=0 if d.kind == "union" else -1) + 1
         while not self.accept("}"):
             cases = []
@@ -249,9 +378,11 @@ class Parser:
                     cases.append(label)
                 if not cases:
                     raise ValueError("missing union case")
-            ann = self.annotations({"id", "key", "optional", "must_understand"})
+            ann = self.annotations({"id", "key", "optional", "must_understand", "external"})
             if ann.get("optional") and (ann.get("key") or cases):
                 raise ValueError("invalid optional member")
+            if cases and ann.get("key"):
+                raise ValueError("union branch cannot be a key")
             base = self.type()
             while True:
                 name, typ = self.declarator(base)
@@ -272,6 +403,9 @@ class Parser:
 
     def definitions(self):
         while self.peek() and self.peek() != "}":
+            if self.peek() == "@" and self.i+1 < len(self.tokens) and self.tokens[self.i+1][0] == "annotation":
+                self.annotation_definition()
+                continue
             ann = self.annotations({"autoid","final","appendable","mutable","bit_bound","nested"})
             kind = self.pop()
             if kind == "module":
@@ -292,6 +426,8 @@ class Parser:
                 target = self.type() if kind == "typedef" else None
                 name, target = self.declarator(target) if target else (self.ident(), None)
                 full = "::".join(self.scope + [name])
+                if full in self.forwards and self.forwards[full] != kind:
+                    raise ValueError("inconsistent forward declaration " + full)
                 if full in self.declarations:
                     raise ValueError("duplicate type " + full)
                 if not set(ann) & {"mutable","appendable","final"}:
@@ -300,7 +436,13 @@ class Parser:
                     ann.setdefault("autoid",self.defaults["autoid"])
                 d = Decl(kind, full, ann, target=target)
                 if kind in ("struct","union"):
+                    if self.accept(";"):
+                        self.forward_names[full] = kind
+                        self.forwards[full] = kind
+                        continue
+                    self.forwards[full] = kind
                     self.aggregate(d)
+                    del self.forwards[full]
                 elif kind in ("enum","bitmask"):
                     self.need("{")
                     value = 0
@@ -329,6 +471,8 @@ class Parser:
     def parse(self):
         try:
             self.definitions()
+            if self.forwards:
+                raise ValueError("unresolved forward declaration " + next(iter(self.forwards)))
             if self.peek() or not self.declarations:
                 raise ValueError("invalid document")
             return self
