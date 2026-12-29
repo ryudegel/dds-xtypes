@@ -80,7 +80,13 @@ struct LocalWire {
             wire_time(name,api,batch,v,"serialize",[&](auto& w){
                 ok(Bridge::serialize_framed(support,input,w,payload));
             });
-            require_ok(payload.size()>=4 && payload[0]==0 && payload[1]==(v==1?1:7));
+            // Table 39 PLAIN little-endian identifiers differ from RTPS
+            // Table 60 for XCDR2. Validate each producer in its own context.
+            const unsigned id=v==1?0x01u:0x11u;
+            if(payload.size()<4 || payload[0]!=0 || payload[1]!=id || payload[2]!=0 || payload[3]!=0)
+                throw std::runtime_error(name+" XTypes Table 39 XCDR"+std::to_string(v)+
+                    " bytes="+std::to_string(payload.size())+" expected ID="+std::to_string(id)+
+                    " actual ID="+(payload.size()<2?"missing":std::to_string(payload[1])));
             wire_time(name,api,batch,v,"deserialize",[&](auto& w){
                 ok(Bridge::deserialize_framed_exact(support,{payload.data(),payload.size()},output,w));
             });
@@ -143,10 +149,12 @@ struct FastWire {
                 if(!fast.codec.serialize(&fast.input,payload,repr))
                     throw std::runtime_error(name+" Fast DDS serialize XCDR"+std::to_string(v));
             });
-            if(payload.length!=expected.size() || payload.data[0]!=0 || payload.data[1]!=expected[1])
+            const unsigned id=v==1?0x01u:0x07u; // Fast DDS RTPS Table 60
+            if(payload.length!=expected.size() || payload.data[0]!=0 || payload.data[1]!=id)
                 throw std::runtime_error(name+" Fast DDS XCDR"+std::to_string(v)+
                     " expected bytes="+std::to_string(expected.size())+" actual="+std::to_string(payload.length)+
-                    " representation="+std::to_string(payload.data[1]));
+                    " expected ID="+std::to_string(id)+" actual ID="+
+                    (payload.length<2?"missing":std::to_string(payload.data[1])));
             wire_time(name,api,batch,v,"deserialize",[&](auto&){
                 if(!fast.codec.deserialize(payload,&fast.output))
                     throw std::runtime_error(name+" Fast DDS deserialize XCDR"+std::to_string(v));

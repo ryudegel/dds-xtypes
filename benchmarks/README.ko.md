@@ -1,3 +1,9 @@
+## 2026-12-29 · DCR-782 · 캡슐화 식별자 검사 수정
+
+[DCR-781 실행](https://github.com/ryudegel/dds-xtypes/actions/runs/52452315841)에서 생성 타입 및 PSM 시험 통과 후 Block 1 MiB XCDR2 헤더 검사 실패, 벤더 생략. set_byte_values 33.7722 µs는 미완료 실행 참고치다. Table 39와 Table 60의 PLAIN XCDR2 LE 식별자를 분리했다. 응용 성공 후 벤더 순차 실행 대기. B28 IN_PROGRESS, B18 유지, B32 HOLD, 제품 NO-GO.
+
+DCR-781에서 후행 패딩 제외를 위해 Table 39를 선택하면서 RTPS 식별자 검사를 유지한 것이 원인이다. [고정 Core 소스](https://github.com/ryudegel/dds-cdr/blob/508825bf92277186a66655f4fc8790d3aca422ed/src/Encapsulation.cpp)에 따라 XTypes는 0x0011과 0인 옵션 두 바이트를, Fast DDS는 0x0007을 검사한다. XCDR1은 양쪽 0x0001이다. 길이 대조 및 각 구현의 역직렬화와 필드 검증을 유지한다. 각 경로의 4바이트 헤더 포함 성능 비교이며 서로 다른 문맥의 헤더를 교환하지 않는다. 제품과 Core 변경 없음.
+
 ## DCR-781 · 같은 페이로드 범위와 표준 입력 API
 
 - [DCR-780 실행](https://github.com/ryudegel/dds-xtypes/actions/runs/52435776820)에서 1 MiB set_byte_values 평균은 9.213 ms였다. 벤더 실행은 Telemetry XCDR1 직렬화 행까지 기록했다. 기존 오류는 검증 단계가 구분되지 않았다. 마지막 Boolean 뒤 RTPS 패딩 3바이트가 있는 CoreTable60과 Fast DDS의 패딩 전 길이를 비교하던 조건을 수정한다. 양쪽 모두 4바이트 헤더와 본문까지만 측정하며 크기·표현 검사와 수신 값 검증을 유지한다. 실패 시 단계와 길이 차이를 구분한다.
