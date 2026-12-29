@@ -91,7 +91,7 @@ static void put(const Data& data,t::MemberId id,Type type,bool full,unsigned dep
     case t::TK_ENUM:{
         t::DynamicTypeMemberRef literal;
         std::int32_t value=0;
-        require(type->get_member_by_index(0,literal)==t::RETCODE_OK && literal &&
+        require(type->get_member_by_index(literal,0)==t::RETCODE_OK && literal &&
                 literal->get_enum_literal_value(value)==t::RETCODE_OK,"enum literal");
         require(data->set_int32_value(id,value)==t::RETCODE_OK,"enum input");
         return;
@@ -123,7 +123,7 @@ static void fill(const Data& data,const Type& type,bool full,unsigned depth){
     for(std::uint32_t i=0;i<type->get_member_count();++i){
         t::DynamicTypeMemberRef member;
         t::MemberDescriptor m;
-        require(type->get_member_by_index(i,member)==t::RETCODE_OK && member &&
+        require(type->get_member_by_index(member,i)==t::RETCODE_OK && member &&
                 member->get_descriptor(m)==t::RETCODE_OK,"member descriptor");
         require(!(m.is_optional && m.is_key),"optional key");
         if(!full && m.is_optional)continue;
