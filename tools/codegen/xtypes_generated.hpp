@@ -193,6 +193,12 @@ template<class E,std::size_t N,bool Fixed> struct List : Composite {
                 if(r.b.version()==Version::XCDR1)return tx.commit(read_rows(r,v,false));
                 std::size_t end=0;
                 if(c::Xcdr2Codec::read_delimited(r.b,end)){
+                    // The count alone fills this validated delimiter.
+                    if(end-r.b.position()==4){
+                        std::uint32_t count;
+                        return tx.commit(r.b.read_scalar(&count,4) && !count &&
+                                         r.b.position()==end && r.b.consume_elements(0));
+                    }
                     bool ok=false;
                     {
                         Buffer::ScopedReadLimit scope(r.b,end);
@@ -382,6 +388,10 @@ template<class T> struct Record : Composite {
         return !mut||s.version!=Version::XCDR1||s.calc.sentinel();
     }
     static bool write(Buffer& b,const T& t){
+        if constexpr(T::xt_ext==Ext::FINAL){
+            Buffer::WriteTransaction tx(b);
+            return tx.valid() && tx.commit(each(T::xt_fields(),[&](auto f){return f.write(b,t,false);}));
+        }
         const T* p=&t;
         return Aggregate::write(b,T::xt_ext,[](Buffer& stream,void* x){
             const auto& sample=**static_cast<const T**>(x);
@@ -391,7 +401,10 @@ template<class T> struct Record : Composite {
     }
     static bool read(Read& r,T& t){
         struct Context {Read& r;T& t;} ctx{r,t};
-        if constexpr(mut){
+        if constexpr(T::xt_ext==Ext::FINAL){
+            Buffer::ReadTransaction tx(r.b);
+            return r.b.depth_valid() && tx.commit(each(T::xt_fields(),[&](auto f){return f.read(r,t,false);}));
+        }else if constexpr(mut){
             std::array<std::uint32_t,std::tuple_size_v<decltype(T::xt_fields())>> required{};
             std::size_t count=0;
             each(T::xt_fields(),[&](auto f){if(!f.optional)required[count++]=f.id;return true;});

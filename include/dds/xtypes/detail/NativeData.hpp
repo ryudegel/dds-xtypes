@@ -1292,6 +1292,28 @@ private:
         return Status::Ok;
     }
 
+    // Read one fixed field of a mixed record without exporting a ScalarValue.
+    template<class Sink>
+    Status visit_fixed_slot(std::uint64_t instance,LayoutAddress address,Kind expected,
+                            OperationBudget& budget,Sink&& sink) const {
+        if(!valid())return Status::Precondition;
+        const auto& p=*control_->payload;
+        const auto* record=NativeData::record_at(p,instance);
+        if(!record)return Status::NotFound;
+        if(!NativeData::matches_slot(p,*record,address))return Status::InvalidArgument;
+        if(address.slot>=record->aggregate.fields.size() ||
+           (record->choice && record->choice->active!=address.slot))return Status::NotFound;
+        const auto& field=record->aggregate.fields[address.slot];
+        if(!field.value)return Status::NotFound;
+        const auto* scalar=std::get_if<FixedScalarValue>(&*field.value);
+        if(!scalar)return Status::Unsupported;
+        const auto& spec=NativeData::field_spec(p,field);
+        const auto st=budget.charge(1,1,FixedScalarStorage::width(spec));
+        if(st!=Status::Ok)return st;
+        const auto* primitive=std::get_if<PrimitiveSpec>(&spec);
+        return primitive && primitive->kind==expected?sink(*scalar):Status::Error;
+    }
+
     // Bound root or a resolved child with a dense FINAL primitive layout.
     // The internal sink cannot retain a field or invoke user code.
     template<class Sink>

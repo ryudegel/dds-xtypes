@@ -74,6 +74,16 @@ void cross_read(const native::TypeRef& schema,const Bench::TrackData& track,unsi
             std::size_t n=0;
             CHECK(data.item_count(history,n,work)==native::Status::Ok && n==count);
             CHECK(support.serialize(data,work,again)==native::Status::Ok && body==again);
+            if(!count){
+                // A missing count byte must not replace either published sample.
+                Bytes short_body(body.begin(),body.end()-1);
+                Bench::TrackData previous;
+                FIELD(previous,track_id)=99;
+                CHECK(!Bench::TrackData::TypeSupport::deserialize(short_body,version,endian,previous));
+                CHECK(FIELD(previous,track_id)==99);
+                CHECK(support.deserialize_bare_exact({short_body.data(),short_body.size()},profile,data,work)!=native::Status::Ok);
+                CHECK(support.serialize(data,work,again)==native::Status::Ok && again==body);
+            }
             if(!count && version==Version::XCDR2){
                 // Empty history must consume exactly the count inside its DHEADER.
                 Bytes bad=body;

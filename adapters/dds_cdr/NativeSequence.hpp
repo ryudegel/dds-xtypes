@@ -35,6 +35,12 @@ struct NativeSequence {
         cdr::CdrBuffer::WriteTransaction tx(b);
         if(!tx.valid())return false;
         const bool delimited=b.version()==cdr::CdrVersion::XCDR2;
+        // Empty non-primitive sequence: the only XCDR2 body is the count.
+        // Both words have the same alignment. Core owns padding and byte order.
+        if(!count && delimited){
+            constexpr std::uint32_t prefix[2]={4,0};
+            return tx.commit(b.write_array(prefix,2,4));
+        }
         std::size_t marker=0;
         if(delimited && !cdr::Xcdr2Codec::begin_delimited(b,marker))return false;
         const auto n=static_cast<std::uint32_t>(count);

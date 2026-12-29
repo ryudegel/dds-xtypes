@@ -22,23 +22,13 @@ Status FixedScalarStorage::prepare_resolved(const TypeRef& resolved,Kind input_k
      catch(...){return Status::Error;}
 }
 
-namespace {
-// ScalarValue widens integers. Only narrower destinations need a range check.
-template<class T,class Stored=T>
-Status store_scalar(const ScalarValue& input,FixedScalarValue& out) noexcept {
-    const auto* value=std::get_if<Stored>(&input);
-    if(!value)return Status::InvalidArgument;
-    if constexpr(!std::is_same_v<T,Stored>) {
-        if(*value<(std::numeric_limits<T>::lowest)() || *value>(std::numeric_limits<T>::max)())
-            return Status::InvalidArgument;
-    }
-    out=*value;
-    return Status::Ok;
-}
-}
+
 
 Status FixedScalarStorage::prepare(const TypeSpec& spec,Kind input_kind,const ScalarValue& input,
                           OperationBudget& budget,FixedScalarValue& out) noexcept {
+        if(const auto* p=std::get_if<PrimitiveSpec>(&spec);
+           p && p->kind==input_kind && input_kind!=Kind::Char16)
+            return prepare_primitive(input_kind,input,budget,out);
         const auto bytes=width(spec);
         if (!bytes) return Status::Unsupported;
         // The common primitive case already carries its exact declaration
@@ -48,23 +38,7 @@ Status FixedScalarStorage::prepare(const TypeSpec& spec,Kind input_kind,const Sc
             return Status::InvalidArgument;
         const auto charged=budget.charge(1,1,bytes);
         if (charged!=Status::Ok) return charged;
-        // Keep Char16 on the common Unicode path and retain enum/bitmask rules.
-        switch(input_kind) {
-        case Kind::Boolean:return store_scalar<bool>(input,out);
-        case Kind::Int8:return store_scalar<std::int8_t,std::int64_t>(input,out);
-        case Kind::Int16:return store_scalar<std::int16_t,std::int64_t>(input,out);
-        case Kind::Int32:return store_scalar<std::int32_t,std::int64_t>(input,out);
-        case Kind::Int64:return store_scalar<std::int64_t>(input,out);
-        case Kind::Byte: case Kind::Char8:
-        case Kind::UInt8:return store_scalar<std::uint8_t,std::uint64_t>(input,out);
-        case Kind::UInt16:return store_scalar<std::uint16_t,std::uint64_t>(input,out);
-        case Kind::UInt32:return store_scalar<std::uint32_t,std::uint64_t>(input,out);
-        case Kind::UInt64:return store_scalar<std::uint64_t>(input,out);
-        case Kind::Float32:return store_scalar<float>(input,out);
-        case Kind::Float64:return store_scalar<double>(input,out);
-        case Kind::Float128:return store_scalar<Binary128>(input,out);
-        default:break;
-        }
+
         // 문자열 복사를 시도하지 않고 고정 대안만 지역 후보로 가져온다.
         FixedScalarValue candidate;
         const bool fixed=std::visit([&](const auto& value) {

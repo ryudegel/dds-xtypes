@@ -225,13 +225,17 @@ public:
                 if(status!=Status::Ok)return status;
             }
             // Keep the selector debit and failure order even for a read-only loan.
-            status=validate_scalar_id(view,id,budget);
+            if(id==self_id)return Status::InvalidArgument;
+            status=budget.charge(1,1,0);
             if(status!=Status::Ok)return status;
             auto* state=access.state;
             if(!state)return Status::Precondition;
             if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
             if(!budget.remaining().depth)return Status::BudgetExceeded;
-            status=primitive?
+            auto* current=primitive && field.value?std::get_if<FixedScalarValue>(&*field.value):nullptr;
+            if(current && primitive->kind==value.kind && value.kind!=Kind::Char16)
+                status=FixedScalarStorage::prepare_primitive(value.kind,value.scalar,budget,*current);
+            else status=primitive?
                 NativeData::write_fixed_field(*state->payload,field,spec,value.kind,value.scalar,budget):
                 NativeData::write_field(*state->payload,record,slot,value,budget);
             if(status==Status::Ok)++state->revision;

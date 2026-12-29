@@ -491,6 +491,9 @@ Status GraphSizer::member(cdr::CdrSizeCalculator& size,const WirePlan::Member& m
                 const auto st=access_.slot_text_units(parent,m.address,child.leaf.element(),units,budget_);
                 return st==Status::Ok?child.leaf.advance_size(size,units):st;
             }
+            if(is_primitive(child.kind))
+                return access_.visit_fixed_slot(parent,m.address,child.leaf.element(),budget_,
+                    [&](const FixedScalarValue&){return child.leaf.advance_size(size,1);});
             ValueInput v{};auto st=access_.read_slot(parent,m.address,v,budget_);
             return st==Status::Ok?scalar(size,child,v):st;
         }
@@ -639,6 +642,11 @@ Status GraphWriter::scalar(cdr::CdrBuffer& b,const WirePlan::Entry& entry,const 
 Status GraphWriter::member(cdr::CdrBuffer& b,const WirePlan::Member& m,std::uint64_t parent,std::size_t depth) {
         const auto& child=plan_.entry(m.child);
         if(child.leaf) {
+            if(!child.leaf.text() && is_primitive(child.kind))
+                return access_.visit_fixed_slot(parent,m.address,child.leaf.element(),budget_,
+                    [&](const FixedScalarValue& value){
+                        return PrimitiveScalarCodec::write_fixed(b,child.leaf,value)?Status::Ok:Status::Error;
+                    });
             ValueInput value{};
             const auto status=access_.read_slot(parent,m.address,value,budget_);
             return status==Status::Ok?scalar(b,child,value):status;
@@ -803,7 +811,10 @@ Status GraphWriter::node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t ins
         Context context{*this,index,instance,depth};
         bool ok=false;
         if(e.kind==Kind::Structure) {
-            ok=cdr::AggregateCodec::write(b,e.extensibility,
+            if(e.extensibility==cdr::Extensibility::FINAL){
+                cdr::CdrBuffer::WriteTransaction tx(b);
+                ok=tx.valid() && tx.commit(structure_body(b,&context));
+            }else ok=cdr::AggregateCodec::write(b,e.extensibility,
                 e.extensibility==cdr::Extensibility::MUTABLE?mutable_body:structure_body,&context);
         } else if(e.kind==Kind::Union) {
             ok=write_union(b,context);

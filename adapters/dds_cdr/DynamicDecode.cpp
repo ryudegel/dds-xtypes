@@ -191,6 +191,20 @@ Status GraphReader::collection_extent(cdr::CdrBuffer& b,const WirePlan::Entry& e
         const auto form=e.collection_form(b.version(),plan_.map_profile());
         if(form.delimited) {
             std::size_t end=0;if(!cdr::Xcdr2Codec::read_delimited(b,end)) return Status::Malformed;
+            if(e.kind==Kind::Sequence && form.counted && !e.primitive_collection &&
+               end-b.position()==4 && b.remaining()>=4 &&
+               b.input_data()[b.position()]==0 && b.input_data()[b.position()+1]==0 &&
+               b.input_data()[b.position()+2]==0 && b.input_data()[b.position()+3]==0){
+                // Zero has the same representation in both byte orders.
+                // Keep malformed and zero-width element cases on the generic path.
+                std::uint32_t n;
+                if(!b.read_scalar(&n,4) || b.position()!=end || n)return Status::Malformed;
+                const auto debit=budget_.charge(1,0,0);
+                if(debit!=Status::Ok)return debit;
+                if(!b.consume_elements(0) || !probe.commit(true))return Status::Malformed;
+                out=0;
+                return Status::Ok;
+            }
             limit.emplace(b,end);if(!limit->valid()) return Status::Malformed;
         }
         std::size_t count=e.extent;
@@ -223,7 +237,10 @@ Status GraphReader::node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t ins
         Context context{*this,index,instance,depth};
         bool ok=false;
         if(e.kind==Kind::Structure) {
-            ok=e.extensibility==cdr::Extensibility::MUTABLE?mutable_structure(b,context):
+            if(e.extensibility==cdr::Extensibility::FINAL){
+                cdr::CdrBuffer::ReadTransaction tx(b);
+                ok=b.depth_valid() && tx.commit(structure_body(b,&context));
+            }else ok=e.extensibility==cdr::Extensibility::MUTABLE?mutable_structure(b,context):
                 cdr::AggregateCodec::read(b,e.extensibility,structure_body,&context);
         } else if(e.kind==Kind::Union) {
             ok=read_union(b,context);

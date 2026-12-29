@@ -34,7 +34,10 @@ public:
             return m->bound<=8?1:m->bound<=16?2:m->bound<=32?4:8;
         const auto* primitive=std::get_if<PrimitiveSpec>(&spec);
         if (!primitive) return 0;
-        switch (primitive->kind) {
+        return primitive_width(primitive->kind);
+    }
+    static std::size_t primitive_width(Kind kind) noexcept {
+        switch (kind) {
         case Kind::Boolean: case Kind::Byte: case Kind::Int8: case Kind::UInt8: case Kind::Char8: return 1;
         case Kind::Int16: case Kind::UInt16: case Kind::Char16: return 2;
         case Kind::Int32: case Kind::UInt32: return 4;
@@ -70,6 +73,34 @@ public:
                                 OperationBudget& budget,FixedScalarValue& out,
                                 const MemberDefaultSelection* member_default=nullptr) noexcept;
 
+    // Called after exact kind admission. Char16 still uses Unicode validation.
+    static Status prepare_primitive(Kind input_kind,const ScalarValue& input,
+                                    OperationBudget& budget,FixedScalarValue& out) noexcept {
+        const auto bytes=primitive_width(input_kind);
+        if(!bytes)return Status::Unsupported;
+        if(input.valueless_by_exception())return Status::InvalidArgument;
+        const auto charged=budget.charge(1,1,bytes);
+        if(charged!=Status::Ok)return charged;
+        // Keep Char16 on the common Unicode path and retain enum/bitmask rules.
+        switch(input_kind) {
+        case Kind::Boolean:return store_scalar<bool>(input,out);
+        case Kind::Int8:return store_scalar<std::int8_t,std::int64_t>(input,out);
+        case Kind::Int16:return store_scalar<std::int16_t,std::int64_t>(input,out);
+        case Kind::Int32:return store_scalar<std::int32_t,std::int64_t>(input,out);
+        case Kind::Int64:return store_scalar<std::int64_t>(input,out);
+        case Kind::Byte: case Kind::Char8:
+        case Kind::UInt8:return store_scalar<std::uint8_t,std::uint64_t>(input,out);
+        case Kind::UInt16:return store_scalar<std::uint16_t,std::uint64_t>(input,out);
+        case Kind::UInt32:return store_scalar<std::uint32_t,std::uint64_t>(input,out);
+        case Kind::UInt64:return store_scalar<std::uint64_t>(input,out);
+        case Kind::Float32:return store_scalar<float>(input,out);
+        case Kind::Float64:return store_scalar<double>(input,out);
+        case Kind::Float128:return store_scalar<Binary128>(input,out);
+        default:break;
+        }
+        return Status::Unsupported;
+    }
+
     // Clear의 enum 규칙은 생성용 @default literal과 구분한다.
     static Status clear_value(const TypeRef& declared,const TypeSpec& spec,
                               OperationBudget& budget,FixedScalarValue& out) noexcept;
@@ -79,6 +110,18 @@ public:
 
 private:
     friend class TypedBlock;
+    // ScalarValue widens integers. Only narrower destinations need a range check.
+    template<class T,class Stored=T>
+    static Status store_scalar(const ScalarValue& input,FixedScalarValue& out) noexcept {
+        const auto* value=std::get_if<Stored>(&input);
+        if(!value)return Status::InvalidArgument;
+        if constexpr(!std::is_same_v<T,Stored>) {
+            if(*value<(std::numeric_limits<T>::lowest)() || *value>(std::numeric_limits<T>::max)())
+                return Status::InvalidArgument;
+        }
+        out=*value;
+        return Status::Ok;
+    }
     // Native single value와 typed block의 동일 bit_bound 도메인.
     // 미명명 bit 허용 및 64-bit shift 회피 정책은 기존 의미 그대로 유지한다.
     static constexpr bool bitmask_value_fits(std::uint32_t bound,std::uint64_t bits) noexcept {
