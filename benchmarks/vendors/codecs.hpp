@@ -96,11 +96,13 @@ inline FastType make_type(const ::dds::xtypes::detail::TypeRef& source){
     if(const auto* seq=std::get_if<SequenceSpec>(&spec))
         return build(factory->create_sequence_type(make_type(source.related(seq->element)),seq->bound));
     const auto& structure=std::get<StructSpec>(spec);
-    require(structure.ext==AggregateExt::Final && !structure.base,"Expected FINAL structure");
+    require((structure.ext==AggregateExt::Final || structure.ext==AggregateExt::Appendable) && !structure.base,"Unsupported structure");
     auto td=fd::traits<fd::TypeDescriptor>::make_shared();
     td->kind(fd::TK_STRUCTURE);
     td->name(structure.name.c_str());
-    td->extensibility_kind(fd::ExtensibilityKind::FINAL);
+    td->extensibility_kind(structure.ext==AggregateExt::Appendable?
+        fd::ExtensibilityKind::APPENDABLE:fd::ExtensibilityKind::FINAL);
+    if(structure.nested)td->is_nested(true);
     auto builder=factory->create_type(td);
     require(bool(builder),"Fast DDS builder");
     for(const auto& field:structure.members){

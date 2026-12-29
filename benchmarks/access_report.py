@@ -1,5 +1,6 @@
 """Validate every timed phase before publishing any comparisons."""
 import csv
+import os
 import math
 import sys
 from statistics import median
@@ -11,6 +12,11 @@ runs = 5 if vendors else 1
 typed = ["Record1", "Record8", "Record9", "Record32", "Record128", "GnssFix", "Imu6", "Battery12"]
 batches = dict.fromkeys(["Telemetry"] + typed + ["Block64", "Block1024"], 32)
 batches.update(Block65536=4, Block1048576=1)
+if vendors and os.getenv("BENCH_UMAA")=="ON":
+    batches.update(dict.fromkeys(["UMAA::CO::CommsChannelPowerReport::CommsChannelPowerReportType",
+        "UMAA::SA::DateTimeStatus::DateTimeReportType",
+        "UMAA::SO::HeartbeatPulseStatus::HeartbeatPulseReportType",
+        "UMAA::CO::CommsChannelSystemTimeReport::CommsChannelSystemTimeReportType"],16))
 roots = list(batches) + ["TrackData"]
 batches.update({f"TrackData{n}": 8 for n in (0, 10, 100)})
 dynamic = ["xtypes_dynamic", "xtypes_modern"] + (["fastdds_dynamic"] if vendors else [])
@@ -28,6 +34,8 @@ if vendors:
     expected.update({("Block1048576", api, phase): 101
                      for api in ("xtypes_body", "xtypes_modern_body", "cyclone_body", "cyclone_runtime_body")
                      for phase in ("serialize_xcdr2", "deserialize_xcdr2")})
+if vendors and os.getenv("BENCH_UMAA")=="ON":
+    expected.update({(name,api,"create_data"):101 for name in roots for api in dynamic})
 values = {key: [] for key in expected}
 for i in range(1, runs + 1):
     seen = set()
@@ -49,11 +57,13 @@ print(f"실행 {runs}회 평균값의 중앙값입니다. 가장 짧은 시간�
 print("IDL → 타입은 공통 XTypes 파서와 각 구현의 타입 구성을 포함합니다. 파일 캐시 예열 후 측정합니다.")
 print("DynamicData는 4바이트 헤더를 포함합니다. RTPS 후행 패딩과 네트워크 전송은 제외합니다.")
 if vendors:
+    print("Cyclone은 DynamicType과 등록만 비교합니다. 대응하는 DynamicData API가 없는 칸은 — 로 표시합니다.")
     print("1 MiB CDR 본문 행은 Cyclone 생성 기술자, 런타임 CDR 행은 동적 기술자를 사용합니다.")
     print("벤더 시간비는 각 XTypes 시간 ÷ Fast DDS 시간입니다. Fast DDS가 없는 CDR 본문·런타임 CDR 행에서는 Cyclone 시간을 사용합니다. — 는 미측정입니다.")
 print("M/T는 Modern ÷ Traditional입니다. 1보다 작으면 Modern이 빠릅니다. 정적 필드 시험은 Python Traditional 생성 코드를 사용합니다.")
 print("TrackData 타입 생성은 세 이력 길이에 공통입니다. Static은 생성 필드 접근만 비교합니다.\n")
 labels = {
+    "create_data": "객체 생성",
     "register_descriptor": "등록·기술자 생성",
     "idl_to_type": "IDL → 타입", "set_fields": "필드 입력", "get_fields": "필드 조회",
     "serialize_xcdr1": "직렬화 XCDR1", "deserialize_xcdr1": "역직렬화 XCDR1",
@@ -129,12 +139,16 @@ with open("access-comparison.csv", "w", encoding="utf-8-sig", newline="") as str
         emit(writer, block, "register_descriptor", "Cyclone 등록")
     for phase in ["idl_to_type", "serialize_xcdr1", "deserialize_xcdr1"]:
         emit(writer, block, phase)
+    if vendors and os.getenv("BENCH_UMAA")=="ON":
+        emit(writer,block,"create_data")
     for root in roots:
         if root == block:
             continue
         emit(writer, root, "idl_to_type")
         if vendors:
             emit(writer, root, "register_descriptor", "Cyclone 등록")
+        if vendors and os.getenv("BENCH_UMAA")=="ON":
+            emit(writer,root,"create_data")
         samples = ["TrackData0", "TrackData10", "TrackData100"] if root == "TrackData" else [root]
         for sample in samples:
             for phase in phases:

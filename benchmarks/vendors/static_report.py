@@ -1,11 +1,17 @@
 """Check every process and byte comparison before reporting medians in ns."""
 import csv
+import os
 import math
 from pathlib import Path
 from statistics import median
 
 vendors = ("Traditional", "XTypes", "FastDDS", "Cyclone")
 samples = ["Block64","Block1024","Block65536","Block1048576","TrackData-0","TrackData-10","TrackData-100"]
+if os.getenv("BENCH_UMAA")=="ON":
+    samples.extend(["UMAA::CO::CommsChannelPowerReport::CommsChannelPowerReportType",
+        "UMAA::SA::DateTimeStatus::DateTimeReportType",
+        "UMAA::SO::HeartbeatPulseStatus::HeartbeatPulseReportType",
+        "UMAA::CO::CommsChannelSystemTimeReport::CommsChannelSystemTimeReportType"])
 rows = {}
 for run in range(5):
     with open(f"static-{run}.csv") as f:
@@ -35,4 +41,6 @@ for version in (1,2):
                 raise ValueError(name)
             cells.append(" / ".join(f"{median(col):.2f}" for col in zip(*(v for _,v in trials))))
         print(f"| {version} | {name} | {len(reference)} | "+" | ".join(cells)+" |")
+if os.getenv("BENCH_UMAA")=="ON":
+    print("\nUMAA 네 토픽은 원본 선언의 별칭을 풀고 APPENDABLE을 명시했습니다. Cyclone은 idlc 생성 구조체와 CDR stream 경로입니다.")
 print("\nField input / serialize / deserialize. Median of five process means. Bare LE, no DDS transport.")

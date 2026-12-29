@@ -1,4 +1,7 @@
 #include "binding_samples.hpp"
+#ifdef BENCH_UMAA
+#include "vendors/umaa_values.hpp"
+#endif
 #include "schema.hpp"
 #include "TraditionalDynamicCodec.hpp"
 #ifdef XTYPES_BENCH_MODERN
@@ -35,7 +38,7 @@ void ok(n::Status status){
 }
 template<class Build>
 auto load_type(const char* file,const std::string& name,const char* api,Build build){
-    const std::string qualified="Bench::"+name;
+    const std::string qualified=name.rfind("UMAA::",0)==0?name:"Bench::"+name;
     double elapsed=0;
     for(int i=-1;i<11;++i){
         n::OperationBudget budget(work);
@@ -71,6 +74,21 @@ void wire_time(const std::string& name,const char* api,unsigned batch,unsigned v
     }
     std::cout<<name<<','<<api<<','<<phase<<"_xcdr"<<version<<','<<batch*101<<','<<total/(batch*101)<<'\n';
 }
+#ifdef BENCH_UMAA
+// 정적 네 구현이 대조한 동일 표본으로 동적 코덱의 실제 본문을 확인한다.
+void check_report(const std::string& name,unsigned version,const std::uint8_t* bytes,std::size_t length){
+    if(!umaa_bench::report(name))return;
+    require_ok(length>=4);
+    std::vector<unsigned char> body(bytes+4,bytes+length);
+    std::ifstream stream("XTypes-"+name+"-"+std::to_string(version)+".bin",std::ios::binary);
+    require_ok(stream.good());
+    std::vector<unsigned char> expected{std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>()};
+    require_ok(!stream.bad() && body.size()==expected.size() && body.size()>=44);
+    if(version==1 && name==umaa_bench::pulse)std::fill_n(body.begin()+4,4,0);
+    if(version==1 && name==umaa_bench::clock_report)std::fill_n(body.begin()+12,4,0);
+    if(body!=expected)throw std::runtime_error(name+" static/dynamic body mismatch XCDR"+std::to_string(version));
+}
+#endif
 template<class Data,class Bridge>
 struct BindingWire {
     Data& input;
@@ -100,7 +118,11 @@ struct BindingWire {
             });
             // Table 39 PLAIN little-endian identifiers differ from RTPS
             // Table 60 for XCDR2. Validate each producer in its own context.
-            const unsigned id=v==1?0x01u:0x11u;
+            const bool delimited=v==2 && name.rfind("UMAA::",0)==0;
+            const unsigned id=v==1?0x01u:delimited?0x15u:0x11u;
+#ifdef BENCH_UMAA
+            check_report(name,v,payload.data(),payload.size());
+#endif
             if(payload.size()<4 || payload[0]!=0 || payload[1]!=id || payload[2]!=0 || payload[3]!=0)
                 throw std::runtime_error(name+" XTypes Table 39 XCDR"+std::to_string(v)+
                     " bytes="+std::to_string(payload.size())+" expected ID="+std::to_string(id)+
@@ -189,12 +211,15 @@ struct FastWire {
                 if(!fast.codec.serialize(&fast.input,payload,repr))
                     throw std::runtime_error(name+" Fast DDS serialize XCDR"+std::to_string(v));
             });
-            const unsigned id=v==1?0x01u:0x07u; // Fast DDS RTPS Table 60
+            const unsigned id=v==1?0x01u:name.rfind("UMAA::",0)==0?0x09u:0x07u; // Fast DDS RTPS Table 60
             if(payload.length!=expected.size() || payload.data[0]!=0 || payload.data[1]!=id)
                 throw std::runtime_error(name+" Fast DDS XCDR"+std::to_string(v)+
                     " expected bytes="+std::to_string(expected.size())+" actual="+std::to_string(payload.length)+
                     " expected ID="+std::to_string(id)+" actual ID="+
                     (payload.length<2?"missing":std::to_string(payload.data[1])));
+#ifdef BENCH_UMAA
+            check_report(name,v,payload.data,payload.length);
+#endif
             wire_time(name,api,batch,v,"deserialize",[&](auto&){
                 if(!fast.codec.deserialize(payload,&fast.output))
                     throw std::runtime_error(name+" Fast DDS deserialize XCDR"+std::to_string(v));
@@ -383,6 +408,83 @@ void track(unsigned count,const char* api,Ref& data,Check check,Wire& wire){
         [&](auto& sample,const Track& r){track_fields<true>(sample,r,check);},
         [&](auto& sample,Track& r){track_fields<false>(sample,r,check);},std::ref(wire));
 }
+#ifdef BENCH_UMAA
+enum class ReportKind {Date,Power,Pulse,Clock};
+template<bool Write,class Ref,class RowType,class Check>
+void umaa_fields(ReportKind kind,Ref& data,RowType& row,Check check){
+    auto stamp=[&](unsigned id,auto& value){
+        loan(data,id,check,[&](auto& part){
+            if constexpr(modern<Ref>){
+                if constexpr(Write){
+                    part.value(0,value.seconds);
+                    part.value(1,value.nanos);
+                }else{
+                    value.seconds=part.template value<std::int64_t>(0);
+                    value.nanos=part.template value<std::int32_t>(1);
+                }
+            }else if constexpr(Write){
+                check(part->set_int64_value(0,value.seconds));
+                check(part->set_int32_value(1,value.nanos));
+            }else{
+                check(part->get_int64_value(value.seconds,0));
+                check(part->get_int32_value(value.nanos,1));
+            }
+        });
+    };
+    unsigned id=0;
+    if(kind==ReportKind::Power){
+        if constexpr(modern<Ref>){
+            if constexpr(Write)data.value(0,row.watts);
+            else row.watts=data.template value<double>(0);
+        }else if constexpr(Write)check(data->set_float64_value(0,row.watts));
+        else check(data->get_float64_value(row.watts,0));
+        ++id;
+    }else if(kind==ReportKind::Pulse){
+        if constexpr(modern<Ref>){
+            if constexpr(Write)data.value(0,row.beat);
+            else row.beat=data.template value<std::int32_t>(0);
+        }else if constexpr(Write)check(data->set_int32_value(0,row.beat));
+        else check(data->get_int32_value(row.beat,0));
+        ++id;
+    }else if(kind==ReportKind::Clock)stamp(id++,row.sent);
+    stamp(id++,row.stamp);
+    loan(data,id,check,[&](auto& source){
+        for(unsigned j:{0u,1u}){
+            auto& bytes=j==0?row.id:row.parent;
+            if constexpr(modern<Ref>){
+                if constexpr(Write)source.value(j,bytes);
+                else bytes=source.template value<umaa_bench::Bytes>(j);
+            }else if constexpr(Write)check(source->set_byte_values(j,bytes));
+            else check(source->get_byte_values(bytes,j));
+        }
+    });
+}
+template<class Ref,class Check,class Wire>
+void umaa(const std::string& name,const char* api,Ref& data,Check check,Wire& wire){
+    const auto kind=name==umaa_bench::pulse?ReportKind::Pulse:name==umaa_bench::power?
+        ReportKind::Power:name==umaa_bench::clock_report?ReportKind::Clock:ReportKind::Date;
+    auto first=umaa_bench::values(0),second=umaa_bench::values(1);
+    if(name!=umaa_bench::power)second.watts=first.watts;
+    if(name!=umaa_bench::pulse)second.beat=first.beat;
+    if(name!=umaa_bench::clock_report)second.sent=first.sent;
+    access(name,api,data,first,second,16,
+        [&](auto& sample,const auto& r){umaa_fields<true>(kind,sample,r,check);},
+        [&](auto& sample,auto& r){umaa_fields<false>(kind,sample,r,check);},std::ref(wire));
+}
+template<class Make>
+void object_time(const std::string& name,const char* api,Make make){
+    double total=0;
+    for(int i=-4;i<101;++i){
+        const auto start=Clock::now();
+        auto value=make();
+        const auto stop=Clock::now();
+        if constexpr(modern<decltype(value)>)require_ok(!value.is_nil());
+        else require_ok(bool(value));
+        if(i>=0)total+=std::chrono::duration<double,std::nano>(stop-start).count();
+    }
+    std::cout<<name<<','<<api<<",create_data,101,"<<total/101<<'\n';
+}
+#endif
 void run(const char* file,unsigned trial){
     unsigned ordinal=trial;
     std::cout<<"sample,api,phase,samples,mean_ns\n";
@@ -391,7 +493,11 @@ void run(const char* file,unsigned trial){
     comparison::CycloneParticipant participant;
 #endif
     for(const std::string name:{"Block1048576","Telemetry","Record1","Record8","Record9","Record32","Record128",
-                                "GnssFix","Imu6","Battery12","Block64","Block1024","Block65536","TrackData"}){
+                                "GnssFix","Imu6","Battery12","Block64","Block1024","Block65536","TrackData"
+#ifdef BENCH_UMAA
+                                ,umaa_bench::power,umaa_bench::date,umaa_bench::pulse,umaa_bench::clock_report
+#endif
+                                }){
         std::cerr<<"Loading "<<name<<'\n';
         const auto traditional_type=[&]{
             return load_type(file,name,"xtypes_dynamic",[](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
@@ -438,12 +544,22 @@ void run(const char* file,unsigned trial){
         const auto elapsed=std::chrono::duration<double,std::nano>(Clock::now()-start).count();
         std::cout<<name<<",cyclone_dynamic,register_descriptor,1,"<<elapsed<<'\n';
 #endif
+#ifdef BENCH_UMAA
+        const auto local_factory=tr::DynamicDataFactory::get_instance();
+        const auto fast_factory=comparison::fd::DynamicDataFactory::get_instance();
+        object_time(name,"xtypes_dynamic",[&]{return local_factory->create_data(type,{work,storage});});
+        object_time(name,"xtypes_modern",[&]{return mo::DynamicData(types.second,{work,storage});});
+        object_time(name,"fastdds_dynamic",[&]{return fast_factory->create_data(other);});
+#endif
         for(unsigned count:{0u,10u,100u}){
             auto local=tr::DynamicDataFactory::get_instance()->create_data(type,{work,storage});
             require_ok(bool(local));
             LocalWire wire{local,{}};
             const auto check=[](auto rc){require_ok(rc==tr::RETCODE_OK);};
             const auto traditional_run=[&]{
+#ifdef BENCH_UMAA
+                if(umaa_bench::report(name))return umaa(name,"xtypes_dynamic",local,check,wire);
+#endif
                 if(name=="TrackData"){
                     // Fixed length reuse. Only setup uses the preview resize extension.
                     if(count)loan(local,7,check,[&](auto& h){check(h->resize(count));});
@@ -454,6 +570,9 @@ void run(const char* file,unsigned trial){
             mo::DynamicData sample(types.second,{work,storage});
             BindingWire<mo::DynamicData,mo::preview_detail::DataCodecAccess> modern_wire{sample,{}};
             const auto modern_run=[&]{
+#ifdef BENCH_UMAA
+                if(umaa_bench::report(name))return umaa(name,"xtypes_modern",sample,check,modern_wire);
+#endif
                 if(name=="TrackData"){
                     if(count)loan(sample,7,check,[&](auto& h){h.resize(count);});
                     track(count,"xtypes_modern",sample,check,modern_wire);
@@ -471,6 +590,10 @@ void run(const char* file,unsigned trial){
 #ifdef XTYPES_VENDOR_RUN
             comparison::FastDynamic fast(other);
             FastWire vendor{fast,wire,descriptor.get()};
+#ifdef BENCH_UMAA
+            if(umaa_bench::report(name))umaa(name,"fastdds_dynamic",fast.input,comparison::check_rc,vendor);
+            else
+#endif
             if(name=="TrackData")track(count,"fastdds_dynamic",fast.input,comparison::check_rc,vendor);
             else fields(name,"fastdds_dynamic",fast.input,comparison::check_rc,vendor);
 #endif

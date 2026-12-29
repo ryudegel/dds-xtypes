@@ -1,5 +1,18 @@
 // Each executable owns its generator's namespace. Compare bare LE bodies only.
 #include <algorithm>
+#ifdef BENCH_UMAA
+#include "umaa_values.hpp"
+#ifdef BENCH_CYCLONE
+#include "Telemetry.h"
+using PowerReport=UMAA_CO_CommsChannelPowerReport_CommsChannelPowerReportType;
+using DateReport=UMAA_SA_DateTimeStatus_DateTimeReportType;
+using PulseReport=UMAA_SO_HeartbeatPulseStatus_HeartbeatPulseReportType;
+using ClockReport=UMAA_CO_CommsChannelSystemTimeReport_CommsChannelSystemTimeReportType;
+#define UMAA_RUN(type,label,cname,size) measure<type>(umaa_bench::label,0,v,size,&cname##_desc)
+#else
+#define UMAA_RUN(type,label,cname,size) measure<type>(umaa_bench::label,0,v,size)
+#endif
+#endif
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -34,6 +47,12 @@ void bench_cyclone_close(void);
 constexpr auto vendor="Cyclone";
 #endif
 
+#if defined(BENCH_UMAA) && !defined(BENCH_CYCLONE)
+using PowerReport=UMAA::CO::CommsChannelPowerReport::CommsChannelPowerReportType;
+using DateReport=UMAA::SA::DateTimeStatus::DateTimeReportType;
+using PulseReport=UMAA::SO::HeartbeatPulseStatus::HeartbeatPulseReportType;
+using ClockReport=UMAA::CO::CommsChannelSystemTimeReport::CommsChannelSystemTimeReportType;
+#endif
 #ifdef BENCH_CYCLONE
 #define FIELD(x,m) ((x).m)
 #define RUN(t,n,len) measure<Bench_##t>(#t,n,v,len,&Bench_##t##_desc)
@@ -81,9 +100,30 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
 #else
     constexpr bool track=std::is_same_v<T,Bench::TrackData>;
 #endif
-    Bytes payload(track?0:size);
+#ifdef BENCH_UMAA
+    constexpr bool report=std::is_same_v<T,PowerReport> || std::is_same_v<T,DateReport> || std::is_same_v<T,PulseReport> || std::is_same_v<T,ClockReport>;
+    const auto row=umaa_bench::values(0);
+#else
+    constexpr bool report=false;
+#endif
+    Bytes payload(track || report?0:size);
     for(unsigned i=0;i<payload.size();++i)payload[i]=static_cast<unsigned char>(i*7+3);
     auto fill=[&]{
+#ifdef BENCH_UMAA
+        if constexpr(report){
+            auto stamp=[](auto& target,const auto& value){
+                FIELD(target,seconds)=value.seconds;
+                FIELD(target,nanoseconds)=value.nanos;
+            };
+            if constexpr(std::is_same_v<T,PowerReport>)FIELD(x,mostRecentPowerUsage)=row.watts;
+            if constexpr(std::is_same_v<T,PulseReport>)FIELD(x,heartBeat)=row.beat;
+            if constexpr(std::is_same_v<T,ClockReport>)stamp(FIELD(x,timeSent),row.sent);
+            stamp(FIELD(x,timeStamp),row.stamp);
+            auto& source=FIELD(x,source);
+            std::memcpy(&FIELD(source,id)[0],row.id.data(),16);
+            std::memcpy(&FIELD(source,parentID)[0],row.parent.data(),16);
+        }else
+#endif
         if constexpr(track){
             FIELD(x,track_id)=1234;
             FIELD(x,timestamp)=1234567890123ULL;
@@ -133,6 +173,7 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
         Bytes next(size);
         fc::FastBuffer buffer(reinterpret_cast<char*>(next.data()),size);
         fc::Cdr cdr(buffer,fc::Cdr::LITTLE_ENDIANNESS,ver);
+        if constexpr(report)if(version==2)cdr.set_encoding_flag(fc::EncodingAlgorithmFlag::DELIMIT_CDR2);
         cdr << value;
         require(cdr.get_serialized_data_length()==size);
         wire.swap(next);
@@ -149,6 +190,7 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
 #elif defined(BENCH_FAST)
         fc::FastBuffer buffer(reinterpret_cast<char*>(wire.data()),size);
         fc::Cdr cdr(buffer,fc::Cdr::LITTLE_ENDIANNESS,ver);
+        if constexpr(report)if(version==2)cdr.set_encoding_flag(fc::EncodingAlgorithmFlag::DELIMIT_CDR2);
         cdr >> *output;
         require(cdr.get_serialized_data_length()==size);
 #else
@@ -172,12 +214,16 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
             clear(version==1?29:25,3);
             clear(version==1?77:73,3);
         }
+#ifdef BENCH_UMAA
+        if(version==1 && std::is_same_v<T,PulseReport>)std::fill_n(data.begin()+4,4,0);
+        if(version==1 && std::is_same_v<T,ClockReport>)std::fill_n(data.begin()+12,4,0);
+#endif
         return data;
     };
     fill();
     encode(x);
     auto expected=snapshot();
-    if constexpr(!track){
+    if constexpr(!track && !report){
         if(size==64){
             // Exercise every output byte with two complementary input values.
             for(int pass=0;pass<2;++pass){
@@ -206,7 +252,7 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     double rx=timing(loops,decode);
     markers[1]=1;
 #ifdef BENCH_XTYPES
-    if constexpr(!track){
+    if constexpr(!track && !report){
         if(size==64 && std::getenv("XTYPES_TRACE_BLOCK64")){
             require(std::memcmp(&FIELD(*output,payload)[0],wire.data(),64)==0);
             std::cerr<<reinterpret_cast<std::uintptr_t>(&markers[0])<<' '
@@ -231,6 +277,12 @@ int main(){
         if(audit && v!=2)continue;
         RUN(Block64,0,64);
         if(audit)return 0;
+#ifdef BENCH_UMAA
+        UMAA_RUN(PowerReport,power,UMAA_CO_CommsChannelPowerReport_CommsChannelPowerReportType,v==1?52:64);
+        UMAA_RUN(DateReport,date,UMAA_SA_DateTimeStatus_DateTimeReportType,v==1?44:56);
+        UMAA_RUN(PulseReport,pulse,UMAA_SO_HeartbeatPulseStatus_HeartbeatPulseReportType,v==1?52:60);
+        UMAA_RUN(ClockReport,clock_report,UMAA_CO_CommsChannelSystemTimeReport_CommsChannelSystemTimeReportType,v==1?60:72);
+#endif
         RUN(Block1024,0,1024);
         RUN(Block65536,0,65536);
         RUN(Block1048576,0,1048576);

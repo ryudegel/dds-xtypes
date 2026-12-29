@@ -1,0 +1,68 @@
+"""고정된 UMAA 자료에서 공통 성능 시험에 필요한 선언만 뽑는다."""
+from pathlib import Path
+import hashlib
+import sys
+
+sys.path.insert(0,str(Path("tools/codegen").resolve()))
+from idl_model import Parser, sources
+
+root=Path("_umaa")
+topics=[
+    "UMAA::CO::CommsChannelPowerReport::CommsChannelPowerReportType",
+    "UMAA::SA::DateTimeStatus::DateTimeReportType",
+    "UMAA::SO::HeartbeatPulseStatus::HeartbeatPulseReportType",
+    "UMAA::CO::CommsChannelSystemTimeReport::CommsChannelSystemTimeReportType",
+]
+paths=[]
+for topic in topics:
+    path,=root.rglob(topic.split("::")[-1]+".idl")
+    paths.append(path)
+model=Parser(sources(paths,[root])[0]).parse()
+emitted=set()
+lines=[]
+
+def emit(name):
+    if name in emitted:
+        return
+    decl=model.declarations[name]
+    if decl.kind!="struct" or decl.base or decl.ext!="appendable" or set(decl.annotations)-{"nested","appendable"}:
+        raise ValueError(name)
+    fields=[]
+    for i,m in enumerate(decl.members):
+        if m.id!=i or set(m.annotations)-{"key"}:
+            raise ValueError(m.name)
+        typ=m.type
+        while typ.kind in model.declarations and model.declarations[typ.kind].kind=="typedef":
+            typ=model.declarations[typ.kind].target
+        suffix=""
+        if typ.kind=="array":
+            suffix="".join(f"[{dim}]" for dim in typ.args[1:])
+            typ=typ.args[0]
+        if typ.kind not in ("long","long long","octet","double"):
+            emit(typ.kind)
+        fields.append("    "+("@key " if m.annotations.get("key") else "")+typ.kind+" "+m.name+suffix+";")
+    *modules,local=name.split("::")
+    lines.extend("module "+part+" {" for part in modules)
+    if decl.annotations.get("nested"):
+        lines.append("@nested")
+    lines.append("@appendable struct "+local+" {")
+    lines.extend(fields)
+    lines.append("};")
+    lines.extend("};" for part in modules)
+    emitted.add(name)
+
+for topic in topics:
+    if model.constants[topic+"Topic"]!=topic:
+        raise ValueError(topic)
+    emit(topic)
+source=Path("benchmarks/vendors/Telemetry.idl")
+combined=source.read_text()+"\n"+"\n".join(lines)+"\n"
+# 각 벤더에 같은 모델을 전달한다. 독립 별칭의 이름은 이 프로필에서 측정하지 않는다.
+parsed=Parser(combined).parse()
+for name in emitted:
+    if [(m.id,m.name,m.annotations) for m in parsed.declarations[name].members]!=[
+            (m.id,m.name,m.annotations) for m in model.declarations[name].members]:
+        raise ValueError(name)
+source.write_text(combined)
+print("UMAA roots",*topics,sep="\n")
+print("Combined IDL",hashlib.sha256(source.read_bytes()).hexdigest())

@@ -89,12 +89,14 @@ inline CycloneType cyclone_build(dds_entity_t participant,const model::TypeRef& 
         desc.element_type=child(seq->element,path+"_element");
     }else{
         const auto& record=std::get<model::StructSpec>(spec);
-        if(record.ext!=model::AggregateExt::Final || record.base)
-            throw std::runtime_error("expected FINAL benchmark struct");
+        if((record.ext!=model::AggregateExt::Final && record.ext!=model::AggregateExt::Appendable) || record.base)
+            throw std::runtime_error("unsupported benchmark struct");
         desc.kind=DDS_DYNAMIC_STRUCTURE;
         desc.name=record.name.c_str();
         CycloneType type(dds_dynamic_type_create(participant,desc));
-        cyclone_check(dds_dynamic_type_set_extensibility(&type.value,DDS_DYNAMIC_TYPE_EXT_FINAL),"final");
+        cyclone_check(dds_dynamic_type_set_extensibility(&type.value,
+            record.ext==model::AggregateExt::Appendable?DDS_DYNAMIC_TYPE_EXT_APPENDABLE:DDS_DYNAMIC_TYPE_EXT_FINAL),"extensibility");
+        if(record.nested)cyclone_check(dds_dynamic_type_set_nested(&type.value,true),"nested");
         for(const auto& f:record.members){
             if(f.optional || f.external || f.non_serialized)
                 throw std::runtime_error("unsupported benchmark field flags");

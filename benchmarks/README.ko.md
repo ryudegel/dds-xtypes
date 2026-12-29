@@ -1,3 +1,27 @@
+## DCR-825 · 벤더 측정 경로 감사
+
+표준 매핑의 값 입력과 구현별 코덱 측정을 구분하고 동적 객체 생성 시간을 독립 측정한다.
+
+정적 입력은 Traditional 공개 멤버, Modern 및 Fast DDS-Gen 접근자, Cyclone idlc C 구조체로 작성한다. 동적 입력은 Traditional과 Fast DDS의 set_int32_value, set_int64_value, set_float64_value, set_byte_values 및 Modern value를 쓴다. 중첩 구조는 loan_value와 return_loaned_value로 접근한다. 생성 비용은 팩토리 준비와 객체 소멸을 제외한다.
+
+IDL 파일 열기부터 공통 XTypes 파서와 각 빌더를 포함한다. 벤더 자체 IDL 파서 속도로 해석할 수 없다. 직렬화 호출은 구현별 코덱이다. 정적은 LE 본문, 동적은 헤더 포함이다. Cyclone의 동적 타입 생성과 등록을 분리하고 대응하는 DynamicData 값 입력은 공란으로 둔다. 기존 Block 1 MiB 런타임 기술자 본문은 별도 표시한다. 전송 계층과 전체 DDS write/take는 제외한다.
+
+## DCR-826 · UMAA 네 토픽 공통 IDL
+
+UMAA 6.0의 DateTimeReportType, HeartbeatPulseReportType, CommsChannelSystemTimeReportType, CommsChannelPowerReportType을 추가한다.
+
+Actions 작업 사본에서 해시가 고정된 594개 IDL 자료의 토픽 문자열을 확인하고 네 루트와 의존 구조체를 추출한다. typedef의 기본형과 배열 차원을 풀고 기본 APPENDABLE을 명시한다. 모듈, 어노테이션, 멤버 ID, 순서, 16바이트 ID 및 parentID, 시각과 전력 값을 보존한다. 벤더별 IDL 수정은 없다.
+
+정적 4개 구현의 본문과 동적 3개 구현의 본문을 대조한다. XCDR1 정렬 패딩과 구현별 캡슐화 헤더는 본문 비교에서 제외한다. 서로 다른 두 입력의 getter와 수신 결과도 확인한다. 원본 파일 트리 파싱, 별칭 이름 보존, optional 및 union 성능은 이 네 표본 범위에 포함하지 않는다.
+
+## DCR-827 · 동일 러너 정적·동적 벤더 성능 기준선
+
+umaa-vendors 전용 범위에서 같은 IDL 해시와 CPU를 확인하고 정적 시험 후 동적 시험을 순차 실행한다.
+
+XTypes R2.3 verification의 umaa-vendors 범위를 사용한다. Release와 C++17로 빌드하고 같은 Ubuntu 24.04 작업의 고정 CPU에서 5회 측정한다. static.md와 access.md는 프로세스별 평균의 중앙값을 제공한다. 정적 11표본, 동적 20표본, XCDR1과 XCDR2를 구분한다. 기존 SDK, 생성기, 정적 바이너리, ccache 키를 유지하되 공통 입력 파일이 변경되면 바이너리를 재생성한다. 이전 커밋과의 paired 비교는 generated-bindings 범위에 남긴다.
+
+DCR-823의 공식 XSD 검증은 사용자 결정으로 보류한다. DCR-824는 미착수이다. 검증용 브랜치를 생성하지 않는다. DCR-827 결과는 사용자가 확인하며 성능 우위는 미정이다.
+
 ## DCR-795 동적 C++ 매핑 비교
 
 동일한 Telemetry.idl을 읽어 14개 루트에서 Traditional과 Modern 타입을 독립적으로 만든다. TrackData는 이력 0·10·100개로 구분해 총 16개 입력을 비교한다. 기존 xtypes_dynamic은 Traditional을 의미하며 Modern은 xtypes_modern으로 기록한다.

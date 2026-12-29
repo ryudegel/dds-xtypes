@@ -23,6 +23,7 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 500M
+      BENCH_UMAA: ${{ inputs.suite == 'umaa-vendors' && 'ON' || 'OFF' }}
       PHASE: ${{ inputs.phase }}
       BASELINE_SHA: 500e9d84e65265d5781e5a5f94ca029187c57726
       CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
@@ -68,12 +69,21 @@ jobs:
           if [[ "$SUITE" == generated-bindings ]]; then
             test "$(git -C _baseline rev-parse HEAD)" = "$BASELINE_SHA"
             cmp benchmarks/vendors/Telemetry.idl _baseline/benchmarks/vendors/Telemetry.idl
-            cmp benchmarks/binding_access.cpp _baseline/benchmarks/binding_access.cpp
+            cp benchmarks/binding_access.cpp _baseline/benchmarks/binding_access.cpp
             cp benchmarks/vendors/static_generated.cpp _baseline/benchmarks/vendors/
             mv _baseline "$RUNNER_TEMP/before"
             mkdir -p paired
             echo "Before $BASELINE_SHA (same benchmark harness)" >> revisions.txt
           fi
+      - name: Prepare one IDL for both mappings and both vendors
+        if: inputs.suite == 'umaa-vendors'
+        run: |
+          set -euo pipefail
+          zip=tests/umaa/fixtures/6.0-exp/umaa-6.0-idl-with-exp-services.zip
+          echo "15e71e24df4663e8b4891c461f0e37823bce5087f0b5d5a52667f3c25cb56d08  $zip" | sha256sum -c -
+          unzip -q "$zip" 'UMAA/*.idl' -d _umaa
+          python3 -B benchmarks/vendors/umaa_profile.py | tee -a revisions.txt
+          sha256sum benchmarks/vendors/Telemetry.idl > "$RUNNER_TEMP/profile.sha256"
       - name: Identify vendor ABI and build inputs
         id: abi
         env:
@@ -114,7 +124,7 @@ jobs:
           key: dds-sdk-${{ steps.abi.outputs.namespace }}-${{ inputs.suite == 'static-vendors' && 'static' || 'full' }}-${{ steps.abi.outputs.abi }}
       - name: Restore Fast DDS-Gen
         id: generator
-        if: (inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings')
+        if: (inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors')
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: _fastgen/share/fastddsgen/java/fastddsgen.jar
@@ -141,14 +151,14 @@ jobs:
           path: _cyclone
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        if: (inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings') && steps.generator.outputs.cache-hit != 'true'
+        if: (inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors') && steps.generator.outputs.cache-hit != 'true'
         with:
           repository: eProsima/Fast-DDS-Gen
           ref: ${{ env.FASTDDSGEN_SHA }}
           path: _fastgen
           persist-credentials: false
       - name: Build the pinned Fast DDS generator
-        if: (inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings') && steps.generator.outputs.cache-hit != 'true'
+        if: (inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors') && steps.generator.outputs.cache-hit != 'true'
         run: |
           test "$(git -C _fastgen rev-parse HEAD)" = "$FASTDDSGEN_SHA"
           (cd _fastgen && JAVA_HOME="$JAVA_HOME_17_X64" bash gradlew --no-daemon jar)
@@ -176,7 +186,7 @@ jobs:
           build_vendor _cyclone "$CYCLONE_SHA" -DBUILD_IDLC=ON -DBUILD_DDSPERF=OFF -DENABLE_LTO=OFF
       - name: Restore independent Fast and Cyclone executables
         id: binaries
-        if: (inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings')
+        if: (inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors')
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: |
@@ -200,13 +210,14 @@ jobs:
         run: |
           echo "Cache hits (true = reused): ccache=${{ steps.objects.outputs.cache-hit || 'no exact match' }} SDK=${{ steps.sdk.outputs.cache-hit || 'miss' }} generator=${{ steps.generator.outputs.cache-hit || 'miss/n.a.' }} static=${{ steps.binaries.outputs.cache-hit || 'miss/n.a.' }}" | tee -a revisions.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Build generated static application codecs
-        if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings'
+        if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors'
         run: |
           echo "Fast-DDS-Gen $FASTDDSGEN_SHA" >> revisions.txt
           sha256sum benchmarks/vendors/Telemetry.idl >> revisions.txt
           lscpu >> revisions.txt
           c++ --version >> revisions.txt
-          cmake -S . -B build-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+          if [[ "$BENCH_UMAA" == ON ]]; then sha256sum -c "$RUNNER_TEMP/profile.sha256"; fi
+          cmake -S . -B build-static -DXTYPES_UMAA_PROFILE="$BENCH_UMAA" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
             -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
             -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON \
             -DXTYPES_STATIC_COMPARE=ON -DFASTDDSGEN_JAR="$PWD/_fastgen/share/fastddsgen/java/fastddsgen.jar"
@@ -223,7 +234,7 @@ jobs:
             cmake --build before-static --parallel 2 --target static_XTYPES static_TRADITIONAL
           fi
       - name: Compare generated bodies and measure static operations
-        if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings'
+        if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors'
         run: |
           set -euo pipefail
           vendors=(XTYPES TRADITIONAL FAST CYCLONE)
@@ -254,11 +265,12 @@ jobs:
           python3 benchmarks/vendors/static_report.py | tee static.md
           cat static.md >> "$GITHUB_STEP_SUMMARY"
       - name: Measure generated and DynamicData application paths
-        if: inputs.suite == 'bindings-then-vendors' || inputs.suite == 'generated-bindings'
+        if: inputs.suite == 'bindings-then-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors'
         run: |
           set -euo pipefail
           echo "BUILD_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+          if [[ "$BENCH_UMAA" == ON ]]; then sha256sum -c "$RUNNER_TEMP/profile.sha256"; fi
+          cmake -S . -B build -DXTYPES_UMAA_PROFILE="$BENCH_UMAA" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
             -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
             -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON \
             -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
@@ -294,7 +306,7 @@ jobs:
           (cd paired && python3 ../benchmarks/access_report.py vendors > access.md)
           python3 benchmarks/vendors/paired_report.py | tee paired.md >> "$GITHUB_STEP_SUMMARY"
       - name: Trace actual Block64 loads and stores outside the benchmark
-        if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings'
+        if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors'
         run: |
           set -euo pipefail
           sudo apt-get install -y --no-install-recommends valgrind
@@ -311,14 +323,14 @@ jobs:
             rm "$RUNNER_TEMP/trace"
           done
       - name: Build only the comparison target
-        if: inputs.suite != 'generated-bindings' && inputs.suite != 'bindings-then-vendors' && inputs.suite != 'static-vendors'
+        if: inputs.suite != 'umaa-vendors' && inputs.suite != 'generated-bindings' && inputs.suite != 'bindings-then-vendors' && inputs.suite != 'static-vendors'
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
             -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
             -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON
           cmake --build build --target vendor_latency --parallel 2
       - name: Compare static codecs and runtime types
-        if: inputs.suite != 'generated-bindings' && inputs.suite != 'bindings-then-vendors' && inputs.suite != 'static-vendors'
+        if: inputs.suite != 'umaa-vendors' && inputs.suite != 'generated-bindings' && inputs.suite != 'bindings-then-vendors' && inputs.suite != 'static-vendors'
         run: |
           set -euo pipefail
           lscpu >> revisions.txt
