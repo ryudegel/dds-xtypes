@@ -1,3 +1,36 @@
+option(XTYPES_STATIC_COMPARE "Compare only generated IDL codecs" OFF)
+if(XTYPES_STATIC_COMPARE)
+  find_package(fastcdr 2 CONFIG REQUIRED)
+  find_package(CycloneDDS CONFIG REQUIRED)
+  find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+  find_package(Java REQUIRED COMPONENTS Runtime)
+  set(idl "${CMAKE_CURRENT_SOURCE_DIR}/Telemetry.idl")
+  set(gen "${PROJECT_SOURCE_DIR}/tools/codegen")
+  idlc_generate(TARGET bench_telemetry FILES "${idl}")
+  add_custom_command(OUTPUT XTelemetry.hpp xtypes_generated.hpp
+    COMMAND "${Python3_EXECUTABLE}" -S -B "${gen}/xtypes_idlgen.py" --modern --wire "${idl}" -o XTelemetry.hpp
+    DEPENDS "${idl}" "${gen}/xtypes_idlgen.py" "${gen}/idl_model.py" "${gen}/cpp_emitter.py" "${gen}/xtypes_generated.hpp"
+    VERBATIM)
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fast")
+  add_custom_command(OUTPUT fast/Telemetry.hpp fast/TelemetryCdrAux.hpp fast/TelemetryCdrAux.ipp
+    COMMAND "${Java_JAVA_EXECUTABLE}" -jar "${FASTDDSGEN_JAR}" -replace -no-typeobjectsupport -d fast "${idl}"
+    DEPENDS "${idl}" "${FASTDDSGEN_JAR}" VERBATIM)
+  foreach(v IN ITEMS XTYPES FAST CYCLONE)
+    add_executable(static_${v} EXCLUDE_FROM_ALL static_generated.cpp)
+    target_compile_features(static_${v} PRIVATE cxx_std_17)
+    target_compile_definitions(static_${v} PRIVATE BENCH_${v}=1)
+  endforeach()
+  target_sources(static_XTYPES PRIVATE XTelemetry.hpp)
+  target_include_directories(static_XTYPES PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  target_link_libraries(static_XTYPES PRIVATE dds::xtypes_dynamic_primitive_xcdr2)
+  target_sources(static_FAST PRIVATE fast/Telemetry.hpp)
+  target_include_directories(static_FAST PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/fast")
+  target_link_libraries(static_FAST PRIVATE fastcdr)
+  target_sources(static_CYCLONE PRIVATE cyclone.c)
+  target_link_libraries(static_CYCLONE PRIVATE bench_telemetry CycloneDDS::ddsc)
+  return()
+endif()
+
 find_package(fastcdr 2 CONFIG REQUIRED)
 find_package(fastdds 3 CONFIG REQUIRED)
 find_package(CycloneDDS CONFIG REQUIRED)

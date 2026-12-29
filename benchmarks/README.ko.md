@@ -1,3 +1,9 @@
+## DCR-788 · 생성 코드 기반 정적 성능 비교
+
+Actions의 static-vendors 범위는 vendors/Telemetry.idl 한 파일을 수정 없이 Python Modern C++ 생성기, Fast DDS-Gen 4.3.0, Cyclone idlc에 전달한다. 이름 충돌을 피하기 위해 실행 파일을 구분한다. XTypes TypeSupport, Fast DDS-Gen이 생성한 CdrAux와 Fast CDR, Cyclone C 생성 descriptor와 dds_stream을 사용한다. 정적 코덱 비용을 비교하며 DDS 엔티티, 네트워크, 캡슐화, IDL 생성 시간은 포함하지 않는다. 이전의 수동 필드 나열 방식과 결과를 합산하지 않는다.
+
+Block 64·1024·65536·1048576바이트와 TrackData 이력 0·10·100건을 XCDR1·2 LE로 측정한다. 입력은 준비된 배열 복사 또는 생성 필드 접근이며 입력·수신 객체를 재사용한다. 송신은 새 출력 버퍼를 사용하는 각 구현의 경로다. XTypes는 수신 성공 후 후보를 이동하므로 그 비용도 포함한다. Cyclone의 이력 입력은 호출자가 준비한 고정 저장소를 쓴다. 8회 준비 후 구간별 평균을 구하고 실행 순서를 순환해 5회 중앙값을 ns 단위로 한 표에 기록한다. 회차별 왕복 및 정렬 패딩을 제외한 세 본문 비교가 모두 성공해야 static.md를 발행한다. GitHub 공유 러너의 수치는 참고용이다.
+
 ## 2026-12-29 · DCR-782 · 캡슐화 식별자 검사 수정
 
 [DCR-781 실행](https://github.com/ryudegel/dds-xtypes/actions/runs/52452315841)에서 생성 타입 및 PSM 시험 통과 후 Block 1 MiB XCDR2 헤더 검사 실패, 벤더 생략. set_byte_values 33.7722 µs는 미완료 실행 참고치다. Table 39와 Table 60의 PLAIN XCDR2 LE 식별자를 분리했다. 응용 성공 후 벤더 순차 실행 대기. B28 IN_PROGRESS, B18 유지, B32 HOLD, 제품 NO-GO.

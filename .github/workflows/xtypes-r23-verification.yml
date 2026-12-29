@@ -8,7 +8,7 @@ on:
         type: choice
         required: true
         default: application
-        options: [idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full]
+        options: [static-vendors, idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full]
       source_sha:
         description: Reviewed implementation commit (full SHA)
         required: true
@@ -29,6 +29,7 @@ jobs:
          github.event.ref == format('verify-codecs-r23-{0}', github.sha) ||
          github.event.ref == format('verify-codecs-then-vendors-r23-{0}', github.sha) ||
          github.event.ref == format('verify-bindings-then-vendors-r23-{0}', github.sha) ||
+         github.event.ref == format('verify-static-vendors-r23-{0}', github.sha) ||
          github.event.ref == format('verify-vendors-r23-{0}', github.sha) ||
          github.event.ref == format('verify-app-r23-{0}', github.sha))))
     outputs:
@@ -68,6 +69,7 @@ jobs:
               "verify-codecs-then-vendors-r23-$GITHUB_SHA") suite=codecs-then-vendors ;;
               "verify-app-r23-$GITHUB_SHA") suite=application ;;
               "verify-bindings-then-vendors-r23-$GITHUB_SHA") suite=bindings-then-vendors ;;
+              "verify-static-vendors-r23-$GITHUB_SHA") suite=static-vendors ;;
               "verify-vendors-r23-$GITHUB_SHA") suite=vendors ;;
               "verify-r23-$GITHUB_SHA") suite=full ;;
               *) exit 1 ;;
@@ -77,7 +79,7 @@ jobs:
             windows-array) matrix='{"os":["windows-2022"],"archive":["ON"]}' ;;
             codecs|codecs-then-vendors) matrix='{"os":["ubuntu-24.04","windows-2022"],"archive":["ON"]}' ;;
             full) matrix='{"os":["ubuntu-24.04","windows-2022"],"archive":["ON","OFF"]}' ;;
-            idlgen|application|bindings-then-vendors|vendors) matrix='{}' ;;
+            static-vendors|idlgen|application|bindings-then-vendors|vendors) matrix='{}' ;;
             *) exit 1 ;;
           esac
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
@@ -388,12 +390,13 @@ jobs:
       !cancelled() && needs.gate.result == 'success' &&
       ((needs.gate.outputs.suite == 'bindings-then-vendors' && needs.build.result == 'skipped' &&
         needs.application-performance.result == 'success') ||
-       (needs.gate.outputs.suite == 'vendors' && needs.build.result == 'skipped') ||
+       ((needs.gate.outputs.suite == 'static-vendors' || needs.gate.outputs.suite == 'vendors') && needs.build.result == 'skipped') ||
        (needs.gate.outputs.suite == 'codecs-then-vendors' && needs.build.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     env:
       CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
+      FASTDDSGEN_SHA: cc0072b8849b35c67bd7e187990efad58e2871ae
       FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797
       FASTDDS_SHA: 22e61ddbf1877e213e5f5facb4fb0a9580b7ba91
       CYCLONE_SHA: e54e991f75a3e67f8e628da3171122e36ea5b872
@@ -434,7 +437,22 @@ jobs:
           ref: ${{ env.CYCLONE_SHA }}
           path: _cyclone
           persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: needs.gate.outputs.suite == 'static-vendors'
+        with:
+          repository: eProsima/Fast-DDS-Gen
+          ref: ${{ env.FASTDDSGEN_SHA }}
+          path: _fastgen
+          persist-credentials: false
+      - name: Build the pinned Fast DDS generator
+        if: needs.gate.outputs.suite == 'static-vendors'
+        run: |
+          test "$(git -C _fastgen rev-parse HEAD)" = "$FASTDDSGEN_SHA"
+          echo "Fast-DDS-Gen $FASTDDSGEN_SHA" >> revisions.txt
+          (cd _fastgen && JAVA_HOME="$JAVA_HOME_17_X64" bash gradlew --no-daemon jar)
       - name: Prepare isolated Release dependencies
+        env:
+          SUITE: ${{ needs.gate.outputs.suite }}
         run: |
           set -euo pipefail
           sudo apt-get update
@@ -456,8 +474,38 @@ jobs:
             cmake --install "$RUNNER_TEMP/$src"
           }
           build_vendor _fastcdr "$FASTCDR_SHA"
-          build_vendor _fastdds "$FASTDDS_SHA" -DCOMPILE_TOOLS=OFF -DTHIRDPARTY=OFF
+          if [[ "$SUITE" != static-vendors ]]; then
+            build_vendor _fastdds "$FASTDDS_SHA" -DCOMPILE_TOOLS=OFF -DTHIRDPARTY=OFF
+          fi
           build_vendor _cyclone "$CYCLONE_SHA" -DBUILD_IDLC=ON -DBUILD_DDSPERF=OFF -DENABLE_LTO=OFF
+      - name: Build generated static application codecs
+        if: needs.gate.outputs.suite == 'static-vendors'
+        run: |
+          sha256sum benchmarks/vendors/Telemetry.idl >> revisions.txt
+          lscpu >> revisions.txt
+          c++ --version >> revisions.txt
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+            -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
+            -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON \
+            -DXTYPES_STATIC_COMPARE=ON -DFASTDDSGEN_JAR="$PWD/_fastgen/share/fastddsgen/java/fastddsgen.jar"
+          cmake --build build --parallel 2 --target static_XTYPES static_FAST static_CYCLONE
+      - name: Compare generated bodies and measure static operations
+        if: needs.gate.outputs.suite == 'static-vendors'
+        run: |
+          set -euo pipefail
+          vendors=(XTYPES FAST CYCLONE)
+          for i in 0 1 2 3 4; do
+            for j in 0 1 2; do
+              v=${vendors[$(((i+j)%3))]}
+              "./build/benchmarks/vendors/static_$v" >> "static-$i.csv"
+            done
+            for f in XTypes-*.bin; do
+              cmp "$f" "FastDDS-${f#XTypes-}"
+              cmp "$f" "Cyclone-${f#XTypes-}"
+            done
+          done
+          python3 benchmarks/vendors/static_report.py | tee static.md
+          cat static.md >> "$GITHUB_STEP_SUMMARY"
       - name: Measure generated and DynamicData application paths
         if: needs.gate.outputs.suite == 'bindings-then-vendors'
         run: |
@@ -475,14 +523,14 @@ jobs:
           done
           python3 benchmarks/access_report.py vendors | tee access.md >> "$GITHUB_STEP_SUMMARY"
       - name: Build only the comparison target
-        if: needs.gate.outputs.suite != 'bindings-then-vendors'
+        if: needs.gate.outputs.suite != 'bindings-then-vendors' && needs.gate.outputs.suite != 'static-vendors'
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
             -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
             -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON
           cmake --build build --target vendor_latency --parallel 2
       - name: Compare static codecs and runtime types
-        if: needs.gate.outputs.suite != 'bindings-then-vendors'
+        if: needs.gate.outputs.suite != 'bindings-then-vendors' && needs.gate.outputs.suite != 'static-vendors'
         run: |
           set -euo pipefail
           lscpu >> revisions.txt
@@ -500,6 +548,8 @@ jobs:
           path: |
             access-*.csv
             access.md
+            static-*.csv
+            static.md
             vendor-*.csv
             matrix-*.csv
             matrix.md

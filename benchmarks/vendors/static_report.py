@@ -1,0 +1,37 @@
+"""Check every process and byte comparison before reporting medians in ns."""
+import csv
+import math
+from pathlib import Path
+from statistics import median
+
+vendors = ("XTypes", "FastDDS", "Cyclone")
+samples = ["Block64","Block1024","Block65536","Block1048576","TrackData-0","TrackData-10","TrackData-100"]
+rows = {}
+for run in range(5):
+    with open(f"static-{run}.csv") as f:
+        for vendor, name, version, length, *values in csv.reader(f):
+            key = (run,vendor,name,int(version))
+            data = list(map(float,values))
+            if key in rows or len(data)!=3 or not all(math.isfinite(x) and x>0 for x in data):
+                raise ValueError(key)
+            rows[key] = int(length),data
+if len(rows)!=210:
+    raise ValueError("incomplete matrix")
+print("| XCDR | Sample | Bytes | XTypes (ns) | Fast DDS-Gen (ns) | Cyclone DDS (ns) |")
+print("|---|---|---:|---:|---:|---:|")
+for version in (1,2):
+    for name in samples:
+        reference = None
+        cells = []
+        for vendor in vendors:
+            body = Path(f"{vendor}-{name}-{version}.bin").read_bytes()
+            if reference is None:
+                reference = body
+            if body!=reference:
+                raise ValueError((name,version,vendor,"payload mismatch"))
+            trials = [rows[i,vendor,name,version] for i in range(5)]
+            if not body or any(n!=len(body) for n,_ in trials):
+                raise ValueError(name)
+            cells.append(" / ".join(f"{median(col):.2f}" for col in zip(*(v for _,v in trials))))
+        print(f"| {version} | {name} | {len(reference)} | "+" | ".join(cells)+" |")
+print("\nField input / serialize / deserialize. Median of five process means. Bare LE, no DDS transport.")
