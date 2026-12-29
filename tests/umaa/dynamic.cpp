@@ -235,7 +235,7 @@ static void record(const std::string& stage,const Coverage& c){
              <<','<<c.unions<<','<<c.branches<<'\n';
 }
 template<class Run>
-static void exercise(const Type& type,const std::string& dir,bool full,Run& run,const std::string& mapping){
+static void exercise(const Type& type,const std::string& dir,bool full,Run& run,const std::string& mapping,const std::string& suffix=""){
     const std::string label=full?"idl-full":"idl-minimal";
     Data sample;
     if(!mapping.empty()){
@@ -268,7 +268,7 @@ static void exercise(const Type& type,const std::string& dir,bool full,Run& run,
         Bytes bytes,again;
         if(!mapping.empty()){
             if(!run(stage+"-load",[&]{
-                std::ifstream file(path+"."+mapping,std::ios::binary);
+                std::ifstream file(mapping=="idl"?path:path+"."+mapping,std::ios::binary);
                 require(file.good(),"missing static output");
                 bytes.assign(std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>());
                 require(!file.bad() && !bytes.empty(),"read static output");
@@ -292,7 +292,7 @@ static void exercise(const Type& type,const std::string& dir,bool full,Run& run,
             check(Codec::serialize(support,out,budget,again),"re-encode");
             require(bytes==again,"wire mismatch");
             if(!mapping.empty())return;
-            std::ofstream file(path,std::ios::binary);
+            std::ofstream file(path+suffix,std::ios::binary);
             file.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());
             file.close();
             require(bool(file),"save wire");
@@ -300,10 +300,13 @@ static void exercise(const Type& type,const std::string& dir,bool full,Run& run,
         });
     }
 }
+#ifdef UMAA_XML_MATRIX
+#include "matrix.hpp"
+#endif
 int main(int argc,char** argv){
     if(argc!=5 && argc!=6)return 2;
     const std::string mapping=argc==6?argv[5]:"";
-    if(argc==6 && mapping!="traditional" && mapping!="modern")return 2;
+    if(argc==6 && mapping!="matrix" && mapping!="traditional" && mapping!="modern")return 2;
     std::cout<<std::unitbuf;
     Type type;
     bool failed=false;
@@ -313,6 +316,14 @@ int main(int argc,char** argv){
         catch(...){failed=true;std::cout<<label<<"\tFAIL exception\n";}
         return false;
     };
+    if(mapping=="matrix"){
+#ifdef UMAA_XML_MATRIX
+        matrix(argv[1],argv[2],argv[3],argv[4],run);
+        return failed?1:0;
+#else
+        return 2;
+#endif
+    }
     run("idl-create",[&]{type=load(argv[2],argv[3],argv[1]);});
     if(type){
         if(mapping.empty())run("idl-annotations",[&]{

@@ -47,8 +47,15 @@ class NativeOrdinaryProjection final {
         if(!metadata)return;
         if(kind==Site::Type && std::holds_alternative<detail::StructSpec>(root.spec_at(node)))return;
         const auto& parts=metadata->parts();
-        if(!root.custom_annotations(at).empty() || !root.builtin_occurrences(at).empty() ||
+        if(!root.custom_annotations(at).empty() ||
            (parts.builtin && parts.builtin->text_at(at)))throw Status::Unsupported;
+        const auto& occurrences=root.builtin_occurrences(at);
+        if(!occurrences.empty()){
+            // CompleteUnionType::flags already carries the resolved nested bit.
+            // Other built-ins still need their own verified projections.
+            if(kind!=Site::Type || !std::holds_alternative<detail::UnionSpec>(root.spec_at(node)) ||
+               occurrences.size()!=1 || (*occurrences.begin())->name!="nested")throw Status::Unsupported;
+        }
         if(kind==Site::UnionBranch &&
            ((parts.defaults && parts.defaults->explicit_at({node,index})) ||
             (parts.ranges && parts.ranges->declared_member({node,index}))))throw Status::Unsupported;

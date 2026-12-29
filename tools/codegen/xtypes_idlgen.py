@@ -35,7 +35,15 @@ def schema_json(model):
 def schema_xml(model):
     """Emit the type subset understood by XmlTypeSource."""
     import xml.etree.ElementTree as ET
-    from idl_model import PRIMITIVES
+    from idl_model import PRIMITIVES, TOKEN
+    escaped_names = {tok[1:] for tok in TOKEN.findall(model.source) if tok.startswith("_")}
+
+    def spelling(name):
+        return "_"+name if name in escaped_names else name
+
+    def qualified(name):
+        return "::"+"::".join(map(spelling,name.split("::")))
+
     primitive = {"octet":"byte", "char":"char8", "wchar":"char16",
                  "short":"int16", "unsigned short":"uint16", "long":"int32",
                  "unsigned long":"uint32", "long long":"int64", "unsigned long long":"uint64",
@@ -47,7 +55,7 @@ def schema_xml(model):
         if t.kind in ("string","wstring"):
             return {"type":t.kind, **({"stringMaxLength":str(t.bound)} if t.bound else {})}
         if t.kind in model.declarations:
-            return {"type":"nonBasic", "nonBasicTypeName":"::"+t.kind}
+            return {"type":"nonBasic", "nonBasicTypeName":qualified(t.kind)}
         raise ValueError("XML collection nesting requires a named typedef")
 
     def attributes(t):
@@ -66,14 +74,37 @@ def schema_xml(model):
         return result | simple(t)
 
     root = ET.Element("types", xmlns="http://www.omg.org/dds")
-    modules = {"": root}
+    # Reopen a module when returning to it after a sibling dependency.
+    # Reusing its first XML node would move users ahead of declarations.
+    stack = [("", root)]
 
     def owner(full):
-        scope, _, name = full.rpartition("::")
-        if scope not in modules:
-            base, part = owner(scope)
-            modules[scope] = ET.SubElement(base,"module",name=part)
-        return modules[scope], name
+        *parts, name = full.split("::")
+        common = 0
+        while common < len(parts) and common+1 < len(stack) and stack[common+1][0] == parts[common]:
+            common += 1
+        del stack[common+1:]
+        for part in parts[common:]:
+            stack.append((part,ET.SubElement(stack[-1][1],"module",name=spelling(part))))
+        return stack[-1][1], spelling(name)
+
+    def case_token(t, label):
+        if label is None:
+            return "default"
+        while t.kind in model.declarations:
+            decl = model.declarations[t.kind]
+            if decl.kind == "enum":
+                scope = decl.name.rpartition("::")[0]
+                for literal, value in decl.values.items():
+                    if value == label:
+                        return qualified((scope+"::" if scope else "")+literal)
+                raise ValueError("unknown enum case in "+decl.name)
+            if decl.kind != "typedef":
+                raise ValueError("unsupported discriminator "+decl.name)
+            t = decl.target
+        if t.kind == "boolean":
+            return str(bool(label)).lower()
+        return str(label)
 
     if model.custom:
         raise ValueError("custom annotation definitions require JSON export")
@@ -91,13 +122,13 @@ def schema_xml(model):
                 node.set("bitBound",str(d.annotations["bit_bound"]))
             for literal, number in d.values.items():
                 if d.kind == "enum":
-                    ET.SubElement(node,"enumerator",name=literal,value=str(number))
+                    ET.SubElement(node,"enumerator",name=spelling(literal),value=str(number))
                 else:
-                    ET.SubElement(node,"flag",name=literal,position=str(number))
+                    ET.SubElement(node,"flag",name=spelling(literal),position=str(number))
             continue
         node.set("extensibility",d.ext)
         if d.base:
-            node.set("baseType","::"+d.base)
+            node.set("baseType",qualified(d.base))
         if "autoid" in d.annotations:
             node.set("autoid", "hash" if d.annotations["autoid"] in ("hash",True) else "sequential")
         if "nested" in d.annotations:
@@ -114,16 +145,13 @@ def schema_xml(model):
                     raise ValueError("XML union branch id or must_understand unsupported by XmlTypeSource")
                 container = ET.SubElement(node,"case")
                 for label in m.cases:
-                    token = "default" if label is None else str(label)
-                    if d.target.kind == "boolean" and label is not None:
-                        token = str(bool(label)).lower()
-                    ET.SubElement(container,"caseDiscriminator",value=token)
+                    ET.SubElement(container,"caseDiscriminator",value=case_token(d.target,label))
             elif "id" in m.annotations:
                 attrs["id"] = str(m.id)
             for flag in ("key","optional","external","must_understand"):
                 if flag in m.annotations:
                     attrs["mustUnderstand" if flag=="must_understand" else flag] = str(m.annotations[flag]).lower()
-            ET.SubElement(container,"member",attrs,name=m.name)
+            ET.SubElement(container,"member",attrs,name=spelling(m.name))
     ET.indent(root)
     return ET.tostring(root, encoding="unicode", xml_declaration=True) + "\n"
 

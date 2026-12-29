@@ -14,13 +14,17 @@ sys.path.insert(0, str(GEN))
 from idl_model import COMMENTS, TOKEN
 from cpp_emitter import escaped
 from static_samples import emit_samples
+import matrix
 
-MODES = ("traditional","modern") if "--static" in sys.argv else ()
+MATRIX = "--matrix" in sys.argv
+
+MODES = ("traditional","modern") if MATRIX or "--static" in sys.argv else ()
 PROFILES = ("xcdr1-le","xcdr1-be","xcdr2-le","xcdr2-be")
 SAMPLES = ("idl-minimal","idl-full")
 PAIRS = [s+"-"+p for s in SAMPLES for p in PROFILES]
 STATIC = [p+"-default" for p in PROFILES] + [
     pair+"-"+op for pair in PAIRS for op in ("send","receive","match")]
+STATIC.extend(s+"-key" for s in SAMPLES)
 REVERSE = ["idl-create",*(s+"-reference" for s in SAMPLES)] + [
     pair+"-"+op for pair in PAIRS for op in ("load","decode","verify")]
 REQUIRED = ["generate","samples","build",*STATIC,*("reverse-"+s for s in REVERSE)]
@@ -142,9 +146,9 @@ def generate(group, mode, key):
     for name in group:
         row(name,mode+"-samples","PASS")
     target = "umaa_"+mode+key
-    lines = ['#include "static.hpp"', 'int main(){']
+    lines = ['#include "static.hpp"', 'int main(int argc,char**){']
     for name in group:
-        lines.append(f'  exercise_static<::{escaped(name)}>("{name}","{cases[name]}/","{mode}");')
+        lines.append(f'  exercise_static<::{escaped(name)}>("{name}","{cases[name]}/","{mode}",argc==2);')
     lines.append('}')
     (directory/"main.cpp").write_text("\n".join(lines))
     targets[target] = (directory, group, mode)
@@ -231,6 +235,11 @@ def report(final=True):
                     key=mode+"-"+stage
                     if (name,key) not in seen:
                         row(name,key,"BLOCKED prerequisite")
+    if final and MATRIX:
+        for name in sorted(topics):
+            for stage in matrix.META:
+                if (name,stage) not in seen:
+                    row(name,stage,"BLOCKED prerequisite")
     with (REPORT/"results.csv").open("w") as stream:
         writer=csv.writer(stream)
         writer.writerow(["type","stage","result"])
@@ -266,7 +275,7 @@ def report(final=True):
              "", "|Stage|Passed|Failed|Blocked|","|---|---:|---:|---:|"]
     if MODES:
         summary[4:4]=cross_summary(by_topic,complete)+["","## Dynamic stages"]
-    for stage in STEPS+sorted(s for s in counts if s not in STEPS and not s.startswith(("traditional-","modern-"))):
+    for stage in STEPS+sorted(s for s in counts if s not in STEPS and not s.startswith(("traditional-","modern-","xml-","idl-to-xml-"))):
         total=counts[stage]
         summary.append(f"|{stage}|{passed[stage]}|{total-passed[stage]-blocked[stage]}|{blocked[stage]}|")
     summary.extend(["","Topics with actual values checked at least once (unique per row)",
@@ -279,6 +288,8 @@ def report(final=True):
             problems.append("missing coverage "+suffix)
             summary.append("")
             summary.append("Missing required annotation or union coverage "+suffix)
+    if MATRIX:
+        summary.extend(matrix.report(REPORT,by_topic,PAIRS,problems))
     with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
         print("\n".join(summary),file=out)
 
@@ -309,6 +320,9 @@ try:
                 generate(names[i:i+12],mode,str(i))
         report(False)
         build()
+        if MATRIX:
+            report(False)
+            matrix.execute(cases,idls,targets,BUILD,GEN,IDL,row,command)
 finally:
     report()
 sys.exit(1 if problems else 0)

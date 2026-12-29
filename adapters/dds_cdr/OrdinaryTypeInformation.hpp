@@ -216,7 +216,8 @@ struct AdvertisementLimits {
 };
 detail::Status project_objects(const detail::TypeRef&,detail::TypeLookupStore&,cdr::Endianness,
         AdvertisementLimits,std::size_t,std::size_t,detail::OperationBudget&,NativePublication&) noexcept;
-// Only for a schema parsed from the restricted generated IDL source.
+// Restricted generator schemas only (IDL or its generated XML equivalent).
+// The caller must know that unannotated inline collections use plain IDs.
 detail::Status project_generated_objects(const detail::TypeRef&,detail::TypeLookupStore&,cdr::Endianness,
         AdvertisementLimits,std::size_t,std::size_t,detail::OperationBudget&,NativePublication&) noexcept;
 

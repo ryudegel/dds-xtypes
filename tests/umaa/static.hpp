@@ -7,7 +7,7 @@
 #include <stdexcept>
 
 template<class T>
-void exercise_static(const char* name,const std::string& prefix,const std::string& mapping){
+void exercise_static(const char* name,const std::string& prefix,const std::string& mapping,bool peers){
     using namespace xtypes_gen;
     using Wire=typename T::TypeSupport;
     auto run=[&](const std::string& stage,auto action){
@@ -22,7 +22,7 @@ void exercise_static(const char* name,const std::string& prefix,const std::strin
     for(auto v:{Version::XCDR1,Version::XCDR2})for(auto e:{Endian::LITTLE,Endian::BIG}){
         const std::string profile=std::string(v==Version::XCDR1?"xcdr1":"xcdr2")+
                                   (e==Endian::LITTLE?"-le":"-be");
-        run(profile+"-default",[&]{
+        if(!peers)run(profile+"-default",[&]{
             auto a=std::make_unique<T>();
             auto b=std::make_unique<T>();
             Bytes wire,again;
@@ -34,6 +34,37 @@ void exercise_static(const char* name,const std::string& prefix,const std::strin
             const std::string label=full?"idl-full":"idl-minimal";
             const auto path=prefix+label+std::to_string(i);
             const auto stage=label+"-"+profile;
+            if(peers){
+                const std::string other=mapping=="modern"?"traditional":"modern";
+                for(const std::string& src:{std::string("xml"),other}){
+                    run(src+"-"+stage,[&]{
+                        auto read=[&](const std::string& sender){
+                            std::ifstream f(path+"."+sender,std::ios::binary);
+                            if(!f)throw std::runtime_error("missing "+sender);
+                            Bytes data{std::istreambuf_iterator<char>(f),std::istreambuf_iterator<char>()};
+                            if(f.bad() || data.empty())throw std::runtime_error("empty "+sender);
+                            return data;
+                        };
+                        const auto bytes=read(src);
+                        auto sample=std::make_unique<T>();
+                        if(!Wire::deserialize(bytes,v,e,*sample))throw std::runtime_error("peer decode");
+                        Bytes again;
+                        if(!Wire::serialize(*sample,v,e,again) || again!=bytes || again!=read(mapping))
+                            throw std::runtime_error("peer value/wire mismatch");
+                    });
+                }
+                continue;
+            }
+            if(i==0)run(label+"-key",[&]{
+                auto sample=std::make_unique<T>();
+                populate(*sample,full,37u);
+                dds::xtypes::detail::KeyHash key{};
+                if(!Wire::key_hash(*sample,key))throw std::runtime_error("static key");
+                std::ofstream out(prefix+label+"."+mapping+".key",std::ios::binary);
+                out.write(reinterpret_cast<const char*>(key.data()),key.size());
+                out.close();
+                if(!out)throw std::runtime_error("save key");
+            });
             Bytes input,wire;
             run(stage+"-send",[&]{
                 auto sample=std::make_unique<T>();
