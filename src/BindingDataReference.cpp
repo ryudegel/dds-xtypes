@@ -105,6 +105,13 @@ Status exact_float128(const Binary128& value,long double& out,OperationBudget& b
 Status BindingDataReference::promote_scalar(MemberId id,ValueInput& value,Kind requested,bool writing,
                                             OperationBudget& budget) const noexcept {
     View view{};auto status=inspect(view);if(status!=Status::Ok)return status;
+    std::size_t slot=0;
+    return promote_inspected(view,id,value,requested,writing,budget,slot);
+}
+
+Status BindingDataReference::promote_inspected(const View& view,MemberId id,ValueInput& value,
+        Kind requested,bool writing,OperationBudget& budget,std::size_t& slot) noexcept {
+    auto status=Status::Ok;
     const auto& p=*view.payload;
     const TypeSpec* spec=nullptr;
     if(view.kind==Kind::Structure || view.kind==Kind::Union || view.kind==Kind::Map){
@@ -114,7 +121,7 @@ Status BindingDataReference::promote_scalar(MemberId id,ValueInput& value,Kind r
                 id==discriminator_id(std::get<UnionSpec>(NativeData::node_spec(p,record->node))))
             spec=&NativeData::node_spec(p,record->choice->resolved);
         else{
-            std::size_t slot=0;status=NativeData::find_slot(p,*record,id,slot,budget);
+            status=NativeData::find_slot(p,*record,id,slot,budget);
             if(status!=Status::Ok)return status;
             spec=&NativeData::field_spec(p,record->aggregate.fields[slot]);
         }

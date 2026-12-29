@@ -74,6 +74,7 @@ constexpr bool binding_collection_kind() noexcept {
  *       name/index 매핑은 기존 preview 정책이며 최종 표준 ABI가 아니다.
  */
 class BindingDataReference final {
+    struct View {const NativeData::PayloadState* payload=nullptr;std::uint64_t id=0;Kind kind=Kind::None;};
 public:
     BindingDataReference()=default;
     BindingDataReference(const BindingDataReference&)=default;
@@ -197,6 +198,25 @@ public:
     Status write(MemberId id,const ValueInput& value,OperationBudget& budget) noexcept {
         View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;
+        return write_inspected(view,id,value,budget,nullptr);
+    }
+    // Only the stack frame of this call owns the resolved slot. No member
+    // location survives a mutation, a returned loan or a change of sample.
+    Status write_typed(MemberId id,ValueInput& value,OperationBudget& budget) noexcept {
+        View view{};
+        auto status=inspect(view);
+        if(status!=Status::Ok)return status;
+        std::size_t slot=0;
+        status=promote_inspected(view,id,value,value.kind,true,budget,slot);
+        if(status!=Status::Ok)return status;
+        return write_inspected(view,id,value,budget,view.kind==Kind::Structure?&slot:nullptr);
+    }
+private:
+    static Status promote_inspected(const View&,MemberId,ValueInput&,Kind,bool,
+                                    OperationBudget&,std::size_t&) noexcept;
+    Status write_inspected(const View& view,MemberId id,const ValueInput& value,
+                           OperationBudget& budget,const std::size_t* resolved) noexcept {
+        auto status=Status::Ok;
         if((view.kind==Kind::String8 || view.kind==Kind::String16) && id!=self_id)
             return edit_text_unit(id,&value,budget);
         if((view.kind==Kind::Bitmask && id!=self_id) || view.kind==Kind::Bitset){
@@ -246,7 +266,8 @@ public:
                id==discriminator_id(std::get<UnionSpec>(NativeData::node_spec(payload,record->node))))
                 return NativeData::select_union_instance(*state,view.id,value,budget);
             std::size_t slot=0;
-            status=NativeData::find_slot(payload,*record,id,slot,budget);
+            if(resolved)slot=*resolved;
+            else status=NativeData::find_slot(payload,*record,id,slot,budget);
             if(status==Status::Ok && record->choice && record->choice->active!=slot)
                 return activate_branch(*state,view.id,*record,slot,id,value,budget);
             if(status==Status::Ok) status=NativeData::write_field(payload,*record,slot,value,budget);
@@ -254,6 +275,7 @@ public:
         if(status==Status::Ok) ++state->revision;
         return status;
     }
+public:
     /**
      * @brief 선언 멤버 또는 현재 컬렉션 자체의 owning 원소 목록을 반환한다.
      * @param id 구조체의 선언 MemberId 또는 컬렉션 자체의 preview self_id
@@ -364,7 +386,6 @@ private:
     Status edit_text_unit(MemberId id,const ValueInput* value,OperationBudget& budget) noexcept;
     using Root=std::shared_ptr<NativeData>;
     using Lease=std::shared_ptr<LoanLease>;
-    struct View {const NativeData::PayloadState* payload=nullptr;std::uint64_t id=0;Kind kind=Kind::None;};
     Status reserved_key(const View&,MemberId,MapKey&,OperationBudget&) const noexcept;
     Status create_complex_member(const View&,MemberId,const NativeData&,OperationBudget&) noexcept;
     static Status branch_discriminator(const NativeData::PayloadState&,const NativeData::InstanceRecord&,
@@ -528,9 +549,7 @@ Status binding_write(BindingDataReference& ref,MemberId id,const T& input,Operat
             if(debit!=Status::Ok) return debit;
             value.scalar.template emplace<T>(input);
         }
-        const auto promoted=ref.promote_scalar(id,value,K,true,budget);
-        if(promoted!=Status::Ok)return promoted;
-        return ref.write(id,value,budget);
+        return ref.write_typed(id,value,budget);
     } catch(const std::bad_alloc&) {return Status::NoMemory;}
       catch(const std::length_error&) {return Status::LimitExceeded;}
       catch(...) {return Status::Error;}

@@ -228,6 +228,14 @@ int main(){
     check(binding_write(root,id,std::int32_t{18},no_depth)==Status::BudgetExceeded);
     check(binding_read(root,id,out,budget)==Status::Ok && out==17);
     check(binding_read(root,8,out,budget)==Status::NotFound && out==17);
+    // Exercise the same promotion and commit path on an inherited member.
+    check(binding_write(root,id,std::int16_t{23},budget)==Status::Ok);
+    check(binding_read(root,id,out,budget)==Status::Ok && out==23);
+    check(binding_write(root,99,std::int32_t{7},budget)==Status::NotFound);
+    check(binding_write(root,id,std::string("invalid"),budget)==Status::InvalidArgument);
+    check(binding_read(root,id,out,budget)==Status::Ok && out==23);
+    check(binding_write(root,id,std::int32_t{17},budget)==Status::Ok);
+    out=17;
     auto moved=std::move(shared);check(!shared);
     check(binding_read(shared,9,out,budget)==Status::Precondition && out==17);
     check(binding_read(moved,9,out,budget)==Status::Ok && out==17);

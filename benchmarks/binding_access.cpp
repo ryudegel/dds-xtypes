@@ -1,12 +1,14 @@
 #include "binding_samples.hpp"
 #include "schema.hpp"
 #include "TraditionalDynamicCodec.hpp"
+#include <cstddef>
 #include <fstream>
 #include <iterator>
 #include <functional>
 #include <tuple>
 #ifdef XTYPES_VENDOR_RUN
 #include "vendors/codecs.hpp"
+#include "vendors/cyclone_types.hpp"
 #endif
 
 namespace access_bench {
@@ -95,8 +97,8 @@ struct LocalWire {
     }
 };
 #ifdef XTYPES_VENDOR_RUN
-// Separate body-only diagnostic for Cyclone's generated descriptor.
-void block_body(const LocalWire& local){
+// Compare the generated and runtime descriptors on the same checked byte layout.
+void block_body(const LocalWire& local,const dds_topic_descriptor_t* runtime){
     constexpr unsigned size=1048576;
     const std::string name="Block1048576";
     const n::BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,2097152,size,dds::cdr::CdrVersion::XCDR2};
@@ -118,6 +120,8 @@ void block_body(const LocalWire& local){
     });
     std::vector<std::uint8_t> received;
     require_ok(output->get_byte_values(received,0)==tr::RETCODE_OK && received==body);
+    require_ok(runtime && runtime->m_size==size && runtime->m_ops &&
+               runtime->m_nops>=1 && runtime->m_ops[1]==offsetof(Bench_Block1048576,payload));
     const auto* desc=&Bench_Block1048576_desc;
     auto sample=std::make_unique<Bench_Block1048576>();
     auto decoded=std::make_unique<Bench_Block1048576>();
@@ -134,10 +138,21 @@ void block_body(const LocalWire& local){
         require_ok(bench_read(desc,2,decoded.get()));
     });
     require_ok(std::equal(body.begin(),body.end(),decoded->payload));
+    std::fill_n(decoded->payload,size,0);
+    wire_time(name,"cyclone_runtime_body",1,2,"serialize",[&](auto&){
+        data=bench_write(runtime,2,sample.get(),size);
+        require_ok(data!=nullptr);
+    });
+    require_ok(std::equal(body.begin(),body.end(),data));
+    wire_time(name,"cyclone_runtime_body",1,2,"deserialize",[&](auto&){
+        require_ok(bench_read(runtime,2,decoded.get()));
+    });
+    require_ok(std::equal(body.begin(),body.end(),decoded->payload));
 }
 struct FastWire {
     comparison::FastDynamic& fast;
     const LocalWire& reference;
+    const dds_topic_descriptor_t* runtime;
     template<class Validate>
     void operator()(const std::string& name,const char* api,unsigned batch,Validate validate){
         using Repr=comparison::fd::DataRepresentationId_t;
@@ -161,7 +176,7 @@ struct FastWire {
             });
             validate(fast.output);
         }
-        if(name=="Block1048576")block_body(reference);
+        if(name=="Block1048576")block_body(reference,runtime);
     }
 };
 #endif
@@ -288,6 +303,9 @@ void track(unsigned count,const char* api,Ref& data,Check check,Wire& wire){
 void run(const char* file){
     std::cout<<"sample,api,phase,samples,mean_ns\n";
     generated_access();
+#ifdef XTYPES_VENDOR_RUN
+    comparison::CycloneParticipant participant;
+#endif
     for(const std::string name:{"Block1048576","Telemetry","Record1","Record8","Record9","Record32","Record128",
                                 "GnssFix","Imu6","Battery12","Block64","Block1024","Block65536","TrackData"}){
         std::cerr<<"Loading "<<name<<'\n';
@@ -303,6 +321,16 @@ void run(const char* file){
             ok(parser.load_named_document(source,root,opts,budget,model));
             return comparison::make_type(model);
         });
+        auto cyclone=load_type(file,name,"cyclone_dynamic",[&](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
+            n::TypeRef model;
+            ok(parser.load_named_document(source,root,opts,budget,model));
+            return comparison::cyclone_build(participant.id,model,root);
+        });
+        // Keep registration separate: the other builders do not register a topic.
+        const auto start=Clock::now();
+        auto descriptor=comparison::cyclone_descriptor(participant.id,cyclone);
+        const auto elapsed=std::chrono::duration<double,std::nano>(Clock::now()-start).count();
+        std::cout<<name<<",cyclone_dynamic,register_descriptor,1,"<<elapsed<<'\n';
 #endif
         for(unsigned count:{0u,10u,100u}){
             auto local=tr::DynamicDataFactory::get_instance()->create_data(type,{work,storage});
@@ -316,7 +344,7 @@ void run(const char* file){
             }else fields(name,"xtypes_dynamic",local,check,wire);
 #ifdef XTYPES_VENDOR_RUN
             comparison::FastDynamic fast(other);
-            FastWire vendor{fast,wire};
+            FastWire vendor{fast,wire,descriptor.get()};
             if(name=="TrackData")track(count,"fastdds_dynamic",fast.input,comparison::check_rc,vendor);
             else fields(name,"fastdds_dynamic",fast.input,comparison::check_rc,vendor);
 #endif
