@@ -21,6 +21,10 @@ expected.update({(name, api, phase): 101 * batch for name, batch in batches.item
                  for api in dynamic for phase in phases})
 expected.update({(name, api, phase): 101 * 32 for name in typed
                  for api in generated for phase in ("set_fields", "get_fields")})
+if vendors:
+    expected.update({("Block1048576", api, phase): 101
+                     for api in ("xtypes_body", "cyclone_body")
+                     for phase in ("serialize_xcdr2", "deserialize_xcdr2")})
 values = {key: [] for key in expected}
 for i in range(1, runs + 1):
     seen = set()
@@ -37,22 +41,69 @@ for i in range(1, runs + 1):
         raise ValueError((i, expected.keys() - seen))
 
 
-def table(title, names, apis, columns, divisor=1):
-    print(f"\n### {title}\n")
-    print("|Sample|API|" + "|".join(columns) + "|")
-    print("|---|---|" + "---:|" * len(columns))
-    for name in names:
-        for api in apis:
-            cells = [f"{median(values[name, api, phase])/divisor:.3f}" for phase in columns]
-            print(f"|{name}|{api}|" + "|".join(cells) + "|")
+print("## 공통 IDL 성능 비교")
+print(f"실행 {runs}회 평균값의 중앙값입니다. 가장 짧은 시간을 굵게 표시합니다.")
+print("두 동적 타입 빌더는 XTypes IDL 파서를 공유합니다. 파일 캐시 예열 후 측정합니다.")
+print("DynamicData는 4바이트 헤더를 포함합니다. RTPS 후행 패딩과 네트워크 전송은 제외합니다.")
+if vendors:
+    print("1 MiB 본문 행은 XTypes 바인딩과 Cyclone 생성 기술자의 CDR 처리 참고치입니다.")
+    print("시간비는 XTypes ÷ 해당 벤더입니다. 1보다 작으면 XTypes가 빠릅니다. — 는 해당 경로 미측정입니다.")
+print("TrackData 타입 생성은 세 이력 길이에 공통입니다. Static은 생성 필드 접근만 비교합니다.\n")
+labels = {
+    "idl_to_type": "IDL → 타입", "set_fields": "필드 입력", "get_fields": "필드 조회",
+    "serialize_xcdr1": "직렬화 XCDR1", "deserialize_xcdr1": "역직렬화 XCDR1",
+    "serialize_xcdr2": "직렬화 XCDR2", "deserialize_xcdr2": "역직렬화 XCDR2",
+}
+header = ["표본", "경로", "측정 항목", "단위", "XTypes"]
+if vendors:
+    header.extend(["Fast DDS", "Cyclone DDS", "시간비"])
+print("|" + "|".join(header) + "|")
+print("|---|---|---|---|" + "---:|" * (len(header)-4))
 
 
-print("## IDL application measurements")
-print(f"Median of {runs} run mean(s). Lower is faster. No DDS transport.")
-print("Both builders use the XTypes IDL parser. File reads use a warm OS cache.")
-print("TrackData type creation is shared by all history lengths.")
-table("1. File open through named type build (ms)", roots, dynamic, ["idl_to_type"], 1e6)
-table("2–4. DynamicData field input and framed payload processing (ns/sample)", batches, dynamic, phases)
-print("\nSerialization uses the XTypes PSM bridge or Fast DDS DynamicPubSubType. "
-      "No comparable Cyclone DynamicData path in this suite.")
-table("Generated field access only (ns/sample)", typed, generated, ["set_fields", "get_fields"])
+def emit(writer, name, phase, path="DynamicData"):
+    apis = {
+        "Static": ["xtypes_generated", None, "cyclone_idlc"],
+        "DynamicData": ["xtypes_dynamic", "fastdds_dynamic", None],
+        "CDR 본문": ["xtypes_body", None, "cyclone_body"],
+    }[path]
+    unit, scale = ("ms", 1e6) if phase == "idl_to_type" else ("ns", 1)
+    if name == "Block1048576" and phase != "idl_to_type":
+        unit, scale = "µs", 1e3
+    prefix = ["Block 1 MiB" if name == "Block1048576" else name, path, labels[phase], unit]
+    numbers = [median(values[name, api, phase])/scale if api else None
+               for api in (apis if vendors else apis[:1])]
+    rendered = [f"{x:.4f}" if x is not None else "" for x in numbers]
+    valid = [float(x) for x in rendered if x]
+    cells = [f"**{x}**" if x and float(x)==min(valid) and min(valid)<max(valid)
+             else x or "—" for x in rendered]
+    if vendors:
+        ratio = numbers[0] / next(x for x in numbers[1:] if x is not None)
+        rendered.append(f"{ratio:.4f}")
+        cells.append(f"{ratio:.4f}×")
+    writer.writerow(prefix + rendered)
+    print("|" + "|".join(prefix + cells) + "|")
+
+
+with open("access-comparison.csv", "w", encoding="utf-8-sig", newline="") as stream:
+    writer = csv.writer(stream)
+    writer.writerow(header)
+    block = "Block1048576"
+    for phase in ["set_fields", "serialize_xcdr2", "deserialize_xcdr2"]:
+        emit(writer, block, phase)
+    if vendors:
+        for phase in ["serialize_xcdr2", "deserialize_xcdr2"]:
+            emit(writer, block, phase, "CDR 본문")
+    for phase in ["idl_to_type", "serialize_xcdr1", "deserialize_xcdr1"]:
+        emit(writer, block, phase)
+    for root in roots:
+        if root == block:
+            continue
+        emit(writer, root, "idl_to_type")
+        samples = ["TrackData0", "TrackData10", "TrackData100"] if root == "TrackData" else [root]
+        for sample in samples:
+            for phase in phases:
+                emit(writer, sample, phase)
+        if root in typed:
+            for phase in ("set_fields", "get_fields"):
+                emit(writer, root, phase, "Static")

@@ -139,6 +139,25 @@ int main(){
     tr::MemberDescriptor member;member.type=classic_sequence;member.name="numbers";member.id=6;
     check(builder->add_member(&member)==tr::RETCODE_OK);
     const auto* data_factory=tr::DynamicDataFactory::get_instance();
+    {
+        auto octets=factory->create_array_type(factory->get_primitive_type(tr::TK_BYTE),{4});
+        check(bool(octets));
+        tr::TypeDescriptor packet_desc;packet_desc.kind=tr::TK_STRUCTURE;packet_desc.name="OctetPacket";
+        auto packet_builder=factory->create_type(&packet_desc);
+        tr::MemberDescriptor field;field.type=octets->build();field.name="payload";field.id=1;
+        check(packet_builder && packet_builder->add_member(&field)==tr::RETCODE_OK);
+        auto packet=data_factory->create_data(packet_builder->build());
+        const std::vector<std::uint8_t> bytes{0,127,128,255};
+        std::vector<std::uint8_t> received;
+        check(packet && packet->set_byte_values(1,bytes)==tr::RETCODE_OK);
+        check(packet->set_byte_values(1,{1,2,3})!=tr::RETCODE_OK);
+        check(packet->set_byte_values(1,{1,2,3,4,5})!=tr::RETCODE_OK);
+        check(packet->set_uint8_values(1,{1,2,3,4})!=tr::RETCODE_OK);
+        check(packet->get_byte_values(received,1)==tr::RETCODE_OK && received==bytes);
+        check(packet->set_byte_values(1,{255,0,1,2})==tr::RETCODE_OK);
+        check(packet->get_byte_values(received,1)==tr::RETCODE_OK &&
+              received==std::vector<std::uint8_t>({255,0,1,2}));
+    }
     auto classic_record=data_factory->create_data(builder->build());
     check(bool(classic_record));
     check(classic_record->set_int32_values(6,{8,9})==tr::RETCODE_OK);

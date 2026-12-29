@@ -566,6 +566,22 @@ private:
     static Status replace_typed_block(TypedBlock& block,const std::vector<T>& input,
                                       OperationBudget& budget) noexcept {
         if(block.element_kind()!=K) return Status::InvalidArgument;
+        // All octet patterns are valid. Fixed storage has its final extent
+        // already. Keep the existing bulk and scalar budgets before publishing.
+        if constexpr(K==Kind::Byte && std::is_same_v<T,std::uint8_t>){
+            if(block.fixed_){
+                const auto count=input.size();
+                if(count!=block.limit_)return Status::LimitExceeded;
+                auto* values=std::get_if<TypedBlock::Values<T>>(&block.values_);
+                if(!values || values->size()!=count)return Status::Error;
+                auto status=block.charge_elements(count,0,budget);
+                if(status!=Status::Ok)return status;
+                status=budget.charge(count,count,count);
+                if(status!=Status::Ok)return status;
+                std::copy(input.begin(),input.end(),values->begin());
+                return Status::Ok;
+            }
+        }
         return block.replace(input.size(),[&](std::size_t i)->ValueInput {
             const T value=input[i];
             if constexpr(std::is_same_v<T,char>) return {K,std::uint64_t{static_cast<unsigned char>(value)}};

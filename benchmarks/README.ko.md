@@ -1,3 +1,9 @@
+## DCR-781 · 같은 페이로드 범위와 표준 입력 API
+
+- [DCR-780 실행](https://github.com/ryudegel/dds-xtypes/actions/runs/52435776820)에서 1 MiB set_byte_values 평균은 9.213 ms였다. 벤더 실행은 Telemetry XCDR1 직렬화 행까지 기록했다. 기존 오류는 검증 단계가 구분되지 않았다. 마지막 Boolean 뒤 RTPS 패딩 3바이트가 있는 CoreTable60과 Fast DDS의 패딩 전 길이를 비교하던 조건을 수정한다. 양쪽 모두 4바이트 헤더와 본문까지만 측정하며 크기·표현 검사와 수신 값 검증을 유지한다. 실패 시 단계와 길이 차이를 구분한다.
+- OMG DDS-XTypes 1.3 Annex C의 long은 set_int32_value, octet 배열은 set_byte_values를 호출한다. 고정 Byte 블록은 모든 8비트 값이 유효하다. 기존 저장소에 복사하기 전에 타입·크기·전체 작업 예산을 확인하고 성공한 경우에만 기존 바인딩이 revision을 갱신한다. Boolean, UInt8, 시퀀스 등 다른 경로는 유지한다. psm_dynamic_codec_test에 경계값·잘못된 길이·타입 불일치·실패 후 보존·재입력을 추가했다.
+- Actions 요약과 access-comparison.csv는 한 표에서 XTypes, Fast DDS, Cyclone DDS를 나란히 표시한다. 시간비는 XTypes 시간 ÷ 해당 벤더 시간이다. 필드 입력은 표현 버전과 독립이다. 1 MiB XCDR2는 Fast DDS와 동일한 DynamicData 호출을 비교한다. Cyclone은 같은 표에 별도의 본문 참고 행으로 표시한다. XTypes의 기존 바인딩과 Cyclone idlc 기술자 및 CDR 스트림에서 헤더 없는 동일 본문을 처리하고 모든 바이트를 검사한다. Cyclone 직접 입력을 DynamicData로 간주하지 않는다.
+
 ## DCR-780 · IDL 응용 시험 기준
 
 기존 NativeData 직접 입력, Fast CDR 및 Cyclone 내부 스트림 시험은 병목을 찾는 용도로 유지한다. 응용에서 쓰는 필드 접근과 바인딩 비용이 빠지므로 새 결과와 합산하지 않는다. [공통 원본](vendors/Telemetry.idl)을 기준으로 생성 타입과 DynamicData를 구분한다. DDS 전송 계층의 DataWriter.write 및 DataReader.take 지연은 포함하지 않는다.

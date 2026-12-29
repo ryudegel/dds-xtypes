@@ -68,7 +68,8 @@ struct LocalWire {
             const n::BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,2097152,1048576,
                 v==1?dds::cdr::CdrVersion::XCDR1:dds::cdr::CdrVersion::XCDR2};
             n::DynamicSupportOptions opts{profile,profile,storage,true};
-            opts.tx_frame=opts.rx_frame=n::SampleFraming::CoreTable60;
+            // Match DynamicPubSubType encapsulation before RTPS tail padding.
+            opts.tx_frame=opts.rx_frame=n::SampleFraming::CoreTable39FourOctet;
             n::DynamicTypeSupport support;
             ok(Bridge::bind(input,opts,setup,support));
             n::BindingDataReference received;
@@ -88,6 +89,46 @@ struct LocalWire {
     }
 };
 #ifdef XTYPES_VENDOR_RUN
+// Separate body-only diagnostic for Cyclone's generated descriptor.
+void block_body(const LocalWire& local){
+    constexpr unsigned size=1048576;
+    const std::string name="Block1048576";
+    const n::BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,2097152,size,dds::cdr::CdrVersion::XCDR2};
+    n::OperationBudget setup(work);
+    n::DynamicTypeSupport support;
+    ok(Bridge::bind(local.input,{profile,profile,storage,true},setup,support));
+    n::BindingDataReference ref;
+    ok(support.create_sample(setup,ref));
+    tr::DynamicDataRef output;
+    ok(Bridge::project_traditional_data(ref,setup,output,{work,storage}));
+    std::vector<std::uint8_t> body;
+    wire_time(name,"xtypes_body",1,2,"serialize",[&](auto& w){
+        ok(Bridge::serialize(support,local.input,w,body));
+    });
+    require_ok(body.size()==size && local.bytes[1].size()==size+4 &&
+               std::equal(body.begin(),body.end(),local.bytes[1].begin()+4));
+    wire_time(name,"xtypes_body",1,2,"deserialize",[&](auto& w){
+        ok(Bridge::deserialize(support,{body.data(),body.size()},profile,output,w));
+    });
+    std::vector<std::uint8_t> received;
+    require_ok(output->get_byte_values(received,0)==tr::RETCODE_OK && received==body);
+    const auto* desc=&Bench_Block1048576_desc;
+    auto sample=std::make_unique<Bench_Block1048576>();
+    auto decoded=std::make_unique<Bench_Block1048576>();
+    static_assert(sizeof(sample->payload)==size);
+    std::copy(body.begin(),body.end(),sample->payload);
+    const unsigned char* data=nullptr;
+    struct Release {~Release(){bench_cyclone_close();}} release;
+    wire_time(name,"cyclone_body",1,2,"serialize",[&](auto&){
+        data=bench_write(desc,2,sample.get(),size);
+        require_ok(data!=nullptr);
+    });
+    require_ok(std::equal(body.begin(),body.end(),data));
+    wire_time(name,"cyclone_body",1,2,"deserialize",[&](auto&){
+        require_ok(bench_read(desc,2,decoded.get()));
+    });
+    require_ok(std::equal(body.begin(),body.end(),decoded->payload));
+}
 struct FastWire {
     comparison::FastDynamic& fast;
     const LocalWire& reference;
@@ -99,14 +140,20 @@ struct FastWire {
             comparison::Payload payload(static_cast<std::uint32_t>(expected.size()));
             const auto repr=v==1?Repr::XCDR_DATA_REPRESENTATION:Repr::XCDR2_DATA_REPRESENTATION;
             wire_time(name,api,batch,v,"serialize",[&](auto&){
-                require_ok(fast.codec.serialize(&fast.input,payload,repr));
+                if(!fast.codec.serialize(&fast.input,payload,repr))
+                    throw std::runtime_error(name+" Fast DDS serialize XCDR"+std::to_string(v));
             });
-            require_ok(payload.length==expected.size() && payload.data[1]==expected[1]);
+            if(payload.length!=expected.size() || payload.data[0]!=0 || payload.data[1]!=expected[1])
+                throw std::runtime_error(name+" Fast DDS XCDR"+std::to_string(v)+
+                    " expected bytes="+std::to_string(expected.size())+" actual="+std::to_string(payload.length)+
+                    " representation="+std::to_string(payload.data[1]));
             wire_time(name,api,batch,v,"deserialize",[&](auto&){
-                require_ok(fast.codec.deserialize(payload,&fast.output));
+                if(!fast.codec.deserialize(payload,&fast.output))
+                    throw std::runtime_error(name+" Fast DDS deserialize XCDR"+std::to_string(v));
             });
             validate(fast.output);
         }
+        if(name=="Block1048576")block_body(reference);
     }
 };
 #endif
@@ -233,8 +280,8 @@ void track(unsigned count,const char* api,Ref& data,Check check,Wire& wire){
 void run(const char* file){
     std::cout<<"sample,api,phase,samples,mean_ns\n";
     generated_access();
-    for(const std::string name:{"Telemetry","Record1","Record8","Record9","Record32","Record128",
-                                "GnssFix","Imu6","Battery12","Block64","Block1024","Block65536","Block1048576","TrackData"}){
+    for(const std::string name:{"Block1048576","Telemetry","Record1","Record8","Record9","Record32","Record128",
+                                "GnssFix","Imu6","Battery12","Block64","Block1024","Block65536","TrackData"}){
         std::cerr<<"Loading "<<name<<'\n';
         auto type=load_type(file,name,"xtypes_dynamic",[](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
             auto builder=tr::DynamicTypeBuilderFactory::get_instance()->create_type_w_document_from(
