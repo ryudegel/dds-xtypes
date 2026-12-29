@@ -44,34 +44,72 @@ static Data create(const Type& type){
     require(t::DynamicDataFactory::create_data_into(type,d)==t::RETCODE_OK && d,"create_data");
     return d;
 }
-static void fill(const Data&,const Type&,bool,unsigned);
-static void put(const Data& data,t::MemberId id,Type type,bool full,unsigned depth){
+struct Coverage { unsigned keys=0,present=0,absent=0,unions=0,branches=0; };
+
+static t::MemberDescriptor member_at(const Type& type,std::uint32_t i){
+    t::DynamicTypeMemberRef member;
+    t::MemberDescriptor m;
+    require(type->get_member_by_index(member,i)==t::RETCODE_OK && member &&
+            member->get_descriptor(m)==t::RETCODE_OK,"member descriptor "+std::to_string(i));
+    return m;
+}
+static bool present(const Data& data,t::MemberId id){
+    const auto count=data->get_item_count();
+    for(std::uint32_t i=0;i<count;++i)if(data->get_member_id_at_index(i)==id)return true;
+    return false;
+}
+
+struct Sample {
+    bool full;
+    bool writing;
+    Coverage coverage{};
+    void visit(const Data&,const Type&,unsigned depth=0,unsigned seed=37);
+    void field(const Data&,t::MemberId,Type,unsigned,unsigned);
+    void choice(const Data&,const Type&,unsigned,unsigned);
+};
+void Sample::field(const Data& data,t::MemberId id,Type type,unsigned depth,unsigned seed){
+    const Type declared=type;
     require(type && depth<64,"recursive member");
+    while(type->get_kind()==t::TK_ALIAS){
+        t::TypeDescriptor alias;
+        require(++depth<64 && type->get_descriptor(alias)==t::RETCODE_OK && alias.base_type,"alias");
+        type=alias.base_type;
+    }
     t::TypeDescriptor desc;
-    auto kind=type->get_kind();
+    const auto kind=type->get_kind();
+    seed=seed*31u+id;
+#define SCALAR(K,fn,T,v) case t::TK_##K: { \
+    const T expected=v; T actual{}; \
+    if(writing)require(data->set_##fn##_value(id,expected)==t::RETCODE_OK,"set " #fn); \
+    else require(data->get_##fn##_value(actual,id)==t::RETCODE_OK && actual==expected,"get " #fn); \
+    return; }
     switch(kind){
-#define SCALAR(K,fn,v) case t::TK_##K: require(data->set_##fn##_value(id,v)==t::RETCODE_OK,#fn);return
-    SCALAR(BOOLEAN,boolean,true);
-    SCALAR(BYTE,byte,37);
-    SCALAR(INT8,int8,7);
-    SCALAR(UINT8,uint8,8);
-    SCALAR(INT16,int16,9);
-    SCALAR(UINT16,uint16,10);
-    SCALAR(INT32,int32,11);
-    SCALAR(UINT32,uint32,12);
-    SCALAR(INT64,int64,13);
-    SCALAR(UINT64,uint64,14);
-    SCALAR(FLOAT32,float32,1.25f);
-    SCALAR(FLOAT64,float64,2.5);
-    SCALAR(CHAR8,char8,'A');
-    SCALAR(CHAR16,char16,u'B');
-    SCALAR(STRING16,wstring,u"W");
+    SCALAR(BOOLEAN,boolean,bool,true);
+    SCALAR(BYTE,byte,std::uint8_t,static_cast<std::uint8_t>(seed%251+1));
+    SCALAR(INT8,int8,std::int8_t,7);
+    SCALAR(UINT8,uint8,std::uint8_t,8);
+    SCALAR(INT16,int16,std::int16_t,9);
+    SCALAR(UINT16,uint16,std::uint16_t,10);
+    SCALAR(INT32,int32,std::int32_t,11);
+    SCALAR(UINT32,uint32,std::uint32_t,12);
+    SCALAR(INT64,int64,std::int64_t,13);
+    SCALAR(UINT64,uint64,std::uint64_t,14);
+    SCALAR(FLOAT32,float32,float,1.25f);
+    SCALAR(FLOAT64,float64,double,2.5);
+    SCALAR(CHAR8,char8,char,'A');
+    SCALAR(CHAR16,char16,char16_t,u'B');
+    SCALAR(STRING16,wstring,std::u16string,u"W");
 #undef SCALAR
     case t::TK_STRING8:{
         require(type->get_descriptor(desc)==t::RETCODE_OK,"string descriptor");
         const auto limit=desc.bound.empty()?0u:desc.bound.front();
         const auto size=full && limit && limit<=65536?limit:1u;
         const std::string value(size,'U');
+        if(!writing){
+            std::string actual;
+            require(data->get_string_value(actual,id)==t::RETCODE_OK && actual==value,"string read");
+            return;
+        }
         require(data->set_string_value(id,value)==t::RETCODE_OK,"string");
         if(full && limit && limit<=65536){
             require(data->set_string_value(id,value+"X")!=t::RETCODE_OK,"accepted overlong string");
@@ -83,96 +121,180 @@ static void put(const Data& data,t::MemberId id,Type type,bool full,unsigned dep
     case t::TK_ENUM:{
         t::DynamicTypeMemberRef literal;
         std::int32_t value=0;
-        require(type->get_member_by_index(literal,0)==t::RETCODE_OK && literal &&
+        require(type->get_member_by_index(literal,full?type->get_member_count()-1:0)==t::RETCODE_OK && literal &&
                 literal->get_enum_literal_value(value)==t::RETCODE_OK,"enum literal");
-        require(data->set_int32_value(id,value)==t::RETCODE_OK,"enum input");
+        if(writing)require(data->set_int32_value(id,value)==t::RETCODE_OK,"enum input");
+        else{
+            std::int32_t actual{};
+            require(data->get_int32_value(actual,id)==t::RETCODE_OK && actual==value,"enum read");
+        }
         return;
     }
-    case t::TK_ALIAS:
-        require(type->get_descriptor(desc)==t::RETCODE_OK,"alias descriptor");
-        return put(data,id,desc.base_type,full,depth+1);
-    case t::TK_STRUCTURE:case t::TK_SEQUENCE:case t::TK_ARRAY:{
-        auto child=create(type);
-        fill(child,type,full,depth+1);
-        require(data->set_complex_value(id,child)==t::RETCODE_OK,"complex input");
+    case t::TK_STRUCTURE:case t::TK_SEQUENCE:case t::TK_ARRAY:case t::TK_UNION:{
+        // Assignment checks identity of the declared node, including typedefs.
+        Data child;
+        if(writing)child=create(declared);
+        else{
+            const auto rc=data->get_complex_value(child,id);
+            require(rc==t::RETCODE_OK && child,"get complex rc="+std::to_string(int(rc)));
+        }
+        visit(child,type,depth+1,seed);
+        if(writing){
+            const auto rc=data->set_complex_value(id,child);
+            require(rc==t::RETCODE_OK,"set complex rc="+std::to_string(int(rc)));
+        }
         return;
     }
     default:throw std::runtime_error("unhandled member kind "+std::to_string(int(kind)));
     }
 }
-static void fill(const Data& data,const Type& type,bool full,unsigned depth){
-    require(type->get_kind()!=t::TK_UNION,"union discriminator input unsupported");
+void Sample::visit(const Data& data,const Type& type,unsigned depth,unsigned seed){
+    if(type->get_kind()==t::TK_UNION)return choice(data,type,depth,seed);
     if(type->get_kind()!=t::TK_STRUCTURE){
         t::TypeDescriptor desc;
         require(type->get_descriptor(desc)==t::RETCODE_OK && desc.element_type,"collection descriptor");
+        std::uint64_t size=1;
         if(type->get_kind()==t::TK_SEQUENCE){
-            if(!full)return;
-            require(data->resize(1)==t::RETCODE_OK,"sequence extent");
+            size=full?1:0;
+            if(writing && full)require(data->resize(1)==t::RETCODE_OK,"sequence extent");
+        }else{
+            require(!desc.bound.empty(),"array bounds");
+            for(auto n:desc.bound)size*=n;
         }
-        for(std::uint32_t i=0;i<data->get_item_count();++i)put(data,i,desc.element_type,full,depth);
+        require(data->get_item_count()==size,"collection extent");
+        for(std::uint32_t i=0;i<size;++i)field(data,i,desc.element_type,depth,seed);
         return;
     }
-    for(std::uint32_t i=0;i<type->get_member_count();++i){
-        t::DynamicTypeMemberRef member;
-        t::MemberDescriptor m;
-        require(type->get_member_by_index(member,i)==t::RETCODE_OK && member &&
-                member->get_descriptor(m)==t::RETCODE_OK,"member descriptor");
-        require(!(m.is_optional && m.is_key),"optional key");
-        if(!full && m.is_optional)continue;
+    Data keys;
+    const auto count=type->get_member_count();
+    for(std::uint32_t i=0;i<count;++i){
+        const auto m=member_at(type,i);
         try{
-            put(data,m.id,m.type,full,depth);
+            require(!(m.is_optional && m.is_key),"optional key");
             if(m.is_optional){
-                auto absent=data->clone();
-                require(absent && absent->erase_optional(m.id)==t::RETCODE_OK &&
-                        !absent->equals(data),"optional presence");
+                if(!writing){
+                    require(present(data,m.id)==full,"optional presence");
+                    if(full)++coverage.present;
+                    else ++coverage.absent;
+                }
+                if(!full)continue;
             }
-            if(m.is_key){
-                auto keys=data->clone();
-                require(keys && keys->clear_nonkey_values()==t::RETCODE_OK,"clear nonkeys");
-                auto before=keys->clone();
-                put(keys,m.id,m.type,full,depth);
-                require(before && keys->equals(before),"key not retained");
+            field(data,m.id,m.type,depth,seed);
+            if(!writing && m.is_optional){
+                auto copy=data->clone();
+                require(copy && copy->erase_optional(m.id)==t::RETCODE_OK &&
+                        !present(copy,m.id) && !copy->equals(data),"optional erase");
             }
-        }
-        catch(const std::exception& e){throw std::runtime_error(m.name+"."+e.what());}
+            if(!writing && m.is_key){
+                if(!keys){
+                    keys=data->clone();
+                    require(keys && keys->clear_nonkey_values()==t::RETCODE_OK,"clear nonkeys");
+                }
+                Sample verify{full,false};
+                verify.field(keys,m.id,m.type,depth,seed);
+                ++coverage.keys;
+            }
+        }catch(const std::exception& e){throw std::runtime_error(m.name+"."+e.what());}
     }
 }
-static void exercise(const Type& type,const std::string& prefix,bool full){
-    auto sample=create(type);
-    fill(sample,type,full,0);
+void Sample::choice(const Data& data,const Type& type,unsigned depth,unsigned seed){
+    const auto count=type->get_member_count();
+    require(count>0,"empty union");
+    const auto disc=data->get_member_id_at_index(0);
+    require(disc==data->get_member_id_by_name("discriminator"),"discriminator id");
+    // UMAA uses explicit enum labels. Visit each case on full input and
+    // leave the last active. The minimal sample keeps the first case.
+    const auto last=full?count-1:0u;
+    for(auto i=writing?0u:last;i<=last;++i){
+        const auto m=member_at(type,i);
+        require(!m.is_default_label && m.label.size()==1,"expected a single UMAA label "+m.name);
+        const auto label=m.label.front();
+        if(writing)require(data->set_int32_value(disc,label)==t::RETCODE_OK,"select "+m.name);
+        require(data->get_member_id_at_index(1)==m.id,"active case "+m.name);
+        try{
+            field(data,m.id,m.type,depth,seed);
+            if(writing){
+                Sample check_branch{full,false};
+                check_branch.field(data,m.id,m.type,depth,seed);
+            }
+        }catch(const std::exception& e){throw std::runtime_error(m.name+"."+e.what());}
+        std::int32_t actual{};
+        require(data->get_int32_value(actual,disc)==t::RETCODE_OK && actual==label &&
+                data->get_member_id_at_index(1)==m.id,"case mismatch "+m.name);
+        if(count>1){
+            const auto inactive=member_at(type,i?i-1:count-1);
+            Data stale;
+            require(data->get_complex_value(stale,inactive.id)!=t::RETCODE_OK,"inactive "+inactive.name);
+        }
+        ++coverage.branches;
+    }
+    ++coverage.unions;
+}
+static void record(const std::string& stage,const Coverage& c){
+    std::cout<<"coverage:"<<stage<<'\t'<<c.keys<<','<<c.present<<','<<c.absent
+             <<','<<c.unions<<','<<c.branches<<'\n';
+}
+template<class Run>
+static void exercise(const Type& type,const std::string& dir,bool full,Run& run){
+    const std::string label=full?"idl-full":"idl-minimal";
+    Data sample;
+    if(!run(label+"-input",[&]{
+        sample=create(type);
+        Sample input{full,true};
+        input.visit(sample,type);
+        record(label+"-input",input.coverage);
+    }))return;
+    run(label+"-check",[&]{
+        Sample verify{full,false};
+        verify.visit(sample,type);
+        record(label+"-check",verify.coverage);
+    });
     using V=dds::cdr::CdrVersion;
     using E=dds::cdr::Endianness;
-    int i=0;
+    int index=0;
     for(auto v:{V::XCDR1,V::XCDR2})for(auto e:{E::LITTLE,E::BIG}){
+        const auto path=dir+label+std::to_string(index++);
+        const auto stage=label+(v==V::XCDR1?"-xcdr1":"-xcdr2")+(e==E::LITTLE?"-le":"-be");
         n::OperationBudget budget(work);
         n::BarePrimitiveProfile profile{e,16u<<20,1048576,v};
         n::DynamicSupportOptions opts{profile,profile,{2000000,2000000,64,128u<<20},true};
         n::DynamicTypeSupport support;
-        check(Codec::bind(sample,opts,budget,support),"bind");
         Bytes bytes,again;
-        check(Codec::serialize(support,sample,budget,bytes),"encode");
-        n::BindingDataReference received;
-        check(support.create_sample(budget,received),"receive sample");
+        if(!run(stage+"-encode",[&]{
+            check(Codec::bind(sample,opts,budget,support),"bind");
+            check(Codec::serialize(support,sample,budget,bytes),"encode");
+        }))continue;
         Data out;
-        check(Codec::project_traditional_data(received,budget,out),"projection");
-        check(Codec::deserialize(support,{bytes.data(),bytes.size()},profile,out,budget),"decode");
-        require(sample->equals(out),"value equality");
-        check(Codec::serialize(support,out,budget,again),"re-encode");
-        require(bytes==again,"wire mismatch");
-        std::ofstream file(prefix+std::to_string(i++),std::ios::binary);
-        file.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());
-        file.close();
-        require(bool(file),"save wire");
+        if(!run(stage+"-decode",[&]{
+            n::BindingDataReference received;
+            check(support.create_sample(budget,received),"receive sample");
+            check(Codec::project_traditional_data(received,budget,out),"projection");
+            check(Codec::deserialize(support,{bytes.data(),bytes.size()},profile,out,budget),"decode");
+        }))continue;
+        run(stage+"-verify",[&]{
+            Sample verify{full,false};
+            verify.visit(out,type);
+            require(sample->equals(out),"value equality");
+            check(Codec::serialize(support,out,budget,again),"re-encode");
+            require(bytes==again,"wire mismatch");
+            std::ofstream file(path,std::ios::binary);
+            file.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+            file.close();
+            require(bool(file),"save wire");
+            record(stage+"-verify",verify.coverage);
+        });
     }
 }
 int main(int argc,char** argv){
     if(argc!=5)return 2;
+    std::cout<<std::unitbuf;
     Type type;
     bool failed=false;
     auto run=[&](const std::string& label,auto action){
-        try{action();std::cout<<label<<"\tPASS\n";}
+        try{action();std::cout<<label<<"\tPASS\n";return true;}
         catch(const std::exception& e){failed=true;std::cout<<label<<"\tFAIL "<<e.what()<<'\n';}
         catch(...){failed=true;std::cout<<label<<"\tFAIL exception\n";}
+        return false;
     };
     run("idl-create",[&]{type=load(argv[2],argv[3],argv[1]);});
     if(type){
@@ -189,10 +311,7 @@ int main(int argc,char** argv){
                         desc.is_optional==bool(optional),"member flags "+name);
             }
         });
-        for(bool full:{false,true}){
-            std::string label=full?"idl-full":"idl-minimal";
-            run(label,[&]{exercise(type,std::string(argv[4])+label,full);});
-        }
+        for(bool full:{false,true})exercise(type,argv[4],full,run);
     }
     return failed?1:0;
 }

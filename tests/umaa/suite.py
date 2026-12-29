@@ -22,6 +22,12 @@ TOPIC = re.compile(r'\bconst\s+string\s+(\w+Topic)\s*=\s*"([:\w]+)"\s*;')
 NAME = re.compile(r"[a-zA-Z_]\w*(?:::[a-zA-Z_]\w*)*", re.ASCII)
 rows = []
 problems = []
+coverage = {}
+STEPS = ["idl-create","idl-annotations"]
+for sample in ("idl-minimal","idl-full"):
+    STEPS.extend([sample+"-input",sample+"-check"])
+    for profile in ("xcdr1-le","xcdr1-be","xcdr2-le","xcdr2-be"):
+        STEPS.extend(f"{sample}-{profile}-{op}" for op in ("encode","decode","verify"))
 
 
 def row(name, stage, status):
@@ -74,7 +80,7 @@ def annotations(path, name):
     for field in match[1].split(";"):
         tokens = TOKEN.findall(field.split("[")[0])
         if tokens:
-            yield f"{tokens[-1]} {int('@key' in field)} {int('@optional' in field)}\n"
+            yield f"{tokens[-1].removeprefix('_')} {int('@key' in field)} {int('@optional' in field)}\n"
 
 
 def prepare(name,directory):
@@ -87,9 +93,14 @@ def prepare(name,directory):
     result = subprocess.run([BUILD/"umaa_dynamic",name,IDL,path.relative_to(IDL),str(directory)+"/"],
                             capture_output=True,text=True,timeout=90)
     outcomes = dict(line.split("\t",1) for line in result.stdout.splitlines() if "\t" in line)
-    for step in ("idl-create","idl-annotations","idl-minimal","idl-full"):
+    for label,values in outcomes.items():
+        if label.startswith("coverage:"):
+            stage = label.removeprefix("coverage:")
+            if outcomes.get(stage)=="PASS":
+                coverage[name,stage] = tuple(map(int,values.split(",")))
+    for step in STEPS:
         row(name,step,outcomes.get(step,"BLOCKED exit "+str(result.returncode)))
-    if result.returncode and all(v=="PASS" for v in outcomes.values()):
+    if result.returncode and all(outcomes.get(step)=="PASS" for step in STEPS):
         row(name,"process","FAIL "+str(result.returncode))
 
 
@@ -156,6 +167,12 @@ def report(final=True):
         writer=csv.writer(stream)
         writer.writerow(["type","stage","result"])
         writer.writerows(rows)
+    with (REPORT/"coverage.csv").open("w") as stream:
+        writer=csv.writer(stream)
+        writer.writerow(["topic","stage","keys_checked","optional_present","optional_absent",
+                         "union_visits","branch_visits"])
+        for (name,stage),values in sorted(coverage.items()):
+            writer.writerow([name,stage,*values])
     if not final:
         return
     counts=Counter(stage for _,stage,_ in rows)
@@ -170,15 +187,28 @@ def report(final=True):
             writer.writerow([name,idls[name].relative_to(IDL),*(values.get(s,"") for s in sorted(counts))])
     passed=Counter(stage for _,stage,status in rows if status=="PASS")
     complete = set(topics)
-    for step in ("idl-create","idl-annotations","idl-minimal","idl-full"):
+    for step in STEPS:
         complete.intersection_update(n for n,s,v in rows if s==step and v=="PASS")
+    complete.difference_update(name for name,stage,status in rows
+                               if status!="PASS" and stage in ("process","dynamic","member-inventory"))
     blocked=Counter(stage for _,stage,status in rows if status.startswith("BLOCKED"))
     summary=["## UMAA",f"{len(topics)} unique topics in {len(set(idls.values()))} entry files",
              f"{len(files)} IDL files. Dependencies are not counted as topics.",
              f"Dynamic round trips and annotations passed for {len(complete)} / {len(topics)} topics.",
              "", "|Stage|Passed|Failed|Blocked|","|---|---:|---:|---:|"]
-    for stage,total in sorted(counts.items()):
+    for stage in STEPS+sorted(set(counts)-set(STEPS)):
+        total=counts[stage]
         summary.append(f"|{stage}|{passed[stage]}|{total-passed[stage]-blocked[stage]}|{blocked[stage]}|")
+    summary.extend(["","Topics with actual values checked at least once (unique per row)",
+                    "|Stage|Key|Optional present|Optional absent|Union|","|---|---:|---:|---:|---:|"])
+    for suffix in ("-check","-verify"):
+        totals=[len({n for (n,s),v in coverage.items() if s.endswith(suffix) and v[i]})
+                for i in range(4)]
+        summary.append("|"+("TX" if suffix=="-check" else "RX")+"|"+"|".join(map(str,totals))+"|")
+        if not all(totals):
+            problems.append("missing coverage "+suffix)
+            summary.append("")
+            summary.append("Missing required annotation or union coverage "+suffix)
     with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
         print("\n".join(summary),file=out)
 
@@ -196,6 +226,10 @@ try:
             prepare(name,cases[name])
         except Exception as exc:
             row(name,"dynamic","FAIL "+str(exc))
+            done={stage for topic,stage,_ in rows if topic==name}
+            for step in STEPS:
+                if step not in done:
+                    row(name,step,"BLOCKED process error")
     # Preserve the dynamic results even if compilation hits the job timeout.
     report(False)
     if "--static" in sys.argv:

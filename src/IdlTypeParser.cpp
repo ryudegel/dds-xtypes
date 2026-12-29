@@ -1399,7 +1399,20 @@ class IdlTypeParser::Session {
             builder_.forward(token,kind,owner);
             return true;
         }
-        std::optional<SourceTypeRef> structure(const AggregateAnnotations& annotations,const SourceDefinitionOptions& definition) {
+        // Keep lexical spellings only for aggregates that actually use escapes.
+        // The resolver still sees canonical names for IDs, hashes and descriptors.
+        template<class Declarations>
+        void remember_spelling(SourceDefinitionOptions& options,const Declarations& prior,std::string_view token) {
+            auto& tokens=options.member_tokens;
+            if(tokens.empty() && token.front()!='_')return;
+            const auto append=[&](std::string_view spelling){
+                idl_check(budget_.charge(spelling.size()+1,1,sizeof(std::string)+spelling.size()+1));
+                tokens.emplace_back(spelling);
+            };
+            if(tokens.empty())for(const auto& member:prior)append(member.name);
+            append(token);
+        }
+        std::optional<SourceTypeRef> structure(const AggregateAnnotations& annotations,SourceDefinitionOptions& definition) {
             const auto token=name();
             idl_check(budget_.charge(token.size()+1,1,token.size()+sizeof(SourceTypeRef)));
             const auto owner=builder_.reserve_aggregate(token,ScopeSymbolKind::Structure);
@@ -1421,6 +1434,7 @@ class IdlTypeParser::Session {
                     idl_check(budget_.charge(member_token.size()+1,1,member_token.size()+
                         sizeof(StructMemberDeclaration)+sizeof(SourceTypeRef)));
                     builder_.declare_member(owner,member_token);
+                    remember_spelling(definition,members,member_token);
                     auto member=settings;
                     member.name=idl_identifier(member_token);member.type=builder_.local_id(type);
                     queue_custom({builder_.local_id(owner),AnnotationSiteKind::StructMember,members.size()},custom);
@@ -1473,7 +1487,7 @@ class IdlTypeParser::Session {
             return value==magnitude?lo:-static_cast<std::int64_t>(value);
         }
 
-        std::optional<SourceTypeRef> union_type(const AggregateAnnotations& annotations,const SourceDefinitionOptions& definition) {
+        std::optional<SourceTypeRef> union_type(const AggregateAnnotations& annotations,SourceDefinitionOptions& definition) {
             const auto token=name();
             idl_check(budget_.charge(token.size()+1,1,token.size()+sizeof(SourceTypeRef)));
             const auto owner=builder_.reserve_aggregate(token,ScopeSymbolKind::Union);
@@ -1520,6 +1534,7 @@ class IdlTypeParser::Session {
                 idl_check(budget_.charge(member_token.size()+1,1,member_token.size()+
                     sizeof(UnionBranchDeclaration)+sizeof(SourceTypeRef)));
                 builder_.declare_member(owner,member_token);
+                remember_spelling(definition,branches,member_token);
                 // label 개수가 아니라 실제 선언 branch 순서로 site를 결속한다.
                 queue_custom({builder_.local_id(owner),AnnotationSiteKind::UnionBranch,branches.size()},custom);
                 queue_builtin({builder_.local_id(owner),AnnotationSiteKind::UnionBranch,branches.size()},builtin);

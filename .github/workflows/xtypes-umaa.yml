@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   workflow_run:
-    # One-shot AUVSI IDL import after the summary-only retry.
+    # One-shot DCR-806..809 dynamic round trips after the summary-only retry.
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
     types: [completed]
@@ -21,7 +21,7 @@ jobs:
       github.repository == 'ryudegel/dds-xtypes' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 6 &&
+        github.event.workflow_run.run_attempt == 7 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-24.04
