@@ -690,8 +690,9 @@ private:
 
 class GraphWriter final {
 public:
-    GraphWriter(const WirePlan& plan,const ConstBoundAccess& access,OperationBudget& budget) noexcept
-        : plan_(plan),access_(access),budget_(budget) {}
+    GraphWriter(const WirePlan& plan,const ConstBoundAccess& access,OperationBudget& budget,
+                std::size_t measured=0) noexcept
+        : plan_(plan),access_(access),budget_(budget),measured_(measured) {}
     Status write(cdr::CdrBuffer& b);
 private:
     struct Context {
@@ -726,6 +727,7 @@ private:
     // record ID는 실제 compound에서만 전달한다. scalar member/element는 위 access 사용.
     Status node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t instance,std::size_t depth);
     const WirePlan& plan_;const ConstBoundAccess& access_;OperationBudget& budget_;
+    std::size_t measured_;
 };
 
 // 하나의 불변 실행 형태만 보관한다. 이동된 handle은 활성 대안과 무관하게 비어 있다.

@@ -1,4 +1,5 @@
 #include "AggregateSize.hpp"
+#include <cstring>
 #include "NativeSequence.hpp"
 #include "DynamicCodec.hpp"
 
@@ -840,6 +841,17 @@ Status GraphWriter::node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t ins
             if(e.extensibility==cdr::Extensibility::FINAL){
                 cdr::CdrBuffer::WriteTransaction tx(b);
                 ok=tx.valid() && tx.commit(structure_body(b,&context));
+            }else if(e.extensibility==cdr::Extensibility::APPENDABLE &&
+                     b.version()==cdr::CdrVersion::XCDR2 &&
+                     (e.body_width || (depth==1 && measured_>=4 &&
+                       measured_-4<=(std::numeric_limits<std::uint32_t>::max)()))){
+                // The root size includes its delimiter. A dense nested body
+                // starts at a four-byte boundary and has no inner padding.
+                const auto n=static_cast<std::uint32_t>(e.body_width?e.body_width:measured_-4);
+                cdr::CdrBuffer::WriteTransaction tx(b);
+                if(!tx.valid() || !b.write_scalar(&n,4))return Status::Error;
+                const auto start=b.input_size();
+                ok=tx.commit(structure_body(b,&context) && b.input_size()-start==n);
             }else ok=cdr::AggregateCodec::write(b,e.extensibility,
                 e.extensibility==cdr::Extensibility::MUTABLE?mutable_body:structure_body,&context);
         } else if(e.kind==Kind::Union) {
@@ -1021,6 +1033,47 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
             status=framed_extent(profile.version,*context,bytes,profile.max_bytes,extent);
             if(status!=Status::Ok)return status;
         }
+        // A FINAL root containing just octet[N] needs no conversion. Reuse
+        // live output elements only for exact-size repeats. The regular path
+        // handles first use, RTPS tail padding and tight failure budgets.
+        const auto left=budget.remaining();
+        if(graph && bytes && graph->state_->octet_extent==bytes && out.size()==extent &&
+           extent-bytes==(context?4u:0u) && left.depth>=2 &&
+           left.steps>=(context?8u:7u) && left.items>=3 && bytes<=left.items-3 &&
+           left.bytes>= (context?extent:0) && bytes<=(left.bytes-(context?extent:0))/3){
+            if(context){
+                // Core owns the identifier and options. No tail padding here.
+                if(!buffer.exchange_output(spare) ||
+                   !cdr::write_encapsulation(buffer,encoding,*context) ||
+                   (*context==cdr::WireContext::RTPS && !cdr::finish_rtps_encapsulation(buffer)) ||
+                   buffer.input_size()!=4)return Status::Error;
+            }
+            const auto& member=graph->entry(graph->root()).members.front();
+            std::optional<std::uint64_t> id;
+            status=budget.charge(1,1,0);
+            if(status==Status::Ok)status=access.resolve_child(1,member.address,id,budget);
+            if(status!=Status::Ok)return status;
+            if(!id)return Status::NotFound;
+            status=budget.charge(1,1,0);
+            if(status==Status::Ok)status=access.collection_count(*id,count,budget);
+            if(status!=Status::Ok)return status;
+            if(count!=bytes)return Status::LimitExceeded;
+            status=budget.charge(1,0,2*bytes);
+            if(status==Status::Ok && context)status=budget.charge(1,0,extent);
+            if(status!=Status::Ok)return status;
+            // read_collection_block checks bounds, overlap and its own debit
+            // before copying. Only infallible header publication follows.
+            BulkResult result{};
+            status=access.read_collection_block(*id,{0,bytes,Kind::Byte},
+                {out.data()+(extent-bytes),bytes},result,budget);
+            if(status!=Status::Ok)return status;
+            if(context){
+                std::memcpy(out.data(),buffer.input_data(),4);
+                (void)buffer.exchange_output(spare);
+                spare.clear();
+            }
+            return Status::Ok;
+        }
         if(extent<=cache_limit && spare.capacity() && !buffer.exchange_output(spare))
             return Status::Error;
         if(!buffer.reserve_output(extent))return Status::LimitExceeded;
@@ -1050,7 +1103,7 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
                 });
             }
         }else if(graph){
-            GraphWriter writer(*graph,access,budget);
+            GraphWriter writer(*graph,access,budget,bytes);
             status=writer.write(buffer);
         }else status=write_leaves(buffer,access,count,bytes,text_value,budget);
         if(status!=Status::Ok)return status;

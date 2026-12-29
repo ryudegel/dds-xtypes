@@ -148,6 +148,7 @@ class Cpp:
         # DHEADER ends on a four-byte boundary. XCDR2 caps alignment at four.
         # A known nested APPENDABLE starts with its own aligned DHEADER.
         offset = 0
+        packed = []
         for member in d.members:
             if member.annotations.get("optional") or member.annotations.get("external"):
                 return []
@@ -164,11 +165,24 @@ class Cpp:
                 alignment, size = min(width, 4), width * t.args[1]
             else:
                 return []
-            offset += (-offset) % alignment + size
+            offset += (-offset) % alignment
+            field = "this->" + self.storage(member)
+            if t.kind in widths:
+                packed.append(f"if(!::xtypes_gen::VC::write_native_at(dst,capacity,{offset+4},{field}))return false;")
+            elif t.kind == "array" and t.args[0].kind == "octet":
+                packed.append(f"std::memcpy(dst+{offset+4},{field}.data(),{size});")
+            offset += size
         if not 0 < offset <= 0xffffffff:
             return []
         self.delimited_sizes[d.name] = offset
-        return [f"    static constexpr std::uint32_t xt_body_size_v2={offset}u;"]
+        lines = [f"    static constexpr std::uint32_t xt_body_size_v2={offset}u;"]
+        # Bound stack use and preserve nested records' transaction guards.
+        if len(packed) == len(d.members) and offset <= 256 and offset % 4 == 0:
+            lines += ["    bool xt_pack_delimited(std::uint8_t* dst,std::size_t capacity) const noexcept {",
+                      "        if(capacity<4+xt_body_size_v2 || !::xtypes_gen::VC::write_native_at(dst,capacity,0,xt_body_size_v2))return false;"]
+            lines += ["        " + line for line in packed]
+            lines += ["        return true;", "    }"]
+        return lines
 
     def packed_record(self, d):
         # Descending wire widths prove that alignment cannot insert gaps.
@@ -199,6 +213,9 @@ class Cpp:
             writes.append(f"::xtypes_gen::VC::write_native_at(dst,xt_packed_width,{offset},this->{self.storage(m)})")
             reads.append(f"::xtypes_gen::unpack_at(src,xt_packed_width,{offset},this->{self.storage(m)})")
             offset += width
+        # One span check for the whole sequence. Retain Core's scalar domain
+        # checks (including non-canonical boolean rejection) for every row.
+        rows = [read.replace("this->", "values[i].") for read in reads]
         return [f"    static constexpr std::size_t xt_packed_width={offset};",
                 f"    static constexpr std::size_t xt_first_width={first};",
                 "    bool xt_pack(std::uint8_t* dst,std::size_t capacity) const noexcept {",
@@ -206,7 +223,17 @@ class Cpp:
                 "        return " + " &&\n            ".join(writes) + ";", "    }",
                 "    bool xt_unpack(const std::uint8_t* src,std::size_t capacity) noexcept {",
                 "        if(capacity<xt_packed_width)return false;",
-                "        return " + " &&\n            ".join(reads) + ";", "    }"]
+                "        return " + " &&\n            ".join(reads) + ";", "    }",
+                f"    static bool xt_unpack_rows(const std::uint8_t* data,std::size_t size,std::size_t stride,std::vector<::{d.name}>& values) noexcept {{",
+                "        if(values.empty())return true;",
+                "        if(!data || stride<xt_packed_width || size<xt_packed_width ||",
+                "           values.size()-1>(size-xt_packed_width)/stride)return false;",
+                "        for(std::size_t i=0;i<values.size();++i){",
+                "            const auto* src=data+i*stride;",
+                "            if(!(" + " &&\n                 ".join(rows) + "))return false;",
+                "        }",
+                "        return true;",
+                "    }"]
 
     def structure(self, d, name):
         suffix = f" : public ::{d.base}" if d.base else ""

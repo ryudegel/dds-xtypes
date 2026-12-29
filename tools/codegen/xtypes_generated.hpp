@@ -125,9 +125,16 @@ template<class T,class=void> struct DelimitedSize {static constexpr std::uint32_
 template<class T> struct DelimitedSize<T,std::void_t<decltype(T::xt_body_size_v2)>> {
     static constexpr std::uint32_t value=T::xt_body_size_v2;
 };
+template<class T,class=void> struct PackedDelimiter : std::false_type {};
+template<class T> struct PackedDelimiter<T,std::void_t<decltype(&T::xt_pack_delimited)>>
+    : std::is_same<decltype(&T::xt_pack_delimited),bool(T::*)(std::uint8_t*,std::size_t) const noexcept> {};
 // Previously emitted headers provide xt_pack only.
 template<class T,class=void> struct CanUnpack : std::false_type {};
 template<class T> struct CanUnpack<T,std::void_t<decltype(&T::xt_unpack)>> : std::true_type {};
+template<class T,class=void> struct CanReadRows : std::false_type {};
+template<class T> struct CanReadRows<T,std::void_t<decltype(&T::xt_unpack_rows)>>
+    : std::is_invocable_r<bool,decltype(&T::xt_unpack_rows),const std::uint8_t*,std::size_t,
+                          std::size_t,std::vector<T>&> {};
 using NativeSequence=::dds::xtypes::detail::NativeSequence;
 template<class E,std::size_t N,bool Fixed> struct List : Composite {
     using T=typename E::value;
@@ -194,9 +201,14 @@ template<class E,std::size_t N,bool Fixed> struct List : Composite {
         r.left-=count*sizeof(T);
         v.resize(count);
         const auto* src=b.input_data()+start;
-        for(std::size_t i=0;i<count;++i)
-            if(!v[i].xt_unpack(src+i*stride,width))return false;
-        return rows.commit(b.seek(start+(count-1)*stride+width));
+        const auto span=(count-1)*stride+width;
+        if constexpr(CanReadRows<T>::value){
+            if(!T::xt_unpack_rows(src,span,stride,v))return false;
+        }else{
+            for(std::size_t i=0;i<count;++i)
+                if(!v[i].xt_unpack(src+i*stride,width))return false;
+        }
+        return rows.commit(b.seek(start+span));
     }
     static bool read(Read& r,value& v){
         if constexpr(!Fixed && Packed<E>::width!=0 && CanUnpack<T>::value){
@@ -412,7 +424,13 @@ template<class T> struct Record : Composite {
                 if(VC::native_order(b.endianness())){
                     std::uint8_t data[width];
                     constexpr auto first=T::xt_first_width;
-                    return tx.commit(t.xt_pack(data,width) && b.write_scalar(data,first) &&
+                    if(!t.xt_pack(data,width))return false;
+                    // XCDR2 caps alignment at four. The packed bytes already
+                    // have native wire order, with no internal gaps.
+                    if constexpr(first>=4 && width%4==0){
+                        if(b.version()==Version::XCDR2)return tx.commit(b.write_array(data,width/4,4));
+                    }
+                    return tx.commit(b.write_scalar(data,first) &&
                         (width==first || b.write_bytes(data+first,width-first)));
                 }
             }
@@ -424,6 +442,13 @@ template<class T> struct Record : Composite {
             if constexpr(DelimitedSize<T>::value!=0){
                 if(delimited){
                     constexpr auto length=DelimitedSize<T>::value;
+                    if constexpr(PackedDelimiter<T>::value && length<=256 && length%4==0){
+                        if(VC::native_order(b.endianness())){
+                            std::uint8_t data[4+length]{};
+                            return tx.commit(t.xt_pack_delimited(data,sizeof(data)) &&
+                                             b.write_array(data,sizeof(data)/4,4));
+                        }
+                    }
                     if(!b.write_scalar(&length,4))return false;
                     const auto start=b.position();
                     return tx.commit(each(T::xt_fields(),[&](auto f){return f.write(b,t,false);}) &&
@@ -451,6 +476,12 @@ template<class T> struct Record : Composite {
             if constexpr(width>0 && width<=256 && CanUnpack<T>::value){
                 if(VC::native_order(r.b.endianness())){
                     constexpr auto first=T::xt_first_width;
+                    if constexpr(first>=4 && width%4==0 && width<=64){
+                        if(r.b.version()==Version::XCDR2){
+                            std::uint8_t data[width];
+                            return tx.commit(r.b.read_array(data,width/4,4) && t.xt_unpack(data,width));
+                        }
+                    }
                     std::uint8_t aligned[8];
                     if(!r.b.read_scalar(aligned,first) || r.b.remaining()<width-first)return false;
                     const auto start=r.b.position()-first;

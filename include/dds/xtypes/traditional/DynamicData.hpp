@@ -5,7 +5,46 @@
 namespace dds::xtypes::traditional {
 class DynamicData;
 using DynamicDataRef=std::shared_ptr<DynamicData>;
-namespace preview_detail { struct DataCodecAccess; }
+namespace preview_detail {
+struct DataCodecAccess;
+
+// allocate_shared releases this storage only after the final weak reference.
+// Keep raw, unconstructed slots on the freeing thread, never a live facade.
+template<class T> struct LoanAllocator {
+    using value_type=T;
+    LoanAllocator() noexcept=default;
+    template<class U> LoanAllocator(const LoanAllocator<U>&) noexcept {}
+    template<class U> bool operator==(const LoanAllocator<U>&) const noexcept{return true;}
+    template<class U> bool operator!=(const LoanAllocator<U>&) const noexcept{return false;}
+
+    T* allocate(std::size_t n){
+        if(n==1 && !closed){
+            auto& pool=local();
+            if(pool.count)return pool.slots[--pool.count];
+        }
+        return std::allocator<T>{}.allocate(n);
+    }
+    void deallocate(T* p,std::size_t n) noexcept {
+        if(n==1 && !closed){
+            auto& pool=local();
+            if(pool.count<4){pool.slots[pool.count++]=p;return;}
+        }
+        std::allocator<T>{}.deallocate(p,n);
+    }
+private:
+    // A different thread or a later TLS destructor can drop the last weak_ptr.
+    inline static thread_local bool closed=false;
+    struct Cache {
+        T* slots[4]{};
+        std::size_t count=0;
+        ~Cache(){
+            closed=true;
+            while(count)std::allocator<T>{}.deallocate(slots[--count],1);
+        }
+    };
+    static Cache& local() noexcept {static thread_local Cache pool;return pool;}
+};
+}
 
 /**
  * @brief Annex C 명칭의 독립 Traditional 데이터 preview.
@@ -197,13 +236,13 @@ public:
     }
     DynamicDataRef loan_value(MemberId id) {
         native::OperationBudget budget(options_.work);
-        auto next=make_result(options_,budget);
+        auto next=make_loan(options_,budget);
         require(ref_.loan(id,native::LoanMode::ReadWrite,next->ref_,budget));return next;
     }
     // Preview extension. Nested leases retain the parent's access restrictions.
     DynamicDataRef loan_readonly_value(MemberId id) {
         native::OperationBudget budget(options_.work);
-        auto next=make_result(options_,budget);
+        auto next=make_loan(options_,budget);
         require(ref_.loan(id,native::LoanMode::ReadOnly,next->ref_,budget));return next;
     }
     ReturnCode_t return_loaned_value(const DynamicDataRef& child) noexcept {
@@ -225,12 +264,12 @@ private:
     friend struct preview_detail::DataCodecAccess;
     explicit DynamicData(native::DataBindingOptions options,native::BindingDataReference candidate={})
         :options_(options),ref_(std::move(candidate)) {}
+    static DynamicDataRef make_loan(native::DataBindingOptions,native::OperationBudget&);
     // 직접 반환 프리뷰는 wrapper 할당 실패도 Native와 같은 ReturnCode 계열의 예외로 전달한다.
     static DynamicDataRef make_result(native::DataBindingOptions options,native::OperationBudget& budget,
                                       native::BindingDataReference candidate={}) {
         // Logical PSM object extent only; shared_ptr control block and allocator
-        // overhead are not claimed as measured peak. Loan callers reserve the
-        // wrapper before activating a native lease.
+        // overhead are not claimed as measured peak.
         require(budget.charge(1,1,sizeof(DynamicData)));
         try {return DynamicDataRef(new DynamicData(options,std::move(candidate)));}
         catch(const std::bad_alloc&) {throw preview_detail::StatusError(RETCODE_OUT_OF_RESOURCES);}
@@ -242,6 +281,18 @@ private:
     native::DataBindingOptions options_;
     native::BindingDataReference ref_;
 };
+
+inline DynamicDataRef DynamicData::make_loan(native::DataBindingOptions options,native::OperationBudget& budget){
+    struct Wrapper {
+        explicit Wrapper(native::DataBindingOptions opts):data(opts){}
+        DynamicData data;
+    };
+    require(budget.charge(1,1,sizeof(DynamicData)));
+    try{
+        auto owner=std::allocate_shared<Wrapper>(preview_detail::LoanAllocator<Wrapper>{},options);
+        return DynamicDataRef(owner,&owner->data);
+    }catch(const std::bad_alloc&){throw preview_detail::StatusError(RETCODE_OUT_OF_RESOURCES);}
+}
 
 // The preview factory has no registry. Releasing a shared handle never
 // invalidates other owners, and a loan must be returned to its parent.

@@ -69,13 +69,25 @@ for mode,title,apis in [
             cells=[f"{a[k]:.2f} → {b[k]:.2f} ({1-b[k]/a[k]:+.1%})" if k in a else "지원 안 됨" for k in keys]
             print(f"|{name.split('::')[-1]}|{label}|"+ "|".join(cells)+"|")
 
-print("\n### 정적 TrackData-100 · XCDR2 직렬화\n")
-print("|매핑|단축 횟수|회차별 시간 단축률 최솟값 / 중앙값 / 최댓값|")
-print("|---|---:|---:|")
-for api,label in [("Traditional","Traditional"),("XTypes","Modern")]:
-    k=("static","TrackData-100","2","serialize",api)
-    changes=[1-new/old for old,new in zip(before[k],after[k])]
-    print(f"|{label}|{sum(v>0 for v in changes)}/5|{min(changes):+.1%} / {median(changes):+.1%} / {max(changes):+.1%}|")
+print("\n### 정적 TrackData · XCDR2 회차별 단축률\n")
+print("|표본|항목|매핑|단축 횟수|최솟값 / 중앙값 / 최댓값|")
+print("|---|---|---|---:|---:|")
+for name in ("TrackData-0","TrackData-10","TrackData-100"):
+    for phase,op in (("serialize","직렬화"),("deserialize","역직렬화")):
+        for api,label in (("Traditional","Traditional"),("XTypes","Modern")):
+            k=("static",name,"2",phase,api)
+            changes=[1-new/old for old,new in zip(before[k],after[k])]
+            print(f"|{name}|{op}|{label}|{sum(v>0 for v in changes)}/5|{min(changes):+.1%} / {median(changes):+.1%} / {max(changes):+.1%}|")
+
+print("\n### Block 1 MiB · XCDR2 본문만 비교 (ns)\n")
+print("|항목|Traditional|Modern|Cyclone IDLC 본문|Cyclone 런타임 본문|")
+print("|---|---:|---:|---:|---:|")
+for phase,label in (("serialize","직렬화"),("deserialize","역직렬화")):
+    keys=[("bare","Block1048576","2",phase,api)
+          for api in ("xtypes_body","xtypes_modern_body","cyclone_body","cyclone_runtime_body")]
+    cells=[f"{a[k]:.2f} → {b[k]:.2f} ({1-b[k]/a[k]:+.1%})" for k in keys]
+    print(f"|{label}|"+ "|".join(cells)+"|")
+print("캡슐화와 필드 입력은 제외했습니다. Fast DDS의 프레임 포함 시간은 위 동적 표에서 비교합니다.")
 print("\n### 동적 XCDR2 · 재사용 시 할당 호출 수 (회/표본)\n")
 print("|표본|항목|Traditional|Modern|Fast DDS|Cyclone|")
 print("|---|---|---:|---:|---:|---:|")

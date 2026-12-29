@@ -198,6 +198,14 @@ int main(){
         native::OperationBudget setup({500000000,100000000,128,512u*1024*1024});
         CHECK(load_schema<Bench::TrackData>(setup,schema)==native::Status::Ok);
         static_assert(Bench::PositionData::xt_packed_width==20);
+        static_assert(CanReadRows<Bench::PositionData>::value);
+        {
+            std::vector<Bench::PositionData> points(2);
+            Bytes rows(44);
+            CHECK(!Bench::PositionData::xt_unpack_rows(rows.data(),43,24,points));
+            CHECK(!Bench::PositionData::xt_unpack_rows(rows.data(),44,19,points));
+            CHECK(Bench::PositionData::xt_unpack_rows(rows.data(),44,24,points));
+        }
         for(unsigned count:{0u,1u,10u,42u,43u,51u,52u,100u}){
             FIELD(track,history).assign(count,FIELD(track,position));
             for(unsigned i=0;i<count;++i){

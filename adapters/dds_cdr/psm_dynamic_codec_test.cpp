@@ -170,6 +170,24 @@ int main(){
                 check(modern_packet.value<std::vector<std::uint8_t>>(1)==bytes);
                 std::vector<std::uint8_t> roundtrip;
                 check(ModernAccess::serialize(direct,modern_packet,budget,roundtrip)==n::Status::Ok && roundtrip==bytes);
+                const auto* storage=roundtrip.data();
+                modern_packet.value(1,std::vector<std::uint8_t>{4,3,2,1});
+                check(ModernAccess::serialize(direct,modern_packet,budget,roundtrip)==n::Status::Ok &&
+                      roundtrip.data()==storage && roundtrip==std::vector<std::uint8_t>({4,3,2,1}));
+                n::DynamicSupportOptions framed{profile,profile,options.limits,true};
+                framed.tx_frame=n::SampleFraming::CoreTable39FourOctet;
+                n::DynamicTypeSupport packet_tx;
+                check(ClassicAccess::bind(packet,framed,budget,packet_tx)==n::Status::Ok);
+                std::vector<std::uint8_t> message;
+                check(ClassicAccess::serialize_framed(packet_tx,packet,budget,message)==n::Status::Ok);
+                const auto reference=message;
+                const auto* original=message.data();
+                for(auto& octet:message)octet=0xaa;
+                check(ClassicAccess::serialize_framed(packet_tx,packet,budget,message)==n::Status::Ok &&
+                      message==reference && message.data()==original);
+                n::OperationBudget tight({10000,10000,64,12});
+                check(ClassicAccess::serialize_framed(packet_tx,packet,tight,message)==n::Status::BudgetExceeded &&
+                      message==reference);
                 const std::vector<std::uint8_t> candidate{7,8,9,10,11};
                 for(auto len:{0u,3u,5u}){
                     check(ClassicAccess::deserialize(direct,{candidate.data(),len},profile,packet,budget)==n::Status::Malformed);
@@ -245,6 +263,17 @@ int main(){
     check(ClassicAccess::deserialize_framed_exact(rx_support,{frame.data(),frame.size()},classic_loan,budget)==n::Status::Precondition);
     check(classic_loan->get_int32_value(value,0)==tr::RETCODE_OK && value==8);
     check(classic_record->return_loaned_value(classic_loan)==tr::RETCODE_OK);
+    std::weak_ptr<tr::DynamicData> old=classic_loan;
+    for(int i=0;i<8;++i){
+        auto current=classic_record->loan_value(6);
+        check(classic_loan->get_int32_value(value,0)!=tr::RETCODE_OK);
+        check(current->get_int32_value(value,0)==tr::RETCODE_OK && value==8);
+        check(classic_record->return_loaned_value(current)==tr::RETCODE_OK);
+    }
+    classic_loan.reset();
+    auto fresh=classic_record->loan_readonly_value(6);
+    check(old.expired() && !old.lock());
+    check(classic_record->return_loaned_value(fresh)==tr::RETCODE_OK);
     auto retained_record=classic_record;
     check(data_factory->delete_data(classic_record)==tr::RETCODE_OK && !classic_record);
     check(data_factory->delete_data(classic_record)==tr::RETCODE_BAD_PARAMETER);
