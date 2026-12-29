@@ -1,0 +1,394 @@
+#pragma once
+// Static operations shared by Python-emitted headers. No run-time IDL loading
+// or DynamicData conversion is used on the sample path.
+#include <dds/cdr/AggregateCodec.h>
+#include <dds/cdr/CdrSizeCalculator.h>
+#include <dds/cdr/CollectionCodec.h>
+#include <dds/cdr/ValueCodec.h>
+#include <dds/cdr/Xcdr1Codec.h>
+#include <dds/xtypes/detail/KeyHash.hpp>
+#include <algorithm>
+#include <array>
+#include <limits>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <type_traits>
+#include <variant>
+#include <vector>
+
+namespace xtypes_gen {
+namespace c=::dds::cdr;
+using Version=c::CdrVersion;
+using Endian=c::Endianness;
+using Ext=c::Extensibility;
+using Buffer=c::CdrBuffer;
+using Aggregate=c::AggregateCodec;
+using Collection=c::CollectionCodec;
+using CK=c::CollectionKind;
+using VC=c::ValueCodec;
+using Bytes=std::vector<std::uint8_t>;
+constexpr std::size_t byte_limit=64u*1024*1024;
+constexpr std::size_t item_limit=4u*1024*1024;
+struct Size {
+    Version version;
+    c::CdrSizeCalculator calc;
+    std::size_t left=item_limit;
+    explicit Size(Version v):version(v),calc(v,byte_limit){}
+    bool take(std::size_t n){if(n>left)return false;left-=n;return true;}
+};
+struct Read {
+    Buffer& b;
+    std::size_t left=byte_limit;
+    bool take(std::size_t n){if(n>left)return false;left-=n;return true;}
+};
+struct Composite {static constexpr bool primitive=false;};
+template<class T> struct Scalar {
+    using value=T;
+    static constexpr bool primitive=true;
+    static bool size(Size& s,const T*){return s.calc.scalar(sizeof(T));}
+    static bool write(Buffer& b,const T& v){
+        if constexpr(std::is_same_v<T,bool>)return VC::write_bool(b,v);
+        else return b.write_scalar(&v,sizeof(T));
+    }
+    static bool read(Read& r,T& v){
+        if constexpr(std::is_same_v<T,bool>)return VC::read_bool(r.b,v);
+        else return r.b.read_scalar(&v,sizeof(T));
+    }
+};
+template<class T,unsigned Bits,bool Mask,std::int64_t... Valid> struct Enum : Composite {
+    using value=T;
+    static bool valid(T x){
+        if constexpr(Mask)return (static_cast<std::uint64_t>(x) >> (Bits-1))<=1;
+        else return ((static_cast<std::int64_t>(x)==Valid)||...);
+    }
+    static bool size(Size& s,const T* p){
+        return (!p||valid(*p)) && (Mask?s.calc.bitmask_value(Bits):s.calc.enum_value(Bits));
+    }
+    static bool write(Buffer& b,const T& v){
+        if(!valid(v))return false;
+        if constexpr(Mask)return VC::write_bitmask(b,static_cast<std::uint64_t>(v),Bits);
+        else return VC::write_enum(b,static_cast<std::int32_t>(v),Bits);
+    }
+    static bool read(Read& r,T& v){
+        if constexpr(Mask){
+            std::uint64_t x=0;if(!VC::read_bitmask(r.b,x,Bits))return false;
+            v=static_cast<T>(x);
+        }else{
+            std::int32_t x=0;if(!VC::read_enum(r.b,x,Bits))return false;
+            v=static_cast<T>(x);
+        }
+        return valid(v);
+    }
+};
+template<bool Wide,std::size_t Bound> struct Text : Composite {
+    using value=std::conditional_t<Wide,std::u16string,std::string>;
+    static constexpr auto limit=Bound?Bound:byte_limit;
+    static bool size(Size& s,const value* p){
+        if(!p&&!Bound)return false;
+        auto n=p?p->size():Bound;
+        return n<=limit && (Wide?s.calc.wstring(n):s.calc.string(n));
+    }
+    static bool write(Buffer& b,const value& v){
+        if constexpr(Wide)return VC::write_wstring(b,v,limit);
+        else return VC::write_string(b,v,limit);
+    }
+    static bool read(Read& r,value& v){
+        if constexpr(Wide)return VC::read_wstring(r.b,v,limit);
+        else return VC::read_string(r.b,v,limit);
+    }
+};
+template<class E,std::size_t N,bool Fixed> struct List : Composite {
+    using T=typename E::value;
+    using value=std::conditional_t<Fixed,std::array<T,N>,std::vector<T>>;
+    static constexpr auto kind=Fixed?CK::ARRAY:CK::SEQUENCE;
+    static constexpr auto limit=N?N:item_limit;
+    static constexpr bool bulk=E::primitive && !std::is_same_v<T,bool>;
+    static bool size(Size& s,const value* p){
+        if(!p && !N)return false;
+        const auto n=p?p->size():N;
+        if(n>limit)return false;
+        if constexpr(E::primitive)return Fixed?s.calc.array(n,sizeof(T)):s.calc.sequence(n,sizeof(T));
+        if(!s.take(n) || (s.version==Version::XCDR2&&!s.calc.dheader()) || (!Fixed&&!s.calc.scalar(4)))return false;
+        for(std::size_t i=0;i<n;++i)if(!E::size(s,p?&(*p)[i]:nullptr))return false;
+        return true;
+    }
+    static bool write(Buffer& b,const value& v){
+        if(v.size()>limit)return false;
+        if constexpr(bulk){
+            if constexpr(!Fixed){
+                auto n=static_cast<std::uint32_t>(v.size());
+                if(!b.write_scalar(&n,4))return false;
+            }
+            return v.empty()||VC::write_primitive_array(b,v.data(),v.size(),sizeof(T));
+        }else{
+            auto* data=&v;
+            return Collection::write(b,kind,E::primitive,v.size(),limit,
+                [](Buffer& stream,std::size_t i,void* ctx){
+                    return E::write(stream,(**static_cast<const value**>(ctx))[i]);
+                },&data);
+        }
+    }
+    static bool read(Read& r,value& v){
+        if constexpr(bulk){
+            if constexpr(!Fixed){
+                std::uint32_t n=0;
+                if(!r.b.read_scalar(&n,4)||n>limit||n>r.b.remaining()/sizeof(T)||!r.take(n*sizeof(T)))return false;
+                v.resize(n);
+            }
+            return v.empty()||VC::read_primitive_array(r.b,v.data(),v.size(),sizeof(T));
+        }else{
+            struct State { Read& r; value& data; } state{r,v};
+            std::size_t count=0;
+            return Collection::read(r.b,kind,E::primitive,Fixed?N:0,limit,
+                [](Buffer&,std::size_t i,void* ctx){
+                    auto& st=*static_cast<State*>(ctx);
+                    if constexpr(Fixed)return E::read(st.r,st.data[i]);
+                    else{
+                        if(!st.r.take(sizeof(T)))return false;
+                        if constexpr(std::is_same_v<T,bool>){
+                            bool x=false;if(!E::read(st.r,x))return false;
+                            st.data.push_back(x);return true;
+                        }else return E::read(st.r,st.data.emplace_back());
+                    }
+                },&state,count);
+        }
+    }
+};
+template<class K,class V,std::size_t Bound> struct Dictionary : Composite {
+    using value=std::map<typename K::value,typename V::value>;
+    static constexpr bool plain=K::primitive&&V::primitive;
+    static constexpr auto limit=Bound?Bound:item_limit;
+    static bool size(Size& s,const value* p){
+        if(!p&&!Bound)return false;
+        const auto n=p?p->size():Bound;
+        if(n>limit||!s.take(n))return false;
+        if(!plain&&s.version==Version::XCDR2){if(!s.calc.dheader())return false;}
+        else if(!s.calc.scalar(4))return false;
+        if(p){
+            for(const auto& entry:*p)if(!K::size(s,&entry.first)||!V::size(s,&entry.second))return false;
+        }else for(std::size_t i=0;i<n;++i)if(!K::size(s,nullptr)||!V::size(s,nullptr))return false;
+        return true;
+    }
+    static bool write(Buffer& b,const value& v){
+        auto it=v.begin();
+        return Collection::write(b,CK::MAP,plain,v.size(),limit,[](Buffer& stream,std::size_t,void* ctx){
+            auto& pos=*static_cast<typename value::const_iterator*>(ctx);
+            const auto& entry=*pos++;
+            return K::write(stream,entry.first)&&V::write(stream,entry.second);
+        },&it);
+    }
+    static bool read(Read& r,value& v){
+        struct State { Read& r; value& data; } state{r,v};
+        std::size_t count=0;
+        return Collection::read(r.b,CK::MAP,plain,0,limit,[](Buffer&,std::size_t,void* ctx){
+            auto& st=*static_cast<State*>(ctx);
+            if(!st.r.take(sizeof(typename value::value_type)+4*sizeof(void*)))return false;
+            typename K::value key{};
+            if(!K::read(st.r,key))return false;
+            auto entry=st.data.try_emplace(std::move(key));
+            return entry.second && V::read(st.r,entry.first->second);
+        },&state,count);
+    }
+};
+
+template<class Fields,class Fn> bool each(Fields fields,Fn fn){
+    return std::apply([&](auto... f){return (fn(f)&&...);},fields);
+}
+template<class S,auto Ptr,std::uint32_t Id,bool Optional,bool Must> struct Field {
+    using V=typename S::value;
+    static constexpr bool optional=Optional;
+    static constexpr auto id=Id;
+    template<class T> static const V* get(const T* t){
+        if(!t)return nullptr;
+        if constexpr(Optional)return (t->*Ptr)?&*(t->*Ptr):nullptr;
+        else return &(t->*Ptr);
+    }
+    template<class T> static bool size(Size& s,const T* t,bool mut){
+        const auto* p=get(t);
+        const bool absent=t&&!p;
+        if(mut){
+            if(absent)return true;
+            if(!s.calc.sized_member_header(Id))return false;
+            if(s.version==Version::XCDR1){
+                c::CdrSizeCalculator::ScopedOrigin local(s.calc);
+                return S::size(s,p);
+            }
+        }else if constexpr(Optional){
+            if(s.version==Version::XCDR1){
+                Size inner(s.version);
+                if(!absent&&!S::size(inner,p))return false;
+                return s.calc.parameter_header(Id,static_cast<std::uint32_t>(inner.calc.size())) &&
+                       s.calc.bytes(inner.calc.size());
+            }
+            if(!s.calc.optional_xcdr2())return false;
+            if(absent)return true;
+        }
+        return S::size(s,p);
+    }
+    template<class T> static bool write(Buffer& b,const T& t,bool mut){
+        auto p=get(&t);
+        auto body=[](Buffer& buf,void* x){return S::write(buf,**static_cast<const V**>(x));};
+        if(mut)return !p || Aggregate::write_mutable_member_sized(b,Id,Must,body,&p);
+        if constexpr(Optional){
+            if(b.version()==Version::XCDR1){
+                Size inner(b.version());
+                if(p&&!S::size(inner,p))return false;
+                return Aggregate::write_optional_xcdr1(b,Id,p!=nullptr,
+                    static_cast<std::uint32_t>(inner.calc.size()),body,&p,Must);
+            }
+            return Aggregate::write_optional(b,p!=nullptr,body,&p);
+        }else return S::write(b,*p);
+    }
+    template<class T> static bool read(Read& r,T& t,bool mut){
+        auto& v=t.*Ptr;
+        if constexpr(Optional){
+            if(mut)return S::read(r,v.emplace());
+            struct Context {Read& r;std::optional<V>& out;} ctx{r,v};
+            auto body=[](Buffer&,void* x){
+                auto& a=*static_cast<Context*>(x);
+                return S::read(a.r,a.out.emplace());
+            };
+            bool present=false;
+            return r.b.version()==Version::XCDR1?
+                Aggregate::read_optional_xcdr1(r.b,Id,present,body,&ctx):
+                Aggregate::read_optional(r.b,present,body,&ctx);
+        }else return S::read(r,v);
+    }
+};
+template<class T> struct Record : Composite {
+    using value=T;
+    static constexpr bool mut=T::xt_ext==Ext::MUTABLE;
+    static bool size(Size& s,const T* p){
+        if(T::xt_ext!=Ext::FINAL&&s.version==Version::XCDR2&&!s.calc.dheader())return false;
+        if(!each(T::xt_fields(),[&](auto f){return f.size(s,p,mut);}))return false;
+        return !mut||s.version!=Version::XCDR1||s.calc.sentinel();
+    }
+    static bool write(Buffer& b,const T& t){
+        const T* p=&t;
+        return Aggregate::write(b,T::xt_ext,[](Buffer& stream,void* x){
+            const auto& sample=**static_cast<const T**>(x);
+            if(!each(T::xt_fields(),[&](auto f){return f.write(stream,sample,mut);}))return false;
+            return !mut||stream.version()!=Version::XCDR1||c::Xcdr1Codec::write_sentinel(stream);
+        },&p);
+    }
+    static bool read(Read& r,T& t){
+        struct Context {Read& r;T& t;} ctx{r,t};
+        if constexpr(mut){
+            std::array<std::uint32_t,std::tuple_size_v<decltype(T::xt_fields())>> required{};
+            std::size_t count=0;
+            each(T::xt_fields(),[&](auto f){if(!f.optional)required[count++]=f.id;return true;});
+            return Aggregate::read_mutable(r.b,[](Buffer&,std::uint32_t id,void* x){
+                auto& a=*static_cast<Context*>(x);
+                auto result=c::MemberResult::UNKNOWN;
+                each(T::xt_fields(),[&](auto f){
+                    if(f.id!=id)return true;
+                    result=f.read(a.r,a.t,true)?c::MemberResult::HANDLED:c::MemberResult::ERROR;
+                    return false;
+                });
+                return result;
+            },&ctx,required.data(),count);
+        }else return Aggregate::read(r.b,T::xt_ext,[](Buffer&,void* x){
+            auto& a=*static_cast<Context*>(x);
+            return each(T::xt_fields(),[&](auto f){return f.read(a.r,a.t,false);});
+        },&ctx);
+    }
+};
+template<class T,class D,class... Branch> struct Choice : Composite {
+    using value=T;
+    template<class Fn,std::size_t... I> static bool select(std::size_t index,Fn fn,std::index_sequence<I...>){
+        return index==0 || ((index==I+1 && fn(Branch{},std::integral_constant<std::size_t,I+1>{}))||...);
+    }
+    using Indices=std::index_sequence_for<Branch...>;
+    static bool size(Size& s,const T* p){
+        if(T::xt_ext!=Ext::FINAL && s.version==Version::XCDR2 && !s.calc.dheader())return false;
+        if(!D::size(s,p?&p->discriminator:nullptr))return false;
+        if(!p){
+            const auto origin=s;
+            const auto measure=[&](auto branch){
+                auto candidate=origin;
+                if(!branch.size(candidate,nullptr))return false;
+                if(candidate.calc.size()>s.calc.size())s=candidate;
+                return true;
+            };
+            return (measure(Branch{})&&...);
+        }
+        return p->data.index()==T::xt_select(p->discriminator) &&
+            select(p->data.index(),[&](auto branch,auto i){
+                return branch.size(s,&std::get<decltype(i)::value>(p->data));
+            },Indices{});
+    }
+    static bool write(Buffer& b,const T& v){
+        const T* p=&v;
+        return Aggregate::write(b,T::xt_ext,[](Buffer& stream,void* ctx){
+            const auto& x=**static_cast<const T**>(ctx);
+            return D::write(stream,x.discriminator) && x.data.index()==T::xt_select(x.discriminator) &&
+                select(x.data.index(),[&](auto branch,auto i){
+                    return branch.write(stream,std::get<decltype(i)::value>(x.data));
+                },Indices{});
+        },&p);
+    }
+    static bool read(Read& r,T& v){
+        struct Context {Read& r;T& v;} ctx{r,v};
+        return Aggregate::read(r.b,T::xt_ext,[](Buffer&,void* x){
+            auto& a=*static_cast<Context*>(x);
+            if(!D::read(a.r,a.v.discriminator))return false;
+            return select(T::xt_select(a.v.discriminator),[&](auto branch,auto i){
+                return branch.read(a.r,a.v.data.template emplace<decltype(i)::value>());
+            },Indices{});
+        },&ctx);
+    }
+};
+
+// Null input to the size visitor requests the declared upper bound.
+// No finite result is returned for an unbounded or over-budget schema.
+template<class T> struct TypeSupport {
+    using Schema=typename T::xt_schema;
+    static std::optional<std::size_t> serialized_size(const T& data,Version v){
+        Size s(v);
+        if(!Schema::size(s,&data))return {};
+        return s.calc.size();
+    }
+    static std::optional<std::size_t> maximum_size(Version v){
+        Size s(v);
+        if(!Schema::size(s,nullptr))return {};
+        return s.calc.size();
+    }
+    static bool serialize(const T& data,Version v,Endian e,Bytes& out){
+        Buffer b(v,e,byte_limit);
+        if(!b.set_string_validation(c::StringValidation::Strict)||!Schema::write(b,data))return false;
+        return b.exchange_output(out);
+    }
+    static bool deserialize(const Bytes& input,Version v,Endian e,T& out){
+        static_assert(std::is_nothrow_move_assignable_v<T>);
+        if(input.size()>byte_limit)return false;
+        Buffer b(v,e,byte_limit);
+        if(!b.set_string_validation(c::StringValidation::Strict) ||
+           !b.configure_decode_budgets(item_limit,byte_limit,64) ||
+           !b.borrow_input(input.data(),input.size()))return false;
+        Read r{b};
+        auto next=std::make_unique<T>();
+        if(!Schema::read(r,*next)||b.remaining())return false;
+        out=std::move(*next);
+        return true;
+    }
+    static bool key_hash(const T& data,::dds::xtypes::detail::KeyHash& out){
+        if constexpr(!T::xt_keyed)return false;
+        else{
+            Buffer b(Version::XCDR2,Endian::BIG,byte_limit);
+            Size max(Version::XCDR2);
+            if(!b.set_string_validation(c::StringValidation::Strict))return false;
+            if(!each(T::xt_keys(),[&](auto f){return f.write(b,data,false);}))return false;
+            const bool bounded=each(T::xt_keys(),[&](auto f){return f.size(max,static_cast<const T*>(nullptr),false);});
+            Bytes bytes;
+            if(!b.exchange_output(bytes))return false;
+            out=::dds::xtypes::detail::finish_key_hash(
+                {reinterpret_cast<const char*>(bytes.data()),bytes.size()},
+                bounded?std::optional<std::size_t>(max.calc.size()):std::nullopt);
+            return true;
+        }
+    }
+};
+}

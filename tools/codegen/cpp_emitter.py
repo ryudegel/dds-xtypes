@@ -1,0 +1,179 @@
+"""Traditional and Modern C++17 emitters share one resolved IDL model."""
+import hashlib
+import json
+from idl_model import PRIMITIVES
+
+
+class Cpp:
+    def __init__(self, model, modern, wire, metadata):
+        self.model, self.modern, self.wire, self.metadata = model, modern, wire, metadata
+        self.document = "source_" + hashlib.sha256(model.source.encode()).hexdigest()[:20]
+
+    def types(self, t):
+        k, n = t.kind, t.bound
+        if k in PRIMITIVES:
+            cpp = PRIMITIVES[k]
+            return cpp, f"::xtypes_gen::Scalar<{cpp}>"
+        if k in ("string", "wstring"):
+            wide = k == "wstring"
+            return ("std::u16string" if wide else "std::string",
+                    f"::xtypes_gen::Text<{str(wide).lower()},{n}>")
+        if k in ("sequence", "array"):
+            cpp, spec = self.types(t.args[0])
+            if k == "sequence":
+                return f"std::vector<{cpp}>", f"::xtypes_gen::List<{spec},{n},false>"
+            for dim in reversed(t.args[1:]):
+                cpp = f"std::array<{cpp},{dim}>"
+                spec = f"::xtypes_gen::List<{spec},{dim},true>"
+            return cpp, spec
+        if k == "map":
+            key, ks = self.types(t.args[0])
+            val, vs = self.types(t.args[1])
+            return f"std::map<{key},{val}>", f"::xtypes_gen::Dictionary<{ks},{vs},{n}>"
+        d = self.model.declarations[k]
+        cpp = "::" + k
+        if d.kind == "typedef":
+            return cpp, self.types(d.target)[1]
+        if d.kind in ("enum", "bitmask"):
+            bits = d.annotations.get("bit_bound", 32)
+            params = "true" if d.kind=="bitmask" else "false," + ",".join(map(str,d.values.values()))
+            return cpp, f"::xtypes_gen::Enum<{cpp},{bits},{params}>"
+        return cpp, cpp+"::xt_schema"
+
+    def storage(self, m):
+        return m.name + ("_" if self.modern else "")
+
+    def field(self, d, m):
+        _, spec = self.types(m.type)
+        optional = str(bool(m.annotations.get("optional"))).lower()
+        mu = str(bool(m.annotations.get("must_understand") or m.annotations.get("key"))).lower()
+        return (f"::xtypes_gen::Field<{spec},&::{d.name}::{self.storage(m)},"
+                f"{m.id}u,{optional},{mu}>{{}}")
+
+    def support(self, d, name, schema):
+        lines = [f"    static constexpr auto xt_ext = ::xtypes_gen::Ext::{d.ext.upper()};",
+                 f"    using xt_schema = {schema};",
+                 f"    using TypeSupport = ::xtypes_gen::TypeSupport<{name}>;",
+                 f'    static constexpr const char* xt_name = "{d.name}";']
+        if self.metadata:
+            lines.append(f"    static const char* xt_idl() {{ return ::xtypes_gen::{self.document}; }}")
+        if d.kind == "union":
+            lines.append("    static constexpr bool xt_keyed = false;")
+            return lines
+        fields = [self.field(d,m) for m in d.members]
+        keys = sorted([m for m in self.model.members(d) if m.annotations.get("key")],key=lambda m:m.id)
+        if d.base and any(m.annotations.get("key") for m in d.members):
+            raise ValueError("derived structure cannot add key fields")
+        own = "std::make_tuple(" + ",\n            ".join(fields) + ")"
+        if d.base:
+            own = f"std::tuple_cat(::{d.base}::xt_fields(),{own})"
+        lines.append(f"    static constexpr auto xt_fields() {{ return {own}; }}")
+        lines.append(f"    static constexpr bool xt_keyed = {str(bool(keys)).lower()};")
+        if d.base:
+            lines.append(f"    static constexpr auto xt_keys() {{ return ::{d.base}::xt_keys(); }}")
+        else:
+            for m in keys:
+                if m.type.kind not in PRIMITIVES and m.type.kind not in ("string","wstring","array"):
+                    raise ValueError(f"unsupported key projection {d.name}::{m.name}")
+            key_fields = ",".join(self.field(d,m) for m in keys)
+            lines.append("    static constexpr auto xt_keys() { return std::make_tuple("+key_fields+"); }")
+        return lines
+
+    def structure(self, d, name):
+        suffix = f" : public ::{d.base}" if d.base else ""
+        lines = [f"struct {name}{suffix} {{"]
+        methods = []
+        if self.modern:
+            lines.append("private:")
+        names = {m.name for m in self.model.members(d)}
+        for m in d.members:
+            if (m.name in (name,"TypeSupport") or m.name.startswith("xt_") or
+                    (self.modern and (m.name+"_" in names or m.name.endswith("_")))):
+                raise ValueError(f"reserved generated field {m.name}")
+            cpp, _ = self.types(m.type)
+            if m.annotations.get("optional"):
+                cpp = f"std::optional<{cpp}>"
+            var = self.storage(m)
+            initial = ""
+            decl = self.model.declarations.get(m.type.kind)
+            if decl and decl.kind == "enum" and not m.annotations.get("optional"):
+                initial = cpp+"::"+next(iter(decl.values))
+            lines.append(f"    {cpp} {var}{{{initial}}};")
+            if self.modern:
+                scalar = m.type.kind in PRIMITIVES and not m.annotations.get("optional")
+                arg = cpp if scalar else "const "+cpp+"&"
+                methods.extend([f"    {arg} {m.name}() const noexcept {{ return {var}; }}",
+                                f"    {cpp}& {m.name}() noexcept {{ return {var}; }}",
+                                f"    void {m.name}({arg} v) {{ {var} = v; }}"])
+                if not scalar:
+                    methods.append(f"    void {m.name}({cpp}&& v) {{ {var} = std::move(v); }}")
+        if self.modern:
+            lines.extend(["public:"]+methods)
+        if self.wire:
+            lines.extend(self.support(d,name,f"::xtypes_gen::Record<{name}>"))
+        return lines+["};"]
+
+    def union(self, d, name):
+        disc, ds = self.types(d.target)
+        branches = [self.types(m.type) for m in d.members]
+        cases, default = [], 0
+        for i,m in enumerate(d.members,1):
+            for label in m.cases:
+                if label is None:
+                    default = i
+                else:
+                    cases.append(f"        case {label}: return {i};")
+        lines = [f"struct {name} {{", f"    using discriminator_type = {disc};",
+                 "    discriminator_type discriminator{};",
+                 "    std::variant<std::monostate,"+",".join(t for t,_ in branches)+"> data{};",
+                 "    static constexpr std::size_t xt_select(discriminator_type d) {",
+                 "        switch(static_cast<std::int64_t>(d)) {", *cases,
+                 f"        default: return {default};", "        }", "    }"]
+        for i,(m,(cpp,_)) in enumerate(zip(d.members,branches),1):
+            lines.extend([f"    const {cpp}& {m.name}() const {{ return std::get<{i}>(data); }}",
+                          f"    void {m.name}(discriminator_type d, {cpp} v) {{",
+                          f'        if(xt_select(d)!={i}) throw std::invalid_argument("inactive branch");',
+                          f"        data.emplace<{i}>(std::move(v)); discriminator=d;", "    }"])
+        if self.wire:
+            spec = f"::xtypes_gen::Choice<{name},{ds},"+",".join(s for _,s in branches)+">"
+            lines.extend(self.support(d,name,spec))
+        return lines+["};"]
+
+    def definition(self,d):
+        scope, _, name = d.name.rpartition("::")
+        if d.kind == "struct":
+            body = self.structure(d,name)
+        elif d.kind == "union":
+            body = self.union(d,name)
+        elif d.kind == "typedef":
+            body = [f"using {name} = {self.types(d.target)[0]};"]
+        else:
+            flags = d.kind == "bitmask"
+            underlying = "std::uint64_t" if flags else "std::int32_t"
+            body = [f"enum class {name} : {underlying} {{"]
+            for key, val in d.values.items():
+                value = f"1ULL << {val}" if flags else str(val)
+                body.append(f"    {key} = {value},")
+            body.append("};")
+            if flags:
+                for op in ("|","&","^"):
+                    body.append(f"constexpr {name} operator{op}({name} x,{name} y) noexcept {{"
+                                f" return static_cast<{name}>(static_cast<{underlying}>(x){op}static_cast<{underlying}>(y)); }}")
+        if scope:
+            body = [f"namespace {scope} {{"]+body+["}"]
+        return body
+
+    def render(self):
+        lines = ["#pragma once", "// Generated from IDL. Regenerate to update."]
+        for h in "array cstdint cstddef map optional stdexcept string tuple utility variant vector".split():
+            lines.append(f"#include <{h}>")
+        if self.wire:
+            lines.append('#include "xtypes_generated.hpp"')
+        if self.metadata:
+            lines += ['#include "xtypes_metadata.hpp"', "namespace xtypes_gen {",
+                      f"inline constexpr char {self.document}[] ="]
+            lines += [json.dumps(x,ensure_ascii=False) for x in self.model.source.splitlines(True)]
+            lines += [";", "}"]
+        for d in self.model.declarations.values():
+            lines += [""] + self.definition(d)
+        return "\n".join(lines)+"\n"

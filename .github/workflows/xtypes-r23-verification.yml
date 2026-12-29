@@ -252,13 +252,22 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
           printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
+      - name: Verify Python and generate headers without a host compiler
+        run: |
+          set -euo pipefail
+          python3 --version | tee -a revisions.txt
+          python3 -S -B tests/idlgen/check_python.py
       - name: Build the IDL generator and its Traditional and Modern C++ consumers
         run: |
           set -euo pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
             -DXTYPES_BUILD_TESTS=ON -DXTYPES_TEST_IDLGEN=ON \
             -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
-          cmake --build build --parallel 2 --target idlgen_traditional idlgen_modern generated_static_consumer
+          cmake --build build --parallel 2 --target python_idl_traditional python_idl_modern
+          ctest --test-dir build -C Release --no-tests=error --output-on-failure \
+            -R '^python_idl_(traditional|modern)$' --output-junit python-idl.xml
+      - name: Build existing generators after Python consumer success
+        run: cmake --build build --parallel 2 --target idlgen_traditional idlgen_modern generated_static_consumer
       - name: Check generated types and existing static bindings
         run: |
           ctest --test-dir build -C Release --no-tests=error --output-on-failure \
@@ -270,6 +279,8 @@ jobs:
           path: |
             build/tools/codegen/traditional/*.hpp
             build/tools/codegen/modern/*.hpp
+            build/tools/codegen/python/**/*.hpp
+            build/python-idl.xml
             build/idlgen.xml
             revisions.txt
 

@@ -27,3 +27,26 @@ endforeach()
 target_compile_definitions(idlgen_modern PRIVATE CHECK_MODERN=1)
 add_test(NAME idlgen_unknown_root COMMAND xtypes_idlgen --traditional "${schema}" missing.hpp --support Bench::Missing)
 set_tests_properties(idlgen_unknown_root PROPERTIES WILL_FAIL TRUE)
+
+# New generator has no host-compiler or third-party Python requirement.
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+set(generator "${CMAKE_CURRENT_SOURCE_DIR}/xtypes_idlgen.py")
+foreach(mode IN ITEMS traditional modern)
+  set(dir "${CMAKE_CURRENT_BINARY_DIR}/python/${mode}")
+  set(outputs "${dir}/TelemetryPython.hpp" "${dir}/Device.hpp"
+      "${dir}/xtypes_generated.hpp" "${dir}/xtypes_metadata.hpp")
+  add_custom_command(OUTPUT ${outputs}
+    COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --${mode} "${schema}"
+            --metadata -o "${dir}/TelemetryPython.hpp"
+    COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --${mode} -I "${test_dir}/shared"
+            "${test_dir}/Device.idl" --wire -o "${dir}/Device.hpp"
+    DEPENDS "${generator}" idl_model.py cpp_emitter.py xtypes_generated.hpp xtypes_metadata.hpp
+            "${schema}" "${test_dir}/Device.idl" "${test_dir}/shared/Types.idl"
+    VERBATIM)
+  add_executable(python_idl_${mode} "${test_dir}/use_python_output.cpp" ${outputs})
+  target_include_directories(python_idl_${mode} PRIVATE "${dir}")
+  target_link_libraries(python_idl_${mode} PRIVATE dds::xtypes_type_parser dds::xtypes_type_object_xcdr2
+      dds::xtypes_dynamic_primitive_xcdr2)
+  add_test(NAME python_idl_${mode} COMMAND python_idl_${mode})
+endforeach()
+target_compile_definitions(python_idl_modern PRIVATE CHECK_MODERN=1)

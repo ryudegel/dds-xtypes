@@ -1,3 +1,44 @@
+# Python IDL 생성기 · GEN-01~08
+
+단일 생성 명령에 필요한 환경은 Python 3.9 이상과 이 디렉터리의 소스다. 표준 라이브러리만 사용한다. 생성한 C++17 애플리케이션은 Python 런타임을 사용하지 않는다. 기존 C++ 생성기는 호환성을 위해 유지한다.
+
+```sh
+python3 tools/codegen/xtypes_idlgen.py --traditional benchmarks/vendors/Telemetry.idl -o out/classic/Telemetry.hpp
+python3 tools/codegen/xtypes_idlgen.py --modern benchmarks/vendors/Telemetry.idl --wire -o out/modern/Telemetry.hpp
+python3 tools/codegen/xtypes_idlgen.py --modern -I tests/idlgen/shared tests/idlgen/Device.idl --wire --depfile out/dev.d -o out/dev.hpp
+python3 tools/codegen/xtypes_idlgen.py --traditional benchmarks/vendors/Telemetry.idl --metadata -o out/types.hpp
+```
+
+기본 출력은 독립 헤더다. 같은 프로그램에는 같은 IDL의 매핑 하나만 사용한다. `--wire`는 같은 C++ 타입에 TypeSupport를 연결하고 공통 템플릿 헤더를 복사한다. DDS-CDR Core, XTypes 헤더와 라이브러리가 필요하다. `--metadata`는 wire를 포함하며 추가로 기존 XTypes 파서와 TypeObject 어댑터에 링크한다. 등록 시점에만 포함된 IDL을 읽어 표준 객체를 투영한다. 빌드 예시는 [CMake](CMakeLists.txt)와 [소비자](../../tests/idlgen/use_python_output.cpp)를 참조한다.
+
+## 구현 범위와 근거
+
+|단계|구현 및 검증 대상|
+|---|---|
+|GEN-01|기존 타입 선언과 별도 TypeSupport 타입을 구분했다. Python 출력은 하나의 응용 타입으로 저장·송수신한다. 정적 경로에 DynamicData 변환을 넣지 않는다.|
+|GEN-02|Traditional 공개 멤버와 Modern 접근자, 가변 참조, 복사·이동 설정 함수. C++17 대상이다.|
+|GEN-03|octet, string/wstring, 중첩 구조체, sequence, 고정 배열, map, optional. 문자열과 컬렉션 상한은 송수신 시점에 검증한다.|
+|GEN-04|enum, bitmask, 판별식 union, 구조체 상속, key/id/autoid/optional/must_understand/bit_bound/position/value 및 확장성.|
+|GEN-05|생성한 구조체의 TypeSupport가 같은 타입을 직접 처리한다. 필드 ID와 멤버 포인터를 생성할 때 확정한다.|
+|GEN-06|기존 Core의 XCDR1·2, 양쪽 엔디언, bare 크기 및 최대 크기, 독립 수신 후보와 완전 소비 검사. 최대 크기가 유한하지 않거나 계산 한도를 넘으면 빈 optional이다.|
+|GEN-07|기본 키의 ID순 XCDR2 BE 투영과 기존 KeyHash 정책. publish_metadata는 기존 project_objects로 Complete·Minimal 객체를 조회 저장소에 반영하고 TypeInformation을 반환한다.|
+|GEN-08|여러 입력 파일, 중첩 모듈, 상대 include 및 -I 검색 경로, 중복 포함 제거·순환 거부, 의존 파일 목록과 원자적 헤더 교체.|
+
+```cpp
+Bench::TrackData sample;
+sample.track_id(7);
+sample.name("TRK-0001");
+xtypes_gen::Bytes body;
+using Support = Bench::TrackData::TypeSupport;
+bool ok = Support::serialize(sample, xtypes_gen::Version::XCDR2, xtypes_gen::Endian::LITTLE, body);
+```
+
+### 제한
+
+이 구현은 지원 범위가 명시된 생성기다. 전체 IDL 문법, 매크로 전처리, 전방 참조·재귀 타입, 외부 저장 필드, 사용자 정의 annotation, mutable union, 복합 키 및 모든 이름 이스케이프는 지원하지 않는다. 단일 파일과 확장 IDL은 각각 최대 1 MiB, 생성된 wire 샘플은 64 MiB, 비기본 컬렉션 반복은 별도 한도가 있다. 기본 컨테이너 자체는 IDL 상한을 강제하지 않는다. 복합 선언을 모두 등록할 수 있는지는 기존 ordinary projection의 지원 범위에 따른다. 상이한 버전의 스키마 간 진화, 전체 언어 매핑 인증과 DDS 엔티티 통합 검증은 별도다. Bitset 전송과 벤더 성능 비교는 보류한다.
+
+## 이전 C++ 호스트 도구
+
 # xtypes_idlgen
 
 단일 IDL 파일에서 C++17 헤더를 생성하는 호스트 도구다. CMake 대상은 `xtypes_idlgen`이다. 다음 예는 생성할 출력 디렉터리가 이미 있다고 가정한다.

@@ -1,0 +1,13 @@
+#pragma once
+module Example {
+    const unsigned long LIMIT = 4;
+    @bit_bound(8) enum Mode { Idle, Run, @value(7) Fault };
+    @bit_bound(16) bitmask Flags { Ready, @position(8) Warning };
+    typedef sequence<long, LIMIT> Samples;
+    @appendable struct Base { @key @id(3) unsigned long device; };
+    @final union Reading switch(long) {
+        case 0: long number;
+        case 1: string<16> label;
+        default: double other;
+    };
+};

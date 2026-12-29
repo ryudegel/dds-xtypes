@@ -1,0 +1,17 @@
+#include <Types.idl>
+module Example {
+    @appendable struct Device : Base {
+        Mode mode;
+        Flags flags;
+        Samples samples;
+        map<string<12>, long, LIMIT> counters;
+        Reading reading;
+        short grid[2][3];
+        wstring<12> caption;
+    };
+    @mutable struct Settings {
+        @id(1) unsigned long revision;
+        @optional @id(4) string<16> title;
+    };
+    @final struct Options { @optional @id(8) long level; };
+};
