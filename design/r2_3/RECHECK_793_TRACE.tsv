@@ -1,0 +1,544 @@
+contract	ordinal	method	contract_anchor	prior_match	later_review	candidate_anchor	search_text	locator_only	review_scope
+API_COMMON	1	translate_failure	design/r2/contracts/API_COMMON.hpp:14	RELATED	-	include/dds/xtypes/detail/BindingStatus.hpp:31	classify_operation	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	2	translate_failure	design/r2/contracts/API_COMMON.hpp:15	RELATED	-	include/dds/xtypes/detail/BindingStatus.hpp:31	classify_operation	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	3	create	design/r2/contracts/API_COMMON.hpp:23	NAME	-	include/dds/xtypes/detail/FullBindingContext.hpp:27	create	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	4	~FactoryContext	design/r2/contracts/API_COMMON.hpp:24	NAME	-	include/dds/xtypes/detail/FullBindingContext.hpp:28	~FactoryContext	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	5	FactoryContext	design/r2/contracts/API_COMMON.hpp:25	NAME	-	include/dds/xtypes/detail/FullBindingContext.hpp:29	FactoryContext	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	6	operator=	design/r2/contracts/API_COMMON.hpp:26	NAME	-	include/dds/xtypes/detail/FullBindingContext.hpp:30	operator=	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	7	epoch	design/r2/contracts/API_COMMON.hpp:27	NAME	-	include/dds/xtypes/detail/FullBindingContext.hpp:32	epoch	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	8	state	design/r2/contracts/API_COMMON.hpp:28	NAME	-	include/dds/xtypes/detail/FullBindingContext.hpp:33	state	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	9	retire	design/r2/contracts/API_COMMON.hpp:29	NAME	-	include/dds/xtypes/detail/FullBindingContext.hpp:34	retire	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	10	admit	design/r2/contracts/API_COMMON.hpp:31	NAME	-	include/dds/xtypes/detail/FullBindingContext.hpp:35	admit	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	11	FactoryContext	design/r2/contracts/API_COMMON.hpp:33	NAME	-	include/dds/xtypes/detail/FullBindingContext.hpp:37	FactoryContext	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	12	operator bool	design/r2/contracts/API_COMMON.hpp:41	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:94	operator bool	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	13	make_root	design/r2/contracts/API_COMMON.hpp:43	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:99	make_root	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	14	read	design/r2/contracts/API_COMMON.hpp:44	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:146	read	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	15	write	design/r2/contracts/API_COMMON.hpp:45	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:198	write	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	16	loan	design/r2/contracts/API_COMMON.hpp:46	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:327	loan	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	17	loan	design/r2/contracts/API_COMMON.hpp:47	NAME	-	src/BindingDataReference.cpp:482	loan	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	18	return_loan	design/r2/contracts/API_COMMON.hpp:48	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:369	return_loan	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	19	clone	design/r2/contracts/API_COMMON.hpp:49	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:373	clone	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	20	equals	design/r2/contracts/API_COMMON.hpp:50	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:378	equals	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	21	describe	design/r2/contracts/API_COMMON.hpp:51	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:129	describe	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	22	member_by_index	design/r2/contracts/API_COMMON.hpp:52	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:131	member_by_index	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	23	member_by_name	design/r2/contracts/API_COMMON.hpp:53	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:121	member_by_name	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	24	read_complex	design/r2/contracts/API_COMMON.hpp:54	RELATED	-	include/dds/xtypes/detail/BindingDataReference.hpp:371	read_complex_copy	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	25	write_complex	design/r2/contracts/API_COMMON.hpp:55	RELATED	-	include/dds/xtypes/detail/BindingDataReference.hpp:372	write_complex_copy	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	26	read_values	design/r2/contracts/API_COMMON.hpp:56	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:287	read_values	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	27	write_values	design/r2/contracts/API_COMMON.hpp:57	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:291	write_values	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	28	measure_bulk	design/r2/contracts/API_COMMON.hpp:58	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:360	measure_bulk	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	29	read_collection_block	design/r2/contracts/API_COMMON.hpp:59	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:362	read_collection_block	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	30	write_collection_block	design/r2/contracts/API_COMMON.hpp:60	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:365	write_collection_block	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	31	resize	design/r2/contracts/API_COMMON.hpp:61	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:380	resize	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	32	erase	design/r2/contracts/API_COMMON.hpp:62	RELATED	-	include/dds/xtypes/detail/BindingDataReference.hpp:379	erase_optional	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	33	select_union	design/r2/contracts/API_COMMON.hpp:63	RELATED	ALT	include/dds/xtypes/detail/BindingDataReference.hpp:135	select_union	LOCATED	MemberId로 discriminator 확인 후 기존 write에 위임. DataMemberHandle과 세대 차이 검토
+API_COMMON	34	clear	design/r2/contracts/API_COMMON.hpp:64	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:374	clear	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	35	item_count	design/r2/contracts/API_COMMON.hpp:65	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:132	item_count	LOCATED	factory 수명과 data 참조 경계
+API_COMMON	36	view_type	design/r2/contracts/API_COMMON.hpp:66	NAME	-	include/dds/xtypes/detail/BindingDataReference.hpp:112	view_type	LOCATED	factory 수명과 data 참조 경계
+API_INTEROP	1	to_traditional	design/r2/contracts/API_INTEROP.hpp:9	NAME	-	include/dds/xtypes/extensions/BindingInterop.hpp:66	to_traditional	LOCATED	두 PSM의 참조 변환
+API_INTEROP	2	to_modern	design/r2/contracts/API_INTEROP.hpp:10	NAME	-	include/dds/xtypes/extensions/BindingInterop.hpp:70	to_modern	LOCATED	두 PSM의 참조 변환
+API_INTEROP_FULL	1	VerifiedCompleteType	design/r2/contracts/API_INTEROP_FULL.hpp:10	NAME	-	adapters/dds_cdr/include/dds/xtypes/extensions/CompleteTypeObjectBinding.hpp:11	VerifiedCompleteType	LOCATED	검증된 Complete 증거로 제한
+API_INTEROP_FULL	2	receive	design/r2/contracts/API_INTEROP_FULL.hpp:11	NAME	-	adapters/dds_cdr/include/dds/xtypes/extensions/CompleteTypeObjectBinding.hpp:12	receive	LOCATED	검증된 Complete 증거로 제한
+API_INTEROP_FULL	3	model_type	design/r2/contracts/API_INTEROP_FULL.hpp:12	NAME	-	adapters/dds_cdr/include/dds/xtypes/extensions/CompleteTypeObjectBinding.hpp:25	model_type	LOCATED	검증된 Complete 증거로 제한
+API_INTEROP_FULL	4	operator bool	design/r2/contracts/API_INTEROP_FULL.hpp:13	NAME	-	adapters/dds_cdr/include/dds/xtypes/extensions/CompleteTypeObjectBinding.hpp:26	operator bool	LOCATED	검증된 Complete 증거로 제한
+API_MODERN	1	project_modern_type	design/r2/contracts/API_MODERN.hpp:12	RELATED	-	include/dds/xtypes/extensions/BindingInterop.hpp:26	project_modern	LOCATED	modern 표면과 내부 투영 분리
+API_MODERN	2	project_modern_data	design/r2/contracts/API_MODERN.hpp:13	RELATED	ALT	adapters/dds_cdr/ModernDynamicCodec.hpp:11	project_modern_data	LOCATED	동일 참조와 loan 권한 공유. 외부 Modern ABI 별도
+API_MODERN_FULL	1	create	design/r2/contracts/API_MODERN_FULL.hpp:9	RELATED	-	include/dds/xtypes/detail/FullBindingContext.hpp:74	create	LOCATED	provider와 import 경로
+API_MODERN_FULL	2	load_uri	design/r2/contracts/API_MODERN_FULL.hpp:10	RELATED	-	include/dds/xtypes/detail/FullBindingContext.hpp:78	load_uri	LOCATED	provider와 import 경로
+API_MODERN_FULL	3	load_document	design/r2/contracts/API_MODERN_FULL.hpp:11	RELATED	-	include/dds/xtypes/detail/FullBindingContext.hpp:82	load_document	LOCATED	provider와 import 경로
+API_MODERN_FULL	4	import_type	design/r2/contracts/API_MODERN_FULL.hpp:12	RELATED	-	include/dds/xtypes/detail/FullBindingContext.hpp:89	import_type	LOCATED	provider와 import 경로
+API_TRAD	1	project_traditional_type	design/r2/contracts/API_TRAD.hpp:12	RELATED	-	include/dds/xtypes/extensions/BindingInterop.hpp:43	to_traditional	LOCATED	traditional 표면과 내부 투영 분리
+API_TRAD	2	project_traditional_data	design/r2/contracts/API_TRAD.hpp:13	RELATED	ALT	adapters/dds_cdr/TraditionalDynamicCodec.hpp:7	project_traditional_data	LOCATED	view_type 후 새 wrapper 발행. 만료 loan 검토
+API_TRAD_FULL	1	create	design/r2/contracts/API_TRAD_FULL.hpp:9	RELATED	-	include/dds/xtypes/detail/FullBindingContext.hpp:74	create	LOCATED	provider와 import 경로
+API_TRAD_FULL	2	load_uri	design/r2/contracts/API_TRAD_FULL.hpp:10	RELATED	-	include/dds/xtypes/detail/FullBindingContext.hpp:78	load_uri	LOCATED	provider와 import 경로
+API_TRAD_FULL	3	load_document	design/r2/contracts/API_TRAD_FULL.hpp:11	RELATED	-	include/dds/xtypes/detail/FullBindingContext.hpp:82	load_document	LOCATED	provider와 import 경로
+API_TRAD_FULL	4	import_type	design/r2/contracts/API_TRAD_FULL.hpp:12	RELATED	-	include/dds/xtypes/detail/FullBindingContext.hpp:89	import_type	LOCATED	provider와 import 경로
+BLD_CORE	1	publish_draft	design/r2/contracts/BLD_CORE.hpp:11	NAME	-	include/dds/xtypes/detail/TypeGraphDraft.hpp:1320	publish_draft	LOCATED	draft 발행 및 collection 선언
+BLD_CORE	2	set_collection_identity	design/r2/contracts/BLD_CORE.hpp:13	NAME	-	include/dds/xtypes/detail/TypeGraphDraft.hpp:1324	set_collection_identity	LOCATED	draft 발행 및 collection 선언
+BLD_SCOPE	1	-	design/r2/contracts/BLD_SCOPE.hpp:1	BOUNDARY	-	include/dds/xtypes/detail/ScopeRegistry.hpp:1	-	BOUNDARY	기존 scope 재사용
+CDR	1	-	design/r2/contracts/CDR.hpp:1	BOUNDARY	-	adapters/dds_cdr/DynamicCodec.hpp:1	-	BOUNDARY	고정 Core 사용 경계
+COMMON	1	OperationBudget	design/r2/contracts/COMMON.hpp:37	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:100	OperationBudget	LOCATED	통합 profile과 개별 정책 차이
+COMMON	2	OperationBudget	design/r2/contracts/COMMON.hpp:38	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:100	OperationBudget	LOCATED	통합 profile과 개별 정책 차이
+COMMON	3	operator=	design/r2/contracts/COMMON.hpp:39	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:116	operator=	LOCATED	통합 profile과 개별 정책 차이
+COMMON	4	charge	design/r2/contracts/COMMON.hpp:42	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:126	charge	LOCATED	통합 profile과 개별 정책 차이
+COMMON	5	enter	design/r2/contracts/COMMON.hpp:43	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:137	enter	LOCATED	통합 profile과 개별 정책 차이
+COMMON	6	leave	design/r2/contracts/COMMON.hpp:44	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:147	leave	LOCATED	통합 profile과 개별 정책 차이
+COMMON	7	remaining	design/r2/contracts/COMMON.hpp:45	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:139	remaining	LOCATED	통합 profile과 개별 정책 차이
+COMMON	8	record_failure	design/r2/contracts/COMMON.hpp:46	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:167	record_failure	LOCATED	통합 profile과 개별 정책 차이
+COMMON	9	DepthGuard	design/r2/contracts/COMMON.hpp:54	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:233	DepthGuard	LOCATED	통합 profile과 개별 정책 차이
+COMMON	10	~DepthGuard	design/r2/contracts/COMMON.hpp:55	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:239	~DepthGuard	LOCATED	통합 profile과 개별 정책 차이
+COMMON	11	DepthGuard	design/r2/contracts/COMMON.hpp:56	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:233	DepthGuard	LOCATED	통합 profile과 개별 정책 차이
+COMMON	12	operator=	design/r2/contracts/COMMON.hpp:57	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:241	operator=	LOCATED	통합 profile과 개별 정책 차이
+COMMON	13	status	design/r2/contracts/COMMON.hpp:58	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:231	status	LOCATED	통합 profile과 개별 정책 차이
+COMMON	14	reserve_core_decode	design/r2/contracts/COMMON.hpp:67	NAME	-	include/dds/xtypes/detail/OperationBudget.hpp:267	reserve_core_decode	LOCATED	통합 profile과 개별 정책 차이
+COMMON	15	ValidatedProfile	design/r2/contracts/COMMON.hpp:93	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:63	ValidatedProfile	LOCATED	빈 증명은 권한 없음
+COMMON	16	validate	design/r2/contracts/COMMON.hpp:94	RELATED	ALT	adapters/dds_cdr/SampleProfile.hpp:67	validate	LOCATED	원시 필드만으로 생성 금지. 기존 바인딩의 구조·표현 근거 요구
+COMMON	17	operator bool	design/r2/contracts/COMMON.hpp:95	NAME	-	adapters/dds_cdr/SampleProfile.hpp:76	operator bool	LOCATED	통합 profile과 개별 정책 차이
+COMMON	18	value	design/r2/contracts/COMMON.hpp:96	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:64	value	LOCATED	프레임·map과 본문 상한 포함
+COMMON	19	resolve_header_id	design/r2/contracts/COMMON.hpp:102	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:92	resolve_header_id	LOCATED	Core writer가 생성한 4바이트 헤더에서 ID 확인. standalone 미지원
+COMMON	20	validate_core_profile_support	design/r2/contracts/COMMON.hpp:106	RELATED	ALT	adapters/dds_cdr/SampleProfile.hpp:84	validate_core_profile_support	LOCATED	결속된 프로필과 Core context만 허용
+COMMON	21	validate_decode_policy	design/r2/contracts/COMMON.hpp:108	RELATED	-	adapters/dds_cdr/DynamicTypeSupport.cpp:90	bind	LOCATED	통합 profile과 개별 정책 차이
+COMMON	22	validate_decode_policy	design/r2/contracts/COMMON.hpp:110	RELATED	ALT	adapters/dds_cdr/DynamicTypeSupport.cpp:132	DynamicTypeSupport::DecodePolicy::validate_decode_policy	LOCATED	동적 writer identity 및 표현 비교. 정적은 DCR-694 owner 비교
+COMMON	23	digest_md5	design/r2/contracts/COMMON.hpp:115	NAME	SOURCE	include/dds/xtypes/detail/KeyHash.hpp:15	digest_md5	LOCATED	기존 MemberId digest 재사용. 입력 범위와 예산 검사
+COMP_EVIDENCE	1	TargetEvidence	design/r2/contracts/COMP_EVIDENCE.hpp:7	RELATED	ALT	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:94	EvidenceRole	LOCATED	TargetEvidence lvalue 전용. 원장 한 줄 내 정상 생성자와 삭제 선언 분리
+COMP_EVIDENCE	2	TargetEvidence	design/r2/contracts/COMP_EVIDENCE.hpp:7	RELATED	DELETE	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:96	EvidenceRole	LOCATED	target 임시 증거 금지
+COMP_EVIDENCE	3	TargetEvidence	design/r2/contracts/COMP_EVIDENCE.hpp:7	RELATED	DELETE	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:97	EvidenceRole	LOCATED	target 임시 root 금지
+COMP_EVIDENCE	4	SourceEvidence	design/r2/contracts/COMP_EVIDENCE.hpp:8	RELATED	ALT	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:94	EvidenceRole	LOCATED	SourceEvidence lvalue 전용. 동일 행 혼합 선언
+COMP_EVIDENCE	5	SourceEvidence	design/r2/contracts/COMP_EVIDENCE.hpp:8	RELATED	DELETE	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:96	EvidenceRole	LOCATED	source 임시 증거 금지
+COMP_EVIDENCE	6	SourceEvidence	design/r2/contracts/COMP_EVIDENCE.hpp:8	RELATED	DELETE	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:97	EvidenceRole	LOCATED	source 임시 root 금지
+COMP_EVIDENCE	7	check_evidence	design/r2/contracts/COMP_EVIDENCE.hpp:9	RELATED	-	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:673	assess_remote_writer	LOCATED	증거 방향과 부분 스키마
+COMP_EVIDENCE	8	check_evidence_pair	design/r2/contracts/COMP_EVIDENCE.hpp:10	RELATED	-	include/dds/xtypes/detail/TypeConsistency.hpp:21	assess_wire_consistency	LOCATED	증거 방향과 부분 스키마
+COMP_NATIVE	1	TargetSchema	design/r2/contracts/COMP_NATIVE.hpp:15	RELATED	ALT	include/dds/xtypes/detail/WireAssignability.hpp:31	SchemaRole	LOCATED	TargetSchema 명시적 참조 생성. 변환 경로 연결
+COMP_NATIVE	2	TargetSchema	design/r2/contracts/COMP_NATIVE.hpp:15	RELATED	DELETE	include/dds/xtypes/detail/WireAssignability.hpp:32	SchemaRole	LOCATED	target 임시 schema 금지
+COMP_NATIVE	3	SourceSchema	design/r2/contracts/COMP_NATIVE.hpp:16	RELATED	ALT	include/dds/xtypes/detail/WireAssignability.hpp:31	SchemaRole	LOCATED	SourceSchema 명시적 참조 생성. 변환 경로 연결
+COMP_NATIVE	4	SourceSchema	design/r2/contracts/COMP_NATIVE.hpp:16	RELATED	DELETE	include/dds/xtypes/detail/WireAssignability.hpp:32	SchemaRole	LOCATED	source 임시 schema 금지
+COMP_NATIVE	5	operator bool	design/r2/contracts/COMP_NATIVE.hpp:25	RELATED	-	include/dds/xtypes/detail/NativeConversionPlan.hpp:34	operator bool	LOCATED	변환 계획과 wire 판정 분리
+COMP_NATIVE	6	source	design/r2/contracts/COMP_NATIVE.hpp:26	RELATED	-	include/dds/xtypes/detail/NativeConversionPlan.hpp:41	source	LOCATED	변환 계획과 wire 판정 분리
+COMP_NATIVE	7	target	design/r2/contracts/COMP_NATIVE.hpp:27	RELATED	-	include/dds/xtypes/detail/NativeConversionPlan.hpp:40	target	LOCATED	변환 계획과 wire 판정 분리
+COMP_NATIVE	8	root	design/r2/contracts/COMP_NATIVE.hpp:28	RELATED	ALT	include/dds/xtypes/detail/NativeConversionPlan.hpp:36	root	LOCATED	단계 트리의 target layout root를 반환. 별도 plan node index 없음
+COMP_NATIVE	9	context	design/r2/contracts/COMP_NATIVE.hpp:29	RELATED	ALT	include/dds/xtypes/detail/NativeConversionPlan.hpp:37	context	LOCATED	두 layout root 및 writer encoding 보존. 정책 전체 보존은 별도
+COMP_NATIVE	10	nodes	design/r2/contracts/COMP_NATIVE.hpp:31	RELATED	-	include/dds/xtypes/detail/NativeConversionPlan.hpp:42	steps	LOCATED	변환 계획과 wire 판정 분리
+COMP_NATIVE	11	nodes	design/r2/contracts/COMP_NATIVE.hpp:32	RELATED	-	include/dds/xtypes/detail/NativeConversionPlan.hpp:43	steps	LOCATED	변환 계획과 wire 판정 분리
+COMP_NATIVE	12	compile_conversion	design/r2/contracts/COMP_NATIVE.hpp:36	RELATED	-	include/dds/xtypes/detail/NativeConversionPlan.hpp:47	make	LOCATED	변환 계획과 wire 판정 분리
+COMP_NATIVE	13	check_wire_assignability	design/r2/contracts/COMP_NATIVE.hpp:40	RELATED	-	include/dds/xtypes/detail/WireAssignability.hpp:52	compare	LOCATED	변환 계획과 wire 판정 분리
+COMP_NATIVE	14	check_assignability	design/r2/contracts/COMP_NATIVE.hpp:41	RELATED	-	include/dds/xtypes/detail/WireAssignability.hpp:52	compare	LOCATED	변환 계획과 wire 판정 분리
+COMP_NATIVE	15	compile_conversion	design/r2/contracts/COMP_NATIVE.hpp:42	RELATED	-	include/dds/xtypes/detail/NativeConversionPlan.hpp:47	make	LOCATED	변환 계획과 wire 판정 분리
+DAT	1	validate_map_key	design/r2/contracts/DAT.hpp:26	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1566	validate_map_key	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	2	parse_map_key	design/r2/contracts/DAT.hpp:27	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1567	parse_map_key	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	3	format_map_key	design/r2/contracts/DAT.hpp:28	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1568	format_map_key	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	4	convert_access_value	design/r2/contracts/DAT.hpp:29	RELATED	ALT	src/BindingDataReference.cpp:142	BindingDataReference::convert_access_value	LOCATED	해소한 TypeSpec 사용. 기존 승격 규칙 공유
+DAT	5	validate_bulk_request	design/r2/contracts/DAT.hpp:42	NAME	-	include/dds/xtypes/detail/BulkAccess.hpp:21	validate_bulk_request	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	6	compile	design/r2/contracts/DAT.hpp:51	NAME	-	include/dds/xtypes/detail/ValueLayout.hpp:162	compile	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	7	resolve_declared	design/r2/contracts/DAT.hpp:52	NAME	-	include/dds/xtypes/detail/ValueLayout.hpp:170	resolve_declared	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	8	model_type	design/r2/contracts/DAT.hpp:53	NAME	-	include/dds/xtypes/detail/ValueLayout.hpp:187	model_type	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	9	identity	design/r2/contracts/DAT.hpp:54	NAME	-	include/dds/xtypes/detail/ValueLayout.hpp:188	identity	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	10	root	design/r2/contracts/DAT.hpp:55	NAME	-	include/dds/xtypes/detail/ValueLayout.hpp:190	root	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	11	nodes	design/r2/contracts/DAT.hpp:57	NAME	-	include/dds/xtypes/detail/ValueLayout.hpp:200	nodes	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	12	nodes	design/r2/contracts/DAT.hpp:58	NAME	-	include/dds/xtypes/detail/ValueLayout.hpp:201	nodes	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	13	operator bool	design/r2/contracts/DAT.hpp:59	NAME	-	include/dds/xtypes/detail/ValueLayout.hpp:202	operator bool	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	14	LoanLease	design/r2/contracts/DAT.hpp:88	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1322	LoanLease	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	15	LoanLease	design/r2/contracts/DAT.hpp:89	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1322	LoanLease	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	16	operator=	design/r2/contracts/DAT.hpp:90	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1326	operator=	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	17	~LoanLease	design/r2/contracts/DAT.hpp:91	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1329	~LoanLease	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	18	LoanLease	design/r2/contracts/DAT.hpp:92	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1322	LoanLease	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	19	operator=	design/r2/contracts/DAT.hpp:93	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1326	operator=	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	20	read	design/r2/contracts/DAT.hpp:94	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1336	read	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	21	write	design/r2/contracts/DAT.hpp:95	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1339	write	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	22	loan	design/r2/contracts/DAT.hpp:96	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1335	loan	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	23	loan	design/r2/contracts/DAT.hpp:97	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1335	loan	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	24	return_loan	design/r2/contracts/DAT.hpp:98	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1350	return_loan	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	25	member_by_index	design/r2/contracts/DAT.hpp:99	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1352	member_by_index	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	26	member_by_name	design/r2/contracts/DAT.hpp:100	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1353	member_by_name	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	27	describe_member	design/r2/contracts/DAT.hpp:101	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1354	describe_member	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	28	resolve_member	design/r2/contracts/DAT.hpp:102	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1355	resolve_member	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	29	write_member	design/r2/contracts/DAT.hpp:103	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1356	write_member	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	30	read_complex_copy	design/r2/contracts/DAT.hpp:104	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1358	read_complex_copy	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	31	write_complex_copy	design/r2/contracts/DAT.hpp:105	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1360	write_complex_copy	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	32	read_collection_as	design/r2/contracts/DAT.hpp:106	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1372	read_collection_as	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	33	replace_collection	design/r2/contracts/DAT.hpp:107	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1383	replace_collection	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	34	measure_bulk	design/r2/contracts/DAT.hpp:108	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1386	measure_bulk	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	35	read_collection_block	design/r2/contracts/DAT.hpp:109	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1388	read_collection_block	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	36	write_collection_block	design/r2/contracts/DAT.hpp:110	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1390	write_collection_block	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	37	resize	design/r2/contracts/DAT.hpp:111	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1363	resize	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	38	erase	design/r2/contracts/DAT.hpp:112	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1410	erase	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	39	select_union	design/r2/contracts/DAT.hpp:113	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1402	select_union	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	40	clear	design/r2/contracts/DAT.hpp:114	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1409	clear	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	41	item_count	design/r2/contracts/DAT.hpp:115	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1338	item_count	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	42	clone	design/r2/contracts/DAT.hpp:116	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1357	clone	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	43	view_type	design/r2/contracts/DAT.hpp:117	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1361	view_type	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	44	NativeData	design/r2/contracts/DAT.hpp:141	NAME	-	include/dds/xtypes/detail/NativeData.hpp:77	NativeData	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	45	NativeData	design/r2/contracts/DAT.hpp:142	NAME	-	include/dds/xtypes/detail/NativeData.hpp:81	NativeData	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	46	operator=	design/r2/contracts/DAT.hpp:143	NAME	-	include/dds/xtypes/detail/NativeData.hpp:82	operator=	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	47	~NativeData	design/r2/contracts/DAT.hpp:144	NAME	-	include/dds/xtypes/detail/NativeData.hpp:83	~NativeData	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	48	NativeData	design/r2/contracts/DAT.hpp:145	NAME	-	include/dds/xtypes/detail/NativeData.hpp:78	NativeData	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	49	operator=	design/r2/contracts/DAT.hpp:146	NAME	-	include/dds/xtypes/detail/NativeData.hpp:79	operator=	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	50	create	design/r2/contracts/DAT.hpp:147	NAME	-	include/dds/xtypes/detail/NativeData.hpp:97	create	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	51	member_by_index	design/r2/contracts/DAT.hpp:148	NAME	-	include/dds/xtypes/detail/NativeData.hpp:139	member_by_index	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	52	member_by_name	design/r2/contracts/DAT.hpp:149	NAME	-	include/dds/xtypes/detail/NativeData.hpp:140	member_by_name	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	53	describe_member	design/r2/contracts/DAT.hpp:150	NAME	-	include/dds/xtypes/detail/NativeData.hpp:141	describe_member	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	54	resolve_member	design/r2/contracts/DAT.hpp:151	NAME	-	include/dds/xtypes/detail/NativeData.hpp:142	resolve_member	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	55	write_member	design/r2/contracts/DAT.hpp:152	NAME	-	include/dds/xtypes/detail/NativeData.hpp:143	write_member	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	56	read	design/r2/contracts/DAT.hpp:153	NAME	-	include/dds/xtypes/detail/NativeData.hpp:106	read	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	57	write	design/r2/contracts/DAT.hpp:154	NAME	-	include/dds/xtypes/detail/NativeData.hpp:109	write	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	58	resolve_existing	design/r2/contracts/DAT.hpp:155	NAME	-	include/dds/xtypes/detail/NativeData.hpp:125	resolve_existing	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	59	resolve_for_write	design/r2/contracts/DAT.hpp:156	NAME	-	include/dds/xtypes/detail/NativeData.hpp:133	resolve_for_write	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	60	apply_write	design/r2/contracts/DAT.hpp:157	NAME	-	include/dds/xtypes/detail/NativeData.hpp:136	apply_write	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	61	read_complex_copy	design/r2/contracts/DAT.hpp:158	NAME	-	include/dds/xtypes/detail/NativeData.hpp:159	read_complex_copy	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	62	write_complex_copy	design/r2/contracts/DAT.hpp:159	NAME	-	include/dds/xtypes/detail/NativeData.hpp:160	write_complex_copy	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	63	read_collection_as	design/r2/contracts/DAT.hpp:160	NAME	-	include/dds/xtypes/detail/NativeData.hpp:181	read_collection_as	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	64	replace_collection	design/r2/contracts/DAT.hpp:161	NAME	-	include/dds/xtypes/detail/NativeData.hpp:189	replace_collection	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	65	measure_bulk	design/r2/contracts/DAT.hpp:162	NAME	-	include/dds/xtypes/detail/NativeData.hpp:173	measure_bulk	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	66	read_bulk	design/r2/contracts/DAT.hpp:163	RELATED	-	include/dds/xtypes/detail/NativeData.hpp:198	read_collection_block	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	67	read_collection_block	design/r2/contracts/DAT.hpp:164	NAME	-	include/dds/xtypes/detail/NativeData.hpp:198	read_collection_block	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	68	write_collection_block	design/r2/contracts/DAT.hpp:165	NAME	-	include/dds/xtypes/detail/NativeData.hpp:206	write_collection_block	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	69	resize	design/r2/contracts/DAT.hpp:166	NAME	-	include/dds/xtypes/detail/NativeData.hpp:167	resize	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	70	erase	design/r2/contracts/DAT.hpp:167	NAME	-	include/dds/xtypes/detail/NativeData.hpp:229	erase	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	71	select_union	design/r2/contracts/DAT.hpp:168	NAME	-	include/dds/xtypes/detail/NativeData.hpp:220	select_union	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	72	clear	design/r2/contracts/DAT.hpp:169	NAME	-	include/dds/xtypes/detail/NativeData.hpp:228	clear	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	73	item_count	design/r2/contracts/DAT.hpp:170	NAME	-	include/dds/xtypes/detail/NativeData.hpp:166	item_count	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	74	loan	design/r2/contracts/DAT.hpp:171	NAME	-	include/dds/xtypes/detail/NativeData.hpp:243	loan	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	75	loan	design/r2/contracts/DAT.hpp:172	NAME	-	include/dds/xtypes/detail/NativeData.hpp:244	loan	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	76	return_loan	design/r2/contracts/DAT.hpp:173	NAME	-	include/dds/xtypes/detail/NativeData.hpp:245	return_loan	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	77	clone	design/r2/contracts/DAT.hpp:174	NAME	-	include/dds/xtypes/detail/NativeData.hpp:152	clone	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	78	equals	design/r2/contracts/DAT.hpp:175	NAME	-	include/dds/xtypes/detail/NativeData.hpp:163	equals	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	79	bind_read	design/r2/contracts/DAT.hpp:176	NAME	-	include/dds/xtypes/detail/NativeData.hpp:241	bind_read	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	80	begin_write	design/r2/contracts/DAT.hpp:177	NAME	-	include/dds/xtypes/detail/NativeData.hpp:242	begin_write	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	81	storage_usage	design/r2/contracts/DAT.hpp:180	NAME	-	include/dds/xtypes/detail/NativeData.hpp:248	storage_usage	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	82	layout	design/r2/contracts/DAT.hpp:181	NAME	-	include/dds/xtypes/detail/NativeData.hpp:249	layout	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	83	operator bool	design/r2/contracts/DAT.hpp:182	NAME	-	include/dds/xtypes/detail/NativeData.hpp:250	operator bool	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	84	begin_decode	design/r2/contracts/DAT.hpp:186	NAME	-	include/dds/xtypes/detail/NativeData.hpp:264	begin_decode	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	85	read_root_value	design/r2/contracts/DAT.hpp:192	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1219	read_root_value	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	86	read_slot	design/r2/contracts/DAT.hpp:193	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1222	read_slot	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	87	slot_present	design/r2/contracts/DAT.hpp:194	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1221	slot_present	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	88	read_union_scalar	design/r2/contracts/DAT.hpp:195	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1226	read_union_scalar	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	89	root_instance	design/r2/contracts/DAT.hpp:196	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1240	root_instance	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	90	resolve_child	design/r2/contracts/DAT.hpp:197	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1232	resolve_child	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	91	collection_count	design/r2/contracts/DAT.hpp:198	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1241	collection_count	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	92	collection_child	design/r2/contracts/DAT.hpp:199	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1243	collection_child	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	93	collection_value	design/r2/contracts/DAT.hpp:200	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1245	collection_value	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	94	read_collection_block	design/r2/contracts/DAT.hpp:201	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1255	read_collection_block	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	95	with_collection_block	design/r2/contracts/DAT.hpp:202	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1269	with_collection_block	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	96	map_scalar_entry	design/r2/contracts/DAT.hpp:203	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1249	map_scalar_entry	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	97	map_entry	design/r2/contracts/DAT.hpp:204	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1252	map_entry	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	98	union_discriminator	design/r2/contracts/DAT.hpp:205	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1225	union_discriminator	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	99	StagedWrite	design/r2/contracts/DAT.hpp:213	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1433	StagedWrite	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	100	StagedWrite	design/r2/contracts/DAT.hpp:214	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1433	StagedWrite	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	101	operator=	design/r2/contracts/DAT.hpp:215	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1437	operator=	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	102	~StagedWrite	design/r2/contracts/DAT.hpp:216	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1440	~StagedWrite	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	103	write_root_value	design/r2/contracts/DAT.hpp:217	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1447	write_root_value	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	104	write_slot	design/r2/contracts/DAT.hpp:218	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1449	write_slot	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	105	write_union_scalar	design/r2/contracts/DAT.hpp:219	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1461	write_union_scalar	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	106	apply	design/r2/contracts/DAT.hpp:220	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1452	apply	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	107	root_instance	design/r2/contracts/DAT.hpp:221	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1448	root_instance	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	108	prepare_child	design/r2/contracts/DAT.hpp:222	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1464	prepare_child	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	109	clear_optional	design/r2/contracts/DAT.hpp:223	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1478	clear_optional	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	110	prepare_collection	design/r2/contracts/DAT.hpp:224	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1490	prepare_collection	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	111	collection_child	design/r2/contracts/DAT.hpp:225	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1501	collection_child	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	112	write_collection_value	design/r2/contracts/DAT.hpp:226	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1503	write_collection_value	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	113	write_collection_block	design/r2/contracts/DAT.hpp:227	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1505	write_collection_block	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	114	fill_collection_block	design/r2/contracts/DAT.hpp:228	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1509	fill_collection_block	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	115	prepare_map_entry	design/r2/contracts/DAT.hpp:229	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1495	prepare_map_entry	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	116	write_map_scalar	design/r2/contracts/DAT.hpp:230	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1498	write_map_scalar	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	117	select_union	design/r2/contracts/DAT.hpp:231	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1402	select_union	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	118	commit	design/r2/contracts/DAT.hpp:233	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1474	commit	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	119	abort	design/r2/contracts/DAT.hpp:234	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1500	abort	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	120	seal_verified_decode	design/r2/contracts/DAT.hpp:242	NAME	-	include/dds/xtypes/detail/NativeData.hpp:1555	seal_verified_decode	LOCATED	접근 권한·loan 수명·실패 보존
+DAT	121	equal_data_views	design/r2/contracts/DAT.hpp:251	RELATED	-	include/dds/xtypes/detail/NativeData.hpp:163	equals	LOCATED	접근 권한·loan 수명·실패 보존
+DDS_COMPOSE	1	prepare_type_advertisement	design/r2/contracts/DDS_COMPOSE.hpp:19	RELATED	-	adapters/dds_cdr/OrdinaryTypeInformation.hpp:70	from_native	LOCATED	등록 부품만 존재. 공개 조립 및 attachment 미확인
+DDS_COMPOSE	2	prepare_static_advertisement	design/r2/contracts/DDS_COMPOSE.hpp:27	RELATED	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:587	prepare_static_advertisement	LOCATED	양쪽 검증 후 의존 접두 목록만 인코딩
+DDS_COMPOSE	3	project_static_type	design/r2/contracts/DDS_COMPOSE.hpp:30	RELATED	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:572	project_static_type	LOCATED	검증된 Complete catalog에서 명시적 lazy import
+DDS_COMPOSE	4	create	design/r2/contracts/DDS_COMPOSE.hpp:39	NAME	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:124	create	LOCATED	등록소 수명 공유. 빈 등록소 거부
+DDS_COMPOSE	5	register_dynamic	design/r2/contracts/DDS_COMPOSE.hpp:40	RELATED	-	include/dds/xtypes/detail/TypeRegistry.hpp:73	register_ordinary	LOCATED	등록 부품만 존재. 공개 조립 및 attachment 미확인
+DDS_COMPOSE	6	register_static	design/r2/contracts/DDS_COMPOSE.hpp:41	RELATED	ALT	adapters/dds_cdr/StructureTypeSupportConversion.hpp:720	register_static	LOCATED	paired FINAL 필드 순서·ID·키·optional·external·MU 및 스칼라 대응. Mutable 제외
+DDS_COMPOSE	7	unregister_type	design/r2/contracts/DDS_COMPOSE.hpp:43	RELATED	-	include/dds/xtypes/detail/TypeRegistry.hpp:312	unregister_type	LOCATED	등록 부품만 존재. 공개 조립 및 attachment 미확인
+DDS_COMPOSE	8	pin_endpoint	design/r2/contracts/DDS_COMPOSE.hpp:44	RELATED	-	include/dds/xtypes/detail/TypeRegistry.hpp:162	pin_endpoint	LOCATED	등록 부품만 존재. 공개 조립 및 attachment 미확인
+DDS_COMPOSE	9	~PublicTypeSupport	design/r2/contracts/DDS_COMPOSE.hpp:51	NAME	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:174	~PublicTypeSupport	LOCATED	가상 소멸
+DDS_COMPOSE	10	PublicTypeSupport	design/r2/contracts/DDS_COMPOSE.hpp:53	NAME	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:170	PublicTypeSupport	LOCATED	protected 기본 생성
+DDS_COMPOSE	11	PublicTypeSupport	design/r2/contracts/DDS_COMPOSE.hpp:54	NAME	DELETE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:171	PublicTypeSupport	LOCATED	공개 support 복사 금지
+DDS_COMPOSE	12	operator=	design/r2/contracts/DDS_COMPOSE.hpp:55	NAME	DELETE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:172	operator=	LOCATED	공개 support 대입 금지
+DDS_COMPOSE	13	register_type	design/r2/contracts/DDS_COMPOSE.hpp:57	RELATED	-	include/dds/xtypes/detail/TypeRegistry.hpp:78	register_batch	LOCATED	등록 부품만 존재. 공개 조립 및 attachment 미확인
+DDS_COMPOSE	14	get_type_name	design/r2/contracts/DDS_COMPOSE.hpp:58	RELATED	-	include/dds/xtypes/detail/TypeSupport.hpp:81	get_type_name	LOCATED	등록 부품만 존재. 공개 조립 및 attachment 미확인
+DDS_COMPOSE	15	get_type	design/r2/contracts/DDS_COMPOSE.hpp:59	NAME	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:207	get_type	LOCATED	동일 바인딩 TypeRef 반환
+DDS_COMPOSE	16	execution	design/r2/contracts/DDS_COMPOSE.hpp:60	NAME	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:212	execution	LOCATED	실행 shared ownership 보존
+DDS_COMPOSE	17	print_data	design/r2/contracts/DDS_COMPOSE.hpp:61	NAME	SOURCE	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:177	print_data	LOCATED	공통 출력 한도와 sink 재사용
+DDS_COMPOSE	18	create_sample	design/r2/contracts/DDS_COMPOSE.hpp:66	RELATED	ALT	adapters/dds_cdr/StructureTypeSupportConversion.hpp:97	create_sample	LOCATED	구조체·배열·sequence·문자열·스칼라 전용 경로. 기존 DAT snapshot 사용
+DDS_COMPOSE	19	create_dynamic_sample	design/r2/contracts/DDS_COMPOSE.hpp:67	RELATED	ALT	adapters/dds_cdr/StructureTypeSupportConversion.hpp:49	create_dynamic_sample	LOCATED	독립 NativeData 생성과 기존 typed 변환 경로를 공유. 비어 있지 않은 출력 거부
+DDS_COMPOSE	20	create_type_support	design/r2/contracts/DDS_COMPOSE.hpp:71	RELATED	ALT	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:189	create_type_support	LOCATED	명시 이름과 DynamicSupportOptions. 외부 ABI 아님
+DDS_COMPOSE	21	delete_type_support	design/r2/contracts/DDS_COMPOSE.hpp:72	RELATED	ALT	adapters/dds_cdr/ScalarTypeSupportConversion.hpp:202	delete_type_support	LOCATED	호출자 참조 해제. 외부 실행 pin 보존
+DDS_COMPOSE	22	CdrBufferLease	design/r2/contracts/DDS_COMPOSE.hpp:81	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:155	CdrBufferLease	LOCATED	빈 참조
+DDS_COMPOSE	23	operator bool	design/r2/contracts/DDS_COMPOSE.hpp:82	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:156	operator bool	LOCATED	스냅숏 유무
+DDS_COMPOSE	24	view	design/r2/contracts/DDS_COMPOSE.hpp:83	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:157	view	LOCATED	lease 보유 중만 유효
+DDS_COMPOSE	25	view	design/r2/contracts/DDS_COMPOSE.hpp:84	NAME	DELETE	adapters/dds_cdr/SampleProfile.hpp:160	view	LOCATED	임시 참조에서 view 금지
+DDS_COMPOSE	26	get_profile	design/r2/contracts/DDS_COMPOSE.hpp:85	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:161	get_profile	LOCATED	바이트와 같은 스냅숏
+DDS_COMPOSE	27	CdrSampleAttachment	design/r2/contracts/DDS_COMPOSE.hpp:92	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:174	CdrSampleAttachment	LOCATED	create 이전 사용 거부
+DDS_COMPOSE	28	CdrSampleAttachment	design/r2/contracts/DDS_COMPOSE.hpp:93	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:175	CdrSampleAttachment	LOCATED	계정과 현재 참조 이동
+DDS_COMPOSE	29	operator=	design/r2/contracts/DDS_COMPOSE.hpp:94	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:176	operator=	LOCATED	기존 외부 lease 보존
+DDS_COMPOSE	30	CdrSampleAttachment	design/r2/contracts/DDS_COMPOSE.hpp:95	NAME	DELETE	adapters/dds_cdr/SampleProfile.hpp:177	CdrSampleAttachment	LOCATED	소유자 복사 금지
+DDS_COMPOSE	31	operator=	design/r2/contracts/DDS_COMPOSE.hpp:96	NAME	DELETE	adapters/dds_cdr/SampleProfile.hpp:178	operator=	LOCATED	소유자 대입 금지
+DDS_COMPOSE	32	create	design/r2/contracts/DDS_COMPOSE.hpp:97	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:179	create	LOCATED	양수 상한 및 단일 초기화
+DDS_COMPOSE	33	set_cdr_buffer	design/r2/contracts/DDS_COMPOSE.hpp:99	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:190	set_cdr_buffer	LOCATED	복사 전 peak 예약. payload 의미는 미검증
+DDS_COMPOSE	34	get_cdr_buffer	design/r2/contracts/DDS_COMPOSE.hpp:100	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:222	get_cdr_buffer	LOCATED	공유 불변 스냅숏. 비어 있으면 출력 보존
+DDS_COMPOSE	35	clear	design/r2/contracts/DDS_COMPOSE.hpp:101	NAME	SOURCE	adapters/dds_cdr/SampleProfile.hpp:227	clear	LOCATED	최종 참조까지 계정 유지
+DDS_COMPOSE	36	to_cdr_buffer	design/r2/contracts/DDS_COMPOSE.hpp:107	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:230	to_cdr_buffer	LOCATED	등록 부품만 존재. 공개 조립 및 attachment 미확인
+DDS_COMPOSE	37	from_cdr_buffer	design/r2/contracts/DDS_COMPOSE.hpp:108	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:237	from_cdr_buffer	LOCATED	등록 부품만 존재. 공개 조립 및 attachment 미확인
+DDS_COMPOSE	38	register_builtin_types	design/r2/contracts/DDS_COMPOSE.hpp:113	RELATED	ALT	adapters/dds_cdr/DynamicTypeSupport.cpp:920	register_builtin_types	LOCATED	검토한 4개 형태의 메타데이터 일괄 등록. 실행 enable 별도
+DYN	1	compile	design/r2/contracts/DYN.hpp:34	NAME	-	adapters/dds_cdr/DynamicCodec.hpp:465	compile	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	2	maximum_size	design/r2/contracts/DYN.hpp:35	RELATED	-	adapters/dds_cdr/DynamicCodec.hpp:801	maximum_size	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	3	size_proof	design/r2/contracts/DYN.hpp:36	RELATED	-	adapters/dds_cdr/DynamicCodec.hpp:658	prove	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	4	operator bool	design/r2/contracts/DYN.hpp:37	NAME	-	adapters/dds_cdr/DynamicCodec.hpp:475	operator bool	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	5	profile	design/r2/contracts/DYN.hpp:38	NAME	-	adapters/dds_cdr/DynamicCodec.hpp:458	profile	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	6	ir	design/r2/contracts/DYN.hpp:39	NAME	-	adapters/dds_cdr/DynamicCodec.hpp:448	ir	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	7	bind	design/r2/contracts/DYN.hpp:46	NAME	-	adapters/dds_cdr/DynamicCodec.hpp:744	bind	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	8	size	design/r2/contracts/DYN.hpp:47	NAME	-	adapters/dds_cdr/DynamicCodec.hpp:776	size	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	9	encode_atomic	design/r2/contracts/DYN.hpp:48	NAME	-	adapters/dds_cdr/DynamicCodec.hpp:782	encode_atomic	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	10	encode_direct	design/r2/contracts/DYN.hpp:50	RELATED	ALT	adapters/dds_cdr/DynamicCodec.hpp:775	encode_direct	LOCATED	span에 원자적 복사. 임시 저장 없는 직접 쓰기 아님
+DYN	11	decode_exact	design/r2/contracts/DYN.hpp:58	NAME	-	adapters/dds_cdr/DynamicCodec.hpp:882	decode_exact	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	12	decode_bare_prefix	design/r2/contracts/DYN.hpp:59	NAME	-	adapters/dds_cdr/DynamicCodec.hpp:886	decode_bare_prefix	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	13	decode_framed_prefix	design/r2/contracts/DYN.hpp:60	RELATED	-	adapters/dds_cdr/DynamicTypeSupport.hpp:169	deserialize_framed_prefix	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	14	bind	design/r2/contracts/DYN.hpp:66	RELATED	-	adapters/dds_cdr/DynamicTypeSupport.hpp:282	bind_graph_receive	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	15	BoundKeyHash	design/r2/contracts/DYN.hpp:75	NAME	SOURCE	adapters/dds_cdr/CanonicalKeyProjection.hpp:46	BoundKeyHash	LOCATED	빈 binding
+DYN	16	operator bool	design/r2/contracts/DYN.hpp:76	NAME	-	adapters/dds_cdr/CanonicalKeyProjection.hpp:54	operator bool	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	17	bind	design/r2/contracts/DYN.hpp:77	NAME	-	adapters/dds_cdr/CanonicalKeyProjection.hpp:47	bind	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	18	decision	design/r2/contracts/DYN.hpp:78	RELATED	-	adapters/dds_cdr/CanonicalKeyProjection.hpp:59	declared_maximum	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	19	calculate	design/r2/contracts/DYN.hpp:79	NAME	-	adapters/dds_cdr/CanonicalKeyProjection.cpp:252	calculate	LOCATED	graph 및 primitive 실행 경로 구별
+DYN	20	calculate_key_hash	design/r2/contracts/DYN.hpp:86	RELATED	-	adapters/dds_cdr/DynamicTypeSupport.hpp:253	calculate_key_hash	LOCATED	graph 및 primitive 실행 경로 구별
+FND_GRAPH	1	-	design/r2/contracts/FND_GRAPH.hpp:1	BOUNDARY	-	include/dds/xtypes/detail/TypeGraph.hpp:1	-	BOUNDARY	기존 graph 재사용
+FRONT_IDL	1	parse_idl	design/r2/contracts/FRONT_IDL.hpp:6	RELATED	-	include/dds/xtypes/detail/IdlTypeParser.hpp:9	parse	LOCATED	IDL 입력 경로
+FRONT_SPI	1	~SourceResolver	design/r2/contracts/FRONT_SPI.hpp:22	RELATED	SOURCE	include/dds/xtypes/detail/TypeParser.hpp:106	~TypeSourceResolver	LOCATED	기존 가상 소멸
+FRONT_SPI	2	SourceResolver	design/r2/contracts/FRONT_SPI.hpp:24	NAME	SOURCE	include/dds/xtypes/detail/TypeParser.hpp:102	TypeSourceResolver	LOCATED	protected 기본 생성
+FRONT_SPI	3	SourceResolver	design/r2/contracts/FRONT_SPI.hpp:25	NAME	DELETE	include/dds/xtypes/detail/TypeParser.hpp:104	TypeSourceResolver	LOCATED	resolver 복사 금지
+FRONT_SPI	4	operator=	design/r2/contracts/FRONT_SPI.hpp:26	NAME	DELETE	include/dds/xtypes/detail/TypeParser.hpp:105	operator=	LOCATED	resolver 대입 금지
+FRONT_SPI	5	resolve_source	design/r2/contracts/FRONT_SPI.hpp:32	RELATED	ALT	include/dds/xtypes/detail/TypeParser.hpp:117	resolve_parser_source	LOCATED	실제 resolve 앞뒤에 예산·크기 확인
+FRONT_SPI	6	~ExternalTypeSource	design/r2/contracts/FRONT_SPI.hpp:36	NAME	-	include/dds/xtypes/detail/ExternalTypeSource.hpp:30	~ExternalTypeSource	LOCATED	입력 resolver 소유권
+FRONT_SPI	7	ExternalTypeSource	design/r2/contracts/FRONT_SPI.hpp:38	NAME	SOURCE	include/dds/xtypes/detail/ExternalTypeSource.hpp:26	ExternalTypeSource	LOCATED	protected 기본 생성
+FRONT_SPI	8	ExternalTypeSource	design/r2/contracts/FRONT_SPI.hpp:39	NAME	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:28	ExternalTypeSource	LOCATED	외부 공급자 복사 금지
+FRONT_SPI	9	operator=	design/r2/contracts/FRONT_SPI.hpp:40	NAME	DELETE	include/dds/xtypes/detail/ExternalTypeSource.hpp:29	operator=	LOCATED	외부 공급자 대입 금지
+FRONT_SPI	10	load_document	design/r2/contracts/FRONT_SPI.hpp:42	NAME	-	include/dds/xtypes/detail/ExternalTypeSource.hpp:33	load_document	LOCATED	입력 resolver 소유권
+FRONT_SPI	11	load_uri	design/r2/contracts/FRONT_SPI.hpp:43	NAME	-	include/dds/xtypes/detail/ExternalTypeSource.hpp:31	load_uri	LOCATED	입력 resolver 소유권
+FRONT_XML	1	parse_xml	design/r2/contracts/FRONT_XML.hpp:6	RELATED	-	include/dds/xtypes/frontend/XmlTypeSource.hpp:25	parse	LOCATED	H18-1 유지
+GEN	1	GenerationPlan	design/r2/contracts/GEN.hpp:27	OPEN	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:167	GenerationPlan	LOCATED	빈 계획 기본 생성
+GEN	2	operator bool	design/r2/contracts/GEN.hpp:28	OPEN	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:262	operator bool	LOCATED	계획 동결 상태 조회
+GEN	3	compile	design/r2/contracts/GEN.hpp:29	OPEN	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:230	compile	LOCATED	문서와 루트별 프로파일 및 바인딩 대조
+GEN	4	emit	design/r2/contracts/GEN.hpp:30	OPEN	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:729	emit	LOCATED	등록 헤더 분리 선택과 공통 파일·바이트 한도
+GEN	5	generate_type	design/r2/contracts/GEN.hpp:35	OPEN	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:770	generate_type	LOCATED	단일 루트와 프로파일 및 바인딩 각 1건
+GEN	6	generate	design/r2/contracts/GEN.hpp:36	OPEN	HOST	tools/codegen/PrimitiveCodecGenerator.hpp:756	generate	LOCATED	문서 순서별 프로파일 검사 후 성공 시에만 출력 교체
+IR	1	lower	design/r2/contracts/IR.hpp:11	RELATED	-	include/dds/xtypes/detail/SerializationIR.hpp:39	lower_full_sample	LOCATED	의미 IR과 key lowering 분리
+IR	2	operator bool	design/r2/contracts/IR.hpp:12	NAME	-	include/dds/xtypes/detail/SerializationIR.hpp:44	operator bool	LOCATED	의미 IR과 key lowering 분리
+IR	3	schema	design/r2/contracts/IR.hpp:13	NAME	-	include/dds/xtypes/detail/SerializationIR.hpp:54	schema	LOCATED	의미 IR과 key lowering 분리
+IR	4	projection	design/r2/contracts/IR.hpp:14	RELATED	ALT	include/dds/xtypes/detail/SerializationIR.hpp:62	projection	LOCATED	현재 IR은 FullSample. 키 투영은 별도 계획
+IR	5	same_snapshot	design/r2/contracts/IR.hpp:15	NAME	-	include/dds/xtypes/detail/SerializationIR.hpp:45	same_snapshot	LOCATED	의미 IR과 key lowering 분리
+IR	6	root	design/r2/contracts/IR.hpp:16	NAME	-	include/dds/xtypes/detail/SerializationIR.hpp:60	root	LOCATED	의미 IR과 key lowering 분리
+IR	7	nodes	design/r2/contracts/IR.hpp:18	RELATED	-	include/dds/xtypes/detail/SerializationIR.hpp:66	entry	LOCATED	의미 IR과 key lowering 분리
+IR	8	nodes	design/r2/contracts/IR.hpp:19	NAME	DELETE	include/dds/xtypes/detail/SerializationIR.hpp:64	nodes	LOCATED	임시 IR에서 entry 참조 금지
+IR	9	lower	design/r2/contracts/IR.hpp:29	RELATED	-	adapters/dds_cdr/CanonicalKeyProjection.hpp:13	lower	LOCATED	의미 IR과 key lowering 분리
+IR	10	operator bool	design/r2/contracts/IR.hpp:30	RELATED	-	adapters/dds_cdr/CanonicalKeyProjection.hpp:19	operator bool	LOCATED	의미 IR과 key lowering 분리
+IR	11	keyless	design/r2/contracts/IR.hpp:31	RELATED	-	adapters/dds_cdr/CanonicalKeyProjection.hpp:20	keyless	LOCATED	의미 IR과 key lowering 분리
+IR	12	ir	design/r2/contracts/IR.hpp:32	NAME	SOURCE	adapters/dds_cdr/CanonicalKeyProjection.hpp:23	ir	LOCATED	투영 당시 공유한 원본 IR
+LOOK	1	LookupAdvertisementLease	design/r2/contracts/LOOK.hpp:22	NAME	SOURCE	adapters/dds_cdr/TypeLookupService.hpp:39	LookupAdvertisementLease	LOCATED	빈 lease
+LOOK	2	LookupAdvertisementLease	design/r2/contracts/LOOK.hpp:23	NAME	SOURCE	adapters/dds_cdr/TypeLookupService.hpp:42	LookupAdvertisementLease	LOCATED	publication·store·record 참조 이동
+LOOK	3	operator=	design/r2/contracts/LOOK.hpp:24	NAME	SOURCE	adapters/dds_cdr/TypeLookupService.hpp:43	operator=	LOCATED	마지막 참조에서만 해제
+LOOK	4	~LookupAdvertisementLease	design/r2/contracts/LOOK.hpp:25	NAME	SOURCE	adapters/dds_cdr/TypeLookupService.hpp:44	~LookupAdvertisementLease	LOCATED	공동 소유 참조의 RAII 해제
+LOOK	5	operator bool	design/r2/contracts/LOOK.hpp:26	NAME	-	adapters/dds_cdr/TypeLookupService.hpp:45	operator bool	LOCATED	저장·조회와 세션 조립 분리
+LOOK	6	create	design/r2/contracts/LOOK.hpp:33	RELATED	ALT	include/dds/xtypes/detail/TypeLookupStore.hpp:22	create	LOCATED	저장소 상한과 시계 확인. 서비스 제한은 분리
+LOOK	7	current_tick	design/r2/contracts/LOOK.hpp:35	NAME	-	include/dds/xtypes/detail/TypeLookupStore.hpp:351	current_tick	LOCATED	저장·조회와 세션 조립 분리
+LOOK	8	incarnation	design/r2/contracts/LOOK.hpp:36	NAME	-	include/dds/xtypes/detail/TypeLookupStore.hpp:55	incarnation	LOCATED	저장·조회와 세션 조립 분리
+LOOK	9	TypeLookupStore	design/r2/contracts/LOOK.hpp:37	NAME	-	include/dds/xtypes/detail/TypeLookupStore.hpp:36	TypeLookupStore	LOCATED	저장·조회와 세션 조립 분리
+LOOK	10	operator=	design/r2/contracts/LOOK.hpp:38	NAME	-	include/dds/xtypes/detail/TypeLookupStore.hpp:37	operator=	LOCATED	저장·조회와 세션 조립 분리
+LOOK	11	~TypeLookupStore	design/r2/contracts/LOOK.hpp:39	NAME	SOURCE	include/dds/xtypes/detail/TypeLookupStore.hpp:35	~TypeLookupStore	LOCATED	저장소 소멸은 광고 참조 해제 후
+LOOK	12	insert	design/r2/contracts/LOOK.hpp:40	NAME	-	include/dds/xtypes/detail/TypeLookupStore.hpp:170	insert	LOCATED	저장·조회와 세션 조립 분리
+LOOK	13	insert_mapping	design/r2/contracts/LOOK.hpp:42	RELATED	-	include/dds/xtypes/detail/TypeLookupStore.hpp:194	insert_verified_snapshot	LOCATED	저장·조회와 세션 조립 분리
+LOOK	14	usage	design/r2/contracts/LOOK.hpp:43	RELATED	-	discovery/TypeLookupService.cpp:90	usage	LOCATED	저장·조회와 세션 조립 분리
+LOOK	15	find	design/r2/contracts/LOOK.hpp:44	RELATED	-	include/dds/xtypes/detail/TypeLookupStore.hpp:230	read_before	LOCATED	저장·조회와 세션 조립 분리
+LOOK	16	find_minimal_for_complete	design/r2/contracts/LOOK.hpp:45	NAME	-	include/dds/xtypes/detail/TypeLookupStore.hpp:68	find_minimal_for_complete	LOCATED	저장·조회와 세션 조립 분리
+LOOK	17	get_dependencies	design/r2/contracts/LOOK.hpp:46	RELATED	-	discovery/TypeLookupService.cpp:177	get_dependencies	LOCATED	저장·조회와 세션 조립 분리
+LOOK	18	get_types	design/r2/contracts/LOOK.hpp:47	NAME	-	include/dds/xtypes/detail/TypeLookupStore.hpp:335	get_types	LOCATED	저장·조회와 세션 조립 분리
+LOOK	19	pin_advertisement	design/r2/contracts/LOOK.hpp:48	RELATED	-	discovery/TypeLookupService.cpp:128	pin_advertisement	LOCATED	저장·조회와 세션 조립 분리
+LOOK	20	begin_assembly	design/r2/contracts/LOOK.hpp:49	RELATED	-	discovery/TypeLookupService.cpp:279	begin_assembly	LOCATED	저장·조회와 세션 조립 분리
+LOOK	21	expect_reply	design/r2/contracts/LOOK.hpp:50	RELATED	-	discovery/TypeLookupService.cpp:298	expect_reply	LOCATED	저장·조회와 세션 조립 분리
+LOOK	22	stage_reply	design/r2/contracts/LOOK.hpp:51	RELATED	-	discovery/TypeLookupService.cpp:302	stage_reply	LOCATED	저장·조회와 세션 조립 분리
+LOOK	23	progress	design/r2/contracts/LOOK.hpp:52	RELATED	-	discovery/TypeLookupService.cpp:343	progress	LOCATED	저장·조회와 세션 조립 분리
+LOOK	24	verify_and_publish	design/r2/contracts/LOOK.hpp:55	RELATED	-	discovery/TypeLookupService.cpp:357	verify_and_publish	LOCATED	저장·조회와 세션 조립 분리
+LOOK	25	cancel	design/r2/contracts/LOOK.hpp:57	RELATED	-	discovery/TypeLookupService.cpp:398	cancel	LOCATED	저장·조회와 세션 조립 분리
+LOOK	26	cancel_peer	design/r2/contracts/LOOK.hpp:58	RELATED	-	discovery/TypeLookupService.cpp:406	cancel_peer	LOCATED	저장·조회와 세션 조립 분리
+LOOK	27	expire	design/r2/contracts/LOOK.hpp:59	RELATED	-	discovery/TypeLookupService.cpp:408	expire	LOCATED	저장·조회와 세션 조립 분리
+LOOK	28	erase	design/r2/contracts/LOOK.hpp:60	NAME	-	include/dds/xtypes/detail/TypeLookupStore.hpp:128	erase	LOCATED	저장·조회와 세션 조립 분리
+LOOK	29	TypeLookupStore	design/r2/contracts/LOOK.hpp:62	NAME	-	include/dds/xtypes/detail/TypeLookupStore.hpp:38	TypeLookupStore	LOCATED	저장·조회와 세션 조립 분리
+MATCH	1	match	design/r2/contracts/MATCH.hpp:22	RELATED	-	include/dds/xtypes/detail/EndpointMatch.hpp:86	match_endpoints	LOCATED	증거 부족 시 보류 경로
+MATCH	2	resolve_pending	design/r2/contracts/MATCH.hpp:24	RELATED	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:804	rematch_after_lookup	LOCATED	기존 등록 세대와 원격 증거 재대조. PendingMatch DTO 미사용
+MDL	1	validate_collection_identities	design/r2/contracts/MDL.hpp:16	NAME	-	include/dds/xtypes/detail/CollectionDeclarationIdentity.hpp:113	validate_collection_identities	LOCATED	선언 identity 근거
+REGISTRY	1	EndpointSupportLease	design/r2/contracts/REGISTRY.hpp:19	RELATED	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:166	optional<EndpointSupportLease> next;	LOCATED	빈 상태는 optional. 증거 없는 등록 레코드는 생성 금지
+REGISTRY	2	EndpointSupportLease	design/r2/contracts/REGISTRY.hpp:20	RELATED	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:46	struct EndpointSupportLease	LOCATED	암시적 이동 생성. 등록과 실행 참조 공동 보존
+REGISTRY	3	operator=	design/r2/contracts/REGISTRY.hpp:21	RELATED	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:175	out=std::move	LOCATED	optional 이동 대입. 실패 시 기존 pin 보존
+REGISTRY	4	~EndpointSupportLease	design/r2/contracts/REGISTRY.hpp:22	RELATED	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:46	struct EndpointSupportLease	LOCATED	일반 소멸로 실행 참조와 등록 snapshot 해제
+REGISTRY	5	operator bool	design/r2/contracts/REGISTRY.hpp:23	RELATED	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:47	operator bool	LOCATED	유효 토큰 여부. 실행 유무는 별도
+REGISTRY	6	execution	design/r2/contracts/REGISTRY.hpp:24	RELATED	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:49	shared_ptr<const TypeSupport> execution;	LOCATED	공개 보유 필드. 실행 필수 경로는 pin_support_endpoint
+REGISTRY	7	create	design/r2/contracts/REGISTRY.hpp:36	RELATED	ALT	include/dds/xtypes/detail/TypeRegistry.hpp:55	create	LOCATED	저장소와 등록소 분리. paired 연결은 서비스 경계
+REGISTRY	8	TypeRegistry	design/r2/contracts/REGISTRY.hpp:37	NAME	-	include/dds/xtypes/detail/TypeRegistry.hpp:67	TypeRegistry	LOCATED	단일·일괄·paired와 실행 lease 구별
+REGISTRY	9	operator=	design/r2/contracts/REGISTRY.hpp:38	NAME	-	include/dds/xtypes/detail/TypeRegistry.hpp:68	operator=	LOCATED	단일·일괄·paired와 실행 lease 구별
+REGISTRY	10	~TypeRegistry	design/r2/contracts/REGISTRY.hpp:39	NAME	SOURCE	include/dds/xtypes/detail/TypeRegistry.hpp:66	~TypeRegistry	LOCATED	등록소 해제 후 기존 owner 유지
+REGISTRY	11	register_type	design/r2/contracts/REGISTRY.hpp:41	RELATED	-	include/dds/xtypes/detail/TypeRegistry.hpp:73	register_ordinary	LOCATED	단일·일괄·paired와 실행 lease 구별
+REGISTRY	12	register_batch	design/r2/contracts/REGISTRY.hpp:42	NAME	-	include/dds/xtypes/detail/TypeRegistry.hpp:78	register_batch	LOCATED	단일·일괄·paired와 실행 lease 구별
+REGISTRY	13	register_paired_batch	design/r2/contracts/REGISTRY.hpp:44	NAME	-	include/dds/xtypes/detail/TypeRegistry.hpp:83	register_paired_batch	LOCATED	단일·일괄·paired와 실행 lease 구별
+REGISTRY	14	unregister_type	design/r2/contracts/REGISTRY.hpp:45	NAME	-	include/dds/xtypes/detail/TypeRegistry.hpp:312	unregister_type	LOCATED	단일·일괄·paired와 실행 lease 구별
+REGISTRY	15	unregister_batch	design/r2/contracts/REGISTRY.hpp:46	NAME	-	include/dds/xtypes/detail/TypeRegistry.hpp:136	unregister_batch	LOCATED	단일·일괄·paired와 실행 lease 구별
+REGISTRY	16	find	design/r2/contracts/REGISTRY.hpp:47	NAME	-	include/dds/xtypes/detail/TypeRegistry.hpp:276	find	LOCATED	단일·일괄·paired와 실행 lease 구별
+REGISTRY	17	find_names	design/r2/contracts/REGISTRY.hpp:48	NAME	-	include/dds/xtypes/detail/TypeRegistry.hpp:190	find_names	LOCATED	단일·일괄·paired와 실행 lease 구별
+REGISTRY	18	pin_endpoint	design/r2/contracts/REGISTRY.hpp:50	NAME	-	include/dds/xtypes/detail/TypeRegistry.hpp:162	pin_endpoint	LOCATED	단일·일괄·paired와 실행 lease 구별
+REGISTRY	19	pin_paired_endpoint	design/r2/contracts/REGISTRY.hpp:52	RELATED	-	discovery/TypeLookupService.cpp:110	pin_paired_endpoint	LOCATED	단일·일괄·paired와 실행 lease 구별
+REGISTRY	20	pin_support_endpoint	design/r2/contracts/REGISTRY.hpp:54	NAME	-	include/dds/xtypes/detail/TypeRegistry.hpp:180	pin_support_endpoint	LOCATED	단일·일괄·paired와 실행 lease 구별
+REGISTRY	21	register_support_batch	design/r2/contracts/REGISTRY.hpp:59	RELATED	-	adapters/dds_cdr/DynamicTypeSupport.hpp:263	register_support_batch	LOCATED	단일·일괄·paired와 실행 lease 구별
+REGISTRY	22	TypeRegistry	design/r2/contracts/REGISTRY.hpp:60	NAME	-	include/dds/xtypes/detail/TypeRegistry.hpp:69	TypeRegistry	LOCATED	단일·일괄·paired와 실행 lease 구별
+SCHEMA_EVIDENCE	1	schema_from_evidence	design/r2/contracts/SCHEMA_EVIDENCE.hpp:6	RELATED	-	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:784	project_verified	LOCATED	원격 증거 범위
+SCHEMA_NATIVE	1	schema_from_type	design/r2/contracts/SCHEMA_NATIVE.hpp:6	RELATED	-	include/dds/xtypes/detail/NativeSchema.hpp:11	from_type	LOCATED	native schema 구성
+SIZE	1	maximum_serialized_size	design/r2/contracts/SIZE.hpp:6	RELATED	-	adapters/dds_cdr/DynamicCodec.hpp:801	maximum_size	LOCATED	선언 최대와 실행 한도 구별
+SIZE	2	maximum_key_size	design/r2/contracts/SIZE.hpp:9	RELATED	-	adapters/dds_cdr/StaticFinalStructCodec.hpp:359	key_maximum_size	LOCATED	선언 최대와 실행 한도 구별
+SIZE	3	decide_key_hash	design/r2/contracts/SIZE.hpp:11	RELATED	-	adapters/dds_cdr/CanonicalKeyProjection.hpp:62	uses_md5	LOCATED	선언 최대와 실행 한도 구별
+SIZE	4	SizeProof	design/r2/contracts/SIZE.hpp:15	NAME	SOURCE	adapters/dds_cdr/DynamicTypeSupport.hpp:37	SizeProof	LOCATED	빈 proof 유효성 검사
+SIZE	5	operator bool	design/r2/contracts/SIZE.hpp:16	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:38	operator bool	LOCATED	선언 최대와 실행 한도 구별
+SIZE	6	ir	design/r2/contracts/SIZE.hpp:17	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:39	ir	LOCATED	선언 최대와 실행 한도 구별
+SIZE	7	profile	design/r2/contracts/SIZE.hpp:18	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:40	profile	LOCATED	선언 최대와 실행 한도 구별
+SIZE	8	maximum	design/r2/contracts/SIZE.hpp:19	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:41	maximum	LOCATED	선언 최대와 실행 한도 구별
+SIZE	9	prove_size	design/r2/contracts/SIZE.hpp:23	RELATED	-	adapters/dds_cdr/DynamicTypeSupport.hpp:240	prove_size	LOCATED	선언 최대와 실행 한도 구별
+SIZE	10	prove_size	design/r2/contracts/SIZE.hpp:25	RELATED	-	adapters/dds_cdr/DynamicTypeSupport.hpp:240	prove_size	LOCATED	선언 최대와 실행 한도 구별
+STAT	1	size	design/r2/contracts/STAT.hpp:22	RELATED	-	adapters/dds_cdr/StaticFinalStructCodec.hpp:313	size	LOCATED	검토된 형태별 codec
+STAT	2	encode_direct	design/r2/contracts/STAT.hpp:23	RELATED	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:364	encode_direct	LOCATED	공통 원자적 span 복사. 무복사 미구현
+STAT	3	encode_atomic	design/r2/contracts/STAT.hpp:24	RELATED	-	adapters/dds_cdr/StaticFinalStructCodec.hpp:400	encode_atomic	LOCATED	검토된 형태별 codec
+STAT	4	decode_exact	design/r2/contracts/STAT.hpp:25	RELATED	-	adapters/dds_cdr/StaticFinalStructCodec.hpp:492	decode_exact	LOCATED	검토된 형태별 codec
+STAT	5	decode_bare_exact	design/r2/contracts/STAT.hpp:26	RELATED	-	adapters/dds_cdr/StaticFinalStructCodec.hpp:490	decode_bare_exact	LOCATED	검토된 형태별 codec
+STAT	6	decode_framed_prefix	design/r2/contracts/STAT.hpp:27	RELATED	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:479	deserialize_framed_prefix	LOCATED	명시 extent·Core framing과 결속된 정적 프로필 한 개 사용
+STAT	7	decode_bare_prefix	design/r2/contracts/STAT.hpp:28	RELATED	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:474	deserialize_bare_prefix	LOCATED	스칼라 자체 경계. 가변형은 호출자가 extent 제공
+STAT	8	decode_with_staging	design/r2/contracts/STAT.hpp:31	RELATED	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:495	decode_with_staging	LOCATED	동일 객체 거부. noexcept swap과 exact bare 한정
+STAT	9	calculate_static_key_hash	design/r2/contracts/STAT.hpp:33	RELATED	-	adapters/dds_cdr/StaticFinalStructCodec.hpp:374	calculate_key_hash	LOCATED	검토된 형태별 codec
+SUP_COMMON	1	ConstSampleRef	design/r2/contracts/SUP_COMMON.hpp:16	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:39	ConstSampleRef	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	2	SampleRef	design/r2/contracts/SUP_COMMON.hpp:26	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:47	SampleRef	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	3	OwnedSample	design/r2/contracts/SUP_COMMON.hpp:36	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:56	OwnedSample	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	4	OwnedSample	design/r2/contracts/SUP_COMMON.hpp:37	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:57	OwnedSample	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	5	operator=	design/r2/contracts/SUP_COMMON.hpp:38	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:58	operator=	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	6	OwnedSample	design/r2/contracts/SUP_COMMON.hpp:39	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:66	OwnedSample	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	7	operator=	design/r2/contracts/SUP_COMMON.hpp:40	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:67	operator=	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	8	operator bool	design/r2/contracts/SUP_COMMON.hpp:41	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:68	operator bool	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	9	~PrintSink	design/r2/contracts/SUP_COMMON.hpp:55	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:26	~PrintSink	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	10	PrintSink	design/r2/contracts/SUP_COMMON.hpp:57	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:29	PrintSink	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	11	PrintSink	design/r2/contracts/SUP_COMMON.hpp:58	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:30	PrintSink	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	12	operator=	design/r2/contracts/SUP_COMMON.hpp:59	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:31	operator=	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	13	write	design/r2/contracts/SUP_COMMON.hpp:61	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:27	write	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	14	~TypeSupport	design/r2/contracts/SUP_COMMON.hpp:66	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:79	~TypeSupport	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	15	get_type_name	design/r2/contracts/SUP_COMMON.hpp:67	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:81	get_type_name	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	16	get_profile	design/r2/contracts/SUP_COMMON.hpp:68	NAME	SOURCE	include/dds/xtypes/detail/TypeSupport.hpp:80	get_profile	LOCATED	기존 하위 구현 기본값 Unsupported
+SUP_COMMON	17	is_keyed	design/r2/contracts/SUP_COMMON.hpp:69	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:92	is_keyed	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	18	get_serialized_sample_size	design/r2/contracts/SUP_COMMON.hpp:70	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:93	get_serialized_sample_size	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	19	get_serialized_sample_max_size	design/r2/contracts/SUP_COMMON.hpp:71	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:86	get_serialized_sample_max_size	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	20	serialize	design/r2/contracts/SUP_COMMON.hpp:72	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:97	serialize	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	21	serialize_into	design/r2/contracts/SUP_COMMON.hpp:74	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:117	serialize_into	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	22	deserialize	design/r2/contracts/SUP_COMMON.hpp:75	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:98	deserialize	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	23	get_key_hash	design/r2/contracts/SUP_COMMON.hpp:76	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:89	get_key_hash	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	24	create_data	design/r2/contracts/SUP_COMMON.hpp:77	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:82	create_data	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	25	copy_data	design/r2/contracts/SUP_COMMON.hpp:78	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:83	copy_data	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	26	data_to_string	design/r2/contracts/SUP_COMMON.hpp:79	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:100	data_to_string	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	27	print_data	design/r2/contracts/SUP_COMMON.hpp:80	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:102	print_data	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	28	delete_data	design/r2/contracts/SUP_COMMON.hpp:81	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:145	delete_data	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	29	borrow_data	design/r2/contracts/SUP_COMMON.hpp:82	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:128	borrow_data	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	30	borrow_data	design/r2/contracts/SUP_COMMON.hpp:83	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:135	borrow_data	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	31	borrow_data	design/r2/contracts/SUP_COMMON.hpp:84	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:142	borrow_data	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	32	borrow_data	design/r2/contracts/SUP_COMMON.hpp:85	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:143	borrow_data	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	33	TypeSupport	design/r2/contracts/SUP_COMMON.hpp:87	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:188	TypeSupport	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	34	TypeSupport	design/r2/contracts/SUP_COMMON.hpp:89	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:189	TypeSupport	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	35	operator=	design/r2/contracts/SUP_COMMON.hpp:90	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:190	operator=	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	36	TypeSupport	design/r2/contracts/SUP_COMMON.hpp:91	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:191	TypeSupport	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	37	operator=	design/r2/contracts/SUP_COMMON.hpp:92	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:192	operator=	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_COMMON	38	binding_identity	design/r2/contracts/SUP_COMMON.hpp:94	NAME	-	include/dds/xtypes/detail/TypeSupport.hpp:227	binding_identity	LOCATED	공통 가상 표면과 구체 support 차이
+SUP_CONVERT	1	to_native_data	design/r2/contracts/SUP_CONVERT.hpp:11	RELATED	-	adapters/dds_cdr/StructureTypeSupportConversion.hpp:37	to_dynamic	LOCATED	형태별 변환
+SUP_CONVERT	2	from_native_data	design/r2/contracts/SUP_CONVERT.hpp:12	RELATED	-	adapters/dds_cdr/StructureTypeSupportConversion.hpp:85	from_dynamic	LOCATED	형태별 변환
+SUP_DYNAMIC	1	create	design/r2/contracts/SUP_DYNAMIC.hpp:13	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:87	create	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	2	operator bool	design/r2/contracts/SUP_DYNAMIC.hpp:14	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:96	operator bool	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	3	type	design/r2/contracts/SUP_DYNAMIC.hpp:15	NAME	SOURCE	adapters/dds_cdr/DynamicTypeSupport.hpp:233	type	LOCATED	결속 layout의 모델 참조
+SUP_DYNAMIC	4	layout	design/r2/contracts/SUP_DYNAMIC.hpp:16	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:97	layout	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	5	profile	design/r2/contracts/SUP_DYNAMIC.hpp:17	NAME	SOURCE	adapters/dds_cdr/DynamicTypeSupport.hpp:40	profile	LOCATED	get_profile의 값 반환 경로
+SUP_DYNAMIC	6	create_sample	design/r2/contracts/SUP_DYNAMIC.hpp:18	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:99	create_sample	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	7	create_sample	design/r2/contracts/SUP_DYNAMIC.hpp:19	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:100	create_sample	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	8	size	design/r2/contracts/SUP_DYNAMIC.hpp:20	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:105	size	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	9	maximum_size	design/r2/contracts/SUP_DYNAMIC.hpp:21	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:104	maximum_size	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	10	serialize	design/r2/contracts/SUP_DYNAMIC.hpp:22	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:146	serialize	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	11	serialize_into	design/r2/contracts/SUP_DYNAMIC.hpp:24	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:150	serialize_into	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	12	deserialize	design/r2/contracts/SUP_DYNAMIC.hpp:25	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:262	deserialize	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	13	deserialize_framed_prefix	design/r2/contracts/SUP_DYNAMIC.hpp:26	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:169	deserialize_framed_prefix	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	14	deserialize_bare_exact	design/r2/contracts/SUP_DYNAMIC.hpp:27	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:152	deserialize_bare_exact	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	15	deserialize_bare_prefix	design/r2/contracts/SUP_DYNAMIC.hpp:28	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:157	deserialize_bare_prefix	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	16	bind_reader	design/r2/contracts/SUP_DYNAMIC.hpp:29	RELATED	-	adapters/dds_cdr/DynamicTypeSupport.hpp:282	bind_graph_receive	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	17	key_hash	design/r2/contracts/SUP_DYNAMIC.hpp:30	RELATED	-	adapters/dds_cdr/DynamicTypeSupport.hpp:253	calculate_key_hash	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	18	data_to_string	design/r2/contracts/SUP_DYNAMIC.hpp:31	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:258	data_to_string	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	19	borrow_sample	design/r2/contracts/SUP_DYNAMIC.hpp:32	RELATED	ALT	adapters/dds_cdr/DynamicTypeSupport.hpp:218	borrow_sample	LOCATED	약한 참조와 동일 layout 확인. 원시 lvalue 보관 금지
+SUP_DYNAMIC	20	borrow_sample	design/r2/contracts/SUP_DYNAMIC.hpp:33	RELATED	ALT	adapters/dds_cdr/DynamicTypeSupport.hpp:222	borrow_sample	LOCATED	호출 시 임시 pin 확보. 만료 시 거부
+SUP_DYNAMIC	21	borrow_sample	design/r2/contracts/SUP_DYNAMIC.hpp:34	NAME	DELETE	adapters/dds_cdr/DynamicTypeSupport.hpp:229	borrow_sample	LOCATED	임시 const 표본 금지
+SUP_DYNAMIC	22	borrow_sample	design/r2/contracts/SUP_DYNAMIC.hpp:35	NAME	DELETE	adapters/dds_cdr/DynamicTypeSupport.hpp:230	borrow_sample	LOCATED	임시 mutable 표본 금지
+SUP_DYNAMIC	23	get_type_name	design/r2/contracts/SUP_DYNAMIC.hpp:36	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:179	get_type_name	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	24	get_profile	design/r2/contracts/SUP_DYNAMIC.hpp:37	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:236	get_profile	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	25	is_keyed	design/r2/contracts/SUP_DYNAMIC.hpp:38	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:178	is_keyed	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	26	get_serialized_sample_size	design/r2/contracts/SUP_DYNAMIC.hpp:39	RELATED	-	adapters/dds_cdr/DynamicTypeSupport.hpp:210	serialized_size	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	27	get_serialized_sample_max_size	design/r2/contracts/SUP_DYNAMIC.hpp:40	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:241	get_serialized_sample_max_size	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	28	serialize	design/r2/contracts/SUP_DYNAMIC.hpp:41	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:147	serialize	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	29	serialize_into	design/r2/contracts/SUP_DYNAMIC.hpp:43	NAME	-	adapters/dds_cdr/DynamicTypeSupport.cpp:465	serialize_into	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	30	deserialize	design/r2/contracts/SUP_DYNAMIC.hpp:44	NAME	-	adapters/dds_cdr/DynamicTypeSupport.cpp:743	deserialize	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	31	get_key_hash	design/r2/contracts/SUP_DYNAMIC.hpp:45	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:248	get_key_hash	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	32	create_data	design/r2/contracts/SUP_DYNAMIC.hpp:46	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:180	create_data	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	33	copy_data	design/r2/contracts/SUP_DYNAMIC.hpp:47	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:270	copy_data	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	34	data_to_string	design/r2/contracts/SUP_DYNAMIC.hpp:48	NAME	-	adapters/dds_cdr/DynamicTypeSupport.cpp:715	data_to_string	LOCATED	지원 profile과 소유 sample
+SUP_DYNAMIC	35	binding_identity	design/r2/contracts/SUP_DYNAMIC.hpp:50	NAME	-	adapters/dds_cdr/DynamicTypeSupport.hpp:292	binding_identity	LOCATED	지원 profile과 소유 sample
+SUP_STATIC	1	create	design/r2/contracts/SUP_STATIC.hpp:10	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:81	create	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	2	operator bool	design/r2/contracts/SUP_STATIC.hpp:11	NAME	SOURCE	adapters/dds_cdr/StaticTypeSupport.hpp:136	operator bool	LOCATED	불변 상태 보유 여부
+SUP_STATIC	3	borrow_sample	design/r2/contracts/SUP_STATIC.hpp:12	RELATED	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:138	borrow_sample	LOCATED	약한 참조로 호출 시 소유권 확인
+SUP_STATIC	4	borrow_sample	design/r2/contracts/SUP_STATIC.hpp:13	RELATED	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:141	borrow_sample	LOCATED	동일 바인딩의 mutable 참조
+SUP_STATIC	5	borrow_sample	design/r2/contracts/SUP_STATIC.hpp:14	NAME	DELETE	adapters/dds_cdr/StaticTypeSupport.hpp:149	borrow_sample	LOCATED	임시 const 표본 금지
+SUP_STATIC	6	borrow_sample	design/r2/contracts/SUP_STATIC.hpp:15	NAME	DELETE	adapters/dds_cdr/StaticTypeSupport.hpp:150	borrow_sample	LOCATED	임시 mutable 표본 금지
+SUP_STATIC	7	get_type_name	design/r2/contracts/SUP_STATIC.hpp:16	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:168	get_type_name	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	8	get_profile	design/r2/contracts/SUP_STATIC.hpp:17	NAME	SOURCE	adapters/dds_cdr/StaticTypeSupport.hpp:154	get_profile	LOCATED	실제 static 버전·endian·상한·encoding 반환
+SUP_STATIC	9	is_keyed	design/r2/contracts/SUP_STATIC.hpp:18	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:169	is_keyed	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	10	get_serialized_sample_size	design/r2/contracts/SUP_STATIC.hpp:19	RELATED	-	adapters/dds_cdr/StaticTypeSupport.hpp:350	serialized_size	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	11	get_serialized_sample_max_size	design/r2/contracts/SUP_STATIC.hpp:20	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:329	get_serialized_sample_max_size	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	12	serialize	design/r2/contracts/SUP_STATIC.hpp:21	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:357	serialize	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	13	serialize_into	design/r2/contracts/SUP_STATIC.hpp:23	RELATED	-	include/dds/xtypes/detail/TypeSupport.hpp:117	serialize_into	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	14	deserialize	design/r2/contracts/SUP_STATIC.hpp:24	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:432	deserialize	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	15	get_key_hash	design/r2/contracts/SUP_STATIC.hpp:25	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:301	get_key_hash	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	16	create_data	design/r2/contracts/SUP_STATIC.hpp:26	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:175	create_data	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	17	copy_data	design/r2/contracts/SUP_STATIC.hpp:27	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:390	copy_data	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	18	data_to_string	design/r2/contracts/SUP_STATIC.hpp:28	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:413	data_to_string	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	19	data_to_string	design/r2/contracts/SUP_STATIC.hpp:30	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:413	data_to_string	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	20	type_name	design/r2/contracts/SUP_STATIC.hpp:31	RELATED	-	adapters/dds_cdr/StaticTypeSupport.hpp:168	get_type_name	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	21	size	design/r2/contracts/SUP_STATIC.hpp:32	RELATED	-	adapters/dds_cdr/StaticTypeSupport.hpp:350	serialized_size	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	22	serialize	design/r2/contracts/SUP_STATIC.hpp:33	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:357	serialize	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	23	serialize_into	design/r2/contracts/SUP_STATIC.hpp:35	RELATED	-	include/dds/xtypes/detail/TypeSupport.hpp:117	serialize_into	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	24	deserialize	design/r2/contracts/SUP_STATIC.hpp:36	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:432	deserialize	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	25	deserialize_bare_exact	design/r2/contracts/SUP_STATIC.hpp:38	RELATED	-	adapters/dds_cdr/StaticFinalStructCodec.hpp:490	decode_bare_exact	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	26	deserialize_bare_prefix	design/r2/contracts/SUP_STATIC.hpp:39	RELATED	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:474	deserialize_bare_prefix	LOCATED	스칼라 이외 extent 필요. 실패 시 consumed 확인
+SUP_STATIC	27	deserialize_bare	design/r2/contracts/SUP_STATIC.hpp:41	NAME	SOURCE	adapters/dds_cdr/StaticTypeSupport.hpp:444	deserialize_bare	LOCATED	타 binding 거부 후 기존 exact decoder
+SUP_STATIC	28	deserialize_framed_prefix	design/r2/contracts/SUP_STATIC.hpp:42	RELATED	ALT	adapters/dds_cdr/StaticTypeSupport.hpp:479	deserialize_framed_prefix	LOCATED	프레임과 padding 검사 후 정적 exact 경로. 다중 정책 별도
+SUP_STATIC	29	key_hash	design/r2/contracts/SUP_STATIC.hpp:43	RELATED	-	adapters/dds_cdr/StaticTypeSupport.hpp:293	calculate_key_hash	LOCATED	구조체 framing과 sample 소유자
+SUP_STATIC	30	binding_identity	design/r2/contracts/SUP_STATIC.hpp:45	NAME	-	adapters/dds_cdr/StaticTypeSupport.hpp:643	binding_identity	LOCATED	구조체 framing과 sample 소유자
+TOBJ_DTO	1	-	design/r2/contracts/TOBJ_DTO.hpp:1	BOUNDARY	-	include/dds/xtypes/detail/TypeObjectDto.hpp:1	-	BOUNDARY	기존 DTO 재사용
+TOBJ_IMPORT	1	import_complete	design/r2/contracts/TOBJ_IMPORT.hpp:7	NAME	-	include/dds/xtypes/detail/TypeObjectImport.hpp:27	import_complete	LOCATED	검증된 Complete root
+TOBJ_PROJECT	1	project_objects	design/r2/contracts/TOBJ_PROJECT.hpp:6	NAME	-	adapters/dds_cdr/OrdinaryTypeInformation.hpp:217	project_objects	LOCATED	ordinary와 폐쇄 그룹 구별
+TOBJ_PROJECT	2	plan_identity	design/r2/contracts/TOBJ_PROJECT.hpp:7	RELATED	-	adapters/dds_cdr/OrdinaryTypeInformation.hpp:70	from_native	LOCATED	ordinary와 폐쇄 그룹 구별
+TW	1	encode_identifier	design/r2/contracts/TW.hpp:11	RELATED	-	adapters/dds_cdr/MinimalXcdr2Wire.hpp:33	encode_identifier	LOCATED	최소·완전 및 exact·prefix 구별
+TW	2	decode_identifier_exact	design/r2/contracts/TW.hpp:12	RELATED	-	adapters/dds_cdr/MinimalXcdr2Wire.hpp:38	decode_identifier	LOCATED	최소·완전 및 exact·prefix 구별
+TW	3	decode_identifier_prefix	design/r2/contracts/TW.hpp:13	RELATED	-	adapters/dds_cdr/MinimalXcdr2Wire.hpp:44	decode_identifier_prefix	LOCATED	최소·완전 및 exact·prefix 구별
+TW	4	encode_object	design/r2/contracts/TW.hpp:14	RELATED	-	adapters/dds_cdr/MinimalXcdr2Wire.hpp:22	encode_object	LOCATED	최소·완전 및 exact·prefix 구별
+TW	5	encode_object_seq	design/r2/contracts/TW.hpp:15	RELATED	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:60	encode_object_seq	LOCATED	Complete·Minimal 분리. 혼합 sequence 및 edition 전환 미지원
+TW	6	decode_object_exact	design/r2/contracts/TW.hpp:16	RELATED	-	adapters/dds_cdr/MinimalXcdr2Wire.hpp:48	decode_object	LOCATED	최소·완전 및 exact·prefix 구별
+TW	7	decode_object_prefix	design/r2/contracts/TW.hpp:17	RELATED	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:53	decode_object_prefix	LOCATED	명시 extent 및 root ID로 canonical 확인
+TW	8	decode_object_seq_exact	design/r2/contracts/TW.hpp:18	RELATED	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:73	decode_object_seq_exact	LOCATED	각 domain의 후보 DTO만 반환. 뒤 바이트 거부
+TW	9	decode_object_seq_prefix	design/r2/contracts/TW.hpp:19	RELATED	ALT	adapters/dds_cdr/CompleteXcdr2Wire.hpp:86	decode_object_seq_prefix	LOCATED	명시 extent 내부 exact 성공 시에만 소비량 발행
+TW	10	encode_information	design/r2/contracts/TW.hpp:22	RELATED	-	adapters/dds_cdr/OrdinaryTypeInformation.hpp:253	encode	LOCATED	최소·완전 및 exact·prefix 구별
+TW	11	decode_information_exact	design/r2/contracts/TW.hpp:23	RELATED	-	adapters/dds_cdr/OrdinaryTypeInformation.hpp:285	decode	LOCATED	최소·완전 및 exact·prefix 구별
+TW	12	decode_information_prefix	design/r2/contracts/TW.hpp:26	RELATED	ALT	adapters/dds_cdr/OrdinaryTypeInformation.hpp:281	decode_information_prefix	LOCATED	기존 정보 decoder와 transport extent 공유
+TXT	1	read_text	design/r2/contracts/TXT.hpp:6	NAME	SOURCE	src/NativeDataText.cpp:1312	read_text	LOCATED	유한 Float128·한정 XML·컬렉션·Map·Union. 단일 후보에 기록
+TXT	2	write_text	design/r2/contracts/TXT.hpp:7	NAME	SOURCE	src/NativeDataText.cpp:1327	write_text	LOCATED	공통 수치 변환, 모듈 URI·배열 차원·활성 분기별 출력
+TYPEID	1	VerifiedTypeEvidence	design/r2/contracts/TYPEID.hpp:20	NAME	-	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:59	VerifiedTypeEvidence	LOCATED	ordinary와 SCC 증거 범위 구별
+TYPEID	2	operator bool	design/r2/contracts/TYPEID.hpp:21	NAME	-	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:60	operator bool	LOCATED	ordinary와 SCC 증거 범위 구별
+TYPEID	3	scope	design/r2/contracts/TYPEID.hpp:22	NAME	-	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:61	scope	LOCATED	ordinary와 SCC 증거 범위 구별
+TYPEID	4	contains_root	design/r2/contracts/TYPEID.hpp:23	NAME	-	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:62	contains_root	LOCATED	ordinary와 SCC 증거 범위 구별
+TYPEID	5	graph	design/r2/contracts/TYPEID.hpp:25	NAME	-	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:63	graph	LOCATED	ordinary와 SCC 증거 범위 구별
+TYPEID	6	graph	design/r2/contracts/TYPEID.hpp:26	NAME	-	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:64	graph	LOCATED	ordinary와 SCC 증거 범위 구별
+TYPEID	7	ordinary_closure	design/r2/contracts/TYPEID.hpp:28	NAME	-	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:65	ordinary_closure	LOCATED	ordinary와 SCC 증거 범위 구별
+TYPEID	8	scc_extents	design/r2/contracts/TYPEID.hpp:31	NAME	-	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:67	scc_extents	LOCATED	ordinary와 SCC 증거 범위 구별
+TYPEID	9	verify_closure	design/r2/contracts/TYPEID.hpp:35	NAME	-	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:80	verify_closure	LOCATED	ordinary와 SCC 증거 범위 구별
+TYPEID	10	verify_closure	design/r2/contracts/TYPEID.hpp:37	NAME	-	include/dds/xtypes/detail/TypeIdentityEvidence.hpp:83	verify_closure	LOCATED	ordinary와 SCC 증거 범위 구별
+TYPEID	11	finalize_identity	design/r2/contracts/TYPEID.hpp:38	RELATED	ALT	adapters/dds_cdr/TypeObjectWire.cpp:871	finalize_identity	LOCATED	이미 계획된 ordinary Complete 또는 Minimal 단일 도메인. 실패 복구 및 기존 closure 재검증. SCC 별도
+TYPEID	12	VerifiedOrdinaryMapping	design/r2/contracts/TYPEID.hpp:42	NAME	SOURCE	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:514	VerifiedOrdinaryMapping	LOCATED	기본 빈 매핑
+TYPEID	13	operator bool	design/r2/contracts/TYPEID.hpp:43	NAME	SOURCE	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:515	operator bool	LOCATED	검증된 immutable state 확인
+TYPEID	14	roots	design/r2/contracts/TYPEID.hpp:44	RELATED	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:542	roots	LOCATED	해시 쌍 직접 반환
+TYPEID	15	evidence	design/r2/contracts/TYPEID.hpp:45	RELATED	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:549	evidence	LOCATED	양쪽 ordinary wire evidence 별칭 참조. 범용 증거 승격 금지
+TYPEID	16	find_minimal	design/r2/contracts/TYPEID.hpp:46	NAME	SOURCE	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:556	find_minimal	LOCATED	검증한 snapshot 범위의 root·의존 역조회
+TYPEID	17	verify_ordinary_mapping	design/r2/contracts/TYPEID.hpp:50	RELATED	-	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:349	verify_ordinary_lookup_snapshot	LOCATED	ordinary와 SCC 증거 범위 구별
+TYPEID	18	verify_ordinary_mapping	design/r2/contracts/TYPEID.hpp:52	RELATED	-	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:349	verify_ordinary_lookup_snapshot	LOCATED	ordinary와 SCC 증거 범위 구별
+TYPEID	19	describe_information	design/r2/contracts/TYPEID.hpp:55	RELATED	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:567	describe_information	LOCATED	기존 검증된 정보 참조. 부분 인코딩은 광고 경로에서
+TYPEID	20	project_minimal	design/r2/contracts/TYPEID.hpp:57	RELATED	-	include/dds/xtypes/detail/NativeTypeObjectProjection.hpp:187	project_leaf_objects	LOCATED	ordinary와 SCC 증거 범위 구별
+TYPEID	21	verify_complete_minimal_mapping	design/r2/contracts/TYPEID.hpp:58	RELATED	ALT	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:516	verify_complete_minimal_mapping	LOCATED	store·deadline으로 원본 조회와 폐쇄 검증 성공 후에만 발행
+TYPEID	22	find_verified_minimal	design/r2/contracts/TYPEID.hpp:59	RELATED	ALT	include/dds/xtypes/detail/TypeLookupStore.hpp:68	find_minimal_for_complete	LOCATED	저장소 검증 쌍에 한정. 임의 hint 불가
+TYPEID	23	compare_minimal_identity	design/r2/contracts/TYPEID.hpp:60	RELATED	-	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp:667	same_minimal_wire_identity	LOCATED	ordinary와 SCC 증거 범위 구별
+VIEW	1	collection_identity	design/r2/contracts/VIEW.hpp:9	NAME	-	include/dds/xtypes/detail/TypeRef.hpp:73	collection_identity	LOCATED	collection 선언 정보 노출
+WIRE_SCHEMA	1	operator bool	design/r2/contracts/WIRE_SCHEMA.hpp:34	NAME	-	include/dds/xtypes/detail/WireSchema.hpp:80	operator bool	LOCATED	그래프 유효성과 snapshot 수명
+WIRE_SCHEMA	2	nodes	design/r2/contracts/WIRE_SCHEMA.hpp:36	NAME	-	include/dds/xtypes/detail/WireSchema.hpp:86	nodes	LOCATED	그래프 유효성과 snapshot 수명
+WIRE_SCHEMA	3	nodes	design/r2/contracts/WIRE_SCHEMA.hpp:37	NAME	-	include/dds/xtypes/detail/WireSchema.hpp:87	nodes	LOCATED	그래프 유효성과 snapshot 수명
+WIRE_SCHEMA	4	root	design/r2/contracts/WIRE_SCHEMA.hpp:38	NAME	-	include/dds/xtypes/detail/WireSchema.hpp:85	root	LOCATED	그래프 유효성과 snapshot 수명
+WIRE_SCHEMA	5	same_snapshot	design/r2/contracts/WIRE_SCHEMA.hpp:39	NAME	-	include/dds/xtypes/detail/WireSchema.hpp:81	same_snapshot	LOCATED	그래프 유효성과 snapshot 수명
+WIRE_SCHEMA	6	validate_graph	design/r2/contracts/WIRE_SCHEMA.hpp:41	NAME	-	include/dds/xtypes/detail/WireSchema.hpp:90	validate_graph	LOCATED	그래프 유효성과 snapshot 수명
