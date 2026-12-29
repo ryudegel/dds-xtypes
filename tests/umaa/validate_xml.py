@@ -1,5 +1,6 @@
-"""Offline validation against unmodified OMG schemas fetched by CI."""
+"""로컬 XSD를 이용해 토픽별로 단일 문서와 분리 문서를 검증한다."""
 import csv
+import json
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -35,14 +36,23 @@ def constants(doc):
                 yield (scope,tuple(sorted(item.attrib.items())))
     return Counter(walk(doc.getroot(),()))
 
-with (report/"xsd.csv").open("w") as stream:
+inventory=json.loads((report/"inventory.json").read_text())
+topics=sorted(t["type"] for file in inventory.values() for t in file["topics"])
+if len(topics)!=397 or len(set(topics))!=397:
+    raise ValueError("Expected 397 distinct topic constants")
+with (report/"xsd.csv").open("w") as stream, (report/"xsd-topics.csv").open("w") as summary:
     out=csv.writer(stream)
-    out.writerow(["case","file","result"])
-    for folder in sorted(Path("_cases").iterdir()):
-        if not folder.name.isdigit():
-            continue
+    totals=csv.writer(summary)
+    out.writerow(["case","topic","layout","file","result"])
+    totals.writerow(["topic","flat","tree","constants","overall"])
+    for index,topic in enumerate(topics):
+        folder=Path("_cases")/str(index)
         flat,tree=Counter(),Counter()
+        checks=[]
         for kind,files in (("flat",[folder/"model.xml"]),("tree",sorted((folder/"omg-tree").rglob("*.xml")))):
+            valid=True
+            if kind=="tree" and folder/"omg-tree/model.xml" not in files:
+                files.append(folder/"omg-tree/model.xml")
             for file in files:
                 try:
                     doc=ET.parse(str(file),ET.XMLParser(no_network=True,resolve_entities=False))
@@ -52,17 +62,21 @@ with (report/"xsd.csv").open("w") as stream:
                     passed[kind]+=1
                 except Exception as exc:
                     result="FAIL "+str(exc)[:450]
-                    errors+=1
+                    valid=False
                 counts[kind]+=1
-                out.writerow([folder.name,file,result])
-        if not (folder/"omg-tree/model.xml").is_file() or not flat or flat!=tree:
-            errors+=1
-            out.writerow([folder.name,"constants","FAIL missing root or different declarations"])
-        else:
-            passed["constants"]+=1
+                out.writerow([index,topic,kind,file,result])
+            checks.append(valid)
+            passed[kind+"-topics"]+=int(valid)
+        equal=bool(flat) and flat==tree
+        passed["constants"]+=int(equal)
+        checks.append(equal)
+        passed["overall"]+=int(all(checks))
+        totals.writerow([topic,*("PASS" if v else "FAIL" for v in checks+[all(checks)])])
 with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
     print("## OMG XTypes 1.3 XML Schema",file=out)
     for k in ("flat","tree"):
-        print(f"- {k} documents validated: {passed[k]} / {counts[k]}",file=out)
+        print(f"- {k} topics validated: {passed[k+'-topics']} / 397 ({passed[k]} / {counts[k]} documents)",file=out)
     print(f"- Constant declarations agree in {passed['constants']} / 397 cases",file=out)
-sys.exit(int(bool(errors) or counts["flat"]!=397 or passed["constants"]!=397))
+    print(f"- All checks passed: {passed['overall']} / 397",file=out)
+    print("\nSchema provenance\n\n```\n"+(report/"schema-source.txt").read_text()+"```",file=out)
+sys.exit(int(passed["overall"]!=397))

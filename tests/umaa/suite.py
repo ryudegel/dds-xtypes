@@ -307,6 +307,22 @@ def report(final=True):
 topics, idls, files, cases, targets = set(), {}, {}, {}, {}
 WORK.mkdir()
 REPORT.mkdir()
+if "--schema-only" in sys.argv:
+    with (REPORT/"generation.csv").open("w") as stream:
+        writer=csv.writer(stream)
+        writer.writerow(["case","topic","layout","result"])
+        for i,name in enumerate(inventory()):
+            folder=WORK/str(i)
+            for mode,destination in (("--flatten",folder),("--preserve-includes",folder/"omg-tree")):
+                try:
+                    command([sys.executable,"-B",GEN/"xtypes_idlgen.py","--xml",mode,
+                             "-I",IDL,"-o",destination/"model.xml",idls[name]])
+                    status="PASS"
+                except Exception as exc:
+                    status="FAIL "+str(exc)
+                    problems.append(name)
+                writer.writerow([i,name,mode,status])
+    sys.exit(int(bool(problems)))
 try:
     for i,name in enumerate(inventory()):
         if not NAME.fullmatch(name):

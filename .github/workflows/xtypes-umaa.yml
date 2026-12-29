@@ -14,8 +14,12 @@ on:
         description: All 397 topics, OMG XSD, split XML and RTI XML interoperability
         type: boolean
         default: false
+      schema_only:
+        description: Validate all 397 topics against OMG XTypes 1.3 without a C++ build
+        type: boolean
+        default: false
   workflow_run:
-    # One-shot DCR-816..822 XML and static interoperability after the summary-only retry.
+    # One-shot DCR-823 schema verification after the summary-only retry.
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
     types: [completed]
@@ -29,12 +33,13 @@ jobs:
       github.repository == 'ryudegel/dds-xtypes' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 10 &&
+        github.event.workflow_run.run_attempt == 11 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
+      SCHEMA_ONLY: ${{ github.event_name == 'workflow_run' || inputs.schema_only }}
       CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
       UMAA_SHA256: 15e71e24df4663e8b4891c461f0e37823bce5087f0b5d5a52667f3c25cb56d08
     steps:
@@ -43,13 +48,14 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: env.SCHEMA_ONLY != 'true'
         with:
           repository: ryudegel/dds-cdr
           ref: ${{ env.CORE_SHA }}
           path: _core
           persist-credentials: false
       - name: Fetch original RTI XML fixtures
-        if: github.event_name == 'workflow_run' || inputs.profiles_xml
+        if: env.SCHEMA_ONLY != 'true' && inputs.profiles_xml
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: rticommunity/rticonnextdds-usecases-umaa
@@ -57,17 +63,24 @@ jobs:
           path: _rti
           sparse-checkout: datamodel/umaa/xml_flat
           persist-credentials: false
-      - name: Verify inputs and build the dynamic consumer
+      - name: Verify the pinned IDL archive
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
           fixture=tests/umaa/fixtures/6.0-exp
           zip="$fixture/umaa-6.0-idl-with-exp-services.zip"
           echo "$UMAA_SHA256  $zip" | sha256sum -c -
           unzip -q "$zip" LICENSE 'UMAA/*.idl' -d _umaa
           cmp "$fixture/LICENSE" _umaa/LICENSE
           python3 --version
+      - name: Generate flat and split OMG XML for every topic
+        if: env.SCHEMA_ONLY == 'true'
+        run: python3 -B tests/umaa/suite.py --schema-only
+      - name: Build and test the dynamic consumer
+        if: env.SCHEMA_ONLY != 'true'
+        run: |
+          set -euo pipefail
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
           if ! pkg-config --exists libxml-2.0; then
             sudo apt-get update
             sudo apt-get install -y libxml2-dev
@@ -79,20 +92,17 @@ jobs:
           cmake --build build --target umaa_dynamic xml_type_source_test scoped_integer_constants_test integer_expression_test --parallel 2
           ctest --test-dir build --output-on-failure -R '^(xml_type_source_test|scoped_integer_constants_test|integer_expression_test)$' --no-tests=error
       - name: Run IDL samples and selected C++ interoperability checks
-        run: python3 -B tests/umaa/suite.py ${{ (github.event_name == 'workflow_run' || inputs.profiles_xml) && '--profiles' || inputs.matrix_xml && '--matrix' || inputs.static_cpp && '--static' || '' }}
+        if: env.SCHEMA_ONLY != 'true'
+        run: python3 -B tests/umaa/suite.py ${{ inputs.profiles_xml && '--profiles' || inputs.matrix_xml && '--matrix' || inputs.static_cpp && '--static' || '' }}
       - name: Validate flat and split OMG XML with the published XSD
-        if: ${{ !cancelled() && (github.event_name == 'workflow_run' || inputs.profiles_xml) && hashFiles('_cases/*/model.xml') != '' }}
+        if: ${{ !cancelled() && (env.SCHEMA_ONLY == 'true' || inputs.profiles_xml) && hashFiles('_report/inventory.json') != '' }}
         run: |
           set -euo pipefail
-          mkdir -p _xsd
-          if ! /usr/bin/python3 -c 'import lxml.etree'; then
+          if ! /usr/bin/python3 -c 'import lxml.etree' 2>/dev/null || ! command -v pdftotext; then
             sudo apt-get update
-            sudo apt-get install -y python3-lxml
+            sudo apt-get install -y python3-lxml poppler-utils
           fi
-          for schema in dds-xtypes_type_definition{,_nonamespace}.xsd; do
-            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --retry 3 \
-              "https://www.omg.org/spec/DDS-XTypes/20190301/$schema" -o "_xsd/$schema"
-          done
+          /usr/bin/python3 -B tests/umaa/omg_schema.py
           /usr/bin/python3 -B tests/umaa/validate_xml.py
       - name: Keep only inventory, stage results and diagnostics
         if: always()
