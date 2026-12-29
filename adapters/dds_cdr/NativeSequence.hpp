@@ -27,7 +27,7 @@ struct NativeSequence {
         return size.scalar(first) && size.bytes(width-first+(count-1)*stride);
     }
 
-    template<class Emit>
+    template<std::size_t Width=0,class Emit>
     static bool write(cdr::CdrBuffer& b,std::size_t count,std::size_t first,
                       std::size_t width,Emit emit){
         if(count>(std::numeric_limits<std::uint32_t>::max)() ||
@@ -45,16 +45,33 @@ struct NativeSequence {
         if(delimited && !cdr::Xcdr2Codec::begin_delimited(b,marker))return false;
         const auto n=static_cast<std::uint32_t>(count);
         if(!b.write_scalar(&n,4))return false;
-        if(count && !records(b,count,first,width,emit))return false;
+        if(count && !records<Width>(b,count,first,width,emit))return false;
         return tx.commit(!delimited || cdr::Xcdr2Codec::end_delimited(b,marker));
     }
 private:
-    template<class Emit>
+    template<std::size_t Width,class Emit>
     static bool records(cdr::CdrBuffer& b,std::size_t count,std::size_t first,
                         std::size_t width,Emit& emit){
         // One bounded scratch area per sequence, independent of its bound.
-        std::array<std::uint8_t,1024> chunk;
+        constexpr std::size_t capacity=1024;
         const auto pad=gap(b.version(),first,width);
+        // In XCDR2 the count leaves us aligned for every primitive.
+        // Split full chunks outside the element loop when there is no gap.
+        if constexpr(Width && Width<=max_width){
+            if(width==Width && !pad && b.version()==cdr::CdrVersion::XCDR2){
+                constexpr auto batch=capacity/Width;
+                std::uint8_t rows[batch][Width];
+                for(std::size_t i=0;i<count;){
+                    const auto n=count-i<batch?count-i:batch;
+                    for(std::size_t j=0;j<n;++j)
+                        if(!emit(i+j,rows[j]))return false;
+                    if(!b.write_bytes(reinterpret_cast<const std::uint8_t*>(&rows),n*Width))return false;
+                    i+=n;
+                }
+                return true;
+            }
+        }
+        std::array<std::uint8_t,capacity> chunk;
         std::size_t used=0;
         for(std::size_t i=0;i<count;++i){
             if(used+pad+width>chunk.size()){

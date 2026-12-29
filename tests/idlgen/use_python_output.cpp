@@ -270,6 +270,7 @@ int main(){
         });
         Additional::Before old_sample;
         FIELD(old_sample,number)=81;
+        roundtrip(old_sample,[](const auto& y){CHECK(FIELD(y,number)==81);});
         for(auto v:{Version::XCDR1,Version::XCDR2}){
             Bytes body;
             Additional::After upgraded;

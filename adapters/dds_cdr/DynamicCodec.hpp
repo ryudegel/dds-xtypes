@@ -453,6 +453,8 @@ public:
         std::size_t extent=0,limit=0;
         // Nonzero only for a dense, required FINAL element with no internal gaps.
         std::uint16_t packed_width=0;
+        // TX only. APPENDABLE delimiters remain part of aggregate framing.
+        std::uint16_t body_width=0;
         std::uint8_t first_width=0;
         bool primitive_collection=false;
         bool mutable_union_zero=false;

@@ -84,6 +84,8 @@ int main(){
     check(ClassicAccess::serialize(tx_support,traditional,budget,wire)==n::Status::Ok &&
         wire==std::vector<std::uint8_t>({1,2,3,4}));
     const auto saved_frame=frame;
+    for(int i=0;i<4;++i)
+        check(ClassicAccess::serialize_framed(tx_support,traditional,budget,frame)==n::Status::Ok && frame==saved_frame);
     check(ClassicAccess::serialize_framed(rx_support,traditional,budget,frame)==n::Status::Unsupported && frame==saved_frame);
     check(ClassicAccess::deserialize_framed_exact(tx_support,{frame.data(),frame.size()},traditional,budget)==n::Status::Unsupported);
     check(traditional->set_int32_value(tr::MEMBER_ID_INVALID,7)==tr::RETCODE_OK);
@@ -210,12 +212,20 @@ int main(){
         auto child=owner.loan_value(0);
         child.value<std::int32_t>(0,-31);
         child.value<std::int32_t>(0,97);
+        auto alias=child;
         owner.return_loaned_value(child);
         auto read_only=owner.loan_readonly_value(0);
         bool rejected=false;
         try{read_only.value<std::int32_t>(0,12);}catch(...){rejected=true;}
         check(rejected && read_only.value<std::int32_t>(0)==97);
         owner.return_loaned_value(read_only);
+        for(int i=0;i<4;++i){
+            auto current=owner.loan_value(0);
+            bool stale=false;
+            try{alias.value<std::int32_t>(0,55);}catch(...){stale=true;}
+            check(stale && current.value<std::int32_t>(0)==97);
+            owner.return_loaned_value(current);
+        }
     }
     auto classic_record=data_factory->create_data(builder->build());
     check(bool(classic_record));

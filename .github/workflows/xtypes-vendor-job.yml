@@ -25,7 +25,7 @@ jobs:
       CCACHE_MAXSIZE: 500M
       BENCH_UMAA: ${{ inputs.suite == 'umaa-vendors' && 'ON' || 'OFF' }}
       PHASE: ${{ inputs.phase }}
-      BASELINE_SHA: ${{ inputs.suite == 'umaa-vendors' && '015a066fe1c136ab7cc950ad621138117183dd5a' || '500e9d84e65265d5781e5a5f94ca029187c57726' }}
+      BASELINE_SHA: ${{ inputs.suite == 'umaa-vendors' && '20d61ed4a67d570e6ccd8868f4b3ab25a2467e92' || '500e9d84e65265d5781e5a5f94ca029187c57726' }}
       CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
       FASTDDSGEN_SHA: cc0072b8849b35c67bd7e187990efad58e2871ae
       FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797
@@ -358,6 +358,9 @@ jobs:
           for v in TRADITIONAL XTYPES; do
             exe="./build-static/benchmarks/vendors/static_$v"
             objdump -Cd "$exe" | gzip > "block64-$v.asm.gz"
+            if [[ "$BENCH_UMAA" == ON && -d paired ]]; then
+              objdump -Cd "./before-static/benchmarks/vendors/static_$v" | gzip > "paired/block64-$v.asm.gz"
+            fi
             XTYPES_TRACE_BLOCK64=1 taskset -c "$BENCH_CPU" valgrind --tool=lackey --trace-mem=yes --log-file="$RUNNER_TEMP/trace" \
               "$exe" >/dev/null 2> "$RUNNER_TEMP/addresses"
             label=Traditional
@@ -425,6 +428,7 @@ jobs:
             comparison.md
             paired/*.csv
             paired/*.md
+            paired/*.asm.gz
             comparison-*.csv
             paired.md
             block64.md

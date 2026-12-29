@@ -67,20 +67,18 @@ Status WirePlan::compile(const SerializationIR& ir,BarePrimitiveProfile profile,
             // The scalar slot offsets are independent of the enclosing cursor
             // when fields are ordered widest first. Bind each element once.
             if(cdr::ValueCodec::native_order(profile.endian)){
-                for(const auto& sequence:state->entries){
-                    if(sequence.kind!=Kind::Sequence || sequence.primitive_collection || !sequence.element)continue;
-                    const auto i=*sequence.element;
-                    auto& item=state->entries.at(i);
-                    if(item.packed_width)continue;
+                for(std::size_t i=0;i<count;++i){
+                    auto& item=state->entries[i];
+                    if(i==ir.root() && item.extensibility==cdr::Extensibility::FINAL)continue;
                     const auto fields=item.members.size();
-                    if(item.kind!=Kind::Structure || item.extensibility!=cdr::Extensibility::FINAL ||
+                    if(item.kind!=Kind::Structure || item.extensibility==cdr::Extensibility::MUTABLE ||
                        !fields || fields>native_limit || fields!=layout.nodes()->at(i).slots.size())continue;
                     status=budget.charge(fields,0,0);
                     if(status!=Status::Ok)return status;
                     std::size_t width=0,previous=8,slot=0;
                     for(auto& m:item.members){
                         const auto& child=state->entries.at(m.child);
-                        if(m.optional || m.address.slot!=slot || !is_primitive(child.kind) ||
+                        if(!m.reachable || !m.address.layout_id || m.optional || m.address.slot!=slot || !is_primitive(child.kind) ||
                            !child.leaf || child.leaf.text() || child.leaf.collection())break;
                         const auto w=child.leaf.width();
                         if(!w || w>previous)break;
@@ -92,7 +90,13 @@ Status WirePlan::compile(const SerializationIR& ir,BarePrimitiveProfile profile,
                         previous=w;
                         ++slot;
                     }
-                    if(slot==fields)item.packed_width=static_cast<std::uint16_t>(width);
+                    if(slot==fields)item.body_width=static_cast<std::uint16_t>(width);
+                }
+                // Only FINAL sequence elements may bypass aggregate framing on RX/TX.
+                for(const auto& seq:state->entries){
+                    if(seq.kind!=Kind::Sequence || seq.primitive_collection || !seq.element)continue;
+                    auto& item=state->entries.at(*seq.element);
+                    if(item.extensibility==cdr::Extensibility::FINAL)item.packed_width=item.body_width;
                 }
             }
             auto& root=state->entries.at(ir.root());
@@ -531,17 +535,19 @@ Status GraphSizer::scalar(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,
 
 
 Status GraphSizer::aggregate(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,std::uint64_t id,std::size_t depth) {
+        AggregateFrame frame(plan_.profile().version,e.extensibility);
+        if(!frame.begin(size))return Status::LimitExceeded;
         // A failed combined debit leaves the budget intact. Use the usual
         // per-member path in that case to preserve partial failure accounting.
-        if(e.packed_width && budget_.charge(2*e.members.size(),2*e.members.size(),e.packed_width)==Status::Ok){
+        if(e.body_width && budget_.charge(2*e.members.size(),2*e.members.size(),e.body_width)==Status::Ok){
             const auto fields=e.members.size();
             const auto status=access_.visit_fixed_record(fields,
                 [](std::size_t,const FixedScalarValue&){return true;},id);
             if(status!=Status::Ok)return status;
-            return result(NativeSequence::measure(size,plan_.profile().version,1,e.first_width,e.packed_width));
+            if(!NativeSequence::measure(size,plan_.profile().version,1,e.first_width,e.body_width))
+                return Status::LimitExceeded;
+            return frame.finish(size);
         }
-        AggregateFrame frame(plan_.profile().version,e.extensibility);
-        if(!frame.begin(size))return Status::LimitExceeded;
         if(e.kind==Kind::Union){
             ValueInput v{};auto st=access_.union_discriminator(id,v,budget_);if(st!=Status::Ok)return st;
             const auto& disc=plan_.entry(*e.discriminator);
@@ -725,7 +731,7 @@ bool GraphWriter::mutable_body(cdr::CdrBuffer& b,void* opaque) {
 bool GraphWriter::structure_body(cdr::CdrBuffer& b,void* opaque) {
         auto& c=*static_cast<Context*>(opaque);
         const auto& e=c.self.plan_.entry(c.node);
-        if(e.packed_width && c.self.budget_.charge(e.members.size(),e.members.size(),e.packed_width)==Status::Ok){
+        if(e.body_width && c.self.budget_.charge(e.members.size(),e.members.size(),e.body_width)==Status::Ok){
             const auto fields=e.members.size();
             c.status=c.self.access_.visit_fixed_record(fields,[&](std::size_t i,const FixedScalarValue& value){
                 const auto& leaf=c.self.plan_.entry(e.members[i].child).leaf;
@@ -975,6 +981,10 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
         if(status!=Status::Ok)return status;
     }
     try {
+        // Borrow empty storage only. Never modify the caller's previous bytes
+        // until validation, framing and all budget debits have succeeded.
+        constexpr std::size_t cache_limit=64*1024;
+        static thread_local std::vector<std::uint8_t> spare;
         if(!context && graph && graph->state_->native_root){
             const auto& plan=*graph->state_;
             const auto& members=plan.entries[graph->root()].members;
@@ -983,7 +993,9 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
             if(status!=Status::Ok)return status;
             // The temporary owns all bytes, including zero padding. Keep
             // the caller's previous output intact until the last debit.
-            std::vector<std::uint8_t> next(bytes);
+            std::vector<std::uint8_t> next;
+            if(bytes<=cache_limit)next.swap(spare);
+            next.resize(bytes);
             status=access.visit_fixed_record(fields,[&](std::size_t i,const FixedScalarValue& value){
                 const auto& slot=members[i].native;
                 return slot.apply([&](auto wire,auto carrier){
@@ -993,7 +1005,13 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
             });
             if(status!=Status::Ok)return status;
             status=budget.charge(1,0,2*bytes);
-            if(status==Status::Ok)out.swap(next);
+            if(status==Status::Ok){
+                out.swap(next);
+                if(next.capacity()<=cache_limit){
+                    next.clear();
+                    spare.swap(next);
+                }
+            }
             return status;
         }
         cdr::CdrBuffer buffer(profile.version,profile.endian,profile.max_bytes);
@@ -1003,6 +1021,8 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
             status=framed_extent(profile.version,*context,bytes,profile.max_bytes,extent);
             if(status!=Status::Ok)return status;
         }
+        if(extent<=cache_limit && spare.capacity() && !buffer.exchange_output(spare))
+            return Status::Error;
         if(!buffer.reserve_output(extent))return Status::LimitExceeded;
         // Core sets the body origin after the header, including XCDR1 8-byte alignment.
         if(context && !cdr::write_encapsulation(buffer,encoding,*context))return Status::Error;
@@ -1047,7 +1067,11 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
                 return Status::Error;
             if(buffer.input_size()!=extent)return Status::Error;
         }
-        return buffer.exchange_output(out)?Status::Ok:Status::Error;
+        const bool retain=out.capacity() && out.capacity()<=cache_limit;
+        if(!buffer.exchange_output(out))return Status::Error;
+        // exchange_output cleared the old elements. Cache retention is optional.
+        if(retain)(void)buffer.exchange_output(spare);
+        return Status::Ok;
     } catch(const std::bad_alloc&) {return Status::NoMemory;}
       catch(const std::length_error&) {return Status::LimitExceeded;}
       catch(...) {return Status::Error;}

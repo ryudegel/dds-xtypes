@@ -418,6 +418,9 @@ private:
         bool stage_poisoned=false;
         // 활성 대여 경로만 보유한다. 뒤쪽이 active leaf, 앞쪽은 suspended.
         std::vector<LoanRecord,SampleStorageAllocator<LoanRecord>> loans;
+        // Released shells only. No active control, token or public facade.
+        static constexpr std::size_t cached_depth=4;
+        std::shared_ptr<LoanLease> returned[cached_depth];
         std::vector<MemberReservation,SampleStorageAllocator<MemberReservation>> reservations;
     };
 
@@ -1315,7 +1318,7 @@ private:
         return primitive && primitive->kind==expected?sink(*scalar):Status::Error;
     }
 
-    // Bound root or a resolved child with a dense FINAL primitive layout.
+    // Bound root or a resolved child with a dense required primitive layout.
     // The internal sink cannot retain a field or invoke user code.
     template<class Sink>
     Status visit_fixed_record(std::size_t count,Sink&& sink,std::uint64_t instance=1) const {

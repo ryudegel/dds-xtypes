@@ -491,13 +491,16 @@ Status BindingDataReference::loan(MemberId id,LoanMode mode,BindingDataReference
         status=budget.charge(1,1,sizeof(LoanLease));
         if(status!=Status::Ok) return status;
         try {
-            auto next=std::make_shared<LoanLease>();
+            const auto* root_owner=std::get_if<Root>(&owner_);
+            const auto& state=root_owner?(*root_owner)->state_:std::get<Lease>(owner_)->control_;
+            Lease next;
+            if(state && state->loans.size()<state->cached_depth)
+                next=std::move(state->returned[state->loans.size()]);
+            if(!next)next=std::make_shared<LoanLease>();
             if(direct){
                 const SelectorStep step=view.kind==Kind::Structure?
                     SelectorStep{MemberSelector{id}}:SelectorStep{IndexSelector{id}};
-                const auto* root=std::get_if<Root>(&owner_);
-                const auto& control=root?(*root)->state_:std::get<Lease>(owner_)->control_;
-                status=LoanLease::mint(control,view.id,current_view(),path,mode,*next,budget,&step);
+                status=LoanLease::mint(state,view.id,current_view(),path,mode,*next,budget,&step);
             }else if(auto* root=std::get_if<Root>(&owner_)) status=(*root)->loan(path,mode,*next,budget);
             else status=std::get<Lease>(owner_)->loan(path,mode,*next,budget);
             if(status==Status::Ok) out.owner_=std::move(next);
@@ -512,7 +515,15 @@ Status BindingDataReference::return_loan(BindingDataReference& child) noexcept {
         Status status=Status::Precondition;
         if(auto* root=std::get_if<Root>(&owner_)) status=(*root)->return_loan(**lease);
         else if(auto* parent=std::get_if<Lease>(&owner_)) status=(*parent)->return_loan(**lease);
-        if(status==Status::Ok) child.owner_=std::monostate{};
+        if(status==Status::Ok){
+            // release() has invalidated the token and dropped the control.
+            // A copied binding must stay revoked across subsequent loans.
+            const auto* owner=std::get_if<Root>(&owner_);
+            const auto& state=owner?(*owner)->state_:std::get<Lease>(owner_)->control_;
+            if(lease->use_count()==1 && state->loans.size()<state->cached_depth)
+                state->returned[state->loans.size()]=std::move(*lease);
+            child.owner_=std::monostate{};
+        }
         return status;
     }
 

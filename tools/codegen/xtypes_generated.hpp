@@ -121,6 +121,10 @@ template<class E,class=void> struct Packed {static constexpr std::size_t width=0
 template<class T> struct Packed<Record<T>,std::void_t<decltype(T::xt_packed_width)>> {
     static constexpr std::size_t width=T::xt_packed_width;
 };
+template<class T,class=void> struct DelimitedSize {static constexpr std::uint32_t value=0;};
+template<class T> struct DelimitedSize<T,std::void_t<decltype(T::xt_body_size_v2)>> {
+    static constexpr std::uint32_t value=T::xt_body_size_v2;
+};
 // Previously emitted headers provide xt_pack only.
 template<class T,class=void> struct CanUnpack : std::false_type {};
 template<class T> struct CanUnpack<T,std::void_t<decltype(&T::xt_unpack)>> : std::true_type {};
@@ -152,7 +156,7 @@ template<class E,std::size_t N,bool Fixed> struct List : Composite {
         if(v.size()>limit)return false;
         if constexpr(!Fixed && Packed<E>::width!=0){
             if(VC::native_order(b.endianness()))
-                return NativeSequence::write(b,v.size(),T::xt_first_width,Packed<E>::width,
+                return NativeSequence::write<Packed<E>::width>(b,v.size(),T::xt_first_width,Packed<E>::width,
                     [&](std::size_t i,std::uint8_t* dst){return v[i].xt_pack(dst,Packed<E>::width);});
         }
         if constexpr(bulk){
@@ -417,6 +421,15 @@ template<class T> struct Record : Composite {
             Buffer::WriteTransaction tx(b);
             if(!tx.valid())return false;
             const bool delimited=b.version()==Version::XCDR2;
+            if constexpr(DelimitedSize<T>::value!=0){
+                if(delimited){
+                    constexpr auto length=DelimitedSize<T>::value;
+                    if(!b.write_scalar(&length,4))return false;
+                    const auto start=b.position();
+                    return tx.commit(each(T::xt_fields(),[&](auto f){return f.write(b,t,false);}) &&
+                                     b.position()-start==length);
+                }
+            }
             std::size_t marker=0;
             if(delimited && !c::Xcdr2Codec::begin_delimited(b,marker))return false;
             if(!each(T::xt_fields(),[&](auto f){return f.write(b,t,false);}))return false;

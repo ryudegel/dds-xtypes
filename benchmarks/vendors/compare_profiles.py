@@ -30,10 +30,10 @@ def load(folder):
             raise ValueError(key)
     with (folder / "tails.csv").open() as stream:
         tails = {tuple(r[:6]):tuple(r[6:]) for r in list(csv.reader(stream))[1:]}
-    return {k:median(v) for k,v in values.items()}, tails, limits
+    return {k:median(v) for k,v in values.items()}, tails, limits, values
 
-a, ta, ua = load(Path("paired"))
-b, tb, ub = load(Path("."))
+a, ta, ua, before = load(Path("paired"))
+b, tb, ub, after = load(Path("."))
 if a.keys()!=b.keys() or ta.keys()!=tb.keys() or ua!=ub:
     raise ValueError("baseline and current profile coverage differ")
 with open("comparison-times.csv","w") as stream:
@@ -41,6 +41,12 @@ with open("comparison-times.csv","w") as stream:
     out.writerow("mode name xcdr phase api before_ns after_ns reduction_pct".split())
     for k in sorted(a):
         out.writerow([*k,a[k],b[k],100*(1-b[k]/a[k])])
+with open("comparison-trials.csv","w") as stream:
+    out=csv.writer(stream)
+    out.writerow("mode name xcdr phase api trial before_ns after_ns reduction_pct".split())
+    for k in sorted(a):
+        for i,(old,new) in enumerate(zip(before[k],after[k]),1):
+            out.writerow([*k,i,old,new,100*(1-new/old)])
 with open("comparison-tails.csv","w") as stream:
     out=csv.writer(stream)
     out.writerow("mode name api xcdr phase policy before_p50 before_p99 before_calls after_p50 after_p99 after_calls".split())
@@ -62,3 +68,20 @@ for mode,title,apis in [
                 continue
             cells=[f"{a[k]:.2f} → {b[k]:.2f} ({1-b[k]/a[k]:+.1%})" if k in a else "지원 안 됨" for k in keys]
             print(f"|{name.split('::')[-1]}|{label}|"+ "|".join(cells)+"|")
+
+print("\n### 정적 TrackData-100 · XCDR2 직렬화\n")
+print("|매핑|단축 횟수|회차별 시간 단축률 최솟값 / 중앙값 / 최댓값|")
+print("|---|---:|---:|")
+for api,label in [("Traditional","Traditional"),("XTypes","Modern")]:
+    k=("static","TrackData-100","2","serialize",api)
+    changes=[1-new/old for old,new in zip(before[k],after[k])]
+    print(f"|{label}|{sum(v>0 for v in changes)}/5|{min(changes):+.1%} / {median(changes):+.1%} / {max(changes):+.1%}|")
+print("\n### 동적 XCDR2 · 재사용 시 할당 호출 수 (회/표본)\n")
+print("|표본|항목|Traditional|Modern|Fast DDS|Cyclone|")
+print("|---|---|---:|---:|---:|---:|")
+for name,phase in sorted({(k[1],k[4]) for k in ta if k[0]=="dynamic" and k[3] in ("0","2") and k[5]=="reuse"}):
+    cells=[]
+    for api in ("xtypes_dynamic","xtypes_modern","fastdds_dynamic","cyclone_dynamic"):
+        k=("dynamic",name,api,"0" if phase=="set_fields" else "2",phase,"reuse")
+        cells.append(f"{ta[k][2]} → {tb[k][2]}" if k in ta else "측정 없음")
+    print(f"|{name.split('::')[-1]}|{phase}|"+ "|".join(cells)+"|")

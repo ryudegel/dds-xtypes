@@ -33,6 +33,7 @@ class Cpp:
     def __init__(self, model, modern, wire, metadata):
         self.model, self.modern, self.wire, self.metadata = cpp_model(model), modern, wire, metadata
         self.complete = set()
+        self.delimited_sizes = {}
         self.document = "source_" + hashlib.sha256(model.source.encode()).hexdigest()[:20]
 
     def types(self, t, projection=False):
@@ -143,10 +144,39 @@ class Cpp:
         lines.append("    static constexpr auto xt_keys() { return std::make_tuple("+",".join(fields)+"); }")
         return lines
 
+    def appendable_size(self, d, widths):
+        # DHEADER ends on a four-byte boundary. XCDR2 caps alignment at four.
+        # A known nested APPENDABLE starts with its own aligned DHEADER.
+        offset = 0
+        for member in d.members:
+            if member.annotations.get("optional") or member.annotations.get("external"):
+                return []
+            t = member.type
+            while t.kind in self.model.declarations and self.model.declarations[t.kind].kind == "typedef":
+                t = self.model.declarations[t.kind].target
+            if t.kind in self.delimited_sizes:
+                alignment, size = 4, 4 + self.delimited_sizes[t.kind]
+            elif t.kind in widths:
+                size = widths[t.kind]
+                alignment = min(size, 4)
+            elif t.kind == "array" and len(t.args) == 2 and t.args[0].kind in widths:
+                width = widths[t.args[0].kind]
+                alignment, size = min(width, 4), width * t.args[1]
+            else:
+                return []
+            offset += (-offset) % alignment + size
+        if not 0 < offset <= 0xffffffff:
+            return []
+        self.delimited_sizes[d.name] = offset
+        return [f"    static constexpr std::uint32_t xt_body_size_v2={offset}u;"]
+
     def packed_record(self, d):
         # Descending wire widths prove that alignment cannot insert gaps.
         # Keep the normal codec for variable, inherited or constrained fields.
-        if d.base or d.ext != "final" or not 1 <= len(d.members) <= 32:
+        if d.base and d.ext == "appendable":
+            # Never inherit the base record's DHEADER length.
+            return ["    static constexpr std::uint32_t xt_body_size_v2=0;"]
+        if d.base or d.ext not in ("final", "appendable") or not 1 <= len(d.members) <= 32:
             return []
         widths = {"boolean":1, "octet":1, "char":1, "short":2, "unsigned short":2,
                   "long":4, "unsigned long":4, "long long":8, "unsigned long long":8,
@@ -154,6 +184,8 @@ class Cpp:
         for bits in (8,16,32,64):
             for prefix in ("int","uint"):
                 widths[prefix+str(bits)] = bits//8
+        if d.ext == "appendable":
+            return self.appendable_size(d, widths)
         first = previous = offset = 0
         writes = []
         reads = []
