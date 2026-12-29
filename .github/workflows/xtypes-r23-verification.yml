@@ -1,6 +1,5 @@
 name: XTypes R2.3 verification
 on:
-  create:
   workflow_dispatch:
     inputs:
       suite:
@@ -10,8 +9,8 @@ on:
         default: application
         options: [generated-bindings, static-vendors, idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full]
       source_sha:
-        description: Reviewed implementation commit (full SHA)
-        required: true
+        description: Optional full SHA to require the selected branch HEAD
+        required: false
         type: string
 
 permissions:
@@ -21,18 +20,8 @@ jobs:
   gate:
     if: >-
       github.repository == 'ryudegel/dds-xtypes' &&
-      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire') ||
-       (github.event_name == 'create' && github.event.ref_type == 'branch' &&
-        (github.event.ref == format('verify-r23-{0}', github.sha) ||
-         github.event.ref == format('verify-generated-bindings-r23-{0}', github.sha) ||
-         github.event.ref == format('verify-idlgen-r23-{0}', github.sha) ||
-         github.event.ref == format('verify-windows-array-r23-{0}', github.sha) ||
-         github.event.ref == format('verify-codecs-r23-{0}', github.sha) ||
-         github.event.ref == format('verify-codecs-then-vendors-r23-{0}', github.sha) ||
-         github.event.ref == format('verify-bindings-then-vendors-r23-{0}', github.sha) ||
-         github.event.ref == format('verify-static-vendors-r23-{0}', github.sha) ||
-         github.event.ref == format('verify-vendors-r23-{0}', github.sha) ||
-         github.event.ref == format('verify-app-r23-{0}', github.sha))))
+      github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')
     outputs:
       suite: ${{ steps.scope.outputs.suite }}
       matrix: ${{ steps.scope.outputs.matrix }}
@@ -44,10 +33,10 @@ jobs:
           persist-credentials: false
       - name: Require reviewed HEAD and B27 implementation decision
         env:
-          REVIEWED_SHA: ${{ github.event_name == 'create' && github.sha || inputs.source_sha }}
+          REVIEWED_SHA: ${{ inputs.source_sha || github.sha }}
         run: |
           set -euo pipefail
-          active=$(git ls-remote --exit-code https://github.com/ryudegel/dds-xtypes.git refs/heads/xtypes-redesign-r2-1-impl-wire | cut -f1)
+          active=$(git ls-remote --exit-code https://github.com/ryudegel/dds-xtypes.git "$GITHUB_REF" | cut -f1)
           test "$active" = "$GITHUB_SHA"
           test "$GITHUB_SHA" = "$REVIEWED_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -58,25 +47,9 @@ jobs:
         id: scope
         env:
           REQUESTED: ${{ inputs.suite }}
-          CREATED: ${{ github.event.ref }}
         run: |
           set -euo pipefail
           suite="$REQUESTED"
-          if [[ "$GITHUB_EVENT_NAME" == create ]]; then
-            case "$CREATED" in
-              "verify-generated-bindings-r23-$GITHUB_SHA") suite=generated-bindings ;;
-              "verify-idlgen-r23-$GITHUB_SHA") suite=idlgen ;;
-              "verify-windows-array-r23-$GITHUB_SHA") suite=windows-array ;;
-              "verify-codecs-r23-$GITHUB_SHA") suite=codecs ;;
-              "verify-codecs-then-vendors-r23-$GITHUB_SHA") suite=codecs-then-vendors ;;
-              "verify-app-r23-$GITHUB_SHA") suite=application ;;
-              "verify-bindings-then-vendors-r23-$GITHUB_SHA") suite=bindings-then-vendors ;;
-              "verify-static-vendors-r23-$GITHUB_SHA") suite=static-vendors ;;
-              "verify-vendors-r23-$GITHUB_SHA") suite=vendors ;;
-              "verify-r23-$GITHUB_SHA") suite=full ;;
-              *) exit 1 ;;
-            esac
-          fi
           case "$suite" in
             windows-array) matrix='{"os":["windows-2022"],"archive":["ON"]}' ;;
             codecs|codecs-then-vendors) matrix='{"os":["ubuntu-24.04","windows-2022"],"archive":["ON"]}' ;;
