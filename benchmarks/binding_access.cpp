@@ -586,28 +586,57 @@ void run(const char* file,unsigned trial){
         auto type=traditional_type();
 #endif
 #ifdef XTYPES_VENDOR_RUN
-        auto other=load_type(file,name,"fastdds_dynamic",[](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
-            n::TypeRef model;
-            ok(parser.load_named_document(source,root,opts,budget,model));
-            return comparison::make_type(model);
-        });
-        auto cyclone=load_type(file,name,"cyclone_dynamic",[&](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
-            n::TypeRef model;
-            ok(parser.load_named_document(source,root,opts,budget,model));
-            return comparison::cyclone_build(participant.id,model,root);
-        });
-        // Keep registration separate: the other builders do not register a topic.
-        const auto start=Clock::now();
-        auto descriptor=comparison::cyclone_descriptor(participant.id,cyclone);
-        const auto elapsed=std::chrono::duration<double,std::nano>(Clock::now()-start).count();
-        std::cout<<name<<",cyclone_dynamic,register_descriptor,1,"<<elapsed<<'\n';
+#ifdef BENCH_UMAA
+        auto unsupported=[&](const char* api,const char* phase,const std::exception& error){
+            if(!umaa_bench::report(name))throw;
+            std::cerr<<name<<" "<<api<<" "<<phase<<" 지원 안 됨 ("<<error.what()<<")\n";
+            std::cout<<name<<','<<api<<",unsupported_"<<phase<<",0,\n";
+        };
+#endif
+        auto build_fast=[&]{
+            return load_type(file,name,"fastdds_dynamic",[](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
+                n::TypeRef model;
+                ok(parser.load_named_document(source,root,opts,budget,model));
+                return comparison::make_type(model);
+            });
+        };
+#ifdef BENCH_UMAA
+        const char* cyclone_phase="type";
+#endif
+        auto build_descriptor=[&]{
+            auto cyclone=load_type(file,name,"cyclone_dynamic",[&](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
+                n::TypeRef model;
+                ok(parser.load_named_document(source,root,opts,budget,model));
+                return comparison::cyclone_build(participant.id,model,root);
+            });
+#ifdef BENCH_UMAA
+            cyclone_phase="registration";
+#endif
+            // Keep registration separate: the other builders do not register a topic.
+            const auto start=Clock::now();
+            auto result=comparison::cyclone_descriptor(participant.id,cyclone);
+            const auto elapsed=std::chrono::duration<double,std::nano>(Clock::now()-start).count();
+            std::cout<<name<<",cyclone_dynamic,register_descriptor,1,"<<elapsed<<'\n';
+            return result;
+        };
+#ifdef BENCH_UMAA
+        comparison::FastType other;
+        try{other=build_fast();}
+        catch(const comparison::FastUnsupported& ex){unsupported("fastdds_dynamic","type",ex);}
+        comparison::RuntimeDescriptor descriptor(nullptr,&dds_delete_topic_descriptor);
+        try{descriptor=build_descriptor();}
+        catch(const comparison::CycloneUnsupported& ex){unsupported("cyclone_dynamic",cyclone_phase,ex);}
+#else
+        auto other=build_fast();
+        auto descriptor=build_descriptor();
+#endif
 #endif
 #ifdef BENCH_UMAA
         const auto local_factory=tr::DynamicDataFactory::get_instance();
         const auto fast_factory=comparison::fd::DynamicDataFactory::get_instance();
         object_time(name,"xtypes_dynamic",[&]{return local_factory->create_data(type,{work,storage});});
         object_time(name,"xtypes_modern",[&]{return mo::DynamicData(types.second,{work,storage});});
-        object_time(name,"fastdds_dynamic",[&]{return fast_factory->create_data(other);});
+        if(other)object_time(name,"fastdds_dynamic",[&]{return fast_factory->create_data(other);});
 #endif
         for(unsigned count:{0u,10u,100u}){
             auto local=tr::DynamicDataFactory::get_instance()->create_data(type,{work,storage});
@@ -646,10 +675,16 @@ void run(const char* file,unsigned trial){
             traditional_run();
 #endif
 #ifdef XTYPES_VENDOR_RUN
+#ifdef BENCH_UMAA
+            if(!other)break; // Only an unsupported UMAA type reaches this point.
+#endif
             comparison::FastDynamic fast(other);
             FastWire vendor{fast,wire,descriptor.get()};
 #ifdef BENCH_UMAA
-            if(umaa_bench::report(name))umaa(name,"fastdds_dynamic",fast.input,comparison::check_rc,vendor);
+            if(umaa_bench::report(name)){
+                try{umaa(name,"fastdds_dynamic",fast.input,comparison::check_rc,vendor);}
+                catch(const comparison::FastUnsupported& ex){unsupported("fastdds_dynamic","fields",ex);}
+            }
             else
 #endif
             if(name=="TrackData")track(count,"fastdds_dynamic",fast.input,comparison::check_rc,vendor);

@@ -114,7 +114,7 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
 #if defined(BENCH_CYCLONE) && defined(BENCH_UMAA)
     // Nested APPENDABLE requires XCDR2 in this pinned CDR stream implementation.
     if constexpr(report)if(version==1){
-        std::cerr<<"N/A: nested APPENDABLE requires XCDR2\n";
+        std::cerr<<"지원 안 됨: nested APPENDABLE requires XCDR2\n";
         return;
     }
 #endif

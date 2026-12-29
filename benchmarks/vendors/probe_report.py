@@ -5,6 +5,7 @@ from collections import defaultdict
 from statistics import median
 
 expected = set()
+unsupported_fast = set()
 with open("static-0.csv") as f:
     for api, name, version, *_ in csv.reader(f):
         for phase in ("set_fields", "serialize", "deserialize"):
@@ -13,6 +14,8 @@ with open("static-0.csv") as f:
 with open("access-1.csv") as f:
     for row in csv.DictReader(f):
         api, name, phase = row["api"], row["sample"], row["phase"]
+        if api=="fastdds_dynamic" and phase in ("unsupported_type","unsupported_fields"):
+            unsupported_fast.add(name)
         if phase == "set_fields" and api in ("xtypes_modern", "xtypes_dynamic", "fastdds_dynamic"):
             expected.add(("dynamic", name, api, "0", phase, "reuse"))
         if "_xcdr" in phase:
@@ -63,5 +66,12 @@ for section, title, apis in [
     print("|---|---|---|---|---:|---:|---:|---:|")
     for (kind, name, version, phase, policy), cells in sorted(groups.items()):
         if kind == section:
+            if name.startswith("UMAA::"):
+                if kind=="static" and version=="1":
+                    cells["Cyclone"]="지원 안 됨"
+                if kind=="dynamic":
+                    cells[None]="지원 안 됨"
+                    if name in unsupported_fast:
+                        cells["fastdds_dynamic"]="지원 안 됨"
             print(f"| {name.split('::')[-1]} | {version if version!='0' else '공통'} | {phase} | {policy} | "+
                   " | ".join(cells.get(api,"—") for api in apis)+" |")

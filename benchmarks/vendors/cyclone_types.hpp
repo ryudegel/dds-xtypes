@@ -10,7 +10,10 @@
 namespace comparison {
 namespace model=::dds::xtypes::detail;
 
+struct CycloneUnsupported : std::runtime_error {using std::runtime_error::runtime_error;};
 inline void cyclone_check(dds_return_t rc,const char* operation){
+    if(rc==DDS_RETCODE_UNSUPPORTED)
+        throw CycloneUnsupported(std::string("Cyclone DDS_RETCODE_UNSUPPORTED: ")+operation);
     if(rc!=DDS_RETCODE_OK)
         throw std::runtime_error(std::string("Cyclone ")+operation+": "+std::to_string(rc));
 }

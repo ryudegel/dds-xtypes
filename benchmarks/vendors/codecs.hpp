@@ -28,7 +28,9 @@ using Payload=eprosima::fastdds::rtps::SerializedPayload_t;
 inline void require(bool ok,const char* message){
     if(!ok)throw std::runtime_error(message);
 }
+struct FastUnsupported : std::runtime_error {using std::runtime_error::runtime_error;};
 inline void check_rc(fd::ReturnCode_t rc){
+    if(rc==fd::RETCODE_UNSUPPORTED)throw FastUnsupported("Fast DDS RETCODE_UNSUPPORTED");
     require(rc==fd::RETCODE_OK,"Fast DDS DynamicData operation failed");
 }
 struct FastStatic {

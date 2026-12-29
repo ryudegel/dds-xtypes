@@ -37,19 +37,39 @@ if vendors:
 if vendors and os.getenv("BENCH_UMAA")=="ON":
     expected.update({(name,api,"create_data"):101 for name in roots for api in dynamic})
 values = {key: [] for key in expected}
+unsupported = set()
 for i in range(1, runs + 1):
     seen = set()
+    excluded = set()
     with open(f"access-{i}.csv", newline="") as stream:
         for row in csv.DictReader(stream):
             key = row["sample"], row["api"], row["phase"]
+            name, api, phase = key
+            if phase.startswith("unsupported_"):
+                allowed = {
+                    ("fastdds_dynamic", "unsupported_type"): ["idl_to_type", "create_data", *phases],
+                    ("fastdds_dynamic", "unsupported_fields"): phases,
+                    ("cyclone_dynamic", "unsupported_type"): ["idl_to_type", "register_descriptor"],
+                    ("cyclone_dynamic", "unsupported_registration"): ["register_descriptor"],
+                }.get((api, phase))
+                if (not vendors or os.getenv("BENCH_UMAA")!="ON" or not name.startswith("UMAA::")
+                        or not allowed or row["samples"]!="0" or row["mean_ns"]!=""):
+                    raise ValueError((i, row))
+                missing = {(name, api, p) for p in allowed}
+                if not missing <= expected.keys() or missing & excluded:
+                    raise ValueError((i, row))
+                excluded.update(missing)
+                continue
             ns = float(row["mean_ns"])
             if (key in seen or expected.get(key) != int(row["samples"])
                     or not math.isfinite(ns) or ns <= 0):
                 raise ValueError((i, row))
             seen.add(key)
             values[key].append(ns)
-    if seen != expected.keys():
-        raise ValueError((i, expected.keys() - seen))
+    if i == 1:
+        unsupported = excluded
+    if excluded != unsupported or seen != expected.keys() - excluded:
+        raise ValueError((i, excluded ^ unsupported, (expected.keys() - excluded) ^ seen))
 
 
 print("## 동적 타입 · DynamicType 및 DynamicData")
@@ -59,6 +79,8 @@ print("DynamicData는 4바이트 헤더를 포함합니다. RTPS 후행 패딩�
 if vendors and os.getenv("BENCH_UMAA")=="ON":
     print("직렬화 출력 객체와 수신 객체는 재사용합니다. 내부 재할당과 새 출력 객체 비용은 tails.md에서 비교합니다.")
 if vendors:
+    if os.getenv("BENCH_UMAA")=="ON":
+        print("UMAA의 지원 안 됨은 해당 구현의 API 또는 선행 단계 미지원으로 시간과 배율 계산에서 제외한 항목입니다.")
     print("Cyclone은 DynamicType과 등록만 비교합니다. 대응하는 DynamicData API가 없는 칸은 — 로 표시합니다.")
     print("1 MiB CDR 본문 행은 Cyclone 생성 기술자, 런타임 CDR 행은 동적 기술자를 사용합니다.")
     print("벤더 시간비는 각 XTypes 시간 ÷ Fast DDS 시간입니다. Fast DDS가 없는 CDR 본문·런타임 CDR 행에서는 Cyclone 시간을 사용합니다. — 는 미측정입니다.")
@@ -105,12 +127,16 @@ def emit(writer, name, phase, path="DynamicData"):
     if name == "Block1048576" and phase != "idl_to_type":
         unit, scale = "µs", 1e3
     prefix = ["Block 1 MiB" if name == "Block1048576" else name, path, labels[phase], unit]
-    numbers = [median(values[name, api, phase])/scale if api else None
+    numbers = [median(values[name, api, phase])/scale if api and (name, api, phase) not in unsupported else None
                for api in (apis if vendors else apis[:3])]
     rendered = [f"{x:.4f}" if x is not None else "" for x in numbers]
     valid = [float(x) for x in rendered if x]
     cells = [f"**{x}**" if x and float(x)==min(valid) and min(valid)<max(valid)
              else x or "—" for x in rendered]
+    if vendors and name.startswith("UMAA::"):
+        for index, api in enumerate(apis):
+            if (name, api, phase) in unsupported or (path=="DynamicData" and index==4):
+                cells[index] = rendered[index] = "지원 안 됨"
     def ratio(a, b):
         value = f"{a/b:.4f}" if a is not None and b is not None else ""
         rendered.append(value)
@@ -120,7 +146,7 @@ def emit(writer, name, phase, path="DynamicData"):
     if vendors:
         # Prefer Fast DDS in the type row. Cyclone has no matching DynamicData calls.
         for index in (0, 1):
-            ratio(numbers[index], numbers[3] if numbers[3] is not None else numbers[4])
+            ratio(numbers[index], numbers[4] if path in ("런타임 CDR","CDR 본문") else numbers[3])
         ratio(numbers[2], numbers[4])
     writer.writerow(prefix + rendered)
     row = prefix + cells

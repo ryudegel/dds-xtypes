@@ -32,7 +32,7 @@ for version in (1,2):
         cells = []
         for vendor in vendors:
             if vendor=="Cyclone" and version==1 and name.startswith("UMAA::"):
-                cells.append("N/A (XCDR2 only)")
+                cells.append("지원 안 됨 (XCDR2만 지원)")
                 continue
             body = Path(f"{vendor}-{name}-{version}.bin").read_bytes()
             if reference is None:

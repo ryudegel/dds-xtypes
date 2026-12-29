@@ -1,3 +1,7 @@
+## DCR-832 · UMAA 벤더 미지원 경로 분리
+
+Cyclone 중첩 APPENDABLE 정적 XCDR1 및 대응 DynamicData 경로를 지원 안 됨으로 명시한다. 외부 벤더 동적 API가 명시적으로 UNSUPPORTED를 반환하면 해당 UMAA 표본의 의존 단계만 제외한다. 시간·비율에 0을 넣지 않는다. 일반 오류나 5회 반복 간 지원 여부 불일치는 실패로 처리한다.
+
 ## DCR-830·831 · umaa-vendors
 
 동일 IDL·CPU에서 Block, TrackData, UMAA의 공통 입력과 패딩을 제외한 본문을 비교한다. Cyclone 중첩 APPENDABLE 네 건은 XCDR1에서 N/A로 표시한다. 고정 Cyclone e54e991f의 dds_cdrstream.c에서 중첩 DLC 연산은 최소 XCDR2를 요구한다. 이를 직전 실패의 확정 원인으로 단정하지 않는다. FINAL은 두 표현 모두 유지하고 XCDR2는 전 표본을 비교한다. 정적 84행씩 5회, 중단 시 표본과 소스 행을 기록한다. 전송 계층은 제외한다. Cyclone 런타임 기술자와 DynamicData를 분리한다.
