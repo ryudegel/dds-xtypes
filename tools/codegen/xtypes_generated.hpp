@@ -9,6 +9,7 @@
 #include <dds/xtypes/detail/KeyHash.hpp>
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <limits>
 #include <map>
 #include <memory>
@@ -342,6 +343,27 @@ template<class T,class D,class... Branch> struct Choice : Composite {
     }
 };
 
+// A FINAL record containing exactly one required byte array has no headers,
+// alignment gaps, or invalid bit patterns. Match the generated field schema,
+// never the host struct layout. Unions do not have xt_fields().
+template<class Fields> struct ByteArrayField {
+    static constexpr bool direct=false;
+};
+template<std::size_t N,auto Ptr,std::uint32_t Id,bool Must>
+struct ByteArrayField<std::tuple<Field<List<Scalar<std::uint8_t>,N,true>,Ptr,Id,false,Must>>> {
+    static constexpr bool direct=N>0 && N<=byte_limit;
+    template<class T> static bool copy(const Bytes& input,T& out){
+        if(input.size()!=N)return false;
+        std::memcpy((out.*Ptr).data(),input.data(),N);
+        return true;
+    }
+};
+template<class T,class=void> struct DirectBytes {
+    static constexpr bool direct=false;
+};
+template<class T> struct DirectBytes<T,std::void_t<decltype(T::xt_fields())>>
+    : ByteArrayField<decltype(T::xt_fields())> {};
+
 // Null input to the size visitor requests the declared upper bound.
 // No finite result is returned for an unbounded or over-budget schema.
 template<class T> struct TypeSupport {
@@ -363,6 +385,11 @@ template<class T> struct TypeSupport {
     }
     static bool deserialize(const Bytes& input,Version v,Endian e,T& out){
         static_assert(std::is_nothrow_move_assignable_v<T>);
+        if constexpr(T::xt_ext==Ext::FINAL && DirectBytes<T>::direct){
+            if((v!=Version::XCDR1 && v!=Version::XCDR2) ||
+               (e!=Endian::LITTLE && e!=Endian::BIG))return false;
+            return DirectBytes<T>::copy(input,out);
+        }
         if(input.size()>byte_limit)return false;
         Buffer b(v,e,byte_limit);
         if(!b.set_string_validation(c::StringValidation::Strict) ||

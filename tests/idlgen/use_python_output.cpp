@@ -54,9 +54,26 @@ void cross_read(const native::TypeRef& schema,const Bench::TrackData& track,unsi
 
 int main(){
     try{
+        static_assert(DirectBytes<Bench::Block1048576>::direct);
+        static_assert(!DirectBytes<Bench::TrackData>::direct);
+        static_assert(!DirectBytes<Example::Reading>::direct);
         auto block=std::make_unique<Bench::Block1048576>();
         for(std::size_t i=0;i<1048576;++i)FIELD(*block,payload)[i]=static_cast<std::uint8_t>(i);
         roundtrip(*block,[&](const auto& y){CHECK(FIELD(y,payload)==FIELD(*block,payload));});
+        // A failed decode must not touch the destination even if all input
+        // bytes differ. Check both truncation and trailing bytes.
+        using BlockWire=Bench::Block1048576::TypeSupport;
+        for(auto v:{Version::XCDR1,Version::XCDR2}){
+            for(auto e:{Endian::LITTLE,Endian::BIG}){
+                Bytes malformed(1048577,0xa5);
+                for(unsigned length:{1048577u,1048575u,0u}){
+                    malformed.resize(length);
+                    CHECK(!BlockWire::deserialize(malformed,v,e,*block));
+                    for(std::size_t i=0;i<1048576;++i)
+                        CHECK(FIELD(*block,payload)[i]==static_cast<std::uint8_t>(i));
+                }
+            }
+        }
         Bench::TrackData track;
         FIELD(track,track_id)=0x01020304;
         FIELD(track,timestamp)=1234567890123ULL;
