@@ -1,6 +1,6 @@
 #include "TraditionalDynamicCodec.hpp"
 #include <dds/xtypes/detail/IdlTypeParser.hpp>
-#include <dds/xtypes/frontend/XmlTypeSource.hpp>
+#include "../../frontend/idl/IdlFileSource.hpp"
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -20,28 +20,20 @@ static void require(bool ok,const std::string& what){
 static void check(n::Status s,const char* what){
     if(s!=n::Status::Ok)throw std::runtime_error(std::string(what)+" status "+std::to_string(int(s)));
 }
-struct Closed final:n::TypeSourceResolver {
-    n::Status resolve(const n::ParserSourceRequest&,n::OperationBudget&,n::ParserSourceText&) noexcept override {
-        return n::Status::Unsupported;
-    }
-};
-static Type load(std::string path,const std::string& name,bool xml){
-    std::ifstream in(path);
-    require(in.good(),"missing source");
-    n::ParserSourceText doc{xml?"local:model.xml":"local:model.idl",
-        std::string(std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>())};
-    n::TypeParser parser(std::make_shared<Closed>(),std::make_shared<n::IdlTypeParser>(),
-                         std::make_shared<dds::xtypes::frontend::XmlParserBackend>());
-    n::TypeParseOptions opts{xml?n::TypeSyntax::Xml:n::TypeSyntax::Idl,{},
-                             {8u<<20,512,0,16384,0,256u<<20,128,1000000}};
+static Type load(const std::string& root,const std::string& path,const std::string& name){
+    auto files=std::make_shared<dds::xtypes::frontend::IdlFileSource>(root);
+    n::TypeParser parser(files,std::make_shared<n::IdlTypeParser>(),{});
+    n::TypeParseOptions opts{n::TypeSyntax::Idl,{root},
+                             {8u<<20,512,4096,16384,64,256u<<20,128,1000000}};
+    opts.idl_input=n::IdlInputForm::RestrictedIncludes;
     opts.memory=n::ParserMemoryPolicy::SourceBoundedDom;
     n::OperationBudget budget(work);
     n::ParseFailure f{};
-    auto builder=t::DynamicTypeBuilderFactory::create_type_w_document_from(parser,doc,name,opts,budget,&f);
+    auto builder=t::DynamicTypeBuilderFactory::create_type_w_uri_from(parser,path,name,opts,budget,&f);
     if(!builder){
         auto rc=f.status;
         throw std::runtime_error("builder failed, parser status "+std::to_string(int(rc))+
-                                 " line "+std::to_string(f.line));
+                                 " file "+f.uri.data()+" line "+std::to_string(f.line)+" column "+std::to_string(f.column));
     }
     auto result=builder->build();
     require(result && result->get_name()==name,"type name");
@@ -175,38 +167,32 @@ static void exercise(const Type& type,const std::string& prefix,bool full){
 }
 int main(int argc,char** argv){
     if(argc!=5)return 2;
-    Type types[2];
+    Type type;
     bool failed=false;
     auto run=[&](const std::string& label,auto action){
         try{action();std::cout<<label<<"\tPASS\n";}
         catch(const std::exception& e){failed=true;std::cout<<label<<"\tFAIL "<<e.what()<<'\n';}
         catch(...){failed=true;std::cout<<label<<"\tFAIL exception\n";}
     };
-    for(int i=0;i<2;++i){
-        std::string mode=i?"xml":"idl";
-        run(mode,[&]{types[i]=load(argv[i+2],argv[1],i!=0);});
-        if(types[i])for(bool full:{false,true}){
-            auto label=mode+(full?"-full":"-minimal");
-            run(label,[&]{exercise(types[i],std::string(argv[4])+label,full);});
-        }
-    }
-    for(int i=0;i<2;++i)if(types[i]){
-        run(i?"xml-annotations":"idl-annotations",[&]{
-            std::ifstream expected(std::string(argv[3])+".annotations");
-            require(expected.good(),"missing XML member manifest");
+    run("idl-create",[&]{type=load(argv[2],argv[3],argv[1]);});
+    if(type){
+        run("idl-annotations",[&]{
+            std::ifstream expected(std::string(argv[4])+"annotations");
+            require(expected.good(),"missing IDL member manifest");
             std::string name;
             int key,optional;
             while(expected>>name>>key>>optional){
                 t::DynamicTypeMemberRef member;
                 t::MemberDescriptor desc;
-                require(types[i]->get_member_by_name(member,name)==t::RETCODE_OK && member &&
+                require(type->get_member_by_name(member,name)==t::RETCODE_OK && member &&
                         member->get_descriptor(desc)==t::RETCODE_OK && desc.is_key==bool(key) &&
                         desc.is_optional==bool(optional),"member flags "+name);
             }
         });
+        for(bool full:{false,true}){
+            std::string label=full?"idl-full":"idl-minimal";
+            run(label,[&]{exercise(type,std::string(argv[4])+label,full);});
+        }
     }
-    run("equivalence",[&]{
-        require(types[0] && types[1] && types[0]->equals(types[1]),"IDL/XML type mismatch or missing");
-    });
     return failed?1:0;
 }

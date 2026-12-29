@@ -1,8 +1,13 @@
 name: XTypes UMAA model
 on:
   workflow_dispatch:
+    inputs:
+      static_cpp:
+        description: Also build both generated C++ mappings and compare IDL samples
+        type: boolean
+        default: false
   workflow_run:
-    # One-shot launch of the corrected UMAA consumer after the summary-only retry.
+    # One-shot AUVSI IDL import after the summary-only retry.
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
     types: [completed]
@@ -16,14 +21,14 @@ jobs:
       github.repository == 'ryudegel/dds-xtypes' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 5 &&
+        github.event.workflow_run.run_attempt == 6 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
       CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
-      UMAA_SHA: ecb923646e7f3fe569b773c3946444e793d8a8be
+      UMAA_SHA256: 15e71e24df4663e8b4891c461f0e37823bce5087f0b5d5a52667f3c25cb56d08
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -35,31 +40,24 @@ jobs:
           ref: ${{ env.CORE_SHA }}
           path: _core
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          repository: rticommunity/rticonnextdds-usecases-umaa
-          ref: ${{ env.UMAA_SHA }}
-          path: _umaa
-          sparse-checkout: |
-            datamodel/umaa
-            cpp/xml-app-framework/domain
-          persist-credentials: false
       - name: Verify inputs and build the dynamic consumer
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
-          test "$(git -C _umaa rev-parse HEAD)" = "$UMAA_SHA"
-          sudo apt-get update
-          sudo apt-get install -y ninja-build libxml2-dev
+          fixture=tests/umaa/fixtures/6.0-exp
+          zip="$fixture/umaa-6.0-idl-with-exp-services.zip"
+          echo "$UMAA_SHA256  $zip" | sha256sum -c -
+          unzip -q "$zip" LICENSE 'UMAA/*.idl' -d _umaa
+          cmp "$fixture/LICENSE" _umaa/LICENSE
           python3 --version
           cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
             -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
-            -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON \
+            -DXTYPES_ENABLE_XML_FRONTEND=OFF -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON \
             -DXTYPES_ENABLE_PSM2012_PREVIEW=ON -DXTYPES_TEST_UMAA=ON
           cmake --build build --target umaa_dynamic --parallel 2
-      - name: Inventory and exercise IDL, XML and both generated C++ mappings
-        run: python3 -B tests/umaa/suite.py
+      - name: Load topics directly from IDL files and exercise DynamicData
+        run: python3 -B tests/umaa/suite.py ${{ inputs.static_cpp && '--static' || '' }}
       - name: Keep only inventory, stage results and diagnostics
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

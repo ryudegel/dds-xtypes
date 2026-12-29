@@ -1,11 +1,12 @@
 """Single-pass IDL front end for the static C++ generator. No external preprocessor."""
 import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-TOKEN = re.compile(r'::|[A-Za-z_]\w*|0[xX][0-9a-fA-F]+|\d+|"(?:\\.|[^"\\])*"|[^\s]', re.ASCII)
+TOKEN = re.compile(r'::|[A-Za-z_]\w*|0[xX][0-9a-fA-F]+|(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?|"(?:\\.|[^"\\])*"|[^\s]', re.ASCII)
 COMMENTS = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)
 CPP = set("""alignas alignof and and_eq asm auto bitand bitor bool break case catch char char16_t char32_t
 class compl const constexpr const_cast continue decltype default delete do double dynamic_cast else enum
@@ -190,7 +191,7 @@ class Parser:
             raise ValueError(f"expected {word!r}, got {self.peek()!r}")
 
     def ident(self):
-        name = self.pop()
+        name = self.pop().removeprefix("_")  # IDL escaped identifier
         if not re.fullmatch("[A-Za-z][A-Za-z_0-9]*", name) or "__" in name:
             raise ValueError(f"invalid or reserved C++ identifier {name!r}")
         return name
@@ -210,7 +211,10 @@ class Parser:
         sign = -1 if self.accept("-") else 1
         if self.peek()[:1].isdigit():
             return sign * int(self.pop(), 0)
-        return sign * self.constants[self.qualified(self.constants)]
+        value = self.constants[self.qualified(self.constants)]
+        if type(value) is not int:
+            raise ValueError("integer constant expected")
+        return sign * value
 
     def bound(self):
         value = self.number()
@@ -418,10 +422,28 @@ class Parser:
                 self.scope.pop()
                 self.defaults = previous
             elif kind == "const":
-                self.type()
+                typ = self.type()
                 name = "::".join(self.scope + [self.ident()])
                 self.need("=")
-                self.constants[name] = self.number()
+                if name in self.constants:
+                    raise ValueError("duplicate constant " + name)
+                if typ.kind in ("double","float"):
+                    sign = -1 if self.accept("-") else 1
+                    if sign == 1:
+                        self.accept("+")
+                    token = self.pop()
+                    if not re.fullmatch(r"(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?",token):
+                        raise ValueError("floating literal expected")
+                    value = sign * float(token)
+                    if not math.isfinite(value) or (typ.kind=="float" and abs(value)>3.4028234663852886e38):
+                        raise ValueError("floating literal out of range")
+                elif typ.kind=="string":
+                    value = self.literal(typ)
+                    if typ.bound and len(value.encode("utf-8"))>typ.bound:
+                        raise ValueError("string literal exceeds bound")
+                else:
+                    value = self.number()
+                self.constants[name] = value
             else:
                 target = self.type() if kind == "typedef" else None
                 name, target = self.declarator(target) if target else (self.ident(), None)

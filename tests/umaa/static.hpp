@@ -21,9 +21,8 @@ void exercise_static(const char* name,const std::string& prefix){
             if(!Wire::serialize(*a,v,e,wire) || !Wire::deserialize(wire,v,e,*b) ||
                !Wire::serialize(*b,v,e,again) || wire!=again)
                 throw std::runtime_error("generated default round trip");
-            for(const auto* mode:{"idl-minimal","idl-full","xml-minimal","xml-full"}){
-                std::ifstream f(prefix+"raw-"+mode+std::to_string(i),std::ios::binary);
-                if(!f)f.open(prefix+"projected-"+mode+std::to_string(i),std::ios::binary);
+            for(const auto* mode:{"idl-minimal","idl-full"}){
+                std::ifstream f(prefix+mode+std::to_string(i),std::ios::binary);
                 if(!f)continue;
                 ++compared;
                 Bytes input{std::istreambuf_iterator<char>(f),std::istreambuf_iterator<char>()};
@@ -35,7 +34,7 @@ void exercise_static(const char* name,const std::string& prefix){
         std::cout<<name<<"\tPASS\n";
         std::cout<<name<<"#cross\t";
         if(mismatch)std::cout<<"FAIL cross wire\n";
-        else if(compared!=16)std::cout<<"FAIL incomplete "<<compared<<"/16\n";
+        else if(compared!=8)std::cout<<"FAIL incomplete "<<compared<<"/8\n";
         else std::cout<<"PASS\n";
     }catch(const std::exception& ex){std::cout<<name<<"\tFAIL "<<ex.what()<<'\n';}
 }

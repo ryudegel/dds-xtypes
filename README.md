@@ -1,6 +1,8 @@
 # DDS XTypes (redesign)
 General-purpose, vendor-neutral standards-first C++17 implementation; namespace dds::xtypes, independent of any DDS product. Legacy code and evidence remain on main (465a1db). No production API or conformance claim yet. The initial independent model target is dds::xtypes_model.
 
+The [UMAA test archive](tests/umaa/fixtures/6.0-exp/) and its contents are excluded from the project MIT license. Its [separate terms](tests/umaa/fixtures/6.0-exp/LICENSE) accompany the original archive and must follow it to recipients.
+
 ## R2.3 status
 
 [B27 implementation scope](design/r2_3/B27_DCR749.ko.md) is closed for the supported subset. B28 verification is in progress. See the [current checkpoint](CURRENT_CHECKPOINT.ko.md), [sample processing design](ARCHITECTURE.md) and [DCR-765–768 changes, rationale and limits](design/r2_3/HOT_PATH_DCR768.ko.md).

@@ -86,7 +86,8 @@ class IdlTypeParser::Session {
                 if(failure_ && failure_->status==Status::Ok)record_parse_failure(*failure_,Status::LimitExceeded,uri_);
                 throw;
             }catch(const std::logic_error&){
-                if(failure_ && failure_->status==Status::Ok)record_parse_failure(*failure_,Status::Malformed,uri_);
+                if(failure_ && failure_->status==Status::Ok)record_parse_failure(*failure_,Status::Malformed,uri_,
+                    token_position_known_?token_.line:0,token_position_known_?token_.column:0);
                 throw;
             }catch(...){
                 if(failure_ && failure_->status==Status::Ok)record_parse_failure(*failure_,Status::Error,uri_);
@@ -504,13 +505,24 @@ class IdlTypeParser::Session {
         }
 
         void constant() {
-            const auto kind=binding_kind(builder_.defined_at(resolved_type(parse_type())));
+            const auto& declared=builder_.defined_at(resolved_type(parse_type()));
+            const auto kind=binding_kind(declared);
             const auto token=name();
             expect("=");
             if(kind==Kind::Boolean){
                 const auto value=boolean_constant_value();expect(";");
                 idl_check(budget_.charge(token.size()+1,1,token.size()+sizeof(bool)));
                 boolean_constants_.emplace(builder_.declare_other(token,ScopeSymbolKind::Constant),value);
+                return;
+            }
+            // Reserve names in the declaring scope even for metadata constants
+            // that are not integer expressions or DynamicData members.
+            if(floating_kind(kind) || std::holds_alternative<StringSpec>(declared)){
+                if(floating_kind(kind))(void)floating_constant(kind);
+                else (void)string_constant(std::get<StringSpec>(declared));
+                expect(";");
+                idl_check(budget_.charge(token.size()+1,1,token.size()));
+                (void)builder_.declare_other(token,ScopeSymbolKind::Constant);
                 return;
             }
             const auto value=integer_expression(kind,";");
