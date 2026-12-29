@@ -453,3 +453,15 @@ if(XTYPES_COMPARE_VENDORS)
   enable_language(C)
   add_subdirectory(benchmarks/vendors)
 endif()
+
+option(XTYPES_TEST_UMAA "Build the isolated UMAA compatibility consumer" OFF)
+if(XTYPES_TEST_UMAA)
+  if(NOT XTYPES_DDS_CDR_SOURCE_DIR OR NOT XTYPES_ENABLE_XML_FRONTEND OR
+     NOT XTYPES_ENABLE_TRADITIONAL_PREVIEW OR NOT XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
+    message(FATAL_ERROR "UMAA needs Core, XML, Traditional and the single product archive")
+  endif()
+  add_executable(umaa_dynamic tests/umaa/dynamic.cpp)
+  target_link_libraries(umaa_dynamic PRIVATE dds::xtypes_dynamic_primitive_xcdr2
+    dds::xtypes_traditional_preview dds::xtypes_xml_frontend dds::xtypes_type_parser)
+  include("${CMAKE_BINARY_DIR}/umaa.cmake" OPTIONAL)
+endif()
