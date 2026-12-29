@@ -3944,6 +3944,7 @@ Status NativeData::prepare_payload_candidate(const StorageState& control,Operati
             return Status::InvalidArgument;
         try {
             bool fresh_shape=false;
+            auto structure_steps=source.exact_structure_steps;
             if(conversion && std::holds_alternative<InstanceRecord>(source.value)){
                 // A complete conversion initializes reader defaults, unlike a wire decoder.
                 // Preserve the old tree when a reachable local-only field might survive.
@@ -3966,8 +3967,18 @@ Status NativeData::prepare_payload_candidate(const StorageState& control,Operati
                     const auto st=reserve_root_release(source,budget);if(st!=Status::Ok)return st;
                 }
             }else if(exact_aggregate) {
-                const auto status=exact_replacement_shape(source,budget,fresh_shape);
-                if(status!=Status::Ok) return status;
+                const auto before=budget.remaining().steps;
+                if(structure_steps && before>=structure_steps){
+                    const auto status=budget.charge(structure_steps,0,0);
+                    if(status!=Status::Ok)return status;
+                    fresh_shape=true;
+                }else{
+                    // Under tight budgets retain the incremental failure boundary.
+                    const auto status=exact_replacement_shape(source,budget,fresh_shape);
+                    if(status!=Status::Ok)return status;
+                    if(fresh_shape && source.kind==Kind::Structure)
+                        structure_steps=before-budget.remaining().steps;
+                }
             }
             const auto charged=budget.charge(1,0,sizeof(PayloadState));
             if(charged!=Status::Ok) return charged;
@@ -3976,6 +3987,7 @@ Status NativeData::prepare_payload_candidate(const StorageState& control,Operati
                 source.layout,source.resolved_type,source.kind,account);
             next->next_child=source.next_child;
             next->next_map_id=source.next_map_id;
+            next->exact_structure_steps=structure_steps;
             Status status=Status::Ok;
             if(replacement_count) {
                 // 기존 immutable element metadata만 재사용한다. old vector/기본값 복사 금지.

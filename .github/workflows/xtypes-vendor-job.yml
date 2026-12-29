@@ -24,6 +24,7 @@ jobs:
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 500M
       PHASE: ${{ inputs.phase }}
+      BASELINE_SHA: aa7cd141879d1ad99130859f8eafb95177823dea
       CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
       FASTDDSGEN_SHA: cc0072b8849b35c67bd7e187990efad58e2871ae
       FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797
@@ -49,6 +50,30 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
           printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
+      - name: Get the reviewed baseline on this runner
+        if: inputs.suite == 'generated-bindings'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.BASELINE_SHA }}
+          path: _baseline
+          persist-credentials: false
+      - name: Fix the measurement CPU and verify equivalent inputs
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: |
+          set -euo pipefail
+          cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
+          echo "BENCH_CPU=$cpu" >> "$GITHUB_ENV"
+          echo "Measurement CPU $cpu / $RUNNER_ARCH / $ImageVersion" >> revisions.txt
+          if [[ "$SUITE" == generated-bindings ]]; then
+            test "$(git -C _baseline rev-parse HEAD)" = "$BASELINE_SHA"
+            cmp benchmarks/vendors/Telemetry.idl _baseline/benchmarks/vendors/Telemetry.idl
+            cmp benchmarks/binding_access.cpp _baseline/benchmarks/binding_access.cpp
+            cp benchmarks/vendors/static_generated.cpp _baseline/benchmarks/vendors/
+            mv _baseline "$RUNNER_TEMP/before"
+            mkdir -p paired
+            echo "Before $BASELINE_SHA (same benchmark harness)" >> revisions.txt
+          fi
       - name: Identify vendor ABI and build inputs
         id: abi
         env:
@@ -190,6 +215,13 @@ jobs:
             targets+=(static_FAST static_CYCLONE)
           fi
           cmake --build build-static --parallel 2 --target "${targets[@]}"
+          if [[ -d paired ]]; then
+            cmake -S "$RUNNER_TEMP/before" -B before-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+              -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR="$PWD/_core" \
+              -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON \
+              -DXTYPES_STATIC_COMPARE=ON -DFASTDDSGEN_JAR="$PWD/_fastgen/share/fastddsgen/java/fastddsgen.jar"
+            cmake --build before-static --parallel 2 --target static_XTYPES static_TRADITIONAL
+          fi
       - name: Compare generated bodies and measure static operations
         if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings'
         run: |
@@ -198,12 +230,25 @@ jobs:
           for i in 0 1 2 3 4; do
             for j in 0 1 2 3; do
               v=${vendors[$(((i+j)%4))]}
-              "./build-static/benchmarks/vendors/static_$v" >> "static-$i.csv"
+              order=(build-static)
+              if [[ -d paired && ( "$v" == XTYPES || "$v" == TRADITIONAL ) ]]; then
+                if (( i % 2 )); then order+=(before-static); else order=(before-static build-static); fi
+              fi
+              for dir in "${order[@]}"; do
+                exe="$PWD/$dir/benchmarks/vendors/static_$v"
+                dest=.
+                if [[ "$dir" == before-static ]]; then dest=paired; fi
+                (cd "$dest" && taskset -c "$BENCH_CPU" "$exe" >> "static-$i.csv")
+              done
             done
             for f in XTypes-*.bin; do
               cmp "$f" "Traditional-${f#XTypes-}"
               cmp "$f" "FastDDS-${f#XTypes-}"
               cmp "$f" "Cyclone-${f#XTypes-}"
+              if [[ -d paired ]]; then
+                cmp "$f" "paired/$f"
+                cmp "$f" "paired/Traditional-${f#XTypes-}"
+              fi
             done
           done
           python3 benchmarks/vendors/static_report.py | tee static.md
@@ -222,11 +267,49 @@ jobs:
           sha256sum benchmarks/vendors/Telemetry.idl >> revisions.txt
           lscpu >> revisions.txt
           c++ --version >> revisions.txt
+          if [[ -d paired ]]; then
+            cmake -S "$RUNNER_TEMP/before" -B before-dynamic -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+              -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR="$PWD/_core" \
+              -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON \
+              -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+            cmake --build before-dynamic --target vendor_access --parallel 2
+          fi
           for i in 1 2 3 4 5; do
-            ./build/benchmarks/vendors/vendor_access benchmarks/vendors/Telemetry.idl "$i" > "access-$i.csv"
+            order=(build)
+            if [[ -d paired ]]; then
+              if (( i % 2 )); then order=(before-dynamic build); else order+=(before-dynamic); fi
+            fi
+            for dir in "${order[@]}"; do
+              dest=.
+              if [[ "$dir" == before-dynamic ]]; then dest=paired; fi
+              taskset -c "$BENCH_CPU" "./$dir/benchmarks/vendors/vendor_access" benchmarks/vendors/Telemetry.idl "$i" > "$dest/access-$i.csv"
+            done
           done
           python3 benchmarks/access_report.py vendors | tee access.md
           cat access.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Report paired TrackData timings
+        if: inputs.suite == 'generated-bindings'
+        run: |
+          set -euo pipefail
+          (cd paired && python3 ../benchmarks/access_report.py vendors > access.md)
+          python3 benchmarks/vendors/paired_report.py | tee paired.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Trace actual Block64 loads and stores outside the benchmark
+        if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings'
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends valgrind
+          echo '## Block64 · Release memory audit' | tee block64.md >> "$GITHUB_STEP_SUMMARY"
+          for v in TRADITIONAL XTYPES; do
+            exe="./build-static/benchmarks/vendors/static_$v"
+            objdump -Cd "$exe" | gzip > "block64-$v.asm.gz"
+            XTYPES_TRACE_BLOCK64=1 taskset -c "$BENCH_CPU" valgrind --tool=lackey --trace-mem=yes --log-file="$RUNNER_TEMP/trace" \
+              "$exe" >/dev/null 2> "$RUNNER_TEMP/addresses"
+            label=Traditional
+            if [[ "$v" == XTYPES ]]; then label=Modern; fi
+            python3 benchmarks/vendors/check_block64.py "$label" "$RUNNER_TEMP/addresses" "$RUNNER_TEMP/trace" \
+              | tee -a block64.md >> "$GITHUB_STEP_SUMMARY"
+            rm "$RUNNER_TEMP/trace"
+          done
       - name: Build only the comparison target
         if: inputs.suite != 'generated-bindings' && inputs.suite != 'bindings-then-vendors' && inputs.suite != 'static-vendors'
         run: |
@@ -280,3 +363,8 @@ jobs:
             matrix.md
             revisions.txt
             comparison.md
+            paired/*.csv
+            paired/access.md
+            paired.md
+            block64.md
+            block64-*.asm.gz

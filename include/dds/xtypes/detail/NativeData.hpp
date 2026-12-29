@@ -373,6 +373,8 @@ private:
         MemberId next_map_id=0; // monotonic across erase, clear and payload replacement
         std::vector<InstanceRecord,SampleStorageAllocator<InstanceRecord>> children;
         std::size_t live_children=0;
+        // Positive proof for this immutable structure layout, never a sample address.
+        std::size_t exact_structure_steps=0;
         bool overlay=false;
     };
     // control은 root 소멸 이후 남을 수 있지만 payload를 보유하지 않는다.
@@ -1290,12 +1292,12 @@ private:
         return Status::Ok;
     }
 
-    // Only DynamicEncoder calls this after binding the complete required
-    // primitive root. The internal sink cannot retain a field or invoke user code.
+    // Bound root or a resolved child with a dense FINAL primitive layout.
+    // The internal sink cannot retain a field or invoke user code.
     template<class Sink>
-    Status visit_fixed_root(std::size_t count,Sink&& sink) const {
+    Status visit_fixed_record(std::size_t count,Sink&& sink,std::uint64_t instance=1) const {
         if(!valid())return Status::Precondition;
-        const auto* root=NativeData::record_at(*control_->payload,1);
+        const auto* root=NativeData::record_at(*control_->payload,instance);
         if(!root || root->aggregate.fields.size()!=count)return Status::Error;
         for(std::size_t i=0;i<count;++i){
             const auto& field=root->aggregate.fields[i];

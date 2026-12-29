@@ -201,7 +201,13 @@ Status GraphReader::collection_extent(cdr::CdrBuffer& b,const WirePlan::Entry& e
         if(count>e.limit) return Status::LimitExceeded;
         if(min && count>b.remaining()/min) return Status::Malformed;
         const auto debit=budget_.charge(1,0,0);if(debit!=Status::Ok) return debit;
-        if(e.primitive_collection && !probe.commit(true)) return Status::Malformed;
+        // An empty sequence has no element callbacks. Consume its validated
+        // prefix once, requiring an exact XCDR2 extent even for zero elements.
+        if(!count && e.kind==Kind::Sequence && !e.primitive_collection){
+            if((form.delimited && b.remaining()!=0) || !b.consume_elements(0))return Status::Malformed;
+            limit.reset();
+            if(!probe.commit(true))return Status::Malformed;
+        }else if(e.primitive_collection && !probe.commit(true)) return Status::Malformed;
         out=count;return Status::Ok;
     }
 
@@ -240,6 +246,7 @@ Status GraphReader::node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t ins
                 const auto& leaf=plan_.entry(*e.element).leaf;
                 return rx_status(PrimitiveBlockCodec::read_collection(b,stage_,instance,count,leaf,budget_));
             }
+            if(!count && e.kind==Kind::Sequence)return Status::Ok;
             std::size_t read=0;
             ok=cdr::CollectionCodec::read(b,e.kind==Kind::Array?cdr::CollectionKind::ARRAY:cdr::CollectionKind::SEQUENCE,
                 e.primitive_collection,e.extent,e.limit,element_body,&context,read,plan_.map_profile(),min);

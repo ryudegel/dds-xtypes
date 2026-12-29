@@ -106,11 +106,21 @@ template<bool Wide,std::size_t Bound> struct Text : Composite {
         else return VC::read_string(r.b,v,limit);
     }
 };
+template<class T>
+bool unpack_at(const std::uint8_t* src,std::size_t size,std::size_t offset,T& out) noexcept {
+    const auto value=VC::read_native_at<T>(src,size,offset);
+    if(!value)return false;
+    out=*value;
+    return true;
+}
 template<class T> struct Record;
 template<class E,class=void> struct Packed {static constexpr std::size_t width=0;};
 template<class T> struct Packed<Record<T>,std::void_t<decltype(T::xt_packed_width)>> {
     static constexpr std::size_t width=T::xt_packed_width;
 };
+// Previously emitted headers provide xt_pack only.
+template<class T,class=void> struct CanUnpack : std::false_type {};
+template<class T> struct CanUnpack<T,std::void_t<decltype(&T::xt_unpack)>> : std::true_type {};
 using NativeSequence=::dds::xtypes::detail::NativeSequence;
 template<class E,std::size_t N,bool Fixed> struct List : Composite {
     using T=typename E::value;
@@ -150,7 +160,50 @@ template<class E,std::size_t N,bool Fixed> struct List : Composite {
                 },&data);
         }
     }
+    // Read only into the unpublished sample. The first scalar establishes
+    // the actual CDR origin. Subsequent rows have a fixed wire stride.
+    static bool read_rows(Read& r,value& v,bool delimited){
+        auto& b=r.b;
+        std::uint32_t count=0;
+        if(!b.read_scalar(&count,4)||count>limit||!b.consume_elements(count))return false;
+        if(!count)return !delimited||!b.remaining();
+        Buffer::ReadTransaction rows(b);
+        if(!b.depth_valid())return false; // one FINAL aggregate below the sequence
+        constexpr auto width=Packed<E>::width;
+        constexpr auto first=T::xt_first_width;
+        const auto stride=width+NativeSequence::gap(b.version(),first,width);
+        std::uint8_t aligned[8];
+        if(!b.read_scalar(aligned,first)||b.remaining()<width-first)return false;
+        const auto start=b.position()-first;
+        const auto tail=b.remaining()-(width-first);
+        if(count-1>tail/stride || (delimited && (count-1)*stride!=tail))return false;
+        if(count>r.left/sizeof(T))return false;
+        r.left-=count*sizeof(T);
+        v.resize(count);
+        const auto* src=b.input_data()+start;
+        for(std::size_t i=0;i<count;++i)
+            if(!v[i].xt_unpack(src+i*stride,width))return false;
+        return rows.commit(b.seek(start+(count-1)*stride+width));
+    }
     static bool read(Read& r,value& v){
+        if constexpr(!Fixed && Packed<E>::width!=0 && CanUnpack<T>::value){
+            if(VC::native_order(r.b.endianness())){
+                Buffer::ReadTransaction tx(r.b);
+                if(!r.b.depth_valid())return false;
+                if(r.b.version()==Version::XCDR1)return tx.commit(read_rows(r,v,false));
+                std::size_t end=0;
+                if(c::Xcdr2Codec::read_delimited(r.b,end)){
+                    bool ok=false;
+                    {
+                        Buffer::ScopedReadLimit scope(r.b,end);
+                        ok=scope.valid() && read_rows(r,v,true);
+                    }
+                    return tx.commit(ok);
+                }
+                // The public DHEADER reader uses an extra depth guard. Let
+                // Core handle an empty sequence at the exact depth limit.
+            }
+        }
         if constexpr(bulk){
             if constexpr(!Fixed){
                 std::uint32_t n=0;
@@ -492,6 +545,8 @@ template<class T> struct TypeSupport {
     }
     static bool serialize(const T& data,Version v,Endian e,Bytes& out){
         Buffer b(v,e,byte_limit);
+        // A previous body is only a bounded capacity hint. Preserve it on failure.
+        if(!out.empty() && !b.reserve_output((std::min)(out.size(),std::size_t{65536})))return false;
         if(!b.set_string_validation(c::StringValidation::Strict)||!Schema::write(b,data))return false;
         return b.exchange_output(out);
     }
@@ -508,9 +563,15 @@ template<class T> struct TypeSupport {
            !b.configure_decode_budgets(item_limit,byte_limit,64) ||
            !b.borrow_input(input.data(),input.size()))return false;
         Read r{b};
-        auto next=std::make_unique<T>();
-        if(!Schema::read(r,*next)||b.remaining())return false;
-        out=std::move(*next);
+        if constexpr(sizeof(T)<=1024){
+            T next{};
+            if(!Schema::read(r,next)||b.remaining())return false;
+            out=std::move(next);
+        }else{
+            auto next=std::make_unique<T>();
+            if(!Schema::read(r,*next)||b.remaining())return false;
+            out=std::move(*next);
+        }
         return true;
     }
     static bool key_hash(const T& data,::dds::xtypes::detail::KeyHash& out){

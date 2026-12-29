@@ -155,6 +155,7 @@ class Cpp:
                 widths[prefix+str(bits)] = bits//8
         first = previous = offset = 0
         writes = []
+        reads = []
         for m in d.members:
             width = widths.get(m.type.kind)
             if (not width or (previous and previous < width) or
@@ -163,12 +164,16 @@ class Cpp:
             first = first or width
             previous = width
             writes.append(f"::xtypes_gen::VC::write_native_at(dst,xt_packed_width,{offset},this->{self.storage(m)})")
+            reads.append(f"::xtypes_gen::unpack_at(src,xt_packed_width,{offset},this->{self.storage(m)})")
             offset += width
         return [f"    static constexpr std::size_t xt_packed_width={offset};",
                 f"    static constexpr std::size_t xt_first_width={first};",
                 "    bool xt_pack(std::uint8_t* dst,std::size_t capacity) const noexcept {",
                 "        if(capacity<xt_packed_width)return false;",
-                "        return " + " &&\n            ".join(writes) + ";", "    }"]
+                "        return " + " &&\n            ".join(writes) + ";", "    }",
+                "    bool xt_unpack(const std::uint8_t* src,std::size_t capacity) noexcept {",
+                "        if(capacity<xt_packed_width)return false;",
+                "        return " + " &&\n            ".join(reads) + ";", "    }"]
 
     def structure(self, d, name):
         suffix = f" : public ::{d.base}" if d.base else ""

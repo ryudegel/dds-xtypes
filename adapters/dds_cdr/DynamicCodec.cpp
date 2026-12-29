@@ -508,6 +508,15 @@ Status GraphSizer::scalar(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,
 
 
 Status GraphSizer::aggregate(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,std::uint64_t id,std::size_t depth) {
+        // A failed combined debit leaves the budget intact. Use the usual
+        // per-member path in that case to preserve partial failure accounting.
+        if(e.packed_width && budget_.charge(2*e.members.size(),2*e.members.size(),e.packed_width)==Status::Ok){
+            const auto fields=e.members.size();
+            const auto status=access_.visit_fixed_record(fields,
+                [](std::size_t,const FixedScalarValue&){return true;},id);
+            if(status!=Status::Ok)return status;
+            return result(NativeSequence::measure(size,plan_.profile().version,1,e.first_width,e.packed_width));
+        }
         AggregateFrame frame(plan_.profile().version,e.extensibility);
         if(!frame.begin(size))return Status::LimitExceeded;
         if(e.kind==Kind::Union){
@@ -688,6 +697,14 @@ bool GraphWriter::mutable_body(cdr::CdrBuffer& b,void* opaque) {
 bool GraphWriter::structure_body(cdr::CdrBuffer& b,void* opaque) {
         auto& c=*static_cast<Context*>(opaque);
         const auto& e=c.self.plan_.entry(c.node);
+        if(e.packed_width && c.self.budget_.charge(e.members.size(),e.members.size(),e.packed_width)==Status::Ok){
+            const auto fields=e.members.size();
+            c.status=c.self.access_.visit_fixed_record(fields,[&](std::size_t i,const FixedScalarValue& value){
+                const auto& leaf=c.self.plan_.entry(e.members[i].child).leaf;
+                return PrimitiveScalarCodec::write_fixed(b,leaf,value);
+            },c.instance);
+            return c.status==Status::Ok;
+        }
         for(const auto& m:e.members) {
             if(m.optional) {
                 if(!c.self.optional(b,c,m)) return false;
@@ -936,7 +953,7 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
             // The temporary owns all bytes, including zero padding. Keep
             // the caller's previous output intact until the last debit.
             std::vector<std::uint8_t> next(bytes);
-            status=access.visit_fixed_root(fields,[&](std::size_t i,const FixedScalarValue& value){
+            status=access.visit_fixed_record(fields,[&](std::size_t i,const FixedScalarValue& value){
                 const auto& slot=members[i].native;
                 return slot.apply([&](auto wire,auto carrier){
                     return cdr::ValueCodec::write_native_at(next.data(),bytes,slot.offset,
@@ -969,14 +986,14 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
             if(status!=Status::Ok)return status;
             if(graph->bulk_int32()){
                 std::int32_t words[WirePlan::bulk_int32_limit];
-                status=access.visit_fixed_root(members.size(),[&](std::size_t i,const FixedScalarValue& value){
+                status=access.visit_fixed_record(members.size(),[&](std::size_t i,const FixedScalarValue& value){
                     words[i]=static_cast<std::int32_t>(std::get<std::int64_t>(value));
                     return true;
                 });
                 if(status==Status::Ok && !cdr::ValueCodec::write_primitive_array(
                        buffer,words,members.size(),sizeof(words[0])))return Status::Error;
             }else{
-                status=access.visit_fixed_root(members.size(),[&](std::size_t i,const FixedScalarValue& value){
+                status=access.visit_fixed_record(members.size(),[&](std::size_t i,const FixedScalarValue& value){
                     const auto& leaf=graph->entry(members[i].child).leaf;
                     return PrimitiveScalarCodec::write_fixed(buffer,leaf,value);
                 });

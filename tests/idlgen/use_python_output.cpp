@@ -74,6 +74,20 @@ void cross_read(const native::TypeRef& schema,const Bench::TrackData& track,unsi
             std::size_t n=0;
             CHECK(data.item_count(history,n,work)==native::Status::Ok && n==count);
             CHECK(support.serialize(data,work,again)==native::Status::Ok && body==again);
+            if(!count && version==Version::XCDR2){
+                // Empty history must consume exactly the count inside its DHEADER.
+                Bytes bad=body;
+                CHECK(bad.size()>=8);
+                bad[bad.size()-8+(endian==Endian::LITTLE?0:3)]=5;
+                bad.push_back(0);
+                Bench::TrackData untouched;
+                FIELD(untouched,track_id)=77;
+                CHECK(!Bench::TrackData::TypeSupport::deserialize(bad,version,endian,untouched));
+                CHECK(FIELD(untouched,track_id)==77);
+                CHECK(support.deserialize_bare_exact({bad.data(),bad.size()},profile,data,work)!=native::Status::Ok);
+                CHECK(support.deserialize_bare_exact({body.data(),body.size()},profile,data,work)==native::Status::Ok);
+                CHECK(support.serialize(data,work,again)==native::Status::Ok && again==body);
+            }
             if(count){
                 // Reuse a populated target so the next child range no longer
                 // starts at 2. A partial or trailing sample must not publish.
@@ -82,6 +96,13 @@ void cross_read(const native::TypeRef& schema,const Bench::TrackData& track,unsi
                 Bytes replacement;
                 CHECK(Bench::TrackData::TypeSupport::serialize(changed,version,endian,replacement));
                 CHECK(replacement!=body);
+                Bench::TrackData preserved;
+                FIELD(preserved,track_id)=77;
+                Bytes over=body;
+                const auto prefix=over.size()-count*(version==Version::XCDR1?24u:20u)-4;
+                over[prefix+(endian==Endian::LITTLE?0:3)]=101;
+                CHECK(!Bench::TrackData::TypeSupport::deserialize(over,version,endian,preserved));
+                CHECK(FIELD(preserved,track_id)==77);
                 CHECK(support.deserialize_bare_exact({replacement.data(),replacement.size()-1},profile,data,work)!=native::Status::Ok);
                 replacement.push_back(0);
                 CHECK(support.deserialize_bare_exact({replacement.data(),replacement.size()},profile,data,work)!=native::Status::Ok);

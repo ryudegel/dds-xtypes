@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -60,6 +61,9 @@ double timing(int loops,Fn action){
 }
 
 template<class T>
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((noinline,noclone))
+#endif
 void measure(std::string name,unsigned count,unsigned version,unsigned size
 #ifdef BENCH_CYCLONE
     ,const dds_topic_descriptor_t* desc
@@ -173,6 +177,18 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     fill();
     encode(x);
     auto expected=snapshot();
+    if constexpr(!track){
+        if(size==64){
+            // Exercise every output byte with two complementary input values.
+            for(int pass=0;pass<2;++pass){
+                for(unsigned j=0;j<64;++j)FIELD(x,payload)[j]^=0xff;
+                encode(x);
+                for(unsigned j=0;j<64;++j)FIELD(*output,payload)[j]=FIELD(x,payload)[j]^0xff;
+                decode();
+                require(std::memcmp(&FIELD(*output,payload)[0],&FIELD(x,payload)[0],64)==0);
+            }
+        }
+    }
     decode();
     encode(*output);
     require(snapshot()==expected);
@@ -183,7 +199,24 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     const int loops=std::clamp(64000000u/size,64u,100000u);
     double set=timing(loops,fill);
     double tx=timing(loops,[&]{encode(x);});
+    // These two stores bracket (and are outside) the clocked loop. Lackey
+    // observes the same optimized executable during a separate untimed audit.
+    [[maybe_unused]] static volatile unsigned char markers[2];
+    markers[0]=1;
     double rx=timing(loops,decode);
+    markers[1]=1;
+#ifdef BENCH_XTYPES
+    if constexpr(!track){
+        if(size==64 && std::getenv("XTYPES_TRACE_BLOCK64")){
+            require(std::memcmp(&FIELD(*output,payload)[0],wire.data(),64)==0);
+            std::cerr<<reinterpret_cast<std::uintptr_t>(&markers[0])<<' '
+                     <<reinterpret_cast<std::uintptr_t>(&markers[1])<<' '
+                     <<reinterpret_cast<std::uintptr_t>(wire.data())<<' '
+                     <<reinterpret_cast<std::uintptr_t>(&FIELD(*output,payload)[0])<<' '
+                     <<loops+8<<'\n';
+        }
+    }
+#endif
     encode(*output);
     require(snapshot()==expected);
 #ifdef BENCH_CYCLONE
@@ -193,8 +226,11 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
 }
 
 int main(){
+    const bool audit=std::getenv("XTYPES_TRACE_BLOCK64")!=nullptr;
     for(unsigned v:{1u,2u}){
+        if(audit && v!=2)continue;
         RUN(Block64,0,64);
+        if(audit)return 0;
         RUN(Block1024,0,1024);
         RUN(Block65536,0,65536);
         RUN(Block1048576,0,1048576);
