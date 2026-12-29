@@ -1,0 +1,55 @@
+name: XTypes dynamic cache comparison
+on:
+  workflow_dispatch:
+  # DCR-800 only. Require a successful repeat of the reviewed static baseline.
+  workflow_run:
+    workflows: ["XTypes R2.3 verification"]
+    branches: [main]
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  cold:
+    if: >-
+      github.repository == 'ryudegel/dds-xtypes' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.id == 52496358006 &&
+        github.event.workflow_run.run_attempt == 3 &&
+        github.event.workflow_run.head_sha == 'f12e893c2602049735c70124f6e934eed2cdc824' &&
+        github.event.workflow_run.conclusion == 'success'))
+    uses: ./.github/workflows/xtypes-vendor-job.yml
+    with:
+      suite: bindings-then-vendors
+      phase: cold
+  warm:
+    needs: cold
+    uses: ./.github/workflows/xtypes-vendor-job.yml
+    with:
+      suite: bindings-then-vendors
+      phase: warm
+  compare:
+    needs: [cold, warm]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Compare build phases and verify real compiler reuse
+        env:
+          COLD: ${{ needs.cold.outputs.metrics }}
+          WARM: ${{ needs.warm.outputs.metrics }}
+        shell: python
+        run: |
+          import os
+          cold, warm = (os.environ[k].split() for k in ('COLD', 'WARM'))
+          a, b = (list(map(int, row[:2])) for row in (cold, warm))
+          valid = cold[3:] == ['false', 'false'] and warm[3:] == ['true', 'true'] and int(warm[2]) > 0
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
+              print('## DynamicData 캐시 비교', file=out)
+              for label, row in [('최초', cold), ('재사용', warm)]:
+                  print(f'- {label} SDK 복원 {row[3]}, ccache 복원 {row[4]}, 컴파일 적중 {row[2]}회', file=out)
+              print('\n|구간|최초 (초)|재사용 (초)|단축률|\n|---|---:|---:|---:|', file=out)
+              for name, x, y in zip(['SDK·캐시 준비', '동적 응용 구성·빌드', '합계'], a+[sum(a)], b+[sum(b)]):
+                  print(f'|{name}|{x/1000:.2f}|{y/1000:.2f}|{(1-y/x):.1%}|', file=out)
+              print('\n러너 준비, 시스템 패키지 설치, 시험 및 캐시 저장은 제외. 러너 차이 포함.', file=out)
+              if not valid:
+                  print('캐시 적중 조건 미충족. 위 수치를 캐시 효과로 판정하지 않는다.', file=out)
+          if not valid:
+              raise SystemExit('Expected a cold build followed by SDK and compiler cache hits')
