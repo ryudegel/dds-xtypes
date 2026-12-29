@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   workflow_run:
-    # One-shot DCR-806..809 dynamic round trips after the summary-only retry.
+    # One-shot DCR-810 static and dynamic interoperability after the summary-only retry.
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
     types: [completed]
@@ -21,7 +21,7 @@ jobs:
       github.repository == 'ryudegel/dds-xtypes' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 7 &&
+        github.event.workflow_run.run_attempt == 8 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-24.04
@@ -56,8 +56,8 @@ jobs:
             -DXTYPES_ENABLE_XML_FRONTEND=OFF -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON \
             -DXTYPES_ENABLE_PSM2012_PREVIEW=ON -DXTYPES_TEST_UMAA=ON
           cmake --build build --target umaa_dynamic --parallel 2
-      - name: Load topics directly from IDL files and exercise DynamicData
-        run: python3 -B tests/umaa/suite.py ${{ inputs.static_cpp && '--static' || '' }}
+      - name: Run IDL samples and selected C++ interoperability checks
+        run: python3 -B tests/umaa/suite.py ${{ (github.event_name == 'workflow_run' || inputs.static_cpp) && '--static' || '' }}
       - name: Keep only inventory, stage results and diagnostics
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

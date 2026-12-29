@@ -227,9 +227,19 @@ class Cpp:
                     default = i
                 else:
                     cases.append(f"        case {label}: return {i};")
+        # An exhaustive enum has no legal inactive state. Construct the
+        # matching alternative for its first literal, including nested unions.
+        enum = self.model.declarations.get(d.target.kind)
+        initial_disc, initial_data = "", ""
+        if enum and enum.kind == "enum":
+            labels = {v:i for i,m in enumerate(d.members,1) for v in m.cases if v is not None}
+            if set(enum.values.values()) <= labels.keys():
+                first = next(iter(enum.values))
+                initial_disc = f"{disc}::{first}"
+                initial_data = f"std::in_place_index<{labels[enum.values[first]]}>"
         lines = [f"struct {name} {{", f"    using discriminator_type = {disc};",
-                 "    discriminator_type discriminator{};",
-                 "    std::variant<std::monostate,"+",".join(t for t,_ in branches)+"> data{};",
+                 f"    discriminator_type discriminator{{{initial_disc}}};",
+                 "    std::variant<std::monostate,"+",".join(t for t,_ in branches)+"> data{"+initial_data+"};",
                  "    static constexpr std::size_t xt_select(discriminator_type d) {",
                  "        switch(static_cast<std::int64_t>(d)) {", *cases,
                  f"        default: return {default};", "        }", "    }"]

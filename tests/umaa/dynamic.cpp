@@ -235,16 +235,22 @@ static void record(const std::string& stage,const Coverage& c){
              <<','<<c.unions<<','<<c.branches<<'\n';
 }
 template<class Run>
-static void exercise(const Type& type,const std::string& dir,bool full,Run& run){
+static void exercise(const Type& type,const std::string& dir,bool full,Run& run,const std::string& mapping){
     const std::string label=full?"idl-full":"idl-minimal";
     Data sample;
-    if(!run(label+"-input",[&]{
+    if(!mapping.empty()){
+        if(!run(label+"-reference",[&]{
+            sample=create(type);
+            Sample input{full,true};
+            input.visit(sample,type);
+        }))return;
+    }else if(!run(label+"-input",[&]{
         sample=create(type);
         Sample input{full,true};
         input.visit(sample,type);
         record(label+"-input",input.coverage);
     }))return;
-    run(label+"-check",[&]{
+    if(mapping.empty())run(label+"-check",[&]{
         Sample verify{full,false};
         verify.visit(sample,type);
         record(label+"-check",verify.coverage);
@@ -260,7 +266,15 @@ static void exercise(const Type& type,const std::string& dir,bool full,Run& run)
         n::DynamicSupportOptions opts{profile,profile,{2000000,2000000,64,128u<<20},true};
         n::DynamicTypeSupport support;
         Bytes bytes,again;
-        if(!run(stage+"-encode",[&]{
+        if(!mapping.empty()){
+            if(!run(stage+"-load",[&]{
+                std::ifstream file(path+"."+mapping,std::ios::binary);
+                require(file.good(),"missing static output");
+                bytes.assign(std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>());
+                require(!file.bad() && !bytes.empty(),"read static output");
+                check(Codec::bind(sample,opts,budget,support),"bind");
+            }))continue;
+        }else if(!run(stage+"-encode",[&]{
             check(Codec::bind(sample,opts,budget,support),"bind");
             check(Codec::serialize(support,sample,budget,bytes),"encode");
         }))continue;
@@ -277,6 +291,7 @@ static void exercise(const Type& type,const std::string& dir,bool full,Run& run)
             require(sample->equals(out),"value equality");
             check(Codec::serialize(support,out,budget,again),"re-encode");
             require(bytes==again,"wire mismatch");
+            if(!mapping.empty())return;
             std::ofstream file(path,std::ios::binary);
             file.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());
             file.close();
@@ -286,7 +301,9 @@ static void exercise(const Type& type,const std::string& dir,bool full,Run& run)
     }
 }
 int main(int argc,char** argv){
-    if(argc!=5)return 2;
+    if(argc!=5 && argc!=6)return 2;
+    const std::string mapping=argc==6?argv[5]:"";
+    if(argc==6 && mapping!="traditional" && mapping!="modern")return 2;
     std::cout<<std::unitbuf;
     Type type;
     bool failed=false;
@@ -298,7 +315,7 @@ int main(int argc,char** argv){
     };
     run("idl-create",[&]{type=load(argv[2],argv[3],argv[1]);});
     if(type){
-        run("idl-annotations",[&]{
+        if(mapping.empty())run("idl-annotations",[&]{
             std::ifstream expected(std::string(argv[4])+"annotations");
             require(expected.good(),"missing IDL member manifest");
             std::string name;
@@ -311,7 +328,7 @@ int main(int argc,char** argv){
                         desc.is_optional==bool(optional),"member flags "+name);
             }
         });
-        for(bool full:{false,true})exercise(type,argv[4],full,run);
+        for(bool full:{false,true})exercise(type,argv[4],full,run,mapping);
     }
     return failed?1:0;
 }
