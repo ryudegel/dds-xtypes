@@ -575,6 +575,7 @@ private:
         std::size_t fixed_bytes=0,scalar_bytes=0;
         bool bulk_int32=false;
         bool native_root=false;
+        std::size_t octet_extent=0;
     };
     friend class DynamicEncoder;
     friend class DynamicDecoder;

@@ -70,6 +70,12 @@ Status WirePlan::compile(const SerializationIR& ir,BarePrimitiveProfile profile,
                 status=budget.charge(count_fields,0,0);
                 if(status!=Status::Ok)return status;
                 cdr::CdrSizeCalculator size(profile.version,profile.max_bytes);
+                if(count_fields==1 && root.members.front().address.slot==0 && !root.members.front().optional){
+                    const auto& array=state->entries.at(root.members.front().child);
+                    if(array.kind==Kind::Array && array.element && array.primitive_collection &&
+                       state->entries.at(*array.element).kind==Kind::Byte)
+                        state->octet_extent=array.extent;
+                }
                 std::size_t slot=0;
                 bool all_int32=count_fields<=bulk_int32_limit;
                 bool native=count_fields<=native_limit && cdr::ValueCodec::native_order(profile.endian);

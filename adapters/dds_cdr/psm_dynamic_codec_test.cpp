@@ -143,6 +143,7 @@ int main(){
         auto octets=factory->create_array_type(factory->get_primitive_type(tr::TK_BYTE),{4});
         check(bool(octets));
         tr::TypeDescriptor packet_desc;packet_desc.kind=tr::TK_STRUCTURE;packet_desc.name="OctetPacket";
+        packet_desc.extensibility_kind=tr::FINAL;
         auto packet_builder=factory->create_type(&packet_desc);
         tr::MemberDescriptor field;field.type=octets->build();field.name="payload";field.id=1;
         check(packet_builder && packet_builder->add_member(&field)==tr::RETCODE_OK);
@@ -154,6 +155,25 @@ int main(){
         check(packet->set_byte_values(1,{1,2,3,4,5})!=tr::RETCODE_OK);
         check(packet->set_uint8_values(1,{1,2,3,4})!=tr::RETCODE_OK);
         check(packet->get_byte_values(received,1)==tr::RETCODE_OK && received==bytes);
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            for(auto order:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
+                const n::BarePrimitiveProfile profile{order,65536,1024,version};
+                n::DynamicTypeSupport direct;
+                check(ClassicAccess::bind(packet,{profile,profile,options.limits,true},budget,direct)==n::Status::Ok);
+                const std::vector<std::uint8_t> candidate{7,8,9,10,11};
+                for(auto len:{0u,3u,5u}){
+                    check(ClassicAccess::deserialize(direct,{candidate.data(),len},profile,packet,budget)==n::Status::Malformed);
+                    check(packet->get_byte_values(received,1)==tr::RETCODE_OK && received==bytes);
+                }
+                n::OperationBudget denied({0,0,0,0});
+                check(ClassicAccess::deserialize(direct,{candidate.data(),4},profile,packet,denied)==n::Status::BudgetExceeded);
+                check(packet->get_byte_values(received,1)==tr::RETCODE_OK && received==bytes);
+                check(ClassicAccess::deserialize(direct,{candidate.data(),4},profile,packet,budget)==n::Status::Ok);
+                check(packet->get_byte_values(received,1)==tr::RETCODE_OK &&
+                      received==std::vector<std::uint8_t>({7,8,9,10}));
+                check(packet->set_byte_values(1,bytes)==tr::RETCODE_OK);
+            }
+        }
         check(packet->set_byte_values(1,{255,0,1,2})==tr::RETCODE_OK);
         check(packet->get_byte_values(received,1)==tr::RETCODE_OK &&
               received==std::vector<std::uint8_t>({255,0,1,2}));

@@ -261,6 +261,16 @@ Status DynamicDecoder::decode_sample(ByteView input,NativeData& target,Operation
                                         input.size,graph?128u:8u};
     auto status=reserve_core_decode(budget,allowance,input.size);
     if(status!=Status::Ok)return status;
+    // This body is exactly N octets. No delimiter, padding or per-value failure.
+    // Prefix decoding keeps its existing consumption and framing contract.
+    if(graph && !consumed && graph->state_->octet_extent){
+        if(input.size!=graph->state_->octet_extent)return Status::Malformed;
+        if(remaining.depth<2)return Status::BudgetExceeded;
+        status=budget.charge(3,2,0);
+        if(status!=Status::Ok)return status;
+        status=target.commit_octet_array(graph->layout(),input,budget);
+        if(status!=Status::Unsupported)return status;
+    }
     if(graph && graph->state_->native_root){
         const auto& plan=*graph->state_;
         const auto& members=plan.entries[graph->root()].members;

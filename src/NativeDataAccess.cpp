@@ -1663,6 +1663,25 @@ template Status NativeData::commit_native_scalars(const ValueLayout&,const std::
 template Status NativeData::commit_native_scalars(const ValueLayout&,const FixedScalarValue*,
     std::size_t,std::size_t,OperationBudget&) noexcept;
 
+// Only the decoder's single required FINAL octet array plan calls this.
+Status NativeData::commit_octet_array(const ValueLayout& layout,ByteView input,OperationBudget& budget) noexcept {
+    if(!available(state_))return Status::Precondition;
+    auto& payload=*state_->payload;
+    if(layout.state_!=payload.layout.state_)return Status::InvalidArgument;
+    if(state_->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
+    const auto* root=record_at(payload,1);
+    if(!root || root->aggregate.fields.size()!=1)return Status::Error;
+    std::uint64_t id=0;
+    auto status=member_child(payload,*root,0,id);
+    if(status==Status::NotFound)return Status::Unsupported; // lazy storage needs normal staging
+    if(status!=Status::Ok)return status;
+    auto* block=block_at(payload,id);
+    if(!block || block->size()!=input.size)return Status::Unsupported;
+    status=write_native_block(*block,{0,input.size,Kind::Byte},input,budget);
+    if(status==Status::Ok)++state_->revision;
+    return status;
+}
+
 Status NativeData::commit_decoded_scalars(const ValueLayout& layout,const ValueInput* values,
                                           std::size_t count,OperationBudget& budget) noexcept {
     if(!available(state_))return Status::Precondition;

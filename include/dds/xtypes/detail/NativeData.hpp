@@ -259,6 +259,7 @@ private:
     static constexpr std::size_t inline_decode_fields=8;
     template<class T>
     Status commit_native_scalars(const ValueLayout&,const T*,std::size_t,std::size_t,OperationBudget&) noexcept;
+    Status commit_octet_array(const ValueLayout&,ByteView,OperationBudget&) noexcept;
     Status commit_decoded_scalars(const ValueLayout&,const ValueInput*,std::size_t,OperationBudget&) noexcept;
     Status begin_decode(const ValueLayout&,StagedWrite&,OperationBudget&) noexcept;
     // 완전 교체 primitive root decode만 count를 전달한다. 일반 Edit/Graph는 복제 경로 유지.
