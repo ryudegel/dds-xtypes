@@ -165,6 +165,8 @@ if(XTYPES_BUILD_TESTS AND "dynamic_data" IN_LIST selected_modules)
   add_executable(xtypes_application_latency EXCLUDE_FROM_ALL
     "${PROJECT_SOURCE_DIR}/benchmarks/application_latency.cpp")
   target_link_libraries(xtypes_application_latency PRIVATE dds::xtypes_dynamic_primitive_xcdr2)
+  include("${PROJECT_SOURCE_DIR}/benchmarks/BenchmarkIdl.cmake")
+  xtypes_benchmark_idl(xtypes_application_latency)
   xtypes_strict(xtypes_application_latency)
 
   add_executable(native_dynamic_codec_test native_dynamic_codec_test.cpp)

@@ -1,3 +1,7 @@
+# DCR-779 · 공통 IDL 기반 복합형 비교
+
+기존 코드는 XTypes와 Fast DDS 및 Cyclone의 구조 선언을 따로 작성해 멤버 ID와 상한, 키가 달라도 감지하기 어려웠다. [단일 IDL](../../benchmarks/vendors/Telemetry.idl)과 [검증 범위](../../benchmarks/README.ko.md)에 따라 같은 선언을 사용한다. 기존 성능 표본은 유지하고 복합형만 별도 집계한다. 제품 및 Core 소스 변경 없음.
+
 # DCR-778 · 혼합 기본형의 네이티브 바이트 순서 송수신
 
 [직전 소스 실행](https://github.com/ryudegel/dds-xtypes/actions/runs/52406333117)에서 Windows와 Linux ON 코덱 3종 및 벤더 측정 성공. 확장 Fast DDS 40/40, Cyclone 런타임 본문 송신 4/10, 수신 8/10 우세. 혼합 3필드 XCDR2는 우리 송신 75.475 ns, 수신 93.793 ns, Cyclone 27.823 ns와 29.929 ns였다. Cyclone은 m_ops와 C 레이아웃을 사용한다. 기존 동적 경로는 Core로 크기를 구한 뒤에도 커서를 만들고 매 필드의 자식 계획을 다시 조회했다. 수신은 ValueInput 후보를 다시 FixedScalarValue로 변환했다. 측정치는 각 단계 전체 시간이다.

@@ -23,6 +23,18 @@ versions = ("XCDR1", "XCDR2")
 expected = {(v, api+"_"+name, phase): (size, batch*101)
             for v in versions for name, phase, local, other, size, batch in pairs + sensors
             for api in (local, other)}
+tracks = {}
+for v in versions:
+    rows = []
+    for count in (0, 10, 100):
+        body = 84 + count * (24 if v == "XCDR1" else 20)
+        name = f"TrackData{count}"
+        for phase in ("set_fields", "serialize", "deserialize", "round_trip"):
+            for local, other, size in (("dynamic", "fastdds", body+4), ("bare", "cyclone", body)):
+                rows.append((name, phase, local, other, size, 8))
+                for api in (local, other):
+                    expected[v, api+"_"+name, phase] = (size, 8*101)
+    tracks[v] = rows
 results = {k: [] for k in expected}
 for i in range(1, 6):
     seen = set()
@@ -50,7 +62,7 @@ def report(v, rows, title, filter_native):
     for name, phase, local, other, size, batch in rows:
         x = median(results[v, local+"_"+name, phase])
         y = median(results[v, other+"_"+name, phase])
-        reference = other == "runtime" and phase in ("set_fields", "round_trip")
+        reference = other in ("runtime", "cyclone") and phase in ("set_fields", "round_trip")
         if not (filter_native and reference):
             total += 1
             wins += x < y
@@ -61,3 +73,4 @@ def report(v, rows, title, filter_native):
 for v in versions:
     report(v, pairs, "(original matrix including native stores)", False)
     report(v, sensors, "fixed-point examples (runtime set and round trip excluded from score)", True)
+    report(v, tracks[v], "TrackData by history length (generated Cyclone set and round trip excluded)", True)

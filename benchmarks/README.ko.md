@@ -1,3 +1,12 @@
+## DCR-779 · 공통 IDL과 TrackData
+
+세 구현의 타입 선언 원본은 [Telemetry.idl](vendors/Telemetry.idl) 하나다. 기존 Telemetry, Record1/8/9/32/128, GnssFix, Imu6, Battery12, Block 네 종류에 Position 및 TrackData를 추가했다. CMake는 같은 파일의 텍스트와 SHA-256을 실행 파일에 포함한다. 실행 시 해시를 stderr에 기록한다. 타입 준비는 측정에서 제외한다.
+
+- XTypes는 IdlTypeParser가 파싱한 Bench 모듈의 TypeRef를 사용한다. Fast DDS는 해당 선언의 이름, ID, 키, must_understand, 자료형, 차원과 상한을 따라 DynamicTypeBuilder로 생성한다. 두 경로에서 같은 파싱 결과를 사용하므로 독립적인 IDL 파서 간 비교는 범위 밖이다.
+- Cyclone idlc는 같은 원본에서 C 타입과 기술자를 생성한다. Telemetry 및 Record·센서의 런타임 비교는 생성된 타입을 등록한 뒤 TypeInformation에서 로컬 기술자를 얻는다. TrackData는 생성된 C 기술자를 사용한다. 정적 Telemetry와 Block은 기존 정적 및 Fast CDR 비교를 유지한다. 벤더 실행의 정적 Telemetry는 생성된 C 타입을 공유한다. Block은 IDL의 octet 배열 크기와 원소 종류를 확인한다.
+- TrackData는 키, 64비트 시각, 상한 64 문자열, 중첩 Position, 실수 배열 두 개, Boolean과 최대 100개의 Position 이력을 갖는다. 합성 데이터 8행, 이력 0/10/100개, XCDR1·2 각각 101배치의 평균을 5회 측정해 중앙값을 비교한다. 8자 이름을 사용하므로 본문 크기는 XCDR1에서 84+24N, XCDR2에서 84+20N 바이트다. 전자는 8바이트 정렬, 후자는 복합 시퀀스 DHEADER를 포함한다.
+- Fast DDS와는 4바이트 헤더 포함, Cyclone과는 bare 본문으로 비교한다. Cyclone의 직접 필드 대입과 왕복은 참고치다. 각 벤더의 출력은 XTypes로도 읽어 전체 필드와 이력 길이를 대조한다. 네트워크 전송이나 양방향 상호운용 인증은 범위 밖이다. 기존 집계에 합산하지 않고 matrix.md에 별도 표시한다.
+
 ## DCR-777 · 고정소수점 응용 표본
 
 기존 Record 및 Block 측정 뒤에 실제 장치 형식을 모사한 합성 표본 세 종류를 추가했다. 실측 로그가 아니다. 단위가 다른 센서값을 순서대로 signed Int32 필드에 넣는다. GnssFix는 위경도(10⁻⁷도), 고도(mm), 속도(mm/s), Imu6은 가속도 3축(mg)과 각속도 3축(0.001도/s), Battery12는 셀 12개의 전압(mV)이다. 32행을 측정 전에 만들며 각 API가 같은 행을 읽는다. 벤더는 같은 필드 순서와 ID의 Record 기술자를 쓴다. 음수의 예상 바이트는 unsigned 변환 후 확인한다. 별도 표에서 XCDR 버전당 Fast DDS 12건과 Cyclone 6건을 집계하고 Cyclone 직접 대입과 왕복 6건은 참고용으로만 표시한다. 이전 56건 집계는 보존한다.

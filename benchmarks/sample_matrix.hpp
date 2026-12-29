@@ -16,25 +16,21 @@ void record_phases(Version version,const std::string& api,unsigned bytes,
 
 template<class Value>
 void record_profile(Version version,unsigned count,const std::string& name,Value value_at){
-    TypeArenaBuilder builder({{4,512},1000000});
-    builder.reserve_node();
-    builder.reserve_node();
-    builder.define_node(0,PrimitiveSpec{Kind::Int32});
-    StructSpec record{name,AggregateExt::Final,{},{}};
+    const auto src_type=bench_schema::type(name);
+    const auto& members=std::get<StructSpec>(src_type.spec()).members;
+    verify(members.size()==count);
     std::vector<ValueSelector> fields;
-    for(unsigned j=1;j<=count;++j){
-        record.members.push_back({j,"v"+std::to_string(j),0});
-        fields.push_back(ValueSelector{{MemberSelector{j}}});
+    for(unsigned j=0;j<count;++j){
+        verify(members[j].id==j+1 && std::get<PrimitiveSpec>(src_type.arena()->at(members[j].type)).kind==Kind::Int32);
+        fields.push_back(ValueSelector{{MemberSelector{members[j].id}}});
     }
-    builder.define_node(1,std::move(record));
     const BarePrimitiveProfile dp{dds::cdr::Endianness::LITTLE,65536,512,version};
     DynamicSupportOptions opts{dp,dp,{4,0,0,4194304},true};
     opts.tx_frame=opts.rx_frame=SampleFraming::CoreTable60;
     DynamicTypeSupport support;
     SampleWork init;
     auto& setup=init.budget;
-    const auto src_type=builder.freeze();
-    ok(DynamicTypeSupport::create(TypeRef(src_type,1),opts,setup,support));
+    ok(DynamicTypeSupport::create(src_type,opts,setup,support));
     NativeData src,dst;
     ok(support.create_sample(setup,src));
     ok(support.create_sample(setup,dst));
@@ -56,7 +52,7 @@ void record_profile(Version version,unsigned count,const std::string& name,Value
     };
     record_phases<32>(version,"dynamic_"+name,size,set,tx,rx,check);
 #ifdef XTYPES_VENDOR_RUN
-    comparison::FastDynamic fast(count);
+    comparison::FastDynamic fast(src_type);
     const unsigned ver=version==Version::XCDR1?1:2;
     record_phases<32>(version,"fastdds_"+name,size,
         [&](int i,OperationBudget&){
@@ -75,7 +71,7 @@ void record_profile(Version version,unsigned count,const std::string& name,Value
 #endif
     // Cyclone runtime descriptors operate directly on a native layout, without a header.
     DynamicTypeSupport bare;
-    ok(DynamicTypeSupport::create(TypeRef(src_type,1),{dp,dp,{4,0,0,4194304},true},setup,bare));
+    ok(DynamicTypeSupport::create(src_type,{dp,dp,{4,0,0,4194304},true},setup,bare));
     NativeData left,right;
     ok(bare.create_sample(setup,left));
     ok(bare.create_sample(setup,right));
@@ -96,7 +92,16 @@ void record_profile(Version version,unsigned count,const std::string& name,Value
             }
         });
 #ifdef XTYPES_VENDOR_RUN
-    verify(bench_record_open(count));
+    const dds_topic_descriptor_t* schema=nullptr;
+    if(name=="Record1")schema=&Bench_Record1_desc;
+    if(name=="Record8")schema=&Bench_Record8_desc;
+    if(name=="Record9")schema=&Bench_Record9_desc;
+    if(name=="Record32")schema=&Bench_Record32_desc;
+    if(name=="Record128")schema=&Bench_Record128_desc;
+    if(name=="GnssFix")schema=&Bench_GnssFix_desc;
+    if(name=="Imu6")schema=&Bench_Imu6_desc;
+    if(name=="Battery12")schema=&Bench_Battery12_desc;
+    verify(schema && bench_record_open(schema,count));
     const auto* desc=bench_record_descriptor();
     std::vector<std::int32_t> input(count),output(count);
     const unsigned char* data=nullptr;
@@ -142,6 +147,11 @@ void block_phases(Version version,const std::string& api,unsigned bytes,Tx tx,Rx
 template<int Batch>
 void block_profile(Version version,unsigned size){
     const auto name="Block"+std::to_string(size);
+    const auto block=bench_schema::type(name);
+    const auto& members=std::get<StructSpec>(block.spec()).members;
+    verify(members.size()==1 && members[0].name=="payload");
+    const auto& array=std::get<ArraySpec>(block.arena()->at(members[0].type));
+    verify(array.array_extent()==size && std::get<PrimitiveSpec>(block.arena()->at(array.element)).kind==Kind::Byte);
     PrimitiveArrayCodec<std::byte> codec(dds::cdr::Endianness::LITTLE,size,size,version);
     std::vector<std::byte> input(size),output(size);
     std::vector<std::uint8_t> wire;
@@ -194,6 +204,8 @@ void block_profile(Version version,unsigned size){
 #endif
 }
 
+#include "track_profile.hpp"
+
 void run_matrix(Version version){
     for(unsigned n:{1u,8u,9u,32u,128u})
         record_profile(version,n,"Record"+std::to_string(n),
@@ -208,4 +220,5 @@ void run_matrix(Version version){
     sensor_profile<6>(version,"Imu6",{-21,13,998,-140,83,-425});
     // twelve cell voltages in mV
     sensor_profile<12>(version,"Battery12",{3940,3931,3944,3939,3941,3925,3932,3940,3938,3945,3937,3943});
+    for(unsigned count:{0u,10u,100u})track_profile(version,count);
 }

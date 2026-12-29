@@ -1,5 +1,6 @@
 #include "PrimitiveArrayXcdr2.hpp"
 #include "DynamicTypeSupport.hpp"
+#include "schema.hpp"
 #include "StaticFinalStructCodec.hpp"
 #include <algorithm>
 #include <array>
@@ -9,16 +10,20 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <type_traits>
 
 #ifdef XTYPES_VENDOR_RUN
-#include <type_traits>
 #include "vendors/codecs.hpp"
 #endif
 
 namespace {
 using namespace dds::xtypes::detail;
 using Version=dds::cdr::CdrVersion;
+#ifdef XTYPES_VENDOR_RUN
+using Telemetry=Bench_Telemetry;
+#else
 struct Telemetry {std::int32_t id; std::int64_t ticks; bool active;};
+#endif
 using Codec=StaticFinalStructCodec<Telemetry,StaticField<1,&Telemetry::id>,
     StaticField<2,&Telemetry::ticks>,StaticField<3,&Telemetry::active>>;
 
@@ -121,17 +126,16 @@ void run_profile(Version version){
     const auto endian=dds::cdr::Endianness::LITTLE;
     const StaticScalarProfile sp{version,endian,1024};
     const BarePrimitiveProfile dp{endian,1024,32,version};
-    TypeArenaBuilder builder({{4,8},10000});
-    for(unsigned i=0;i<4;++i)builder.reserve_node();
-    builder.define_node(0,PrimitiveSpec{Kind::Int32});
-    builder.define_node(1,PrimitiveSpec{Kind::Int64});
-    builder.define_node(2,PrimitiveSpec{Kind::Boolean});
-    builder.define_node(3,StructSpec{"Telemetry",AggregateExt::Final,{},
-        {{1,"id",0},{2,"ticks",1},{3,"active",2}}});
+    const auto telemetry=bench_schema::type("Telemetry");
+    const auto& members=std::get<StructSpec>(telemetry.spec()).members;
+    verify(members.size()==3 && members[0].id==1 && members[1].id==2 && members[2].id==3 &&
+           members[0].name=="id" && members[1].name=="ticks" && members[2].name=="active" &&
+           std::get<PrimitiveSpec>(telemetry.arena()->at(members[0].type)).kind==Kind::Int32 &&
+           std::get<PrimitiveSpec>(telemetry.arena()->at(members[1].type)).kind==Kind::Int64 &&
+           std::get<PrimitiveSpec>(telemetry.arena()->at(members[2].type)).kind==Kind::Boolean);
     OperationBudget setup({1000000,100000,64,4000000});
     DynamicTypeSupport support;
-    const auto arena=builder.freeze();
-    ok(DynamicTypeSupport::create(TypeRef(arena,3),{dp,dp,{4,0,0,65536},true},setup,support));
+    ok(DynamicTypeSupport::create(telemetry,{dp,dp,{4,0,0,65536},true},setup,support));
     NativeData src,dst;
     ok(support.create_sample(setup,src));
     ok(support.create_sample(setup,dst));
@@ -221,7 +225,7 @@ void run_profile(Version version){
     DynamicSupportOptions opts{dp,dp,{4,0,0,65536},true};
     opts.tx_frame=opts.rx_frame=SampleFraming::CoreTable39FourOctet;
     DynamicTypeSupport framed;
-    ok(DynamicTypeSupport::create(TypeRef(arena,3),opts,setup,framed));
+    ok(DynamicTypeSupport::create(telemetry,opts,setup,framed));
     NativeData fs,ft;
     ok(framed.create_sample(setup,fs));
     ok(framed.create_sample(setup,ft));
@@ -246,7 +250,7 @@ void run_profile(Version version){
     ok(framed.serialize_framed(ft,setup,restored));
     verify(restored==frame);
     comparison::FastStatic fast;
-    comparison::FastDynamic fast_data;
+    comparison::FastDynamic fast_data(telemetry);
     comparison::Cyclone generated{false},runtime{true};
     compare_backend(version,"fastcdr",fast,reference);
     compare_backend(version,"cyclone_static",generated,reference);

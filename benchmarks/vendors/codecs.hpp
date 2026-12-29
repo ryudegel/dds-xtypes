@@ -12,7 +12,8 @@
 extern "C" {
 const unsigned char* bench_write(const dds_topic_descriptor_t*,uint32_t,const void*,uint32_t);
 bool bench_read(const dds_topic_descriptor_t*,uint32_t,void*);
-bool bench_record_open(unsigned);
+bool bench_record_open(const dds_topic_descriptor_t*,unsigned);
+void bench_track_fini(Bench_TrackData*);
 const dds_topic_descriptor_t* bench_record_descriptor(void);
 bool bench_cyclone_open(void);
 void bench_cyclone_close(void);
@@ -61,32 +62,57 @@ struct Cyclone {
         require(bench_cyclone_decode(runtime,version,&output),"Cyclone stream read");
     }
 };
-inline auto make_type(unsigned count){
+// Translate only the benchmark's IDL subset. No second list of members.
+using FastType=fd::traits<fd::DynamicType>::ref_type;
+inline FastType make_type(const ::dds::xtypes::detail::TypeRef& source){
+    using namespace ::dds::xtypes::detail;
     auto factory=fd::DynamicTypeBuilderFactory::get_instance();
+    const auto build=[](const auto& builder){
+        require(bool(builder),"Fast DDS type builder");
+        auto t=builder->build();
+        require(bool(t),"Fast DDS type build");
+        return t;
+    };
+    const auto& spec=source.spec();
+    if(const auto* p=std::get_if<PrimitiveSpec>(&spec)){
+        switch(p->kind){
+        case Kind::Int32:return factory->get_primitive_type(fd::TK_INT32);
+        case Kind::Int64:return factory->get_primitive_type(fd::TK_INT64);
+        case Kind::UInt32:return factory->get_primitive_type(fd::TK_UINT32);
+        case Kind::UInt64:return factory->get_primitive_type(fd::TK_UINT64);
+        case Kind::Float32:return factory->get_primitive_type(fd::TK_FLOAT32);
+        case Kind::Float64:return factory->get_primitive_type(fd::TK_FLOAT64);
+        case Kind::Boolean:return factory->get_primitive_type(fd::TK_BOOLEAN);
+        default:throw std::runtime_error("Unsupported benchmark primitive");
+        }
+    }
+    if(const auto* s=std::get_if<StringSpec>(&spec)){
+        require(s->kind==Kind::String8,"Expected narrow string");
+        return build(factory->create_string_type(s->bound));
+    }
+    if(const auto* a=std::get_if<ArraySpec>(&spec))
+        return build(factory->create_array_type(make_type(source.related(a->element)),a->dimensions));
+    if(const auto* seq=std::get_if<SequenceSpec>(&spec))
+        return build(factory->create_sequence_type(make_type(source.related(seq->element)),seq->bound));
+    const auto& structure=std::get<StructSpec>(spec);
+    require(structure.ext==AggregateExt::Final && !structure.base,"Expected FINAL structure");
     auto td=fd::traits<fd::TypeDescriptor>::make_shared();
     td->kind(fd::TK_STRUCTURE);
-    const std::string label=count?"Record"+std::to_string(count):"RuntimeTelemetry";
-    td->name(label.c_str());
+    td->name(structure.name.c_str());
     td->extensibility_kind(fd::ExtensibilityKind::FINAL);
     auto builder=factory->create_type(td);
     require(bool(builder),"Fast DDS builder");
-    const auto member=[&](unsigned id,const char* name,fd::TypeKind kind){
+    for(const auto& field:structure.members){
+        require(!field.optional && !field.external && !field.non_serialized,"Unsupported member flags");
         auto md=fd::traits<fd::MemberDescriptor>::make_shared();
-        md->id(id);
-        md->name(name);
-        md->type(factory->get_primitive_type(kind));
+        md->id(field.id);
+        md->name(field.name.c_str());
+        md->type(make_type(source.related(field.type)));
+        md->is_key(field.key);
+        md->is_must_understand(field.must_understand);
         check_rc(builder->add_member(md));
-    };
-    if(count){
-        for(unsigned j=1;j<=count;++j)member(j,("v"+std::to_string(j)).c_str(),fd::TK_INT32);
-    }else{
-        member(1,"id",fd::TK_INT32);
-        member(2,"ticks",fd::TK_INT64);
-        member(3,"active",fd::TK_BOOLEAN);
     }
-    auto type=builder->build();
-    require(bool(type),"Fast DDS type");
-    return type;
+    return build(builder);
 }
 struct FastDynamic {
     fd::traits<fd::DynamicType>::ref_type type;
@@ -94,7 +120,9 @@ struct FastDynamic {
     fd::traits<fd::DynamicData>::ref_type input=fd::DynamicDataFactory::get_instance()->create_data(type);
     fd::traits<fd::DynamicData>::ref_type output=fd::DynamicDataFactory::get_instance()->create_data(type);
     Payload wire;
-    explicit FastDynamic(unsigned count=0):type(make_type(count)){require(input && output,"Fast DDS data");}
+    explicit FastDynamic(const ::dds::xtypes::detail::TypeRef& schema):type(make_type(schema)){
+        require(input && output,"Fast DDS data");
+    }
     void set(int i){
         check_rc(input->set_int32_value(1,i));
         check_rc(input->set_int64_value(2,10000000000LL+i));
