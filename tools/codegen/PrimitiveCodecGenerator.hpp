@@ -465,7 +465,11 @@ private:
     static std::string scalar_name(const detail::TypeRef& type) {
         using Kind=detail::Kind;
         const auto* scalar=std::get_if<detail::PrimitiveSpec>(&type.spec());
-        if(!scalar || scalar->kind==Kind::Byte)throw Status::Unsupported;
+        if(!scalar)throw Status::Unsupported;
+        // In a struct the Boolean holder is bool. uint8_t therefore keeps
+        // the full octet domain, including 0x80..0xff. Standalone collection
+        // codecs have their own std::byte mapping in element_name().
+        if(scalar->kind==Kind::Byte)return "std::uint8_t";
         return scalar->kind==Kind::Boolean?"bool":scalar->kind==Kind::UInt8?"std::uint8_t":
             PrimitiveCodecGenerator::element_name(scalar->kind);
     }
@@ -521,6 +525,9 @@ private:
         detail::DepthGuard depth(budget);if(depth.status()!=Status::Ok)throw depth.status();
         debit_walk(options.type_steps,budget);
         const auto disc=type.related(def.discriminator).resolve_alias(options.type_steps);
+        // Keep the existing discriminator domain independent of field support.
+        if(const auto* primitive=std::get_if<detail::PrimitiveSpec>(&disc.spec());
+           primitive && primitive->kind==detail::Kind::Byte)throw Status::Unsupported;
         const auto cpp=scalar_name(disc);
         const auto domain=detail::DiscriminatorDomain::primitive(std::get<detail::PrimitiveSpec>(disc.spec()).kind);
         const auto name=PrimitiveCodecGenerator::identifier(options.stem);

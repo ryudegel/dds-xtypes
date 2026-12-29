@@ -124,6 +124,12 @@ foreach(module foundation wire_schema graph scope arena scope_binding annotation
   target_link_libraries(xtypes_model INTERFACE dds::xtypes_${module})
 endforeach()
 option(XTYPES_BUILD_TESTS "Build independent model tests" OFF)
+option(XTYPES_TEST_IDLGEN "Build Traditional and Modern C++ IDL consumers" OFF)
+if(XTYPES_TEST_IDLGEN)
+  if(NOT XTYPES_BUILD_TESTS OR NOT XTYPES_DDS_CDR_SOURCE_DIR OR CMAKE_CROSSCOMPILING)
+    message(FATAL_ERROR "IDL generator tests need native tests and the pinned DDS-CDR source")
+  endif()
+endif()
 set(XTYPES_TEST_MODULES "all" CACHE STRING "Semicolon-separated test modules: all;${xtypes_modules}")
 set(XTYPES_TEST_GROUPS "" CACHE STRING "Optional semicolon-separated R2.3 verification groups WP01 through WP11")
 if(XTYPES_BUILD_TESTS)
@@ -291,6 +297,10 @@ if(XTYPES_DDS_CDR_SOURCE_DIR)
   get_filename_component(XTYPES_DDS_CDR_SOURCE_DIR "${XTYPES_DDS_CDR_SOURCE_DIR}" REALPATH
     BASE_DIR "${PROJECT_SOURCE_DIR}")
   add_subdirectory(adapters/dds_cdr)
+endif()
+
+if(NOT CMAKE_CROSSCOMPILING)
+  add_subdirectory(tools/codegen)
 endif()
 
 if(XTYPES_ENABLE_XML_FRONTEND)

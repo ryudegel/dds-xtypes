@@ -1,0 +1,7 @@
+module Sample {
+    @final struct Octets {
+        octet marker;
+        octet payload[256];
+        boolean enabled;
+    };
+};
