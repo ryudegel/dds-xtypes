@@ -1,3 +1,5 @@
+[DCR-779 검증 결과 및 TrackData 측정표](TrackData_DCR779.ko.md)
+
 ## DCR-779 · 공통 IDL과 TrackData
 
 세 구현의 타입 선언 원본은 [Telemetry.idl](vendors/Telemetry.idl) 하나다. 기존 Telemetry, Record1/8/9/32/128, GnssFix, Imu6, Battery12, Block 네 종류에 Position 및 TrackData를 추가했다. CMake는 같은 파일의 텍스트와 SHA-256을 실행 파일에 포함한다. 실행 시 해시를 stderr에 기록한다. 타입 준비는 측정에서 제외한다.
