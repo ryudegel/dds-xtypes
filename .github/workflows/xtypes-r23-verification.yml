@@ -273,6 +273,17 @@ jobs:
           ctest --test-dir build -C Release --no-tests=error --output-on-failure \
             -R '^(idlgen_traditional|idlgen_modern|idlgen_unknown_root|generated_static_consumer)$' --output-junit idlgen.xml
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: python-idlgen
+          if-no-files-found: error
+          path: |
+            tools/codegen/xtypes_idlgen.py
+            tools/codegen/idl_model.py
+            tools/codegen/cpp_emitter.py
+            tools/codegen/xtypes_generated.hpp
+            tools/codegen/xtypes_metadata.hpp
+            tools/codegen/README.ko.md
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
           name: generated-idl-headers

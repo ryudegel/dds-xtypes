@@ -1,5 +1,6 @@
 #include "TelemetryPython.hpp"
 #include "Device.hpp"
+#include "DynamicTypeSupport.hpp"
 #include <iostream>
 #include <stdexcept>
 
@@ -31,6 +32,26 @@ void roundtrip(const T& x,Verify verify){
         }
     }
 }
+void cross_read(const native::TypeRef& schema,const Bench::TrackData& track,unsigned count){
+    const native::ValueSelector history{{native::MemberSelector{7}}};
+    for(auto version:{Version::XCDR1,Version::XCDR2}){
+        for(auto endian:{Endian::LITTLE,Endian::BIG}){
+            native::OperationBudget work({100000000,10000000,64,512u*1024*1024});
+            const native::BarePrimitiveProfile profile{endian,65536,1024,version};
+            native::DynamicTypeSupport support;
+            CHECK(native::DynamicTypeSupport::create(schema,{profile,profile,{512,512,32,8*1024*1024},true},work,support)==native::Status::Ok);
+            native::NativeData data;
+            CHECK(support.create_sample(work,data)==native::Status::Ok);
+            Bytes body,again;
+            CHECK(Bench::TrackData::TypeSupport::serialize(track,version,endian,body));
+            CHECK(support.deserialize_bare_exact({body.data(),body.size()},profile,data,work)==native::Status::Ok);
+            std::size_t n=0;
+            CHECK(data.item_count(history,n,work)==native::Status::Ok && n==count);
+            CHECK(support.serialize(data,work,again)==native::Status::Ok && body==again);
+        }
+    }
+}
+
 int main(){
     try{
         auto block=std::make_unique<Bench::Block1048576>();
@@ -49,8 +70,12 @@ int main(){
         CHECK(Wire::key_hash(track,key));
         const native::KeyHash expected{1,2,3,4};
         CHECK(key==expected);
+        native::TypeRef schema;
+        native::OperationBudget setup({500000000,100000000,128,512u*1024*1024});
+        CHECK(load_schema<Bench::TrackData>(setup,schema)==native::Status::Ok);
         for(unsigned count:{0u,10u,100u}){
             FIELD(track,history).assign(count,FIELD(track,position));
+            cross_read(schema,track,count);
             CHECK(Wire::serialized_size(track,Version::XCDR1)==84u+24u*count);
             CHECK(Wire::serialized_size(track,Version::XCDR2)==84u+20u*count);
             roundtrip(track,[&](const auto& y){
@@ -103,6 +128,10 @@ int main(){
         const auto rc=publish_metadata<Bench::Telemetry>(store,budget,result);
         std::cout<<"Metadata status "<<static_cast<int>(rc)<<'\n';
         CHECK(rc==native::Status::Ok && result.information && !result.body.empty());
+        object::NativePublication track_info;
+        const auto track_rc=publish_metadata<Bench::TrackData>(store,budget,track_info);
+        std::cout<<"TrackData metadata status "<<static_cast<int>(track_rc)<<'\n';
+        CHECK(track_rc==native::Status::Ok && track_info.information && !track_info.body.empty());
         std::cout<<"Generated C++ types, XCDR, keys and metadata passed\n";
     }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
 }

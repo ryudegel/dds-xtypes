@@ -14,13 +14,18 @@ struct ExpandedSource final : native::TypeSourceResolver {
     }
 };
 template<class T>
-native::Status publish_metadata(native::TypeLookupStore& store,native::OperationBudget& work,
-                                object::NativePublication& result){
+native::Status load_schema(native::OperationBudget& work,native::TypeRef& type){
     native::TypeParser parser(std::make_shared<ExpandedSource>(),std::make_shared<native::IdlTypeParser>(),{});
     native::TypeParseOptions opts{native::TypeSyntax::Idl,{}, {1048576,256,0,64,0,64*1024*1024}};
     opts.memory=native::ParserMemoryPolicy::SourceBoundedDom;
+    return parser.load_named_document({"local:generated.idl",T::xt_idl()},T::xt_name,opts,work,type);
+}
+
+template<class T>
+native::Status publish_metadata(native::TypeLookupStore& store,native::OperationBudget& work,
+                                object::NativePublication& result){
     native::TypeRef type;
-    const auto rc=parser.load_named_document({"local:generated.idl",T::xt_idl()},T::xt_name,opts,work,type);
+    const auto rc=load_schema<T>(work,type);
     if(rc!=native::Status::Ok)return rc;
     return object::project_objects(type,store,::dds::cdr::Endianness::LITTLE,{},1048576,1048576,work,result);
 }
