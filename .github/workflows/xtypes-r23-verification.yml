@@ -261,9 +261,12 @@ jobs:
           set -euo pipefail
           python3 --version | tee -a revisions.txt
           python3 -S -B tests/idlgen/check_python.py
+          python3 -S -B tests/idlgen/check_support.py
+          python3 -S -B tests/idlgen/generate_fixture.py "$RUNNER_TEMP/fixture"
+          python3 -S -B benchmarks/generate_bindings.py "$RUNNER_TEMP/bench" Record1 Record128 Imu6
       - name: Install XML type reader dependency
         run: sudo apt-get update && sudo apt-get install -y libxml2-dev
-      - name: Build the IDL generator and its Traditional and Modern C++ consumers
+      - name: Build Traditional and Modern consumers of Python-generated headers
         run: |
           set -euo pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
@@ -272,12 +275,18 @@ jobs:
           cmake --build build --parallel 2 --target python_idl_traditional python_idl_modern
           ctest --test-dir build -C Release --no-tests=error --output-on-failure \
             -R '^python_idl_(traditional|modern)$' --output-junit python-idl.xml
-      - name: Build existing generators after Python consumer success
+      - name: Build static-only consumers of Python compatibility headers
         run: cmake --build build --parallel 2 --target idlgen_traditional idlgen_modern generated_static_consumer
       - name: Check generated types and existing static bindings
         run: |
           ctest --test-dir build -C Release --no-tests=error --output-on-failure \
             -R '^(idlgen_traditional|idlgen_modern|idlgen_unknown_root|generated_static_consumer)$' --output-junit idlgen.xml
+      - name: Verify native contracts after retiring host generation
+        run: |
+          set -euo pipefail
+          cmake --build build --parallel 2 --target native_dynamic_codec_test native_dynamic_codec_extended_test complete_xcdr2_test
+          ctest --test-dir build -C Release --no-tests=error --output-on-failure \
+            -R '^(native_dynamic_codec_test|native_dynamic_codec_extended_test|complete_xcdr2_test)$' --output-junit generator-native.xml
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: python-idlgen
@@ -286,6 +295,7 @@ jobs:
             tools/codegen/xtypes_idlgen.py
             tools/codegen/idl_model.py
             tools/codegen/cpp_emitter.py
+            tools/codegen/support_emitter.py
             tools/codegen/xtypes_generated.hpp
             tools/codegen/xtypes_metadata.hpp
             tools/codegen/README.ko.md
@@ -295,12 +305,14 @@ jobs:
           name: generated-idl-headers
           path: |
             build/tools/codegen/traditional/*.hpp
+            build/adapters/dds_cdr/generated_static/*.hpp
             build/tools/codegen/modern/*.hpp
             build/tools/codegen/python/**/*.hpp
             build/tools/codegen/python/**/*.xml
             build/tools/codegen/python/**/*.json
             build/python-idl.xml
             build/idlgen.xml
+            build/generator-native.xml
             revisions.txt
 
   application-performance:

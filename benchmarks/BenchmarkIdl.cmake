@@ -15,20 +15,15 @@ endfunction()
 # include allowlist as generated_static_consumer.
 function(xtypes_binding_benchmark target)
   set(dir "${PROJECT_SOURCE_DIR}/benchmarks")
-  if(NOT TARGET generate_access_types)
-    add_executable(generate_access_types EXCLUDE_FROM_ALL "${dir}/generate_bindings.cpp")
-    target_link_libraries(generate_access_types PRIVATE dds::xtypes_dynamic_primitive_xcdr2)
-    xtypes_benchmark_idl(generate_access_types)
-  endif()
+  find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+  set(pygen "${PROJECT_SOURCE_DIR}/tools/codegen")
   set(records Record1 Record8 Record9 Record32 Record128 GnssFix Imu6 Battery12)
   set(calls "${CMAKE_CURRENT_BINARY_DIR}/binding_calls.cpp")
-  set(headers "")
-  foreach(record IN LISTS records)
-    list(APPEND headers "${CMAKE_CURRENT_BINARY_DIR}/Type_${record}.hpp")
-  endforeach()
-  add_custom_command(OUTPUT "${calls}" ${headers}
-    COMMAND generate_access_types ${records}
-    DEPENDS generate_access_types "${dir}/vendors/Telemetry.idl" VERBATIM)
+  set(headers "${CMAKE_CURRENT_BINARY_DIR}/AccessTypes.hpp")
+  add_custom_command(OUTPUT "${calls}" "${headers}"
+    COMMAND "${Python3_EXECUTABLE}" -S -B "${dir}/generate_bindings.py" "${CMAKE_CURRENT_BINARY_DIR}" ${records}
+    DEPENDS "${dir}/generate_bindings.py" "${dir}/vendors/Telemetry.idl"
+            "${pygen}/xtypes_idlgen.py" "${pygen}/cpp_emitter.py" "${pygen}/idl_model.py" VERBATIM)
   add_library(${target}_typed OBJECT EXCLUDE_FROM_ALL "${calls}" ${headers})
   target_include_directories(${target}_typed PRIVATE "${dir}")
   target_link_libraries(${target}_typed PRIVATE dds::xtypes_static_primitive_xcdr2)

@@ -126,11 +126,11 @@ if(NOT XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
   target_link_libraries(xtypes_dynamic_primitive_xcdr2 INTERFACE xtypes_dynamic_type_runtime)
 endif()
 if(XTYPES_BUILD_TESTS AND "dynamic_data" IN_LIST selected_modules)
-  # Only native test builds can execute a target-built generator on the host.
+  # No host C++ binary is required to generate fixture headers.
   if(NOT CMAKE_CROSSCOMPILING AND "type_support_contract" IN_LIST selected_modules)
-    add_executable(generate_static_fixture "${PROJECT_SOURCE_DIR}/tests/${xtypes_static_generator_source}")
-    target_link_libraries(generate_static_fixture PRIVATE dds::xtypes_dynamic_primitive_xcdr2)
-    xtypes_strict(generate_static_fixture)
+    find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+    set(fixture_source "${PROJECT_SOURCE_DIR}/tests/idlgen")
+    set(pygen "${PROJECT_SOURCE_DIR}/tools/codegen")
     set(fixture_dir "${CMAKE_CURRENT_BINARY_DIR}/generated_static")
     set(fixture_headers "${fixture_dir}/Type_Classic.hpp" "${fixture_dir}/Type_Modern.hpp"
                         "${fixture_dir}/Type_Choice.hpp" "${fixture_dir}/Type_Bound.hpp"
@@ -138,8 +138,11 @@ if(XTYPES_BUILD_TESTS AND "dynamic_data" IN_LIST selected_modules)
                         "${fixture_dir}/Type_BoundOctets.hpp")
     add_custom_command(OUTPUT ${fixture_headers}
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${fixture_dir}"
-      COMMAND generate_static_fixture ${fixture_headers}
-      DEPENDS generate_static_fixture VERBATIM)
+      COMMAND "${Python3_EXECUTABLE}" -S -B "${fixture_source}/generate_fixture.py" "${fixture_dir}"
+      DEPENDS "${fixture_source}/generate_fixture.py" "${fixture_source}/StaticFixture.idl"
+              "${pygen}/xtypes_idlgen.py" "${pygen}/idl_model.py" "${pygen}/support_emitter.py"
+              "${pygen}/cpp_emitter.py" VERBATIM)
+    add_custom_target(generate_static_fixture DEPENDS ${fixture_headers})
     add_executable(generated_static_consumer "${PROJECT_SOURCE_DIR}/tests/${xtypes_static_consumer_source}"
                    ${fixture_headers})
     target_include_directories(generated_static_consumer PRIVATE "${fixture_dir}")

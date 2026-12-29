@@ -137,21 +137,33 @@ def main():
     mapping.add_argument("--json", action="store_true", help="export resolved IDL model JSON")
     cli.add_argument("files", type=Path, nargs="+")
     cli.add_argument("-I", dest="includes", action="append", default=[], type=Path)
-    cli.add_argument("-o", "--output", type=Path, required=True)
+    cli.add_argument("-o", "--output", type=Path)
+    cli.add_argument("--support", metavar="TYPE", help="emit a legacy static support header")
     cli.add_argument("--wire", action="store_true", help="emit static TypeSupport for each aggregate")
     cli.add_argument("--metadata", action="store_true", help="include the TypeObject publication adapter")
     cli.add_argument("-D", dest="defines", action="append", default=[])
     cli.add_argument("--manifest", type=Path, help="resolved IDL declarations and annotations (JSON)")
     cli.add_argument("--depfile", type=Path)
     args = cli.parse_args()
+    if args.output is None:
+        if (args.xml or args.json or len(args.files)!=2 or
+                args.files[-1].suffix.lower() not in (".h",".hpp",".hxx")):
+            cli.error("specify the output path with -o")
+        args.output = args.files.pop()  # Previous single-file CLI syntax.
     try:
         source, deps = sources(args.files, args.includes, args.defines)
         model = Parser(source).parse()
         wire = args.wire or args.metadata
         if (args.xml or args.json) and wire:
             raise ValueError("--wire and --metadata require a C++ mapping")
-        output = (schema_xml(model) if args.xml else schema_json(model) if args.json
-                  else Cpp(model, args.modern, wire, args.metadata).render())
+        if args.support is not None:
+            if wire or args.json or args.xml:
+                raise ValueError("--support requires a standalone C++ mapping")
+            from support_emitter import Support
+            output = Support(model,args.modern).render(args.support)
+        else:
+            output = (schema_xml(model) if args.xml else schema_json(model) if args.json
+                      else Cpp(model, args.modern, wire, args.metadata).render())
         headers = []
         if wire:
             headers.append("xtypes_generated.hpp")
@@ -159,6 +171,8 @@ def main():
             headers.append("xtypes_metadata.hpp")
         base = Path(__file__).resolve().parent
         deps.extend(base / name for name in headers + ["idl_model.py","cpp_emitter.py","xtypes_idlgen.py"])
+        if args.support is not None:
+            deps.append(base/"support_emitter.py")
         targets = [args.output] + [args.output.parent / h for h in headers]
         if args.depfile:
             targets.append(args.depfile)

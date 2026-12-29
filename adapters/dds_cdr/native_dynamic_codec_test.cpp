@@ -1,6 +1,6 @@
 #include "../../tests/test_check.hpp"
 #include "DynamicCodec.hpp"
-#include "../../tools/codegen/PrimitiveCodecGenerator.hpp"
+#include <dds/xtypes/detail/SerializationIR.hpp>
 #include "StaticTypeSupport.hpp"
 #include "DynamicExecutionTypeSupport.hpp"
 #include "TextTypeSupportConversion.hpp"
@@ -1378,33 +1378,10 @@ int main(){
             budget,dyn)==Status::Ok);
         check(DynamicExecutionTypeSupport::create("Matrix",TypeRef(arena,2),{profile,profile,{4,4,0,sample_storage_bytes}},
             budget,rank_two)==Status::Ok);
+        // Python owns generation. Keep the native profile admission check here.
         {
-            using Host=dds::xtypes::codegen::GenerationPlan;
-            ParsedTypeDocument doc{{TypeRef(arena,1)},{}};
-            Host::GeneratorOptions options{{{"Array",2,64}},{1,2,4096,64,64,true}};
             ValidatedProfile bound;
             check(dyn->get_profile(bound)==Status::Ok);
-            std::vector<SampleProfile> requests{bound.value()};
-            std::vector<ValidatedProfile> bindings{bound};
-            Host frozen;
-            check(!frozen);
-            check(Host::compile(doc,options,requests,bindings,budget,frozen)==Status::Ok);
-            doc.roots.front()=TypeRef(arena,2);
-            check(Host::compile(doc,options,requests,bindings,budget,frozen)==Status::Precondition);
-            std::vector<dds::xtypes::codegen::GeneratedFile> files;
-            check(frozen.emit(budget,files)==Status::Ok && files.size()==2 &&
-                  files[1].kind==dds::xtypes::codegen::GeneratedFileKind::Manifest);
-            const auto original=files.front().text;
-            check(original.find("endian!=dds::cdr::Endianness::LITTLE || max_bytes!=8ull")!=std::string::npos);
-            check(dds::xtypes::codegen::generate(doc,options,requests,bindings,budget,files)==Status::Precondition &&
-                  files.size()==2 && files.front().text==original);
-            doc.roots.front()=TypeRef(arena,1);
-            files.clear();
-            check(dds::xtypes::codegen::generate_type(doc.roots.front(),options,requests,bindings,budget,files)==Status::Ok &&
-                  files.size()==2 && files.front().text==original);
-            bindings.clear();
-            check(dds::xtypes::codegen::generate_type(doc.roots.front(),options,requests,bindings,budget,files)==Status::InvalidArgument &&
-                  files.size()==2 && files.front().text==original);
         }
         OwnedSample static_sample,dynamic_sample,matrix;
         SampleRef static_write,dynamic_write,matrix_write;

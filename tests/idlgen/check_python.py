@@ -54,6 +54,9 @@ with tempfile.TemporaryDirectory() as tmp:
         raise RuntimeError("lost custom annotation")
     if model["Additional::Choice"]["members"][1]["id"] != 12:
         raise RuntimeError("lost branch id")
+    invoke("--modern", schema, out, "--support", "Bench::Block1048576")
+    if "namespace generated::Bench::modern" not in out.read_text():
+        raise RuntimeError("legacy support CLI failed")
     previous = out.read_bytes()
     for bad in ['struct Missing;', 'struct Bad { Bad x; };',
                 '#ifdef NEVER', '#define N N\nstruct Bad { long x[N]; };',

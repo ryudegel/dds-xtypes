@@ -1,6 +1,6 @@
 # Python IDL 생성기 · GEN-01~08
 
-단일 생성 명령에 필요한 환경은 Python 3.9 이상과 이 디렉터리의 소스다. 표준 라이브러리만 사용한다. 생성한 C++17 애플리케이션은 Python 런타임을 사용하지 않는다. 기존 C++ 생성기는 호환성을 위해 유지한다.
+단일 생성 명령에 필요한 환경은 Python 3.9 이상과 이 디렉터리의 소스다. 표준 라이브러리만 사용한다. 생성한 C++17 애플리케이션은 Python 런타임을 사용하지 않는다. XTypes가 관리하는 IDL 코드 생성기와 시험용 생성 스크립트는 Python으로만 작성한다. C++17은 생성 결과·런타임·소비자에 사용한다.
 
 ```sh
 python3 tools/codegen/xtypes_idlgen.py --traditional benchmarks/vendors/Telemetry.idl -o out/classic/Telemetry.hpp
@@ -58,24 +58,16 @@ python3 tools/codegen/xtypes_idlgen.py --modern --wire -DEXAMPLE_CAPACITY=8 -I t
 
 전체 IDL 문법은 지원하지 않는다. 단일 파일과 확장 IDL은 각각 최대 1 MiB, 생성된 wire 샘플은 64 MiB, 비기본 컬렉션 반복은 별도 한도가 있다. 기본 컨테이너 자체는 IDL 상한을 강제하지 않는다. 복합 선언을 모두 등록할 수 있는지는 기존 ordinary projection의 지원 범위에 따른다. 상이한 버전의 스키마 간 진화, 전체 언어 매핑 인증과 DDS 엔티티 통합 검증은 별도다. Bitset 전송은 보류한다. 벤더 비교는 generated-bindings에서 생성기와 바인딩 검증 후 수행한다.
 
-## 이전 C++ 호스트 도구
+## DCR-797 · Python 단일 생성 경로
 
-# xtypes_idlgen
-
-단일 IDL 파일에서 C++17 헤더를 생성하는 호스트 도구다. CMake 대상은 `xtypes_idlgen`이다. 다음 예는 생성할 출력 디렉터리가 이미 있다고 가정한다.
+정적 타입, 호환용 Support, 시험용 헤더 및 벤치마크 필드 호출문을 Python 표준 라이브러리로 생성한다. 기존 두 매핑의 소비자 코드는 그대로 사용한다. 외부 비교 대상은 해당 벤더의 공식 도구로 생성한다.
 
 ```sh
-xtypes_idlgen --traditional benchmarks/vendors/Telemetry.idl traditional/Telemetry.hpp
-xtypes_idlgen --modern benchmarks/vendors/Telemetry.idl modern/Telemetry.hpp
-xtypes_idlgen --modern benchmarks/vendors/Telemetry.idl modern/BlockSupport.hpp --support Bench::Block1048576
+python3 -S -B tools/codegen/xtypes_idlgen.py --traditional benchmarks/vendors/Telemetry.idl -o out/Telemetry.hpp
+python3 -S -B tools/codegen/xtypes_idlgen.py --modern benchmarks/vendors/Telemetry.idl -o out/BlockSupport.hpp --support Bench::Block1048576
 ```
 
-두 모드는 동일한 IDL 이름을 사용하므로 한 응용 프로그램에는 한 모드의 선언만 사용한다. Traditional은 `track.position.latitude = 37.5;`, Modern은 `track.position().latitude(37.5);`로 접근한다. 기본 출력은 독립적인 값 선언이다. IDL 모듈, 구조체 의존 순서, 중첩 구조체, 정수, Boolean, float/double, char, octet, 문자열, 배열, 시퀀스, optional 필드를 처리한다. `std::string`과 `std::vector`는 선언만으로 IDL 상한을 강제하지 않는다. 상속·재귀·외부 필드·구조체 이외의 최상위 선언과 외부 include는 이 모드에서 지원하지 않는다. 최대 입력은 1 MiB다.
-
-`--support`는 지정한 구조체 하나에 대해 기존 검토 대상 정적 코덱의 별도 타입과 Support를 생성한다. 위 예의 타입 이름은 `generated::Bench::modern::Type_Block1048576`이다. 기존 생성 타입의 field_ 멤버와 Modern get_/set_ 인터페이스는 호환성을 유지한다. TrackData의 값 선언은 두 모드 모두 생성하지만 문자열과 복합 시퀀스를 포함한 정적 TypeSupport는 후속 구현 대상이다. 전체 OMG C++ 매핑이나 DDS 엔티티 등록까지 보장하는 도구는 아니다.
-
-## DCR-783 변경 근거
-
-기존 생성기는 독립 원시 컬렉션에서 uint8_t를 Boolean 저장소로 사용하며 octet을 std::byte로 매핑했다. 구조체에서는 bool과 uint8_t가 이미 구분되지만 scalar_name에서 Byte를 거부해 octet 필드와 배열이 누락됐다. 구조체의 octet에는 정적 scalar와 고정 배열이 지원하는 std::uint8_t를 사용한다. 독립 컬렉션과 union 판별자 정책은 유지한다.
-
-GitHub Actions idlgen 범위는 두 모드로 공통 IDL을 생성하고 각각 별도 소비자를 컴파일한다. 1 MiB Block, 0~255 octet, Boolean, 잘린 입력과 잘못된 Boolean, XCDR1·2 및 양쪽 엔디언을 시험한다. 생성 헤더와 JUnit 결과를 보존한다. 벤더 비교는 보류한다.
+- 보통은 같은 타입에 송수신을 연결하는 `--wire`를 사용한다. `--support`는 별도 정적 전용 타입의 기존 field_ 필드, get_/set_ 메서드, Support 또는 Codec 인터페이스가 필요한 경우 사용한다. 두 옵션을 함께 지정하면 오류다.
+- 기존 단일 입력의 위치 인자 출력(.h, .hpp, .hxx)도 허용한다. CMake xtypes_idlgen 대상의 빌드 디렉터리에 복사되는 진입점은 xtypes_idlgen.py다. 기존 C++ 실행 파일이나 C++ 메모리 내 생성 API에 의존하는 호출자는 Python 명령 또는 support_emitter.GenerationPlan으로 이전해야 한다.
+- 호환 출력은 FINAL 구조체·중첩 필드·1차원 배열·기본형 판별자 union·독립 고정 배열 및 bounded sequence를 처리한다. 이전 C++ 전용 객체 그래프 API와 동일한 모든 기능을 제공하지 않는다. Python Profile은 명시적 생성 조건이다. 네이티브 ValidatedProfile의 증명 객체를 대체하지 않는다. 메타데이터를 별도로 내보낼 때 외부에서 공급한 식별자의 길이만 검사한다.
+- [기존 호스트 소스와 시험](https://github.com/ryudegel/dds-xtypes/tree/03482a6604df3ac763c226656bdf10965db4d151/tools/codegen)은 Git 이력에 보존한다.

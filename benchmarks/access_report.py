@@ -51,7 +51,7 @@ print("DynamicData는 4바이트 헤더를 포함합니다. RTPS 후행 패딩�
 if vendors:
     print("1 MiB CDR 본문 행은 Cyclone 생성 기술자, 런타임 CDR 행은 동적 기술자를 사용합니다.")
     print("벤더 시간비는 각 XTypes 시간 ÷ Fast DDS 시간입니다. Fast DDS가 없는 CDR 본문·런타임 CDR 행에서는 Cyclone 시간을 사용합니다. — 는 미측정입니다.")
-print("M/T는 Modern ÷ Traditional입니다. 1보다 작으면 Modern이 빠릅니다. 기존 생성 필드는 별도 열입니다.")
+print("M/T는 Modern ÷ Traditional입니다. 1보다 작으면 Modern이 빠릅니다. 정적 필드 시험은 Python Traditional 생성 코드를 사용합니다.")
 print("TrackData 타입 생성은 세 이력 길이에 공통입니다. Static은 생성 필드 접근만 비교합니다.\n")
 labels = {
     "register_descriptor": "등록·기술자 생성",
@@ -59,12 +59,12 @@ labels = {
     "serialize_xcdr1": "직렬화 XCDR1", "deserialize_xcdr1": "역직렬화 XCDR1",
     "serialize_xcdr2": "직렬화 XCDR2", "deserialize_xcdr2": "역직렬화 XCDR2",
 }
-header = ["표본", "경로", "측정 항목", "단위", "XTypes Traditional", "XTypes Modern", "XTypes 기존 생성 코드"]
+header = ["표본", "경로", "측정 항목", "단위", "XTypes Traditional", "XTypes Modern", "XTypes 생성 필드(Traditional)"]
 if vendors:
     header.extend(["Fast DDS", "Cyclone DDS"])
 header.append("M/T")
 if vendors:
-    header.extend(["T/벤더", "M/벤더", "기존 생성/Cyclone"])
+    header.extend(["T/벤더", "M/벤더", "정적 필드/Cyclone"])
 print("|" + "|".join(header) + "|")
 print("|---|---|---|---|" + "---:|" * (len(header)-4))
 

@@ -1,7 +1,7 @@
 #include "../../tests/test_check.hpp"
 #include <dds/xtypes/detail/TypeBuilderCore.hpp>
 #include "CompleteXcdr2.hpp"
-#include "../../tools/codegen/PrimitiveCodecGenerator.hpp"
+#include <dds/xtypes/detail/TypeRegistry.hpp>
 #include <dds/xtypes/detail/TypeLookupDto.hpp>
 #include <dds/xtypes/detail/TypeConsistency.hpp>
 #include <dds/xtypes/detail/Representation.hpp>
@@ -772,41 +772,8 @@ int main() {
             limits,4096,4096,lookup_budget,paired_native)==Status::Ok);
         check(paired_native && paired_native->paired_minimal() &&
               paired_native->paired_minimal()->bytes==min_id.bytes);
-        {
-            using Host=dds::xtypes::codegen::GenerationPlan;
-            using Mode=dds::xtypes::codegen::GenerationMode;
-            OperationBudget generation({100000,10000,64,1024*1024});
-            ParsedTypeDocument document{{paired_native->native()},{}};
-            Host::GeneratorOptions options{{{"Registered",5,128}},{1,2,8192,64,64,true},Mode::WithTypeMetadata};
-            Host plan;
-            check(Host::compile(document,options,generation,plan)==Status::Precondition && !plan);
-            options.roots.front().registration=paired_native;
-            check(Host::compile(document,options,generation,plan)==Status::Ok);
-            options.roots.front().registration.reset();
-            std::vector<dds::xtypes::codegen::GeneratedPrimitiveHeader> files;
-            check(plan.emit(generation,files)==Status::Ok && files.size()==2);
-            const auto& header=files.front().text;
-            check(header.find("struct Registration_Registered")!=std::string::npos &&
-                  header.find("complete[14]")!=std::string::npos && header.find("minimal[14]")!=std::string::npos);
-            options.roots.front().registration=paired_native;
-            options.limits.separate_registration=true;
-            check(Host::compile(document,options,generation,plan)==Status::LimitExceeded);
-            check(plan.emit(generation,files)==Status::Ok && files.size()==2);
-            options.limits.files=3;
-            check(Host::generate(document,options,generation,files)==Status::Ok && files.size()==3);
-            check(files[0].text.find("Registration_Registered")==std::string::npos &&
-                  files[1].kind==dds::xtypes::codegen::GeneratedFileKind::RegistrationMetadata &&
-                  files[1].relative_path=="Registration_Registered.hpp" &&
-                  files[1].text.find("minimal[14]")!=std::string::npos &&
-                  files[2].text.find("Registration_Registered.hpp\t")!=std::string::npos);
-            options.limits.path_bytes=files[1].relative_path.size()-1;
-            check(Host::generate(document,options,generation,files)==Status::LimitExceeded && files.size()==3);
-            options.limits.path_bytes=64;
-            options.roots.front().registration.reset();
-            options.mode=Mode::CodecOnly;
-            check(Host::generate(document,options,generation,files)==Status::Ok &&
-                  files.front().text.find("Registration_Registered")==std::string::npos);
-        }
+        // The paired identity is validated here. Python tests cover header emission.
+        check(paired_native->root().bytes.size()==14 && paired_native->paired_minimal()->bytes.size()==14);
         {
             std::shared_ptr<TypeLookupStore> target;
             OperationBudget init_work({1000,100,64,65536});

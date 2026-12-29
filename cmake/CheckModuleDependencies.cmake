@@ -77,7 +77,7 @@ if(XTYPES_MODULE STREQUAL "all")
   endif()
 endif()
 set(seen_tests ${xtypes_test_fixtures} ${xtypes_shapes_source}
-    ${xtypes_static_generator_source} ${xtypes_static_consumer_source})
+    ${xtypes_static_consumer_source} idlgen/use_cpp.cpp idlgen/use_python_output.cpp)
 foreach(module IN LISTS xtypes_modules)
   foreach(test IN LISTS xtypes_tests_${module})
     if("${test}.cpp" IN_LIST seen_tests)

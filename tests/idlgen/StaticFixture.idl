@@ -1,0 +1,9 @@
+@final struct Leaf { @id(1) long value; };
+@final struct Inner { @id(1) Leaf leaf; };
+@final struct Packet { @id(1) Inner inner; };
+@final union Choice switch(long) {
+    case -1: @id(7) Packet record;
+    default: @id(9) long number;
+};
+typedef long Pair[2];
+typedef sequence<octet,8> Octets;
