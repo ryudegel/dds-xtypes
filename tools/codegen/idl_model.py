@@ -166,6 +166,18 @@ class Decl:
         return next((x for x in ("mutable", "final", "appendable") if x in self.annotations), "appendable")
 
 
+def check_integer(kind,value):
+    legacy={"octet":"uint8","short":"int16","long":"int32","long long":"int64",
+            "unsigned short":"uint16","unsigned long":"uint32","unsigned long long":"uint64"}
+    match=re.fullmatch(r"(u?)int(8|16|32|64)",legacy.get(kind,kind))
+    if match:
+        unsigned=bool(match[1])
+        limit=1 << (int(match[2]) if unsigned else int(match[2])-1)
+        minimum=0 if unsigned else -limit
+        if not minimum <= value < limit:
+            raise ValueError(f"{kind} constant out of range: {value}")
+
+
 class Parser:
     def __init__(self, source):
         self.source = source
@@ -474,6 +486,7 @@ class Parser:
                         raise ValueError("string literal exceeds bound")
                 else:
                     value = self.number()
+                    check_integer(actual.kind,value)
                 self.constants[name] = value
                 spelling = "".join(tok[0] for tok in self.tokens[literal_start:self.i])
                 if reference:

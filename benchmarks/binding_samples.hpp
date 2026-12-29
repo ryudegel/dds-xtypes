@@ -9,6 +9,9 @@
 #include <vector>
 #include <type_traits>
 
+#ifdef BENCH_UMAA
+#include "vendors/probe.hpp"
+#endif
 namespace access_bench {
 inline void require_ok(bool b){
     if(!b)throw std::runtime_error("IDL application data access failed");
@@ -55,6 +58,14 @@ void access(const std::string& name,const char* api,Sample& sample,Data first,Da
     measure("set_fields",[&](unsigned i){set(sample,i%2?second:first);});
     get(sample,result);
     require_ok(result==(batch%2?first:second));
+#ifdef BENCH_UMAA
+    if constexpr(!std::is_same_v<Wire,TypedAccess>){
+        bench_probe::record("dynamic",name,api,0,"set_fields","reuse",[&]{
+            set(sample,first);
+            asm volatile("" : : "m"(sample) : "memory");
+        });
+    }
+#endif
     set(sample,first);
     if constexpr(std::is_same_v<Wire,TypedAccess>){
         measure("get_fields",[&](unsigned){get(sample,result);});

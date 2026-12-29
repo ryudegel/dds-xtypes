@@ -255,7 +255,9 @@ jobs:
             for f in XTypes-*.bin; do
               cmp "$f" "Traditional-${f#XTypes-}"
               cmp "$f" "FastDDS-${f#XTypes-}"
-              cmp "$f" "Cyclone-${f#XTypes-}"
+              if [[ "$BENCH_UMAA" != ON || "$f" != XTypes-UMAA::*-1.bin ]]; then
+                cmp "$f" "Cyclone-${f#XTypes-}"
+              fi
               if [[ -d paired ]]; then
                 cmp "$f" "paired/$f"
                 cmp "$f" "paired/Traditional-${f#XTypes-}"
@@ -299,6 +301,18 @@ jobs:
           done
           python3 benchmarks/access_report.py vendors | tee access.md
           cat access.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Audit allocation calls separately from timing and summarize tails
+        if: inputs.suite == 'umaa-vendors'
+        run: |
+          set -euo pipefail
+          cc -std=c11 -shared -fPIC -O2 benchmarks/vendors/alloc_probe.c -o "$RUNNER_TEMP/alloc.so"
+          for v in XTYPES TRADITIONAL FAST CYCLONE; do
+            taskset -c "$BENCH_CPU" env LD_PRELOAD="$RUNNER_TEMP/alloc.so" \
+              "./build-static/benchmarks/vendors/static_$v" >/dev/null
+          done
+          taskset -c "$BENCH_CPU" env LD_PRELOAD="$RUNNER_TEMP/alloc.so" \
+            ./build/benchmarks/vendors/vendor_access benchmarks/vendors/Telemetry.idl 1 >/dev/null
+          python3 benchmarks/vendors/probe_report.py | tee tails.md >> "$GITHUB_STEP_SUMMARY"
       - name: Report paired TrackData timings
         if: inputs.suite == 'generated-bindings'
         run: |
@@ -370,6 +384,10 @@ jobs:
             access.md
             static-*.csv
             static.md
+            probes.csv
+            allocations.csv
+            tails.csv
+            tails.md
             vendor-*.csv
             matrix-*.csv
             matrix.md

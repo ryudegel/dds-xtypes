@@ -200,6 +200,8 @@ class Cpp:
             var = self.storage(m)
             initial = ""
             decl = self.model.declarations.get(m.type.kind)
+            while decl and decl.kind=="typedef":
+                decl = self.model.declarations.get(decl.target.kind)
             if decl and decl.kind == "enum" and not (m.annotations.get("optional") or m.annotations.get("external")):
                 initial = cpp+"::"+next(iter(decl.values))
             lines.append(f"    {cpp} {var}{{{initial}}};")
@@ -228,16 +230,18 @@ class Cpp:
                     default = i
                 else:
                     cases.append(f"        case {label}: return {i};")
-        # An exhaustive enum has no legal inactive state. Construct the
-        # matching alternative for its first literal, including nested unions.
+        # 판별자 초기값과 variant 활성 분기를 함께 결정한다. 별칭도 추적한다.
         enum = self.model.declarations.get(d.target.kind)
+        while enum and enum.kind == "typedef":
+            enum = self.model.declarations.get(enum.target.kind)
         initial_disc, initial_data = "", ""
+        initial_value = 0
         if enum and enum.kind == "enum":
-            labels = {v:i for i,m in enumerate(d.members,1) for v in m.cases if v is not None}
-            if set(enum.values.values()) <= labels.keys():
-                first = next(iter(enum.values))
-                initial_disc = f"{disc}::{first}"
-                initial_data = f"std::in_place_index<{labels[enum.values[first]]}>"
+            first,initial_value = next(iter(enum.values.items()))
+            initial_disc = f"{disc}::{first}"
+        index = next((i for i,m in enumerate(d.members,1) if initial_value in m.cases),default)
+        if index:
+            initial_data = f"std::in_place_index<{index}>"
         lines = [f"struct {name} {{", f"    using discriminator_type = {disc};",
                  f"    discriminator_type discriminator{{{initial_disc}}};",
                  "    std::variant<std::monostate,"+",".join(t for t,_ in branches)+"> data{"+initial_data+"};",

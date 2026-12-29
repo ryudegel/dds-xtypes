@@ -28,6 +28,13 @@ module Additional {
     @final struct Sample { @key Id identity; @external long counter; };
     @mutable struct Before { @id(1) long number; };
     @mutable struct After { @id(1) long number; @id(7) @optional long quality; };
+    @final struct Flags { sequence<boolean, 8> entries; };
+    @final union SparseChoice switch(long) { case 0: long item; };
+    @final union ZeroChoice switch(long) { case 0: long item; default: double other; };
+    @final union DefaultChoice switch(long) { case 3: long item; default: double other; };
+    enum ModeKind { @value(3) READY, BUSY };
+    typedef ModeKind ModeAlias;
+    @final union ModeChoice switch(ModeAlias) { case READY: long item; default: double other; };
     @mutable union Choice switch(long) {
         case 1: @id(8) long number;
         case 2: @id(12) @must_understand string<16> label;

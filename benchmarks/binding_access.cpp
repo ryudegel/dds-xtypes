@@ -20,6 +20,9 @@ namespace dds::core::xtypes { class DynamicData; }
 #include "vendors/cyclone_types.hpp"
 #endif
 
+#if defined(BENCH_UMAA) && defined(XTYPES_VENDOR_RUN)
+extern "C" const unsigned char* bench_rewrite(const dds_topic_descriptor_t*,const void*,uint32_t);
+#endif
 namespace access_bench {
 namespace tr=dds::xtypes::traditional;
 namespace n=dds::xtypes::detail;
@@ -60,6 +63,18 @@ auto load_type(const char* file,const std::string& name,const char* api,Build bu
     }
     throw std::runtime_error("No type built");
 }
+#ifdef BENCH_UMAA
+template<class Operation>
+void wire_probe(const std::string& name,const char* api,unsigned version,const char* phase,
+                const char* policy,Operation operation){
+    struct Sample {n::OperationBudget budget{work};};
+    std::vector<Sample> samples(bench_probe::trials+4);
+    unsigned index=0;
+    const bool bare=std::string(api).find("_body")!=std::string::npos;
+    bench_probe::record(bare?"bare":"dynamic",name,api,version,phase,policy,
+        [&]{operation(samples[index++].budget);});
+}
+#endif
 template<class Operation>
 void wire_time(const std::string& name,const char* api,unsigned batch,unsigned version,
                const char* phase,Operation operation){
@@ -72,18 +87,33 @@ void wire_time(const std::string& name,const char* api,unsigned batch,unsigned v
         const auto stop=Clock::now();
         if(k>=0)total+=std::chrono::duration<double,std::nano>(stop-start).count();
     }
+#ifdef BENCH_UMAA
+    wire_probe(name,api,version,phase,"reuse",operation);
+#endif
     std::cout<<name<<','<<api<<','<<phase<<"_xcdr"<<version<<','<<batch*101<<','<<total/(batch*101)<<'\n';
 }
 #ifdef BENCH_UMAA
-// 정적 네 구현이 대조한 동일 표본으로 동적 코덱의 실제 본문을 확인한다.
+// Compare dynamic bodies to the same verified static reference.
 void check_report(const std::string& name,unsigned version,const std::uint8_t* bytes,std::size_t length){
-    if(!umaa_bench::report(name))return;
+    const bool track=name.rfind("TrackData",0)==0;
+    if(!track && name.rfind("Block",0)!=0 && !umaa_bench::report(name))return;
+    const auto label=track?"TrackData-"+name.substr(9):name;
     require_ok(length>=4);
     std::vector<unsigned char> body(bytes+4,bytes+length);
-    std::ifstream stream("XTypes-"+name+"-"+std::to_string(version)+".bin",std::ios::binary);
+    std::ifstream stream("XTypes-"+label+"-"+std::to_string(version)+".bin",std::ios::binary);
     require_ok(stream.good());
     std::vector<unsigned char> expected{std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>()};
     require_ok(!stream.bad() && body.size()==expected.size() && body.size()>=44);
+    if(track){
+        const auto count=std::stoul(name.substr(9));
+        require_ok(body.size()==84+count*(version==1?24:20));
+        if(version==1){
+            std::fill_n(body.begin()+4,4,0);
+            for(unsigned i=0;i<count;++i)std::fill_n(body.begin()+84+i*24,4,0);
+        }
+        std::fill_n(body.begin()+(version==1?29:25),3,0);
+        std::fill_n(body.begin()+(version==1?77:73),3,0);
+    }
     if(version==1 && name==umaa_bench::pulse)std::fill_n(body.begin()+4,4,0);
     if(version==1 && name==umaa_bench::clock_report)std::fill_n(body.begin()+12,4,0);
     if(body!=expected)throw std::runtime_error(name+" static/dynamic body mismatch XCDR"+std::to_string(version));
@@ -122,6 +152,13 @@ struct BindingWire {
             const unsigned id=v==1?0x01u:delimited?0x15u:0x11u;
 #ifdef BENCH_UMAA
             check_report(name,v,payload.data(),payload.size());
+            wire_probe(name,api,v,"serialize","fresh",[&](auto& w){
+                std::vector<std::uint8_t> fresh;
+                fresh.reserve(payload.size());
+                ok(Bridge::serialize_framed(support,input,w,fresh));
+                require_ok(fresh.size()==payload.size());
+                asm volatile("" : : "m"(fresh) : "memory");
+            });
 #endif
             if(payload.size()<4 || payload[0]!=0 || payload[1]!=id || payload[2]!=0 || payload[3]!=0)
                 throw std::runtime_error(name+" XTypes Table 39 XCDR"+std::to_string(v)+
@@ -176,8 +213,16 @@ void block_body(const LocalWire& local,const dds_topic_descriptor_t* runtime){
     std::copy(body.begin(),body.end(),sample->payload);
     const unsigned char* data=nullptr;
     struct Release {~Release(){bench_cyclone_close();}} release;
+#ifdef BENCH_UMAA
+    data=bench_write(desc,2,sample.get(),size);
+    require_ok(data!=nullptr);
+#endif
     wire_time(name,"cyclone_body",1,2,"serialize",[&](auto&){
+#ifdef BENCH_UMAA
+        data=bench_rewrite(desc,sample.get(),size);
+#else
         data=bench_write(desc,2,sample.get(),size);
+#endif
         require_ok(data!=nullptr);
     });
     require_ok(std::equal(body.begin(),body.end(),data));
@@ -186,8 +231,16 @@ void block_body(const LocalWire& local,const dds_topic_descriptor_t* runtime){
     });
     require_ok(std::equal(body.begin(),body.end(),decoded->payload));
     std::fill_n(decoded->payload,size,0);
+#ifdef BENCH_UMAA
+    data=bench_write(runtime,2,sample.get(),size);
+    require_ok(data!=nullptr);
+#endif
     wire_time(name,"cyclone_runtime_body",1,2,"serialize",[&](auto&){
+#ifdef BENCH_UMAA
+        data=bench_rewrite(runtime,sample.get(),size);
+#else
         data=bench_write(runtime,2,sample.get(),size);
+#endif
         require_ok(data!=nullptr);
     });
     require_ok(std::equal(body.begin(),body.end(),data));
@@ -219,6 +272,11 @@ struct FastWire {
                     (payload.length<2?"missing":std::to_string(payload.data[1])));
 #ifdef BENCH_UMAA
             check_report(name,v,payload.data,payload.length);
+            wire_probe(name,api,v,"serialize","fresh",[&](auto&){
+                comparison::Payload fresh(static_cast<std::uint32_t>(expected.size()));
+                require_ok(fast.codec.serialize(&fast.input,fresh,repr) && fresh.length==expected.size());
+                asm volatile("" : : "m"(fresh) : "memory");
+            });
 #endif
             wire_time(name,api,batch,v,"deserialize",[&](auto&){
                 if(!fast.codec.deserialize(payload,&fast.output))
@@ -487,7 +545,7 @@ void object_time(const std::string& name,const char* api,Make make){
 #endif
 void run(const char* file,unsigned trial){
     unsigned ordinal=trial;
-    std::cout<<"sample,api,phase,samples,mean_ns\n";
+    std::cout<<std::unitbuf<<"sample,api,phase,samples,mean_ns\n";
     generated_access();
 #ifdef XTYPES_VENDOR_RUN
     comparison::CycloneParticipant participant;

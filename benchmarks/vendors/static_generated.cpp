@@ -2,6 +2,7 @@
 #include <algorithm>
 #ifdef BENCH_UMAA
 #include "umaa_values.hpp"
+#include "probe.hpp"
 #ifdef BENCH_CYCLONE
 #include "Telemetry.h"
 using PowerReport=UMAA_CO_CommsChannelPowerReport_CommsChannelPowerReportType;
@@ -40,6 +41,7 @@ constexpr auto vendor="FastDDS";
 #include "Telemetry.h"
 extern "C" {
 const unsigned char* bench_write(const dds_topic_descriptor_t*,uint32_t,const void*,uint32_t);
+const unsigned char* bench_rewrite(const dds_topic_descriptor_t*,const void*,uint32_t);
 bool bench_read(const dds_topic_descriptor_t*,uint32_t,void*);
 void bench_track_fini(Bench_TrackData*);
 void bench_cyclone_close(void);
@@ -66,9 +68,10 @@ using ClockReport=UMAA::CO::CommsChannelSystemTimeReport::CommsChannelSystemTime
 #endif
 
 using Bytes=std::vector<unsigned char>;
-void require(bool result){
-    if(!result)throw std::runtime_error("invalid generated sample or body");
+void require_at(bool result,int line){
+    if(!result)throw std::runtime_error(std::string(vendor)+" static_generated.cpp:"+std::to_string(line));
 }
+#define require(...) require_at((__VA_ARGS__),__LINE__)
 
 template<class Fn>
 double timing(int loops,Fn action){
@@ -106,8 +109,17 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
 #else
     constexpr bool report=false;
 #endif
+    if(!std::getenv("XTYPES_TRACE_BLOCK64"))
+        std::cerr<<vendor<<" "<<name<<" count="<<count<<" XCDR"<<version<<" bytes="<<size<<'\n';
+#if defined(BENCH_CYCLONE) && defined(BENCH_UMAA)
+    // Nested APPENDABLE requires XCDR2 in this pinned CDR stream implementation.
+    if constexpr(report)if(version==1){
+        std::cerr<<"N/A: nested APPENDABLE requires XCDR2\n";
+        return;
+    }
+#endif
     Bytes payload(track || report?0:size);
-    for(unsigned i=0;i<payload.size();++i)payload[i]=static_cast<unsigned char>(i*7+3);
+    for(unsigned i=0;i<payload.size();++i)payload[i]=static_cast<unsigned char>((i*37u+(i>>8)+(i>>16))&255u);
     auto fill=[&]{
 #ifdef BENCH_UMAA
         if constexpr(report){
@@ -125,31 +137,32 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
         }else
 #endif
         if constexpr(track){
-            FIELD(x,track_id)=1234;
-            FIELD(x,timestamp)=1234567890123ULL;
-            FIELD(x,valid)=true;
+            FIELD(x,track_id)=4000000000u;
+            FIELD(x,timestamp)=1700000000000000ULL;
+            FIELD(x,valid)=false;
 #ifdef BENCH_CYCLONE
-            std::memcpy(x.name,"TRK-0001",9);
+            std::memcpy(x.name,"TRK-0000",9);
             x.history._length=count;
             auto* history=points;
 #else
 #ifdef BENCH_TRADITIONAL
-            x.name="TRK-0001";
+            x.name="TRK-0000";
 #else
-            x.name("TRK-0001");
+            x.name("TRK-0000");
 #endif
             FIELD(x,history).resize(count);
             auto* history=FIELD(x,history).data();
 #endif
+            constexpr float velocity[]={0,-2,3},acceleration[]={0.25f,-0.5f,1};
             for(unsigned i=0;i<3;++i){
-                FIELD(x,velocity)[i]=i+0.25f;
-                FIELD(x,acceleration)[i]=i-0.5f;
+                FIELD(x,velocity)[i]=velocity[i];
+                FIELD(x,acceleration)[i]=acceleration[i];
             }
             for(unsigned i=0;i<=count;++i){
                 auto& p=i?history[i-1]:FIELD(x,position);
-                FIELD(p,latitude)=37.5+i;
-                FIELD(p,longitude)=127.25-i;
-                FIELD(p,altitude)=1000.0f+i;
+                FIELD(p,latitude)=37.5+i*0.001;
+                FIELD(p,longitude)=126.9-i*0.001;
+                FIELD(p,altitude)=static_cast<float>(i);
             }
         }else{
             std::memcpy(&FIELD(x,payload)[0],payload.data(),size);
@@ -163,23 +176,49 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     auto ver=version==1?xtypes_gen::Version::XCDR1:xtypes_gen::Version::XCDR2;
 #elif defined(BENCH_FAST)
     auto ver=version==1?fc::XCDRv1:fc::XCDRv2;
+    std::unique_ptr<unsigned char[]> fast_storage;
+#endif
+#ifdef BENCH_UMAA
+    bool reuse=false;
+#ifdef BENCH_XTYPES
+    xtypes_gen::Buffer scratch(ver,xtypes_gen::Endian::LITTLE,xtypes_gen::byte_limit);
+#endif
 #endif
     auto encode=[&](const T& value){
 #ifdef BENCH_XTYPES
+#ifdef BENCH_UMAA
+        if(reuse){
+            require(Support::serialize_reusing(value,scratch,wire));
+        }else{
+            xtypes_gen::Buffer fresh(ver,xtypes_gen::Endian::LITTLE,xtypes_gen::byte_limit);
+            require(fresh.reserve_output(size));
+            require(Support::serialize_reusing(value,fresh,wire));
+        }
+#else
         require(Support::serialize(value,ver,xtypes_gen::Endian::LITTLE,wire));
+#endif
         require(wire.size()==size);
         body=wire.data();
 #elif defined(BENCH_FAST)
-        Bytes next(size);
-        fc::FastBuffer buffer(reinterpret_cast<char*>(next.data()),size);
+        std::unique_ptr<unsigned char[]> next;
+#ifdef BENCH_UMAA
+        if(reuse)next.swap(fast_storage);
+        else
+#endif
+            next.reset(new unsigned char[size]);
+        fc::FastBuffer buffer(reinterpret_cast<char*>(next.get()),size);
         fc::Cdr cdr(buffer,fc::Cdr::LITTLE_ENDIANNESS,ver);
         if constexpr(report)if(version==2)cdr.set_encoding_flag(fc::EncodingAlgorithmFlag::DELIMIT_CDR2);
         cdr << value;
         require(cdr.get_serialized_data_length()==size);
-        wire.swap(next);
-        body=wire.data();
+        fast_storage.swap(next);
+        body=fast_storage.get();
 #else
-        body=bench_write(desc,version,&value,size);
+#ifdef BENCH_UMAA
+        if(reuse)body=bench_rewrite(desc,&value,size);
+        else
+#endif
+            body=bench_write(desc,version,&value,size);
         require(body!=nullptr);
 #endif
         asm volatile("" : : "r"(body) : "memory");
@@ -188,7 +227,7 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
 #ifdef BENCH_XTYPES
         require(Support::deserialize(wire,ver,xtypes_gen::Endian::LITTLE,*output));
 #elif defined(BENCH_FAST)
-        fc::FastBuffer buffer(reinterpret_cast<char*>(wire.data()),size);
+        fc::FastBuffer buffer(reinterpret_cast<char*>(fast_storage.get()),size);
         fc::Cdr cdr(buffer,fc::Cdr::LITTLE_ENDIANNESS,ver);
         if constexpr(report)if(version==2)cdr.set_encoding_flag(fc::EncodingAlgorithmFlag::DELIMIT_CDR2);
         cdr >> *output;
@@ -265,6 +304,25 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
 #endif
     encode(*output);
     require(snapshot()==expected);
+#ifdef BENCH_UMAA
+    if(!std::getenv("XTYPES_TRACE_BLOCK64")){
+        auto probe=[&](const char* phase,const char* policy,auto action){
+            bench_probe::record("static",name,vendor,version,phase,policy,action);
+        };
+        probe("set_fields","reuse",fill);
+        probe("serialize","fresh",[&]{encode(x);});
+        require(snapshot()==expected);
+        reuse=true;
+#ifdef BENCH_XTYPES
+        require(scratch.reserve_output(size));
+#endif
+        probe("serialize","reuse",[&]{encode(x);});
+        require(snapshot()==expected);
+        probe("deserialize","reuse",decode);
+        encode(*output);
+        require(snapshot()==expected);
+    }
+#endif
 #ifdef BENCH_CYCLONE
     if constexpr(track)bench_track_fini(output.get());
 #endif
@@ -272,6 +330,7 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
 }
 
 int main(){
+    std::cout<<std::unitbuf;
     const bool audit=std::getenv("XTYPES_TRACE_BLOCK64")!=nullptr;
     for(unsigned v:{1u,2u}){
         if(audit && v!=2)continue;

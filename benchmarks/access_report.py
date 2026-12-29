@@ -56,6 +56,8 @@ print("## 동적 타입 · DynamicType 및 DynamicData")
 print(f"실행 {runs}회 평균값의 중앙값입니다. 가장 짧은 시간을 굵게 표시합니다.")
 print("IDL → 타입은 공통 XTypes 파서와 각 구현의 타입 구성을 포함합니다. 파일 캐시 예열 후 측정합니다.")
 print("DynamicData는 4바이트 헤더를 포함합니다. RTPS 후행 패딩과 네트워크 전송은 제외합니다.")
+if vendors and os.getenv("BENCH_UMAA")=="ON":
+    print("직렬화 출력 객체와 수신 객체는 재사용합니다. 내부 재할당과 새 출력 객체 비용은 tails.md에서 비교합니다.")
 if vendors:
     print("Cyclone은 DynamicType과 등록만 비교합니다. 대응하는 DynamicData API가 없는 칸은 — 로 표시합니다.")
     print("1 MiB CDR 본문 행은 Cyclone 생성 기술자, 런타임 CDR 행은 동적 기술자를 사용합니다.")

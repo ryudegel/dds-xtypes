@@ -1,3 +1,11 @@
+## DCR-830·831 · umaa-vendors
+
+동일 IDL·CPU에서 Block, TrackData, UMAA의 공통 입력과 패딩을 제외한 본문을 비교한다. Cyclone 중첩 APPENDABLE 네 건은 XCDR1에서 N/A로 표시한다. 고정 Cyclone e54e991f의 dds_cdrstream.c에서 중첩 DLC 연산은 최소 XCDR2를 요구한다. 이를 직전 실패의 확정 원인으로 단정하지 않는다. FINAL은 두 표현 모두 유지하고 XCDR2는 전 표본을 비교한다. 정적 84행씩 5회, 중단 시 표본과 소스 행을 기록한다. 전송 계층은 제외한다. Cyclone 런타임 기술자와 DynamicData를 분리한다.
+
+기존 API를 유지하고 정적 TypeSupport에 serialize_reusing을 추가한다. 직렬화 출력은 신규와 재사용을 나누고 입력·수신 객체는 재사용한다. umaa-vendors에서만 4회 예열 후 단일 호출 201회씩 5개 프로세스의 P50·P99 중앙값을 구한다. 타이머 비용을 포함한다. 별도 glibc 실행에서 측정 스레드의 malloc·calloc·realloc 호출 수만 8회 평균으로 기록한다. 정렬 할당과 내부 풀은 전수 추적하지 않는다. 할당 조사 실행은 시간 통계에서 제외한다. 메인 표와 별도 CSV의 행 집합이 다르면 실패한다.
+
+static.md는 새 버퍼, access.md는 출력 객체 재사용 기준이다. tails.md와 tails.csv에서 같은 단계와 정책을 선택한다. probes.csv와 allocations.csv는 각각 시간과 할당 원자료다. 동적 프레임 헤더와 정적 bare 본문은 구분한다. 동적 타입 구성은 공통 파서와 구현별 빌더의 합계다. 할당 재사용은 호출자 기준이며 내부 할당이 없음을 의미하지 않는다.
+
 ## DCR-825 · 벤더 측정 경로 감사
 
 표준 매핑의 값 입력과 구현별 코덱 측정을 구분하고 동적 객체 생성 시간을 독립 측정한다.

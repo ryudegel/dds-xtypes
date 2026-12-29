@@ -57,8 +57,14 @@ with tempfile.TemporaryDirectory() as tmp:
     invoke("--modern", schema, out, "--support", "Bench::Block1048576")
     if "namespace generated::Bench::modern" not in out.read_text():
         raise RuntimeError("legacy support CLI failed")
+    extra.write_text("typedef octet ByteAlias; const ByteAlias Top=255; const long Low=-2147483648; const uint64 Big=18446744073709551615;")
+    for mode in ("--traditional","--modern","--xml"):
+        invoke(mode,extra,"-o",out)
     previous = out.read_bytes()
-    for bad in ['struct Missing;', 'struct Bad { Bad x; };',
+    for bad in ['const octet TooBig=256;', 'const unsigned long Bad=-1;',
+                'typedef int16 ShortAlias; const ShortAlias Bad=-32769;',
+                'const int8 Bad=128;', 'const long Bad=2147483648;',
+                'const uint64 Bad=18446744073709551616;', 'struct Missing;', 'struct Bad { Bad x; };',
                 '#ifdef NEVER', '#define N N\nstruct Bad { long x[N]; };',
                 '@mutable union Bad switch(long) { case 1: @id(0) long a; };', '#include "Extra.idl"', '#include "missing.idl"', 'struct Bad { long a; long a; };',
                 'struct Bad { @id(1) long a; @id(1) long b; };',

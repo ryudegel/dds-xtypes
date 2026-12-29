@@ -28,6 +28,12 @@ void roundtrip(const T& x,Verify verify){
             CHECK(size && max && *size<=*max);
             CHECK(Wire::serialize(x,v,e,bytes));
             CHECK(bytes.size()==*size);
+            Buffer scratch(v,e,byte_limit);
+            Bytes reused;
+            for(int i=0;i<3;++i){
+                CHECK(Wire::serialize_reusing(x,scratch,reused));
+                CHECK(reused==bytes);
+            }
             auto y=std::make_unique<T>();
             CHECK(Wire::deserialize(bytes,v,e,*y));
             verify(*y);
@@ -257,6 +263,44 @@ int main(){
             CHECK(Additional::After::TypeSupport::serialize(upgraded,v,Endian::LITTLE,body));
             CHECK(Additional::Before::TypeSupport::deserialize(body,v,Endian::LITTLE,old_sample));
             CHECK(FIELD(old_sample,number)==81);
+        }
+        Additional::Flags flags;
+        FIELD(flags,entries)={true,false,true};
+        roundtrip(flags,[](const auto& y){CHECK(FIELD(y,entries)==std::vector<bool>({true,false,true}));});
+        Additional::SparseChoice inactive;
+        inactive.discriminator=2;
+        inactive.data.emplace<0>();
+        roundtrip(inactive,[](const auto& y){CHECK(y.discriminator==2 && y.data.index()==0);});
+        roundtrip(Additional::ZeroChoice{},[](const auto& y){CHECK(y.discriminator==0 && y.item()==0);});
+        roundtrip(Additional::DefaultChoice{},[](const auto& y){CHECK(y.discriminator==0 && y.other()==0);});
+        roundtrip(Additional::ModeChoice{},[](const auto& y){
+            CHECK(y.discriminator==Additional::ModeKind::READY && y.item()==0);
+        });
+        for(auto version:{Version::XCDR1,Version::XCDR2}){
+            const Bytes input{1,2,3,4,5,6,7,8};
+            Buffer buffer(version,Endian::LITTLE,64);
+            CHECK(buffer.configure_decode_budgets(7,64,16));
+            CHECK(buffer.borrow_input(input.data(),input.size()));
+            Read read{buffer};
+            read.fixed_left=7;
+            using Four=List<Scalar<std::uint8_t>,4,true>;
+            Four::value a{},b{};
+            CHECK(Four::read(read,a));
+            CHECK(!Four::read(read,b));
+            CHECK(buffer.position()==4 && b[0]==0);
+            const Bytes sequence{4,0,0,0,1,2,3,4};
+            Buffer limited(version,Endian::LITTLE,64);
+            CHECK(limited.configure_decode_budgets(3,64,16));
+            CHECK(limited.borrow_input(sequence.data(),sequence.size()));
+            Read state{limited};
+            using Octets=List<Scalar<std::uint8_t>,8,false>;
+            Octets::value unchanged{9};
+            CHECK(!Octets::read(state,unchanged));
+            CHECK(unchanged.size()==1 && unchanged.front()==9);
+            Bytes published{9};
+            Buffer small(version,Endian::LITTLE,4);
+            CHECK(!Additional::Flags::TypeSupport::serialize_reusing(flags,small,published));
+            CHECK(published==Bytes{9});
         }
         Additional::Choice variant;
         variant.number(1,123);

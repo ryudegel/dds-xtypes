@@ -48,6 +48,9 @@ struct Size {
 struct Read {
     Buffer& b;
     std::size_t left=byte_limit;
+    // Fixed primitive arrays have no callback per element. Budget their bytes
+    // independently of dynamic allocations and callback work.
+    std::size_t fixed_left=byte_limit;
     bool take(std::size_t n){if(n>left)return false;left-=n;return true;}
 };
 struct Composite {static constexpr bool primitive=false;};
@@ -132,12 +135,18 @@ template<class E,std::size_t N,bool Fixed> struct List : Composite {
         if(!p && !N)return false;
         const auto n=p?p->size():N;
         if(n>limit)return false;
-        if constexpr(E::primitive)return Fixed?s.calc.array(n,sizeof(T)):s.calc.sequence(n,sizeof(T));
-        if(!s.take(n) || (s.version==Version::XCDR2&&!s.calc.dheader()) || (!Fixed&&!s.calc.scalar(4)))return false;
-        if constexpr(!Fixed && Packed<E>::width!=0)
-            return NativeSequence::measure(s.calc,s.version,n,T::xt_first_width,Packed<E>::width);
-        for(std::size_t i=0;i<n;++i)if(!E::size(s,p?&(*p)[i]:nullptr))return false;
-        return true;
+        if constexpr(!Fixed || !bulk){
+            if(!s.take(n))return false;
+        }
+        if constexpr(E::primitive){
+            return Fixed?s.calc.array(n,sizeof(T)):s.calc.sequence(n,sizeof(T));
+        }else{
+            if((s.version==Version::XCDR2&&!s.calc.dheader()) || (!Fixed&&!s.calc.scalar(4)))return false;
+            if constexpr(!Fixed && Packed<E>::width!=0)
+                return NativeSequence::measure(s.calc,s.version,n,T::xt_first_width,Packed<E>::width);
+            for(std::size_t i=0;i<n;++i)if(!E::size(s,p?&(*p)[i]:nullptr))return false;
+            return true;
+        }
     }
     static bool write(Buffer& b,const value& v){
         if(v.size()>limit)return false;
@@ -213,8 +222,11 @@ template<class E,std::size_t N,bool Fixed> struct List : Composite {
         if constexpr(bulk){
             if constexpr(!Fixed){
                 std::uint32_t n=0;
-                if(!r.b.read_scalar(&n,4)||n>limit||n>r.b.remaining()/sizeof(T)||!r.take(n*sizeof(T)))return false;
+                if(!r.b.read_scalar(&n,4)||n>limit||n>r.b.remaining()/sizeof(T)||!r.b.consume_elements(n)||!r.take(n*sizeof(T)))return false;
                 v.resize(n);
+            }else{
+                if(N>r.fixed_left/sizeof(T))return false;
+                r.fixed_left-=N*sizeof(T);
             }
             return v.empty()||VC::read_primitive_array(r.b,v.data(),v.size(),sizeof(T));
         }else{
@@ -448,6 +460,7 @@ template<class T,class D,class... Branch> struct Choice : Composite {
     static bool resolve(void* ctx,std::uint32_t& id,c::BodyCodec& body){
         auto& st=*static_cast<State*>(ctx);
         const auto index=st.src?st.src->data.index():T::xt_select(st.dst->discriminator);
+        if(!index && st.dst)st.dst->data.template emplace<0>();
         id=T::xt_ids[index];
         body=index?payload:nullptr;
         return true;
@@ -514,7 +527,9 @@ template<class T,class D,class... Branch> struct Choice : Composite {
         return Aggregate::read(r.b,T::xt_ext,[](Buffer&,void* x){
             auto& a=*static_cast<Context*>(x);
             if(!D::read(a.r,a.v.discriminator))return false;
-            return select(T::xt_select(a.v.discriminator),[&](auto branch,auto i){
+            const auto index=T::xt_select(a.v.discriminator);
+            if(!index)a.v.data.template emplace<0>();
+            return select(index,[&](auto branch,auto i){
                 return branch.read(a.r,a.v.data.template emplace<decltype(i)::value>());
             },Indices{});
         },&ctx);
@@ -561,6 +576,12 @@ template<class T> struct TypeSupport {
         // A previous body is only a bounded capacity hint. Preserve it on failure.
         if(!out.empty() && !b.reserve_output((std::min)(out.size(),std::size_t{65536})))return false;
         if(!b.set_string_validation(c::StringValidation::Strict)||!Schema::write(b,data))return false;
+        return b.exchange_output(out);
+    }
+    // Reuse two caller-owned buffers. Publish only a complete body.
+    static bool serialize_reusing(const T& data,Buffer& b,Bytes& out){
+        if(!b.reset_output() || !b.set_string_validation(c::StringValidation::Strict) ||
+           !Schema::write(b,data) || b.position()>byte_limit)return false;
         return b.exchange_output(out);
     }
     static bool deserialize(const Bytes& input,Version v,Endian e,T& out){

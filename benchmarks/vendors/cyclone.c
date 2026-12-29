@@ -72,11 +72,21 @@ const unsigned char *bench_write(const dds_topic_descriptor_t *desc,uint32_t ver
     dds_ostream_t next;
     dds_ostream_init(&next,&alloc,expected,version);
     if (!dds_stream_write(&next,&alloc,(const char *)sample,desc->m_ops) || next.m_index != expected) {
+        fprintf(stderr,"write XCDR%u expected=%u actual=%u\n",version,expected,next.m_index);
         dds_ostream_fini(&next,&alloc);
         return NULL;
     }
     if (writer.m_buffer) dds_ostream_fini(&writer,&alloc);
     writer = next;
+    return writer.m_buffer;
+}
+
+// Immediately follows a successful write of the same sample and representation.
+const unsigned char *bench_rewrite(const dds_topic_descriptor_t *desc,const void *sample,uint32_t expected)
+{
+    writer.m_index=0;
+    if (!dds_stream_write(&writer,&alloc,(const char *)sample,desc->m_ops) ||
+        writer.m_index!=expected) return NULL;
     return writer.m_buffer;
 }
 
@@ -92,6 +102,7 @@ bool bench_read(const dds_topic_descriptor_t *desc,uint32_t version,void *out)
     dds_istream_init(&reader,writer.m_index,writer.m_buffer,version);
     bool ok = dds_stream_read(&reader,(char *)out,&alloc,desc->m_ops) != NULL &&
               reader.m_index == writer.m_index;
+    if (!ok) fprintf(stderr,"read XCDR%u expected=%u actual=%u\n",version,writer.m_index,reader.m_index);
     dds_istream_fini(&reader);
     return ok;
 }
