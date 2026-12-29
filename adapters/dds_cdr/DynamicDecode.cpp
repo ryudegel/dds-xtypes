@@ -1,6 +1,141 @@
 #include "DynamicCodec.hpp"
+#include <cstring>
 
 namespace dds::xtypes::detail {
+
+// Only used by an exclusive exact read. No pointer survives this call and
+// neither a field nor a collection changes until the complete body is valid.
+struct GraphReader::Patch {
+    using Field=NativeData::AggregateValueSlots::Field;
+    struct Scalar {
+        Field* dst;
+        union {FixedScalarValue value;};
+        Scalar() noexcept {} // Construct only entries actually used.
+    };
+    static_assert(std::is_trivially_destructible_v<FixedScalarValue>);
+    struct Text { Field* dst; Field next; };
+    struct Block { void* dst; std::size_t offset,bytes; };
+    NativeData::PayloadState& payload;
+    std::array<Scalar,384> scalars;
+    std::array<Text,2> strings;
+    std::array<Block,8> blocks;
+    alignas(float) std::uint8_t bytes[256];
+    std::size_t ns=0,nt=0,nb=0,used=0;
+    explicit Patch(NativeData::PayloadState& p):payload(p){}
+    void publish() noexcept {
+        static_assert(std::is_nothrow_move_constructible_v<NativeData::FieldValue>);
+        for(std::size_t i=0;i<ns;++i)
+            scalars[i].dst->value.emplace(std::in_place_type<FixedScalarValue>,scalars[i].value);
+        for(std::size_t i=0;i<nt;++i)
+            strings[i].dst->value.emplace(std::move(*strings[i].next.value));
+        for(std::size_t i=0;i<nb;++i){
+            const auto& block=blocks[i];
+            std::memcpy(block.dst,bytes+block.offset,block.bytes);
+        }
+    }
+};
+
+Status GraphReader::read_existing(cdr::CdrBuffer& b,NativeData& target){
+    auto& owner=target.state_;
+    if(!NativeData::available(owner))return Status::Precondition;
+    auto& payload=*owner->payload;
+    if(payload.layout.identity()!=plan_.layout().identity())return Status::InvalidArgument;
+    if(owner->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
+    Patch patch(payload);
+    patch_=&patch;
+    const auto st=read(b);
+    patch_=nullptr;
+    if(st!=Status::Ok)return st;
+    if(b.remaining()!=0)return Status::Malformed;
+    patch.publish();
+    ++owner->revision;
+    return Status::Ok;
+}
+
+Status GraphReader::patch_members(cdr::CdrBuffer& b,const WirePlan::Entry& e,
+                                  std::uint64_t id,std::size_t depth){
+    auto& p=*patch_;
+    auto* record=NativeData::record_at(p.payload,id);
+    if(!record || record->aggregate.fields.size()!=e.members.size())return Status::Unsupported;
+    for(const auto& m:e.members){
+        auto& field=record->aggregate.fields[m.address.slot];
+        const auto& child=plan_.entry(m.child);
+        if(!child.leaf){
+            const auto debit=budget_.charge(1,1,0);
+            if(debit!=Status::Ok)return debit;
+            if(!field.value)return Status::Unsupported;
+            const auto* ref=std::get_if<NativeData::ChildInstance>(&*field.value);
+            if(!ref)return Status::Unsupported;
+            const auto* sub=NativeData::record_at(p.payload,ref->id);
+            if(!sub || ref->id<=id || sub->parent_id!=id || sub->node!=field.resolved_node)return Status::Error;
+            const auto st=node(b,m.child,ref->id,depth+1);
+            if(st!=Status::Ok)return st;
+            continue;
+        }
+        if(child.leaf.text()){
+            if(p.nt==p.strings.size())return Status::Unsupported;
+            auto& item=p.strings[p.nt++];
+            item.dst=&field;
+            item.next.resolved_node=field.resolved_node;
+            ValueInput v{};
+            auto st=scalar(b,child,v);
+            if(st==Status::Ok)st=budget_.charge(1,1,sizeof(Patch::Text));
+            if(st==Status::Ok)st=NativeData::write_field_value(p.payload,item.next,
+                record->aggregate.fields.get_allocator(),v.kind,v.scalar,budget_);
+            if(st!=Status::Ok)return rx_status(st);
+            continue;
+        }
+        if(p.ns==p.scalars.size())return Status::Unsupported;
+        auto& pending=p.scalars[p.ns++];
+        pending.dst=&field;
+        auto* value=::new(static_cast<void*>(&pending.value)) FixedScalarValue();
+        if(e.packed_width){
+            Status st=Status::Malformed;
+            m.native.apply([&](auto wire,auto carrier){
+                if(!ReviewedStaticScalar<decltype(wire)>::read(b,wire))return false;
+                st=budget_.charge(2,2,sizeof(wire)+sizeof(Patch::Scalar));
+                if(st!=Status::Ok)return false;
+                *value=static_cast<decltype(carrier)>(wire);
+                return true;
+            });
+            if(st!=Status::Ok)return st;
+        }else{
+            ValueInput v{};
+            auto st=scalar(b,child,v);
+            if(st==Status::Ok)st=budget_.charge(1,1,sizeof(Patch::Scalar));
+            if(st==Status::Ok)st=FixedScalarStorage::prepare(NativeData::field_spec(p.payload,field),
+                                                            v.kind,v.scalar,budget_,*value);
+            if(st!=Status::Ok)return rx_status(st);
+        }
+    }
+    if(b.version()==cdr::CdrVersion::XCDR2 && e.extensibility==cdr::Extensibility::APPENDABLE &&
+       b.remaining())return Status::Malformed;
+    return Status::Ok;
+}
+
+Status GraphReader::patch_array(cdr::CdrBuffer& b,std::uint64_t id,const PrimitiveWirePlan& leaf,
+                                std::size_t count){
+    auto& p=*patch_;
+    auto* block=NativeData::block_at(p.payload,id);
+    if(!block || block->element_kind()!=leaf.element() || block->size()!=count ||
+       !count || p.nb==p.blocks.size())return Status::Unsupported;
+    auto prepare=[&](auto tag){
+        using T=decltype(tag);
+        auto* values=std::get_if<TypedBlock::Values<T>>(&block->values_);
+        if(!values || count>(sizeof(p.bytes)-p.used)/sizeof(T))return Status::Unsupported;
+        const auto bytes=count*sizeof(T);
+        auto st=block->charge_elements(count,0,budget_);
+        if(st==Status::Ok)st=budget_.charge(1,count,bytes);
+        if(st!=Status::Ok)return st;
+        if(!cdr::ValueCodec::read_primitive_array(b,p.bytes+p.used,count,sizeof(T)))return Status::Malformed;
+        p.blocks[p.nb++]={values->data(),p.used,bytes};
+        p.used+=bytes;
+        return Status::Ok;
+    };
+    if(leaf.element()==Kind::Byte)return prepare(std::uint8_t{});
+    if(leaf.element()==Kind::Float32)return prepare(float{});
+    return Status::Unsupported;
+}
 
 // Graph reader and decoder share the original wire plan and DAT stage.
 Status GraphReader::read(cdr::CdrBuffer& b) {
@@ -66,6 +201,10 @@ bool GraphReader::mutable_structure(cdr::CdrBuffer& b,Context& c) {
 bool GraphReader::structure_body(cdr::CdrBuffer& b,void* opaque) {
         auto& c=*static_cast<Context*>(opaque);
         const auto& entry=c.self.plan_.entry(c.node);
+        if(c.self.patch_){
+            c.status=c.self.patch_members(b,entry,c.instance,c.depth);
+            return c.status==Status::Ok;
+        }
         if(entry.packed_width){
             // The plan proved all slots required, dense and unrestricted.
             // Keep Core's scalar alignment, Boolean check and enclosing guards.
@@ -131,7 +270,9 @@ bool GraphReader::element_body(cdr::CdrBuffer& b,std::size_t index,void* opaque)
             if(c.status==Status::Ok) c.status=rx_status(self.stage_.write_collection_value(c.instance,index,value,self.budget_));
         } else {
             std::uint64_t id=0;
-            c.status=self.stage_.collection_child(c.instance,index,id,self.budget_);
+            c.status=self.patch_?
+                NativeData::lookup_collection_child(self.patch_->payload,c.instance,index,id,self.budget_):
+                self.stage_.collection_child(c.instance,index,id,self.budget_);
             if(c.status==Status::Ok) c.status=self.node(b,*e.element,id,c.depth+1);
         }
         return c.status==Status::Ok;
@@ -256,7 +397,14 @@ Status GraphReader::node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t ins
             const auto min=minimum_leaf(plan_.entry(*e.element));
             std::size_t count=0;
             auto status=collection_extent(b,e,min,count);if(status!=Status::Ok) return status;
-            status=stage_.prepare_collection(instance,count,budget_);if(status!=Status::Ok) return rx_status(status);
+            if(patch_){
+                if(e.primitive_collection)return patch_array(b,instance,plan_.entry(*e.element).leaf,count);
+                const auto* record=NativeData::record_at(patch_->payload,instance);
+                if(!record || !record->elements || record->elements->size()!=count)return Status::Unsupported;
+            }else{
+                status=stage_.prepare_collection(instance,count,budget_);
+                if(status!=Status::Ok)return rx_status(status);
+            }
             if(e.primitive_collection) {
                 // collection_extent가 primitive count를 이미 소비했다.
                 // 이후 실패는 미발행 stage 폐기 및 상위 Core transaction이 처리한다.
@@ -378,6 +526,13 @@ Status DynamicDecoder::decode_sample(ByteView input,NativeData& target,Operation
             return status;
         }
         StagedWrite stage;
+        if(graph && !consumed && graph->state_->patchable){
+            GraphReader reader(*graph,stage,budget);
+            status=reader.read_existing(buffer,target);
+            if(status!=Status::Unsupported)return status;
+            // Root aggregate transaction has rolled back the cursor and Core budgets.
+            if(buffer.position()!=0)return Status::Error;
+        }
         if(!root){
             status=target.begin_decode(graph?graph->layout():flat->layout(),stage,budget);
             if(status!=Status::Ok)return status;

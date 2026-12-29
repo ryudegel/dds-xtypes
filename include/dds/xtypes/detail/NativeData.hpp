@@ -256,6 +256,7 @@ private:
     friend class StagedWrite;
     friend class NativeConversion;
     friend class DynamicDecoder;
+    friend class GraphReader;
     static constexpr std::size_t inline_decode_fields=8;
     template<class T>
     Status commit_native_scalars(const ValueLayout&,const T*,std::size_t,std::size_t,OperationBudget&) noexcept;
@@ -1464,7 +1465,7 @@ private:
     void release() noexcept;
     static Status mint(const std::shared_ptr<NativeData::StorageState>& control,std::uint64_t base,
                        std::uint64_t parent,const ValueSelector& selector,LoanMode mode,
-                       LoanLease& out,OperationBudget& budget) noexcept;
+                       LoanLease& out,OperationBudget& budget,const SelectorStep* single=nullptr) noexcept;
     std::shared_ptr<NativeData::StorageState> control_;
     LoanToken token_{};
 };

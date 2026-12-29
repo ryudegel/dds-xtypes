@@ -80,6 +80,23 @@ void cross_read(const native::TypeRef& schema,const Bench::TrackData& track,unsi
             std::size_t n=0;
             CHECK(data.item_count(history,n,work)==native::Status::Ok && n==count);
             CHECK(support.serialize(data,work,again)==native::Status::Ok && body==again);
+            // Same extent, changed early members, then a late failure. Never
+            // publish partial strings, fixed arrays or nested fields.
+            auto alternate=track;
+            FIELD(alternate,name)="ALT-2222";
+            FIELD(alternate,track_id)=17;
+            FIELD(alternate,velocity)[0]=3.25f;
+            FIELD(FIELD(alternate,position),latitude)=-3.125;
+            Bytes updated;
+            CHECK(Bench::TrackData::TypeSupport::serialize(alternate,version,endian,updated));
+            CHECK(updated!=body);
+            updated.push_back(0);
+            CHECK(support.deserialize_bare_exact({updated.data(),updated.size()},profile,data,work)!=native::Status::Ok);
+            CHECK(support.serialize(data,work,again)==native::Status::Ok && body==again);
+            updated.pop_back();
+            CHECK(support.deserialize_bare_exact({updated.data(),updated.size()},profile,data,work)==native::Status::Ok);
+            CHECK(support.serialize(data,work,again)==native::Status::Ok && updated==again);
+            CHECK(support.deserialize_bare_exact({body.data(),body.size()},profile,data,work)==native::Status::Ok);
             if(!count){
                 // A missing count byte must not replace either published sample.
                 Bytes short_body(body.begin(),body.end()-1);

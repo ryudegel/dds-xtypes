@@ -662,8 +662,8 @@ void LoanLease::release() noexcept {
 
 Status LoanLease::mint(const std::shared_ptr<NativeData::StorageState>& control,std::uint64_t base,
                        std::uint64_t parent,const ValueSelector& selector,LoanMode mode,
-                       LoanLease& out,OperationBudget& budget) noexcept {
-        if(out.control_ || selector.path.empty()) return Status::Precondition;
+                       LoanLease& out,OperationBudget& budget,const SelectorStep* single) noexcept {
+        if(out.control_ || (!single && selector.path.empty())) return Status::Precondition;
         if(mode!=LoanMode::ReadOnly && mode!=LoanMode::ReadWrite) return Status::InvalidArgument;
         if(control->loans.size()>=control->limits.max_live_loans ||
            control->next_serial==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
@@ -680,7 +680,9 @@ Status LoanLease::mint(const std::shared_ptr<NativeData::StorageState>& control,
                (control->loans.back().mode==LoanMode::ReadOnly && mode==LoanMode::ReadWrite))
                 return Status::Precondition;
         }
-        const auto found=NativeData::locate_compound(*control->payload,base,selector,id,declared,budget);
+        if(single && budget.remaining().depth==0)return Status::BudgetExceeded;
+        const auto found=single?NativeData::follow_child(*control->payload,base,*single,id,declared,budget):
+            NativeData::locate_compound(*control->payload,base,selector,id,declared,budget);
         if(found!=Status::Ok) return found;
         const auto* target=NativeData::record_at(*control->payload,id);
         if(!target || id==base) return Status::Precondition;

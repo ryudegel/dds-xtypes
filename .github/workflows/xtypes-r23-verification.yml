@@ -29,7 +29,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 14 &&
+        github.event.workflow_run.run_attempt == 15 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -254,6 +254,7 @@ jobs:
           set -euo pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
             -DXTYPES_BUILD_TESTS=ON -DXTYPES_TEST_IDLGEN=ON -DXTYPES_ENABLE_XML_FRONTEND=ON \
+            -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON \
             -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
           cmake --build build --parallel 2 --target python_idl_traditional python_idl_modern
           ctest --test-dir build -C Release --no-tests=error --output-on-failure \
@@ -267,9 +268,9 @@ jobs:
       - name: Verify native contracts after retiring host generation
         run: |
           set -euo pipefail
-          cmake --build build --parallel 2 --target native_dynamic_codec_test native_dynamic_codec_extended_test complete_xcdr2_test
+          cmake --build build --parallel 2 --target native_dynamic_codec_test native_dynamic_codec_extended_test complete_xcdr2_test native_binding_data_reference_test psm_dynamic_codec_test
           ctest --test-dir build -C Release --no-tests=error --output-on-failure \
-            -R '^(native_dynamic_codec_test|native_dynamic_codec_extended_test|complete_xcdr2_test)$' --output-junit generator-native.xml
+            -R '^(native_dynamic_codec_test|native_dynamic_codec_extended_test|complete_xcdr2_test|native_binding_data_reference_test|psm_dynamic_codec_test)$' --output-junit generator-native.xml
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: python-idlgen

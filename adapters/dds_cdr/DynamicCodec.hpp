@@ -578,6 +578,7 @@ private:
         std::size_t fixed_bytes=0,scalar_bytes=0;
         bool bulk_int32=false;
         bool native_root=false;
+        bool patchable=false;
         std::size_t octet_extent=0;
     };
     friend class DynamicEncoder;
@@ -839,6 +840,12 @@ public:
         :plan_(plan),stage_(stage),budget_(budget) {}
     Status read(cdr::CdrBuffer& b);
 private:
+    friend class DynamicDecoder;
+    struct Patch;
+    Patch* patch_=nullptr;
+    Status read_existing(cdr::CdrBuffer&,NativeData&);
+    Status patch_members(cdr::CdrBuffer&,const WirePlan::Entry&,std::uint64_t,std::size_t);
+    Status patch_array(cdr::CdrBuffer&,std::uint64_t,const PrimitiveWirePlan&,std::size_t);
     struct Context {GraphReader& self;std::uint32_t node;std::uint64_t instance;std::size_t depth;Status status=Status::Ok;};
     // Unicode 입력은 Core가 검사하되 길이에 대한 scratch 작업량을 먼저 제한한다.
     Status scalar(cdr::CdrBuffer& b,const WirePlan::Entry& e,ValueInput& out);

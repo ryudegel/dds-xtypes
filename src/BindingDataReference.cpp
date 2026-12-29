@@ -480,14 +480,25 @@ Status BindingDataReference::write_collection_block(MemberId id,BulkRequest requ
     }
 
 Status BindingDataReference::loan(MemberId id,LoanMode mode,BindingDataReference& out,OperationBudget& budget) noexcept {
-        ValueSelector path;auto status=selector(id,path,budget);
-        if(status!=Status::Ok) return status;
-        if(path.path.empty() || out) return Status::Precondition;
+        View view{};
+        auto status=inspect(view);
+        if(status!=Status::Ok)return status;
+        ValueSelector path;
+        const bool direct=view.kind==Kind::Structure || view.kind==Kind::Array || view.kind==Kind::Sequence;
+        status=direct?validate_scalar_id(view,id,budget,sizeof(SelectorStep)):make_selector(view,id,path,budget);
+        if(status!=Status::Ok)return status;
+        if((!direct && path.path.empty()) || out)return Status::Precondition;
         status=budget.charge(1,1,sizeof(LoanLease));
         if(status!=Status::Ok) return status;
         try {
             auto next=std::make_shared<LoanLease>();
-            if(auto* root=std::get_if<Root>(&owner_)) status=(*root)->loan(path,mode,*next,budget);
+            if(direct){
+                const SelectorStep step=view.kind==Kind::Structure?
+                    SelectorStep{MemberSelector{id}}:SelectorStep{IndexSelector{id}};
+                const auto* root=std::get_if<Root>(&owner_);
+                const auto& control=root?(*root)->state_:std::get<Lease>(owner_)->control_;
+                status=LoanLease::mint(control,view.id,current_view(),path,mode,*next,budget,&step);
+            }else if(auto* root=std::get_if<Root>(&owner_)) status=(*root)->loan(path,mode,*next,budget);
             else status=std::get<Lease>(owner_)->loan(path,mode,*next,budget);
             if(status==Status::Ok) out.owner_=std::move(next);
             return status;

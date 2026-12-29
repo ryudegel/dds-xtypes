@@ -97,6 +97,26 @@ Status WirePlan::compile(const SerializationIR& ir,BarePrimitiveProfile profile,
             }
             auto& root=state->entries.at(ir.root());
             const auto count_fields=root.members.size();
+            // A complete required graph may replace values without replacing identities.
+            // Unsupported member kinds and changes of shape retain normal staging.
+            state->patchable=root.kind==Kind::Structure && count_fields!=0;
+            for(std::size_t i=0;i<count && state->patchable;++i){
+                const auto& e=state->entries[i];
+                if(layout.nodes()->at(i).related)continue;
+                if(e.kind==Kind::Structure){
+                    if(e.extensibility==cdr::Extensibility::MUTABLE ||
+                       e.members.size()!=layout.nodes()->at(i).slots.size()){state->patchable=false;break;}
+                    for(const auto& m:e.members){
+                        if(m.optional || !m.reachable){state->patchable=false;break;}
+                    }
+                }else if(e.kind==Kind::Array || e.kind==Kind::Sequence){
+                    const auto& elem=state->entries.at(*e.element);
+                    if(e.primitive_collection){
+                        if(e.kind!=Kind::Array || (elem.kind!=Kind::Byte && elem.kind!=Kind::Float32))
+                            state->patchable=false;
+                    }else if(elem.kind!=Kind::Structure)state->patchable=false;
+                }else if(!e.leaf || (!e.leaf.text() && !is_primitive(e.kind)))state->patchable=false;
+            }
             if(root.kind==Kind::Structure && root.extensibility==cdr::Extensibility::FINAL &&
                count_fields && count_fields==layout.nodes()->at(ir.root()).slots.size()){
                 status=budget.charge(count_fields,0,0);

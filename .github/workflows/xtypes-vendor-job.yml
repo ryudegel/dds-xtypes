@@ -25,7 +25,7 @@ jobs:
       CCACHE_MAXSIZE: 500M
       BENCH_UMAA: ${{ inputs.suite == 'umaa-vendors' && 'ON' || 'OFF' }}
       PHASE: ${{ inputs.phase }}
-      BASELINE_SHA: 500e9d84e65265d5781e5a5f94ca029187c57726
+      BASELINE_SHA: ${{ inputs.suite == 'umaa-vendors' && '015a066fe1c136ab7cc950ad621138117183dd5a' || '500e9d84e65265d5781e5a5f94ca029187c57726' }}
       CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
       FASTDDSGEN_SHA: cc0072b8849b35c67bd7e187990efad58e2871ae
       FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797
@@ -52,7 +52,7 @@ jobs:
           test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
           printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
       - name: Get the reviewed baseline on this runner
-        if: inputs.suite == 'generated-bindings'
+        if: inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: ${{ env.BASELINE_SHA }}
@@ -66,7 +66,7 @@ jobs:
           cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
           echo "BENCH_CPU=$cpu" >> "$GITHUB_ENV"
           echo "Measurement CPU $cpu / $RUNNER_ARCH / $ImageVersion" >> revisions.txt
-          if [[ "$SUITE" == generated-bindings ]]; then
+          if [[ "$SUITE" == generated-bindings || "$BENCH_UMAA" == ON ]]; then
             test "$(git -C _baseline rev-parse HEAD)" = "$BASELINE_SHA"
             cmp benchmarks/vendors/Telemetry.idl _baseline/benchmarks/vendors/Telemetry.idl
             cp benchmarks/binding_access.cpp _baseline/benchmarks/binding_access.cpp
@@ -83,6 +83,8 @@ jobs:
           echo "15e71e24df4663e8b4891c461f0e37823bce5087f0b5d5a52667f3c25cb56d08  $zip" | sha256sum -c -
           unzip -q "$zip" 'UMAA/*.idl' -d _umaa
           python3 -B benchmarks/vendors/umaa_profile.py | tee -a revisions.txt
+          cp benchmarks/vendors/Telemetry.idl "$RUNNER_TEMP/before/benchmarks/vendors/Telemetry.idl"
+          cmp benchmarks/vendors/Telemetry.idl "$RUNNER_TEMP/before/benchmarks/vendors/Telemetry.idl"
           sha256sum benchmarks/vendors/Telemetry.idl > "$RUNNER_TEMP/profile.sha256"
       - name: Identify vendor ABI and build inputs
         id: abi
@@ -227,7 +229,7 @@ jobs:
           fi
           cmake --build build-static --parallel 2 --target "${targets[@]}"
           if [[ -d paired ]]; then
-            cmake -S "$RUNNER_TEMP/before" -B before-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+            cmake -S "$RUNNER_TEMP/before" -B before-static -DXTYPES_UMAA_PROFILE="$BENCH_UMAA" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
               -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR="$PWD/_core" \
               -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON \
               -DXTYPES_STATIC_COMPARE=ON -DFASTDDSGEN_JAR="$PWD/_fastgen/share/fastddsgen/java/fastddsgen.jar"
@@ -242,13 +244,16 @@ jobs:
             for j in 0 1 2 3; do
               v=${vendors[$(((i+j)%4))]}
               order=(build-static)
-              if [[ -d paired && ( "$v" == XTYPES || "$v" == TRADITIONAL ) ]]; then
+              if [[ -d paired && ( "$BENCH_UMAA" == ON || "$v" == XTYPES || "$v" == TRADITIONAL ) ]]; then
                 if (( i % 2 )); then order+=(before-static); else order=(before-static build-static); fi
               fi
               for dir in "${order[@]}"; do
                 exe="$PWD/$dir/benchmarks/vendors/static_$v"
                 dest=.
                 if [[ "$dir" == before-static ]]; then dest=paired; fi
+                if [[ "$v" == FAST || "$v" == CYCLONE ]]; then
+                  exe="$PWD/build-static/benchmarks/vendors/static_$v"
+                fi
                 (cd "$dest" && taskset -c "$BENCH_CPU" "$exe" >> "static-$i.csv")
               done
             done
@@ -261,9 +266,16 @@ jobs:
               if [[ -d paired ]]; then
                 cmp "$f" "paired/$f"
                 cmp "$f" "paired/Traditional-${f#XTypes-}"
+                if [[ "$BENCH_UMAA" == ON ]]; then
+                  cmp "$f" "paired/FastDDS-${f#XTypes-}"
+                  if [[ "$f" != XTypes-UMAA::*-1.bin ]]; then cmp "$f" "paired/Cyclone-${f#XTypes-}"; fi
+                fi
               fi
             done
           done
+          if [[ "$BENCH_UMAA" == ON ]]; then
+            (cd paired && python3 ../benchmarks/vendors/static_report.py > static.md)
+          fi
           python3 benchmarks/vendors/static_report.py | tee static.md
           cat static.md >> "$GITHUB_STEP_SUMMARY"
       - name: Measure generated and DynamicData application paths
@@ -282,7 +294,7 @@ jobs:
           lscpu >> revisions.txt
           c++ --version >> revisions.txt
           if [[ -d paired ]]; then
-            cmake -S "$RUNNER_TEMP/before" -B before-dynamic -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+            cmake -S "$RUNNER_TEMP/before" -B before-dynamic -DXTYPES_UMAA_PROFILE="$BENCH_UMAA" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
               -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR="$PWD/_core" \
               -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON \
               -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
@@ -296,9 +308,13 @@ jobs:
             for dir in "${order[@]}"; do
               dest=.
               if [[ "$dir" == before-dynamic ]]; then dest=paired; fi
-              taskset -c "$BENCH_CPU" "./$dir/benchmarks/vendors/vendor_access" benchmarks/vendors/Telemetry.idl "$i" > "$dest/access-$i.csv"
+              base="$PWD"
+              (cd "$dest" && taskset -c "$BENCH_CPU" "$base/$dir/benchmarks/vendors/vendor_access" "$base/benchmarks/vendors/Telemetry.idl" "$i" > "access-$i.csv")
             done
           done
+          if [[ "$BENCH_UMAA" == ON ]]; then
+            (cd paired && python3 ../benchmarks/access_report.py vendors > access.md)
+          fi
           python3 benchmarks/access_report.py vendors | tee access.md
           cat access.md >> "$GITHUB_STEP_SUMMARY"
       - name: Audit allocation calls separately from timing and summarize tails
@@ -312,7 +328,21 @@ jobs:
           done
           taskset -c "$BENCH_CPU" env LD_PRELOAD="$RUNNER_TEMP/alloc.so" \
             ./build/benchmarks/vendors/vendor_access benchmarks/vendors/Telemetry.idl 1 >/dev/null
+          base="$PWD"
+          (
+            cd paired
+            for v in XTYPES TRADITIONAL FAST CYCLONE; do
+              dir=before-static
+              if [[ "$v" == FAST || "$v" == CYCLONE ]]; then dir=build-static; fi
+              taskset -c "$BENCH_CPU" env LD_PRELOAD="$RUNNER_TEMP/alloc.so" \
+                "$base/$dir/benchmarks/vendors/static_$v" >/dev/null
+            done
+            taskset -c "$BENCH_CPU" env LD_PRELOAD="$RUNNER_TEMP/alloc.so" \
+              "$base/before-dynamic/benchmarks/vendors/vendor_access" "$base/benchmarks/vendors/Telemetry.idl" 1 >/dev/null
+            python3 ../benchmarks/vendors/probe_report.py > tails.md
+          )
           python3 benchmarks/vendors/probe_report.py | tee tails.md >> "$GITHUB_STEP_SUMMARY"
+          python3 benchmarks/vendors/compare_profiles.py | tee paired.md >> "$GITHUB_STEP_SUMMARY"
       - name: Report paired TrackData timings
         if: inputs.suite == 'generated-bindings'
         run: |
@@ -394,7 +424,8 @@ jobs:
             revisions.txt
             comparison.md
             paired/*.csv
-            paired/access.md
+            paired/*.md
+            comparison-*.csv
             paired.md
             block64.md
             block64-*.asm.gz

@@ -366,23 +366,33 @@ public:
     template<class T,Kind K=DataValueTraits<T>::kind,bool ResolveOctet=false>
     Status write_typed_values(MemberId id,const std::vector<T>& input,OperationBudget& budget) noexcept {
         static_assert(binding_collection_kind<T,K>(),"exact scalar collection element required");
-        ValueSelector path;const auto status=collection_selector(id,path,budget);
-        if(status!=Status::Ok) return status;
+        View view{};
+        auto status=inspect(view);
+        if(status!=Status::Ok)return status;
+        const bool member=view.kind==Kind::Structure;
+        if(member)status=validate_scalar_id(view,id,budget,sizeof(SelectorStep));
+        else if(view.kind==Kind::Array || view.kind==Kind::Sequence)
+            status=id==self_id?budget.charge(1,0,0):Status::InvalidArgument;
+        else return Status::Unsupported;
+        if(status!=Status::Ok)return status;
         std::uint64_t base=1;
         auto* state=writable_state(&base);
         if(!state) return Status::Precondition;
         if(state->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
-        std::uint64_t instance=0;
+        std::uint64_t instance=base;
+        if(member){
+            if(!budget.remaining().depth)return Status::BudgetExceeded;
+            std::uint32_t declared=0;
+            status=NativeData::follow_child(*state->payload,base,MemberSelector{id},instance,declared,budget);
+            if(status!=Status::Ok)return status;
+        }
         Status changed;
         if constexpr(std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string>) {
-            std::uint32_t declared=0;
-            const auto found=NativeData::locate_instance(*state->payload,path,instance,declared,budget,path.path.size(),base);
-            if(found!=Status::Ok) return found;
             changed=NativeData::replace_text_values(*state->payload,instance,K,input,budget);
         } else {
-            const auto found=NativeData::locate_block(*state->payload,path,instance,budget,path.path.size(),base);
-            if(found!=Status::Ok) return found;
-            auto& block=*NativeData::block_at(*state->payload,instance);
+            auto* target=NativeData::block_at(*state->payload,instance);
+            if(!target)return Status::Unsupported;
+            auto& block=*target;
             if constexpr(std::is_same_v<T,long double>){
                 std::vector<Binary128> raw;
                 const auto st=exact_float128_values(input,raw,budget);if(st!=Status::Ok)return st;

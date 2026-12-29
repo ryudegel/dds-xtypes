@@ -402,7 +402,25 @@ template<class T> struct Record : Composite {
     static bool write(Buffer& b,const T& t){
         if constexpr(T::xt_ext==Ext::FINAL){
             Buffer::WriteTransaction tx(b);
-            return tx.valid() && tx.commit(each(T::xt_fields(),[&](auto f){return f.write(b,t,false);}));
+            if(!tx.valid())return false;
+            constexpr auto width=Packed<Record<T>>::width;
+            if constexpr(width>0 && width<=256){
+                if(VC::native_order(b.endianness())){
+                    std::uint8_t data[width];
+                    constexpr auto first=T::xt_first_width;
+                    return tx.commit(t.xt_pack(data,width) && b.write_scalar(data,first) &&
+                        (width==first || b.write_bytes(data+first,width-first)));
+                }
+            }
+            return tx.commit(each(T::xt_fields(),[&](auto f){return f.write(b,t,false);}));
+        }else if constexpr(T::xt_ext==Ext::APPENDABLE){
+            Buffer::WriteTransaction tx(b);
+            if(!tx.valid())return false;
+            const bool delimited=b.version()==Version::XCDR2;
+            std::size_t marker=0;
+            if(delimited && !c::Xcdr2Codec::begin_delimited(b,marker))return false;
+            if(!each(T::xt_fields(),[&](auto f){return f.write(b,t,false);}))return false;
+            return tx.commit(!delimited || c::Xcdr2Codec::end_delimited(b,marker));
         }
         const T* p=&t;
         return Aggregate::write(b,T::xt_ext,[](Buffer& stream,void* x){
@@ -415,7 +433,18 @@ template<class T> struct Record : Composite {
         struct Context {Read& r;T& t;} ctx{r,t};
         if constexpr(T::xt_ext==Ext::FINAL){
             Buffer::ReadTransaction tx(r.b);
-            return r.b.depth_valid() && tx.commit(each(T::xt_fields(),[&](auto f){return f.read(r,t,false);}));
+            if(!r.b.depth_valid())return false;
+            constexpr auto width=Packed<Record<T>>::width;
+            if constexpr(width>0 && width<=256 && CanUnpack<T>::value){
+                if(VC::native_order(r.b.endianness())){
+                    constexpr auto first=T::xt_first_width;
+                    std::uint8_t aligned[8];
+                    if(!r.b.read_scalar(aligned,first) || r.b.remaining()<width-first)return false;
+                    const auto start=r.b.position()-first;
+                    return tx.commit(t.xt_unpack(r.b.input_data()+start,width) && r.b.seek(start+width));
+                }
+            }
+            return tx.commit(each(T::xt_fields(),[&](auto f){return f.read(r,t,false);}));
         }else if constexpr(mut){
             std::array<std::uint32_t,std::tuple_size_v<decltype(T::xt_fields())>> required{};
             std::size_t count=0;
