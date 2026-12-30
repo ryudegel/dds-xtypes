@@ -1,0 +1,7 @@
+module R23Interop {
+    @final struct Reading {
+        long serial_no;
+        unsigned long flags;
+        string<32> label;
+    };
+};

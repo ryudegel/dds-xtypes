@@ -1,0 +1,11 @@
+project(R23Live) : dcpsexe, dcps_rtps_udp {
+  exename = live_opendds
+  TypeSupport_Files {
+    // Make the only struct a topic without modifying the shared IDL.
+    dcps_ts_flags += --no-default-nested
+    Reading.idl
+  }
+  Source_Files {
+    Peer.cpp
+  }
+}

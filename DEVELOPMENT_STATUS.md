@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-904~905 · B31 실제 통신 검증
+
+[#84 B28~B30 근거](design/r2_3/VERIFICATION_904.ko.md) 및 [B31 실행 범위](interop/live/README.ko.md). 4c7cbcdd의 네 구성과 메모리 검사가 통과했다. DCR-905의 live 실행에서 directions.csv와 양쪽 로그를 확인한다. Core 508825bf 고정, RTI 실행 보류 유지. B31 진행 중, B32·B33 보류. B06·B18 현행 유지. 제품 NO-GO. 아래는 이전 기록이다.
+
 ## 2026-12-31 · DCR-902~903 · B28 전체 재검증
 
 [Actions #83 원인 및 후속 검증](design/r2_3/RELEASE_CHECKS_903.ko.md). 네 구성 공통 실패 2건을 수정하고 독립 PSM과 메모리 검사를 확장했다. DCR-903의 full 결과를 확인한다. Core 508825bf 유지. B28 진행 중, B29~33 승인 전, B06·B18 기존 결정 유지. 제품 NO-GO. 아래는 이전 기록이다.
