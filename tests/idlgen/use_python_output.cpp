@@ -242,6 +242,26 @@ int main(){
                     std::uint32_t header[2]{};
                     CHECK(exact.read_array(header,2,4));
                     CHECK(header[0]==4u+20u*n && header[1]==n);
+                    CHECK(exact.seek(1));
+                    Read readState{exact};
+                    History::value decoded;
+                    CHECK(History::read(readState,decoded));
+                    CHECK(decoded.size()==n && exact.position()==total);
+                    for(const auto& point:decoded)CHECK(FIELD(point,latitude)==37.5);
+                    // The payload has spare bytes: a wrong DHEADER must still
+                    // fail independently of the outer buffer's remaining size.
+                    for(auto length:{header[0]-1,header[0]+1}){
+                        Bytes bad(exact.input_data(),exact.input_data()+total);
+                        bad.push_back(0);
+                        bad[endian==Endian::LITTLE?4:7]=static_cast<std::uint8_t>(length);
+                        Buffer source(Version::XCDR2,endian,total+1);
+                        CHECK(source.configure_decode_budgets(100,total+1,2));
+                        CHECK(source.borrow_input(bad.data(),bad.size()) && source.seek(1));
+                        Read badState{source};
+                        History::value rejected;
+                        CHECK(!History::read(badState,rejected));
+                        CHECK(source.position()==1 && source.consume_elements(100));
+                    }
                 }
             }
             // An empty sequence needs one depth level. A row needs a second.

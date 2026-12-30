@@ -229,6 +229,19 @@ class Cpp:
         writes = []
         reads = []
         rows = []
+        # Snapshot both vector bounds for Traditional. Re-reading size and
+        # data after each byte copy inhibited loop optimization (DCR-867).
+        # Keep the Modern expansion stable until its field-input cost clears.
+        if self.modern:
+            target = "values[i]."
+            loop = ["        for(std::size_t i=0;i<values.size();++i){",
+                    "            const auto* src=data+i*stride;"]
+        else:
+            target = "row."
+            loop = ["        std::size_t offset=0;",
+                    "        for(auto& row:values){",
+                    "            const auto* src=data+offset;",
+                    "            offset+=stride;"]
         for m in d.members:
             width = widths.get(m.type.kind)
             if (not width or (previous and previous < width) or
@@ -238,7 +251,7 @@ class Cpp:
             previous = width
             writes.append(f"::xtypes_gen::VC::write_native_at(dst,xt_packed_width,{offset},this->{self.storage(m)})")
             reads.append(f"::xtypes_gen::unpack_at(src,xt_packed_width,{offset},this->{self.storage(m)})")
-            rows.extend(self.load_fixed(m.type.kind, "values[i]."+self.storage(m), offset, width))
+            rows.extend(self.load_fixed(m.type.kind, target+self.storage(m), offset, width))
             offset += width
         # One span check for the whole sequence. Keep boolean domain
         # checks per row and avoid a separate call per floating-point field.
@@ -258,8 +271,7 @@ class Cpp:
                 "        if(values.empty())return true;",
                 "        if(!data || stride<xt_packed_width || size<xt_packed_width ||",
                 "           values.size()-1>(size-xt_packed_width)/stride)return false;",
-                "        for(std::size_t i=0;i<values.size();++i){",
-                "            const auto* src=data+i*stride;",
+                *loop,
                 "            " + "\n            ".join(rows),
                 "        }",
                 "        return true;",
