@@ -1,3 +1,7 @@
+## 2026-12-30 · DCR-857 · 정적 XCDR2 고정 폭 구조체 시퀀스 역직렬화
+
+성능 변경은 같은 로컬 CPU와 빌드 조건에서 기준본과 후보를 교대로 반복 측정한다. 개선과 관련 기능시험 통과를 확인한 뒤 main에 [skip ci]로 non-force 커밋하고 GitHub Actions에서 관련 시험 성공 후 벤더를 비교한다. design/r2_3/VENDOR_857.ko.md 참조. Core 508825bf 및 표준 API 유지. B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO 유지.
+
 ## 2026-12-30 · DCR-856 · DCR-850 기준 동일 러너 성능 비교
 
 프레임 포함 평균과 본문 단독 평균, P50·P99가 서로 다르게 움직였다. 517268a2와 변경본을 같은 러너·CPU·공통 IDL·Core·컴파일 조건으로 5회 교대 측정한다. design/r2_3/VENDOR_856.ko.md 참조. Core 508825bf, B06·B18 결정 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.
@@ -367,7 +371,7 @@ Linux와 Windows의 archive ON/OFF 네 구성 모두 빌드 성공, 각각 CTest
 
 ## 사용자 결정과 검증 절차
 
-- **빌드와 시험은 GitHub Actions에서만 실행한다.** 로컬 configure, 빌드, 시험, 벤치마크를 진행하지 않는다. 영향받은 대상만 먼저 실행하고 성공한 뒤 필요한 후속 시험을 진행한다. 전체 CI와 벤더를 동시에 요청하지 않는다. 실행 결과 확인을 사용자가 맡겠다고 하면 새 실행 링크까지 전달한다.
+- 성능 변경은 같은 로컬 CPU와 빌드 조건에서 기준본과 후보를 교대로 반복 측정한다. 개선과 관련 기능시험 통과를 확인한 뒤 main에 [skip ci]로 non-force 커밋하고 GitHub Actions에서 관련 시험 성공 후 벤더를 비교한다. 영향받은 대상만 먼저 실행하고 성공한 뒤 필요한 후속 시험을 진행한다. 전체 CI와 벤더를 동시에 요청하지 않는다. 실행 결과 확인을 사용자가 맡겠다고 하면 새 실행 링크까지 전달한다.
 - [워크플로](.github/workflows/xtypes-r23-verification.yml)의 활성 HEAD 전체 SHA를 사용한다. Windows 배열 한정은 `verify-windows-array-r23-<SHA>`, 관련 코덱 3종 Linux·Windows ON은 `verify-codecs-r23-<SHA>`, 이들 통과 후 벤더까지 필요한 경우 `verify-codecs-then-vendors-r23-<SHA>` 하나만 생성한다. 기존 응용·벤더·전체는 각각 `verify-app-r23-<SHA>`, `verify-vendors-r23-<SHA>`, `verify-r23-<SHA>`다. 전체는 영향 범위가 넓을 때 선택한다.
 - OMG DDS-XTypes 1.3과 프로젝트 등록 표준 문서, 최신 저장소를 기준으로 한다. Core 엔진을 재사용하고 main, DynamicType, canonical 계약과 기존 핀을 보호한다. Core 최적화는 필요 시 별도 성능 브랜치에서 근거를 남기고 핀 변경을 명시한다. 범용 XTypes와 CDR 명칭을 쓴다. 같은 기능의 헤더·구현 파일은 현황 집계 시 하나로 센다.
 - B01~B27 중 B06 HOLD(1.3 Bitset 샘플 전송 미지원), B18 PARTIAL(사용자 요청으로 현 상태 유지), 나머지 IMPLEMENTED. H13-1~3, H15-1, H18-1 기존 결정 유지. B28 IN_PROGRESS, B29~B33 HOLD. 성능 측정 성공으로 B32나 제품 승인을 선언하지 않는다. AR-008 PARTIAL / 009b HOLD / 제품 NO-GO 유지.

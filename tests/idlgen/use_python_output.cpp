@@ -76,6 +76,22 @@ void cross_read(const native::TypeRef& schema,const Bench::TrackData& track,unsi
             Bytes body,again;
             CHECK(Bench::TrackData::TypeSupport::serialize(track,version,endian,body));
             CHECK(body==reference_track(track,version,endian));
+            if(version==Version::XCDR2){
+                // The count must fit the delimiter, even with more input available.
+                CHECK(body.size()>=8+20*count);
+                const auto prefix=body.size()-8-20*count;
+                for(unsigned word:{0u,4u}){
+                    auto malformed=body;
+                    const auto offset=prefix+word;
+                    std::fill_n(malformed.begin()+offset,4,0);
+                    malformed[offset+(endian==Endian::LITTLE?0:3)]=word?101:3;
+                    Bench::TrackData prior;
+                    FIELD(prior,track_id)=77;
+                    FIELD(prior,history).resize(2);
+                    CHECK(!Bench::TrackData::TypeSupport::deserialize(malformed,version,endian,prior));
+                    CHECK(FIELD(prior,track_id)==77 && FIELD(prior,history).size()==2);
+                }
+            }
             CHECK(support.deserialize_bare_exact({body.data(),body.size()},profile,data,work)==native::Status::Ok);
             std::size_t n=0;
             CHECK(data.item_count(history,n,work)==native::Status::Ok && n==count);
@@ -201,6 +217,23 @@ int main(){
         CHECK(load_schema<Bench::TrackData>(setup,schema)==native::Status::Ok);
         static_assert(Bench::PositionData::xt_packed_width==20);
         static_assert(CanReadRows<Bench::PositionData>::value);
+        {
+            using History=List<Bench::PositionData::xt_schema,100,false>;
+            // An empty sequence needs one depth level. A row needs a second.
+            for(unsigned n:{0u,1u}){
+                Bytes input(8+20*n);
+                input[0]=static_cast<std::uint8_t>(4+20*n);
+                input[4]=static_cast<std::uint8_t>(n);
+                Buffer stream(Version::XCDR2,Endian::LITTLE,64);
+                CHECK(stream.configure_decode_budgets(1,64,1));
+                CHECK(stream.borrow_input(input.data(),input.size()));
+                Read state{stream};
+                History::value points;
+                CHECK(History::read(state,points)==(n==0));
+                CHECK(stream.position()==(n?0u:8u));
+                CHECK(stream.consume_elements(1) && points.empty());
+            }
+        }
         {
             std::vector<Bench::PositionData> points(2);
             Bytes rows(44);

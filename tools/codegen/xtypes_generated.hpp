@@ -185,10 +185,9 @@ template<class E,std::size_t N,bool Fixed> struct List : Composite {
     }
     // Read only into the unpublished sample. The first scalar establishes
     // the actual CDR origin. Subsequent rows have a fixed wire stride.
-    static bool read_rows(Read& r,value& v,bool delimited){
+    static bool read_rows(Read& r,value& v,bool delimited,std::uint32_t count){
         auto& b=r.b;
-        std::uint32_t count=0;
-        if(!b.read_scalar(&count,4)||count>limit||!b.consume_elements(count))return false;
+        if(count>limit||!b.consume_elements(count))return false;
         if(!count)return !delimited||!b.remaining();
         Buffer::ReadTransaction rows(b);
         if(!b.depth_valid())return false; // one FINAL aggregate below the sequence
@@ -218,24 +217,22 @@ template<class E,std::size_t N,bool Fixed> struct List : Composite {
             if(VC::native_order(r.b.endianness())){
                 Buffer::ReadTransaction tx(r.b);
                 if(!r.b.depth_valid())return false;
-                if(r.b.version()==Version::XCDR1)return tx.commit(read_rows(r,v,false));
-                std::size_t end=0;
-                if(c::Xcdr2Codec::read_delimited(r.b,end)){
-                    // The count alone fills this validated delimiter.
-                    if(end-r.b.position()==4){
-                        std::uint32_t count;
-                        return tx.commit(r.b.read_scalar(&count,4) && !count &&
-                                         r.b.position()==end && r.b.consume_elements(0));
-                    }
-                    bool ok=false;
-                    {
-                        Buffer::ScopedReadLimit scope(r.b,end);
-                        ok=scope.valid() && read_rows(r,v,true);
-                    }
-                    return tx.commit(ok);
+                if(r.b.version()==Version::XCDR1){
+                    std::uint32_t count;
+                    return tx.commit(r.b.read_scalar(&count,4) && read_rows(r,v,false,count));
                 }
-                // The public DHEADER reader uses an extra depth guard. Let
-                // Core handle an empty sequence at the exact depth limit.
+                // DHEADER and element count are adjacent 32-bit words. The
+                // sequence transaction owns rollback, including the budget.
+                std::uint32_t header[2];
+                if(r.b.version()!=Version::XCDR2 || !r.b.read_array(header,2,4) ||
+                   header[0]<4 || header[0]-4>r.b.remaining())return false;
+                if(!header[1])return tx.commit(header[0]==4 && r.b.consume_elements(0));
+                bool ok=false;
+                {
+                    Buffer::ScopedReadLimit scope(r.b,r.b.position()+(header[0]-4));
+                    ok=scope.valid() && read_rows(r,v,true,header[1]);
+                }
+                return tx.commit(ok);
             }
         }
         if constexpr(bulk){
@@ -247,7 +244,8 @@ template<class E,std::size_t N,bool Fixed> struct List : Composite {
                 if(N>r.fixed_left/sizeof(T))return false;
                 r.fixed_left-=N*sizeof(T);
             }
-            return v.empty()||VC::read_primitive_array(r.b,v.data(),v.size(),sizeof(T));
+            // Core checks width, aligned extent and aliasing before copying.
+            return v.empty()||r.b.read_array(v.data(),v.size(),sizeof(T));
         }else{
             struct State { Read& r; value& data; } state{r,v};
             std::size_t count=0;
