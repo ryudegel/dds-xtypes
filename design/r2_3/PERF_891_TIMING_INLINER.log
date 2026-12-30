@@ -1,0 +1,26 @@
+--- base ---
+priority/base/benchmarks/vendors/static_generated.cpp:345:22: optimized:  Inlined timing.isra/23052 into void measure(std::string, unsigned int, unsigned int, unsigned int) [with T = Bench::Shape1Final]/5756 which now has time 1996.645405 and size 698, net change of -10.
+priority/base/benchmarks/vendors/static_generated.cpp:345:22: optimized:  Inlined timing.isra/23046 into void measure(std::string, unsigned int, unsigned int, unsigned int) [with T = Bench::Shape4Final]/5885 which now has time 1996.645405 and size 698, net change of -10.
+priority/base/benchmarks/vendors/static_generated.cpp:345:22: optimized:  Inlined timing.isra/23050 into void measure(std::string, unsigned int, unsigned int, unsigned int) [with T = Bench::Shape2Final]/5799 which now has time 2013.737215 and size 701, net change of -10.
+priority/base/benchmarks/vendors/static_generated.cpp:345:22: optimized:  Inlined timing.isra/23048 into void measure(std::string, unsigned int, unsigned int, unsigned int) [with T = Bench::Shape3Final]/5842 which now has time 2013.737215 and size 701, net change of -10.
+/usr/include/c++/14/bits/basic_string.h:829:28: missed:   not inlinable: timing.isra/23046 -> assign.isra/23024, --param inline-unit-growth limit reached
+/usr/include/c++/14/bits/basic_string.h:829:28: missed:   not inlinable: timing.isra/23052 -> assign.isra/23024, --param inline-unit-growth limit reached
+/usr/include/c++/14/bits/basic_string.h:829:28: missed:   not inlinable: timing.isra/23046 -> assign.isra/23024, --param inline-unit-growth limit reached
+/usr/include/c++/14/bits/basic_string.h:829:28: missed:   not inlinable: timing.isra/23052 -> assign.isra/23024, --param inline-unit-growth limit reached
+/usr/include/c++/14/bits/basic_string.h:829:28: missed:   not inlinable: timing.isra/23048 -> assign.isra/23024, --param inline-unit-growth limit reached
+/usr/include/c++/14/bits/basic_string.h:829:28: missed:   not inlinable: timing.isra/23050 -> assign.isra/23024, --param inline-unit-growth limit reached
+/usr/include/c++/14/bits/basic_string.h:829:28: missed:   not inlinable: timing.isra/23048 -> assign.isra/23024, --param inline-unit-growth limit reached
+/usr/include/c++/14/bits/basic_string.h:829:28: missed:   not inlinable: timing.isra/23050 -> assign.isra/23024, --param inline-unit-growth limit reached
+--- dense ---
+priority/base/benchmarks/vendors/static_generated.cpp:345:22: optimized:  Inlined timing.isra/22728 into void measure(std::string, unsigned int, unsigned int, unsigned int) [with T = Bench::Shape1Final]/5742 which now has time 1996.645405 and size 698, net change of -10.
+priority/base/benchmarks/vendors/static_generated.cpp:345:22: optimized:  Inlined timing.isra/22722 into void measure(std::string, unsigned int, unsigned int, unsigned int) [with T = Bench::Shape4Final]/5871 which now has time 1996.645405 and size 698, net change of -10.
+priority/base/benchmarks/vendors/static_generated.cpp:345:22: optimized:  Inlined timing.isra/22726 into void measure(std::string, unsigned int, unsigned int, unsigned int) [with T = Bench::Shape2Final]/5785 which now has time 2013.737215 and size 701, net change of -10.
+priority/base/benchmarks/vendors/static_generated.cpp:345:22: optimized:  Inlined timing.isra/22724 into void measure(std::string, unsigned int, unsigned int, unsigned int) [with T = Bench::Shape3Final]/5828 which now has time 2013.737215 and size 701, net change of -10.
+/usr/include/c++/14/bits/basic_string.h:829:28: optimized:  Inlined assign.isra/23680 into timing.isra/22722 which now has time 4148.355545 and size 34, net change of +8.
+/usr/include/c++/14/bits/basic_string.h:829:28: optimized:  Inlined assign.isra/23681 into timing.isra/22728 which now has time 4148.355545 and size 34, net change of +8.
+/usr/include/c++/14/bits/basic_string.h:829:28: optimized:  Inlined assign.isra/23684 into timing.isra/22728 which now has time 4280.370392 and size 34, net change of +7.
+/usr/include/c++/14/bits/basic_string.h:829:28: optimized:  Inlined assign.isra/23685 into timing.isra/22722 which now has time 4280.370392 and size 34, net change of +7.
+/usr/include/c++/14/bits/basic_string.h:829:28: optimized:  Inlined assign.isra/23686 into timing.isra/22724 which now has time 4187.868454 and size 36, net change of +7.
+/usr/include/c++/14/bits/basic_string.h:829:28: optimized:  Inlined assign.isra/23687 into timing.isra/22726 which now has time 4187.868454 and size 36, net change of +7.
+/usr/include/c++/14/bits/basic_string.h:829:28: optimized:  Inlined assign.isra/23688 into timing.isra/22724 which now has time 4319.883301 and size 36, net change of +8.
+/usr/include/c++/14/bits/basic_string.h:829:28: optimized:  Inlined assign.isra/23689 into timing.isra/22726 which now has time 4319.883301 and size 36, net change of +8.

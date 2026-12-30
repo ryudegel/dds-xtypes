@@ -426,6 +426,16 @@ template<std::size_t Width,auto... Ptr> struct ScalarRun {
 template<class T,class=void> struct GroupedWrite : std::false_type {};
 template<class T> struct GroupedWrite<T,std::void_t<typename T::xt_write_owner>>
     : std::is_same<T,typename T::xt_write_owner> {};
+// 생성기가 검증한 단일 정수형 FINAL의 본문 전체가 선언 순서와 일치할 때만
+// Core에 넘긴다. 상속으로 물려받은 표식과 내부·꼬리 패딩을 배제한다.
+template<class T,class=void> struct DenseInteger : std::false_type {};
+template<class T> struct DenseInteger<T,std::void_t<typename T::xt_dense_owner,
+    typename T::xt_dense_scalar,decltype(T::xt_dense_count),decltype(T::xt_dense_width)>>
+    : std::bool_constant<std::is_same_v<T,typename T::xt_dense_owner> &&
+                        std::is_standard_layout_v<T> && std::is_trivially_copyable_v<T> &&
+                        std::has_unique_object_representations_v<typename T::xt_dense_scalar> &&
+                        sizeof(typename T::xt_dense_scalar)==T::xt_dense_width &&
+                        sizeof(T)==T::xt_dense_count*T::xt_dense_width> {};
 template<class T> struct Record : Composite {
     using value=T;
     static constexpr bool mut=T::xt_ext==Ext::MUTABLE;
@@ -453,7 +463,9 @@ template<class T> struct Record : Composite {
                         (width==first || b.write_bytes(data+first,width-first)));
                 }
             }
-            if constexpr(GroupedWrite<T>::value)
+            if constexpr(DenseInteger<T>::value)
+                return tx.commit(b.write_array(std::addressof(t),T::xt_dense_count,T::xt_dense_width));
+            else if constexpr(GroupedWrite<T>::value)
                 return tx.commit(each(T::xt_write_fields(),[&](auto f){return f.write(b,t,false);}));
             else
                 return tx.commit(each(T::xt_fields(),[&](auto f){return f.write(b,t,false);}));

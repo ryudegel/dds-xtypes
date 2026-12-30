@@ -295,6 +295,18 @@ class Cpp:
                 return None
             return WIRE_WIDTHS.get(m.type.kind)
 
+        # 상속과 간접 멤버가 없는 같은 종류의 필수 정수만 허용한다.
+        # 실제 폭·패딩 검사는 생성된 C++에서 한다. 일반 처리 경로도 유지한다.
+        markers = []
+        if len(d.members) > 32 and not d.name.rsplit("::", 1)[-1].startswith("xt_dense_"):
+            k = d.members[0].type.kind
+            if (k in WIRE_WIDTHS and k not in ("boolean", "float", "double", "char")
+                    and all(m.type.kind == k and width(m) for m in d.members)):
+                markers = [
+                    f"    using xt_dense_owner = ::{d.name};",
+                    f"    using xt_dense_scalar = {PRIMITIVES[k]};",
+                    f"    static constexpr std::size_t xt_dense_count = {len(d.members)};",
+                    f"    static constexpr std::size_t xt_dense_width = {WIRE_WIDTHS[k]};"]
         fields = []
         i = 0
         while i < len(d.members):
@@ -312,7 +324,7 @@ class Cpp:
             i = end
         if len(fields) == len(d.members):
             return []
-        return [f"    using xt_write_owner = ::{d.name};",
+        return markers + [f"    using xt_write_owner = ::{d.name};",
                 "    static constexpr auto xt_write_fields() { return std::make_tuple(" +
                 ",\n            ".join(fields) + "); }"]
 

@@ -199,6 +199,49 @@ int main(){
                 }
             }
         }
+        {
+            // 같은 폭의 정수로만 구성한 FINAL 형식도 키, 정렬, 반대 엔디언과
+            // 실패 복구는 일반 필드 경로와 같은 계약을 지킨다.
+            using Dense=Bench::Record128;
+            static_assert(!DenseInteger<Bench::TrackData>::value);
+            static_assert(!DenseInteger<Additional::ScalarGroups>::value);
+            static_assert(GroupedWrite<Dense>::value);
+            Dense sample;
+            FIELD(sample,v1)=-1;
+            FIELD(sample,v2)=0x1020304;
+            FIELD(sample,v64)=-9167;
+            FIELD(sample,v65)=0x7fffffff;
+            FIELD(sample,v128)=-123456;
+            for(auto version:{Version::XCDR1,Version::XCDR2}){
+                for(auto order:{Endian::BIG,Endian::LITTLE}){
+                    Buffer reference(version,order,1024);
+                    CHECK(each(Dense::xt_fields(),[&](auto f){return f.write(reference,sample,false);}));
+                    Bytes actual;
+                    CHECK(Dense::TypeSupport::serialize(sample,version,order,actual));
+                    CHECK(actual.size()==512 && reference.position()==actual.size());
+                    CHECK(std::memcmp(actual.data(),reference.input_data(),actual.size())==0);
+                    Dense restored;
+                    CHECK(Dense::TypeSupport::deserialize(actual,version,order,restored));
+                    CHECK(FIELD(restored,v1)==-1 && FIELD(restored,v2)==0x1020304);
+                    CHECK(FIELD(restored,v64)==-9167 && FIELD(restored,v65)==0x7fffffff);
+                    CHECK(FIELD(restored,v128)==-123456);
+                    for(unsigned prefix:{0u,1u,2u,3u}){
+                        Buffer out(version,order,1024);
+                        const std::uint8_t lead[3]={1,2,3};
+                        if(prefix)CHECK(out.write_bytes(lead,prefix));
+                        CHECK(Dense::xt_schema::write(out,sample));
+                        const auto start=prefix?4u:0u;
+                        CHECK(out.position()==start+actual.size());
+                        CHECK(std::memcmp(out.input_data()+start,actual.data(),actual.size())==0);
+                        Buffer limited(version,order,start+actual.size()-1);
+                        if(prefix)CHECK(limited.write_bytes(lead,prefix));
+                        CHECK(!Dense::xt_schema::write(limited,sample));
+                        CHECK(limited.position()==prefix);
+                        if(prefix)CHECK(std::memcmp(limited.input_data(),lead,prefix)==0);
+                    }
+                }
+            }
+        }
         Bench::TrackData track;
         FIELD(track,track_id)=0x01020304;
         FIELD(track,timestamp)=1234567890123ULL;
