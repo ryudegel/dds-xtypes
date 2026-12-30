@@ -200,6 +200,7 @@ class Cpp:
             field = "this->" + self.storage(member)
             if t.kind in self.delimited_leaves:
                 nested = True
+                packed.append(f"if(!{field}.xt_pack_delimited(dst+{offset+4},{size}))return false;")
                 unpacked.append(f"if(!::xtypes_gen::read_leaf_v2(src+{offset}, {size-4}, {field}, fixed_left))return false;")
             elif t.kind in widths:
                 unpacked.extend(self.load_fixed(t.kind, field, offset, size))
@@ -222,17 +223,16 @@ class Cpp:
         if eligible and offset <= 256 and offset % 4 == 0:
             # This plan applies only to a complete root and its direct leaves.
             # Noncanonical nested lengths require the general evolution reader.
-            if nested:
-                lines += ["    bool xt_read_children_v2(const std::uint8_t* src,std::size_t length,std::size_t& fixed_left) noexcept {",
-                          "        if(!src || length<xt_body_size_v2)return false;"]
-            else:
+            if not nested:
                 self.delimited_leaves.add(d.name)
-                lines += ["    bool xt_pack_delimited(std::uint8_t* dst,std::size_t capacity) const noexcept {",
-                          "        if(capacity<4+xt_body_size_v2 || !::xtypes_gen::VC::write_native_at(dst,capacity,0,xt_body_size_v2))return false;"]
-                lines += ["        " + line for line in packed]
-                lines += ["        return true;", "    }"]
-                lines += ["    bool xt_read_body_v2(const std::uint8_t* src,std::size_t length,std::size_t& fixed_left) noexcept {",
-                          "        if(!src || length<xt_body_size_v2)return false;"]
+            write_name = "xt_pack_children_v2" if nested else "xt_pack_delimited"
+            read_name = "xt_read_children_v2" if nested else "xt_read_body_v2"
+            lines += [f"    bool {write_name}(std::uint8_t* dst,std::size_t capacity) const noexcept {{",
+                      "        if(capacity<4+xt_body_size_v2 || !::xtypes_gen::VC::write_native_at(dst,capacity,0,xt_body_size_v2))return false;"]
+            lines += ["        " + line for line in packed]
+            lines += ["        return true;", "    }"]
+            lines += [f"    bool {read_name}(const std::uint8_t* src,std::size_t length,std::size_t& fixed_left) noexcept {{",
+                      "        if(!src || length<xt_body_size_v2)return false;"]
             if array_bytes:
                 lines += [f"        if(fixed_left<{array_bytes})return false;", f"        fixed_left-={array_bytes};"]
             else:
@@ -343,6 +343,11 @@ class Cpp:
                 return None
             return WIRE_WIDTHS.get(m.type.kind)
 
+        if d.name.rsplit("::", 1)[-1] in (
+                "xt_write_owner", "xt_write_fields", "xt_text_tail_owner", "xt_prefix_owner",
+                "xt_prefix_max", "xt_pack_prefix", "xt_read_prefix", "xt_tail_fields"):
+            return []
+        markers = []
         fields = []
         i = 0
         while i < len(d.members):
@@ -351,16 +356,83 @@ class Cpp:
             while (w and end < len(d.members) and (end-i+1)*w <= 256
                    and width(d.members[end]) == w):
                 end += 1
-            # Keep short runs on the original path to avoid regressions on small records.
-            if end-i < 8:
+            # After variable text, the first scalar determines padding
+            # at run time. A required homogeneous-width tail pays it once.
+            text_tail = (i > 0 and d.members[i-1].type.kind in ("string", "wstring")
+                         and end == len(d.members) and end-i > 1)
+            if text_tail and i == 1 and w == 4:
+                markers.append(f"    using xt_text_tail_owner = ::{d.name};")
+            if end-i < 8 and not text_tail:
                 fields.extend(self.field(d,m) for m in d.members[i:end])
             else:
                 ptrs = ",".join(f"&::{d.name}::{self.storage(m)}" for m in d.members[i:end])
                 fields.append(f"::xtypes_gen::ScalarRun<{w},{ptrs}>{{}}")
             i = end
         if len(fields) == len(d.members):
-            return []
-        return [f"    using xt_write_owner = ::{d.name};",
+            # A reusable root starts at CDR offset zero. Fold the scalar
+            # prefix up to the first variable, nested, or indirect member.
+            # Do not reuse these offsets for a nested record.
+            if len(d.members) > 32:
+                return []
+            prefix = []
+            loads = []
+            sizes = [0, 0]
+            for m in d.members:
+                w = width(m)
+                if not w:
+                    break
+                offsets = [n + (-n) % min(w, cap) for n, cap in zip(sizes, (8, 4))]
+                sizes = [n+w for n in offsets]
+                pos = str(offsets[0]) if offsets[0] == offsets[1] else f"(xt_v2?{offsets[1]}:{offsets[0]})"
+                loads.extend(self.load_fixed(m.type.kind, "this->"+self.storage(m), pos, w, source="xt_src"))
+                prefix.append(f"::xtypes_gen::VC::write_native_at(xt_dst,xt_capacity,{pos},this->{self.storage(m)})")
+            if len(prefix) < 2:
+                return []
+            # Group consecutive required fixed arrays of equal wire width.
+            # The first array determines alignment at the actual cursor.
+            def element(m):
+                t = m.type
+                if (t.kind != "array" or len(t.args) != 2 or t.args[0].kind == "boolean"
+                        or m.annotations.get("optional") or m.annotations.get("external")):
+                    return None
+                return WIRE_WIDTHS.get(t.args[0].kind)
+
+            i = len(prefix)
+            rest = []
+            while i < len(fields):
+                w = element(d.members[i])
+                end, size = i, 0
+                while w and end < len(fields) and element(d.members[end]) == w:
+                    size += d.members[end].type.args[1] * w
+                    if size > 256:
+                        break
+                    end += 1
+                if end < i+2:
+                    rest.append(fields[i])
+                    i += 1
+                else:
+                    ptrs = ",".join(f"&::{d.name}::{self.storage(m)}" for m in d.members[i:end])
+                    rest.append(f"::xtypes_gen::ArrayRun<{w},{ptrs}>{{}}")
+                    i = end
+            tail = ",\n            ".join(rest)
+            read_prefix = [
+                "    bool xt_read_prefix(::xtypes_gen::Buffer& xt_buffer) noexcept {",
+                "        const bool xt_v2=xt_buffer.version()==::xtypes_gen::Version::XCDR2;",
+                f"        const std::size_t xt_size=xt_v2?{sizes[1]}:{sizes[0]};",
+                "        if(xt_buffer.position()!=0 || xt_buffer.remaining()<xt_size)return false;",
+                "        const auto* xt_src=xt_buffer.input_data();",
+                *["        "+line for line in loads],
+                "        return xt_buffer.seek(xt_size);",
+                "    }"]
+            return [f"    using xt_prefix_owner = ::{d.name};",
+                    f"    static constexpr std::size_t xt_prefix_max={max(sizes)};",
+                    "    std::size_t xt_pack_prefix(std::uint8_t* xt_dst,std::size_t xt_capacity,bool xt_v2) const noexcept {",
+                    "        if(!(" + " && ".join(prefix) + "))return 0;",
+                    f"        return xt_v2?{sizes[1]}:{sizes[0]};",
+                    "    }",
+                    *read_prefix,
+                    f"    static constexpr auto xt_tail_fields() {{ return std::make_tuple({tail}); }}"]
+        return markers + [f"    using xt_write_owner = ::{d.name};",
                 "    static constexpr auto xt_write_fields() { return std::make_tuple(" +
                 ",\n            ".join(fields) + "); }"]
 

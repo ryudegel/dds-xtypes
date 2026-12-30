@@ -716,6 +716,126 @@ int main(){
                 reject();
             }
         }
+        {
+            // Gap-free native bodies can have trailing padding in C++.
+            Bench::PositionData point_value;
+            FIELD(point_value,latitude)=1.5;
+            FIELD(point_value,longitude)=-9.25;
+            FIELD(point_value,altitude)=77.5f;
+            using PointWire=Bench::PositionData::TypeSupport;
+            for(auto v:{Version::XCDR1,Version::XCDR2}){
+                for(auto e:{Endian::BIG,Endian::LITTLE}){
+                    Bytes point_wire, published{42};
+                    CHECK(PointWire::serialize(point_value,v,e,point_wire));
+                    CHECK(point_wire.size()==20);
+                    Buffer short_buffer(v,e,19);
+                    CHECK(!PointWire::serialize_reusing(point_value,short_buffer,published));
+                    CHECK(short_buffer.position()==0 && published==Bytes{42});
+                    Buffer exact(v,e,20);
+                    CHECK(exact.configure_decode_limits(16,1));
+                    {
+                        Buffer::WriteTransaction busy(exact);
+                        CHECK(busy.valid() && !PointWire::serialize_reusing(point_value,exact,published));
+                        CHECK(exact.position()==0 && published==Bytes{42});
+                    }
+                    CHECK(PointWire::serialize_reusing(point_value,exact,published));
+                    CHECK(published==point_wire && exact.string_validation()==c::StringValidation::Strict);
+                }
+            }
+        }
+        {
+            using BatchReport=Additional::NestedReport;
+            static_assert(PackedChildren<BatchReport>::value);
+            BatchReport sample_batch;
+            FIELD(sample_batch,code)=8;
+            FIELD(FIELD(sample_batch,first),valid)=true;
+            FIELD(FIELD(sample_batch,second),number)=-777;
+            for(auto e:{Endian::BIG,Endian::LITTLE}){
+                constexpr auto ver=Version::XCDR2;
+                Buffer reference_batch(ver,e,256);
+                const std::uint32_t batch_size=BatchReport::xt_body_size_v2;
+                CHECK(reference_batch.write_scalar(&batch_size,4));
+                CHECK(each(BatchReport::xt_fields(),[&](auto f){return f.write(reference_batch,sample_batch,false);}));
+                Bytes wire_batch,expected_batch;
+                CHECK(reference_batch.exchange_output(expected_batch));
+                Buffer exact_batch(ver,e,expected_batch.size());
+                CHECK(exact_batch.configure_decode_limits(64,2));
+                CHECK(BatchReport::TypeSupport::serialize_reusing(sample_batch,exact_batch,wire_batch));
+                CHECK(wire_batch==expected_batch);
+                Buffer short_batch(ver,e,expected_batch.size()-1);
+                CHECK(!BatchReport::TypeSupport::serialize_reusing(sample_batch,short_batch,wire_batch));
+                CHECK(wire_batch==expected_batch && short_batch.position()==0);
+            }
+        }
+        {
+            static_assert(RootPrefix<Bench::Telemetry>::value);
+            static_assert(RootPrefix<Bench::TrackData>::value);
+            static_assert(GroupedWrite<Additional::TextTail>::value);
+            Bench::Telemetry status_value;
+            FIELD(status_value,id)=-321;
+            FIELD(status_value,ticks)=0x123456789abcdefLL;
+            FIELD(status_value,active)=true;
+            Bench::TrackData tracked;
+            FIELD(tracked,track_id)=1234;
+            FIELD(tracked,timestamp)=0x12345678ffffabcdULL;
+            FIELD(tracked,velocity)[1]=1.75f;
+            FIELD(tracked,acceleration)[2]=-6.5f;
+            FIELD(tracked,valid)=true;
+            FIELD(tracked,history).resize(1);
+            FIELD(FIELD(tracked,history)[0],longitude)=3.5;
+            Additional::TextTail tail_value;
+            FIELD(tail_value,count)=-12;
+            FIELD(tail_value,weight)=7.25f;
+            for(auto v:{Version::XCDR1,Version::XCDR2}){
+                for(auto e:{Endian::BIG,Endian::LITTLE}){
+                    const auto check_root=[&](const auto& value_to_write,bool valid_text){
+                        using Type=std::decay_t<decltype(value_to_write)>;
+                        using RootWire=typename Type::TypeSupport;
+                        Buffer ref_root(v,e,4096),scratch_root(v,e,4096);
+                        Bytes expected_root,published_root{42};
+                        CHECK(ref_root.set_string_validation(c::StringValidation::Strict));
+                        CHECK(each(Type::xt_fields(),[&](auto f){return f.write(ref_root,value_to_write,false);})==valid_text);
+                        CHECK(RootWire::serialize_reusing(value_to_write,scratch_root,published_root)==valid_text);
+                        if(!valid_text){
+                            CHECK(scratch_root.position()==0 && published_root==Bytes{42});
+                            return;
+                        }
+                        CHECK(ref_root.exchange_output(expected_root));
+                        CHECK(published_root==expected_root);
+                        Type decoded_root{};
+                        CHECK(RootWire::deserialize(expected_root,v,e,decoded_root));
+                        Bytes roundtrip_root;
+                        CHECK(RootWire::serialize(decoded_root,v,e,roundtrip_root));
+                        CHECK(roundtrip_root==expected_root);
+                        for(std::size_t cut=0;cut<expected_root.size();++cut){
+                            Bytes partial(expected_root.begin(),expected_root.begin()+cut);
+                            CHECK(!RootWire::deserialize(partial,v,e,decoded_root));
+                        }
+                        CHECK(RootWire::serialize(decoded_root,v,e,roundtrip_root));
+                        CHECK(roundtrip_root==expected_root);
+                        Buffer short_root(v,e,expected_root.size()-1);
+                        CHECK(!RootWire::serialize_reusing(value_to_write,short_root,published_root));
+                        CHECK(short_root.position()==0 && published_root==expected_root);
+                    };
+                    check_root(status_value,true);
+                    for(const auto& text_value:std::array<std::string,7>{"","a","bc","한","01234567",std::string("a\0b",3),"\xc0\x80"}){
+                        FIELD(tracked,name)=text_value;
+                        FIELD(tail_value,label)=text_value;
+                        const bool good_text=text_value.find('\0')==std::string::npos && text_value!="\xc0\x80";
+                        check_root(tracked,good_text);
+                        check_root(tail_value,good_text);
+                    }
+                    FIELD(tail_value,label)="123456789";
+                    check_root(tail_value,false);
+                }
+            }
+        }
+        static_assert(!RootPrefix<Additional::xt_prefix_owner>::value);
+        static_assert(!RootPrefix<Additional::xt_read_prefix>::value);
+        static_assert(!GroupedWrite<Additional::xt_write_owner>::value);
+        static_assert(!TextTail<Additional::xt_text_tail_owner>::value);
+        static_assert(!ReadDelimitedChildren<Additional::xt_read_children_v2>::value);
+        static_assert(!PackedChildren<Additional::xt_pack_children_v2>::value);
         Additional::Flags flags;
         FIELD(flags,entries)={true,false,true};
         roundtrip(flags,[](const auto& y){CHECK(FIELD(y,entries)==std::vector<bool>({true,false,true}));});

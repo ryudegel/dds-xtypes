@@ -22,6 +22,7 @@
 #include <string>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -128,6 +129,9 @@ template<class T> struct DelimitedSize<T,std::void_t<decltype(T::xt_body_size_v2
 template<class T,class=void> struct PackedDelimiter : std::false_type {};
 template<class T> struct PackedDelimiter<T,std::void_t<decltype(&T::xt_pack_delimited)>>
     : std::is_same<decltype(&T::xt_pack_delimited),bool(T::*)(std::uint8_t*,std::size_t) const noexcept> {};
+template<class T,class=void> struct PackedChildren : std::false_type {};
+template<class T> struct PackedChildren<T,std::void_t<decltype(&T::xt_pack_children_v2)>>
+    : std::is_same<decltype(&T::xt_pack_children_v2),bool(T::*)(std::uint8_t*,std::size_t) const noexcept> {};
 template<class T,class=void> struct ReadDelimitedBody : std::false_type {};
 template<class T> struct ReadDelimitedBody<T,std::void_t<decltype(&T::xt_read_body_v2)>>
     : std::is_same<decltype(&T::xt_read_body_v2),bool(T::*)(const std::uint8_t*,std::size_t,std::size_t&) noexcept> {};
@@ -447,7 +451,57 @@ template<std::size_t Width,auto... Ptr> struct ScalarRun {
         return (VC::write_native_at(data,sizeof(data),Width*i++,t.*Ptr) && ...) &&
                b.write_array(data,sizeof...(Ptr),Width);
     }
+    // The four-byte tail follows a variable field. Core aligns it at the
+    // actual position and swaps each scalar independently when required.
+    template<class T> static bool read(Read& r,T& t,bool){
+        static_assert(Width==4 && ((sizeof(t.*Ptr)==Width) && ...));
+        std::uint8_t data[sizeof...(Ptr)*Width];
+        if(!r.b.read_array(data,sizeof...(Ptr),Width))return false;
+        std::size_t i=0;
+        (std::memcpy(&(t.*Ptr),data+Width*i++,Width),...);
+        return true;
+    }
 };
+// Fixed arrays of equal-width primitives form a single CDR array even
+// after a variable field. Never transfer std::array object padding.
+template<std::size_t Width,auto... Ptr> struct ArrayRun {
+    template<class T> static constexpr std::size_t count=
+        (std::tuple_size_v<std::remove_reference_t<decltype(std::declval<T&>().*Ptr)>> + ...);
+    template<class T> static bool write(Buffer& b,const T& t,bool){
+        static_assert(((sizeof((t.*Ptr)[0])==Width) && ...));
+        static_assert(count<T>*Width<=256);
+        std::uint8_t data[count<T>*Width];
+        auto* cursor=data;
+        auto pack=[&](const auto& a){
+            std::memcpy(cursor,a.data(),a.size()*Width);
+            cursor+=a.size()*Width;
+        };
+        (pack(t.*Ptr),...);
+        return b.write_array(data,count<T>,Width);
+    }
+    template<class T> static bool read(Read& r,T& t,bool){
+        static_assert(((sizeof((t.*Ptr)[0])==Width) && ...));
+        static_assert(count<T>*Width<=256);
+        std::uint8_t data[count<T>*Width];
+        if(r.fixed_left<sizeof(data) || !r.b.read_array(data,count<T>,Width))return false;
+        r.fixed_left-=sizeof(data);
+        const auto* cursor=data;
+        auto unpack=[&](auto& a){
+            std::memcpy(a.data(),cursor,a.size()*Width);
+            cursor+=a.size()*Width;
+        };
+        (unpack(t.*Ptr),...);
+        return true;
+    }
+};
+template<class T,class=void> struct TextTail : std::false_type {};
+template<class T> struct TextTail<T,std::void_t<typename T::xt_text_tail_owner,decltype(T::xt_write_fields())>>
+    : std::is_same<T,typename T::xt_text_tail_owner> {};
+template<class T,class=void> struct RootPrefix : std::false_type {};
+template<class T> struct RootPrefix<T,std::void_t<typename T::xt_prefix_owner,
+    decltype(T::xt_prefix_max),decltype(&T::xt_pack_prefix),decltype(&T::xt_read_prefix),
+    decltype(T::xt_tail_fields())>>
+    : std::is_same<T,typename T::xt_prefix_owner> {};
 template<class T,class=void> struct GroupedWrite : std::false_type {};
 template<class T> struct GroupedWrite<T,std::void_t<typename T::xt_write_owner,decltype(T::xt_write_fields())>>
     : std::is_same<T,typename T::xt_write_owner> {};
@@ -547,7 +601,10 @@ template<class T> struct Record : Composite {
                     return tx.commit(t.xt_unpack(r.b.input_data()+start,width) && r.b.seek(start+width));
                 }
             }
-            return tx.commit(each(T::xt_fields(),[&](auto f){return f.read(r,t,false);}));
+            if constexpr(TextTail<T>::value)
+                return tx.commit(each(T::xt_write_fields(),[&](auto f){return f.read(r,t,false);}));
+            else
+                return tx.commit(each(T::xt_fields(),[&](auto f){return f.read(r,t,false);}));
         }else if constexpr(mut){
             std::array<std::uint32_t,std::tuple_size_v<decltype(T::xt_fields())>> required{};
             std::size_t count=0;
@@ -698,25 +755,31 @@ template<class T,class=void> struct DirectBytes {
 template<class T> struct DirectBytes<T,std::void_t<decltype(T::xt_fields())>>
     : ByteArrayField<decltype(T::xt_fields())> {};
 
-// One shared reader for non-native integer bodies. The root is an exact
-// array of required integers with no gaps. Core checks aliases and the
-// whole input span before writing the first element, so no staging copy
-// or post-publication failure check is needed.
+// Only TypeSupport can supply a complete, proven byte or integer body.
+// The schema guarantees count*width == the exact wire length <= byte_limit.
+// Model, key and layout metadata stay out of the transport operation.
 class FixedBody {
     template<class> friend struct TypeSupport;
-    static bool valid(std::size_t size,std::size_t expected,Version v,Endian e) noexcept {
-        // The three envelope checks are independent and access no payload.
-        const bool version=v==Version::XCDR1 || v==Version::XCDR2;
-        const bool order=e==Endian::LITTLE || e==Endian::BIG;
-        return size==expected && version && order;
+    static bool write(Buffer& b,Bytes& out,const void* src,std::size_t count,std::size_t width){
+        if(!b.reset_output() || !b.set_string_validation(c::StringValidation::Strict))return false;
+        if(width==1 || VC::native_order(b.endianness())){
+            if(!b.write_bytes(static_cast<const std::uint8_t*>(src),count*width))return false;
+        }else if(!b.write_array(src,count,width))return false;
+        return b.exchange_output(out);
     }
-    static bool read_swapped(const Bytes& input,Version v,Endian e,void* dst,
-                             std::size_t count,std::size_t width){
+    static bool read(const Bytes& input,Version v,Endian e,void* dst,
+                     std::size_t count,std::size_t width){
+        if(input.size()!=count*width || (v!=Version::XCDR1 && v!=Version::XCDR2) ||
+           (e!=Endian::LITTLE && e!=Endian::BIG))return false;
+        if(width==1 || VC::native_order(e)){
+            std::memmove(dst,input.data(),input.size());
+            return true;
+        }
+        // Core validates the extent and aliases before the first store.
         Buffer b(v,e,byte_limit);
         return b.set_string_validation(c::StringValidation::Strict) &&
                b.configure_decode_budgets(item_limit,byte_limit,64) &&
-               b.borrow_input(input.data(),input.size()) &&
-               b.read_array(dst,count,width);
+               b.borrow_input(input.data(),input.size()) && b.read_array(dst,count,width);
     }
 };
 
@@ -741,45 +804,72 @@ template<class T> struct TypeSupport {
         if(!b.set_string_validation(c::StringValidation::Strict)||!Schema::write(b,data))return false;
         return b.exchange_output(out);
     }
+private:
+    // Only called after reset_output, at a root with its origin at zero.
+    static bool write_root(const T& data,Buffer& b){
+        constexpr auto length=DelimitedSize<T>::value;
+        if constexpr(T::xt_ext==Ext::APPENDABLE && std::is_same_v<Schema,Record<T>> &&
+                     PackedChildren<T>::value && length>0 && length<=256 && 4+length<=byte_limit){
+            if(b.version()==Version::XCDR2 && VC::native_order(b.endianness())){
+                // Zero the alignment gaps, including those of leaf bodies.
+                // All nested records are siblings. Check both original write
+                // depths before assembling any of them, then append once.
+                std::uint8_t body[4+length]{};
+                {
+                    Buffer::WriteTransaction root(b);
+                    if(!root.valid())return false;
+                    {
+                        Buffer::WriteTransaction child(b);
+                        if(!child.valid() || !child.commit(data.xt_pack_children_v2(body,sizeof(body))))return false;
+                    }
+                    if(!root.commit(b.write_bytes(body,sizeof(body))))return false;
+                }
+                return true;
+            }
+        }
+        if constexpr(T::xt_ext==Ext::FINAL && std::is_same_v<Schema,Record<T>> && RootPrefix<T>::value){
+            if(VC::native_order(b.endianness())){
+                static_assert(T::xt_prefix_max<=256);
+                std::uint8_t prefix[T::xt_prefix_max]{};
+                const auto n=data.xt_pack_prefix(prefix,sizeof(prefix),b.version()==Version::XCDR2);
+                if(!n || n>sizeof(prefix))return false;
+                if constexpr(std::tuple_size_v<decltype(T::xt_tail_fields())> == 0){
+                    if(!b.write_bytes(prefix,n))return false;
+                }else{
+                    Buffer::WriteTransaction tx(b);
+                    if(!tx.valid() || !b.write_bytes(prefix,n) ||
+                       !tx.commit(each(T::xt_tail_fields(),[&](auto f){return f.write(b,data,false);})))return false;
+                    if(b.position()>byte_limit)return false;
+                }
+                return true;
+            }
+        }
+        return Schema::write(b,data) && b.position()<=byte_limit;
+    }
+    static constexpr bool bytes_body=T::xt_ext==Ext::FINAL && DirectBytes<T>::direct;
+    static constexpr bool integer_body=T::xt_ext==Ext::FINAL && DenseInteger<T>::value &&
+        std::is_same_v<Schema,Record<T>> && Packed<Schema>::width==sizeof(T) && sizeof(T)<=byte_limit;
+public:
     // Reuse two caller-owned buffers. Publish only a complete body.
     static bool serialize_reusing(const T& data,Buffer& b,Bytes& out){
-        if(!b.reset_output() || !b.set_string_validation(c::StringValidation::Strict))return false;
-        // A complete octet array or a validated integer body needs one
-        // atomic Core write at offset zero. No prefix, no following field.
-        // reset_output requires an idle buffer. The compile-time bounds
-        // enforce byte_limit before publication even on oversized streams.
-        if constexpr(T::xt_ext==Ext::FINAL && DirectBytes<T>::direct){
-            if(!b.write_bytes(DirectBytes<T>::data(data),DirectBytes<T>::size))return false;
-        }else if constexpr(T::xt_ext==Ext::FINAL && DenseInteger<T>::value &&
-                           std::is_same_v<Schema,Record<T>> && Packed<Schema>::width==sizeof(T) &&
-                           sizeof(T)<=byte_limit){
-            if(T::xt_dense_width==1 || VC::native_order(b.endianness())){
-                if(!b.write_bytes(reinterpret_cast<const std::uint8_t*>(std::addressof(data)),sizeof(T)))return false;
-            }else if(!b.write_array(std::addressof(data),T::xt_dense_count,T::xt_dense_width))return false;
-        }else if(!Schema::write(b,data) || b.position()>byte_limit)return false;
-        return b.exchange_output(out);
+        if constexpr(bytes_body)
+            return FixedBody::write(b,out,DirectBytes<T>::data(data),DirectBytes<T>::size,1);
+        else if constexpr(integer_body)
+            return FixedBody::write(b,out,std::addressof(data),T::xt_dense_count,T::xt_dense_width);
+        else return b.reset_output() && b.set_string_validation(c::StringValidation::Strict) &&
+                    write_root(data,b) && b.exchange_output(out);
     }
     static bool deserialize(const Bytes& input,Version v,Endian e,T& out){
         static_assert(std::is_nothrow_move_assignable_v<T>);
-        // Compile just one decoder for the schema. Direct byte arrays and
-        // proven integer bodies need no generic sample or per-member reader.
-        constexpr bool bytes=T::xt_ext==Ext::FINAL && DirectBytes<T>::direct;
-        constexpr bool integers=T::xt_ext==Ext::FINAL && DenseInteger<T>::value &&
-            std::is_same_v<Schema,Record<T>> && Packed<Schema>::width==sizeof(T) &&
-            sizeof(T)<=byte_limit;
-        if constexpr(bytes){
-            if(!FixedBody::valid(input.size(),DirectBytes<T>::size,v,e))return false;
-            std::memcpy(DirectBytes<T>::data(out),input.data(),DirectBytes<T>::size);
-            return true;
-        }else if constexpr(integers){
-            if(!FixedBody::valid(input.size(),sizeof(T),v,e))return false;
-            if(T::xt_dense_width==1 || VC::native_order(e)){
-                std::memmove(std::addressof(out),input.data(),sizeof(T));
-                return true;
-            }
-            return FixedBody::read_swapped(input,v,e,std::addressof(out),
-                                             T::xt_dense_count,T::xt_dense_width);
-        }else{
+        if constexpr(bytes_body){
+            // A byte array has no endianness conversion. Keep its exact
+            // generated extent instead of routing it through an integer loop.
+            if((v!=Version::XCDR1 && v!=Version::XCDR2) ||
+               (e!=Endian::LITTLE && e!=Endian::BIG))return false;
+            return DirectBytes<T>::copy(input,out);
+        }else if constexpr(integer_body)
+            return FixedBody::read(input,v,e,std::addressof(out),T::xt_dense_count,T::xt_dense_width);
+        else{
             if(input.size()>byte_limit)return false;
             if constexpr(std::is_same_v<Schema,Record<T>> && T::xt_ext==Ext::APPENDABLE &&
                          ReadDelimitedChildren<T>::value && sizeof(T)<=1024){
@@ -806,7 +896,14 @@ template<class T> struct TypeSupport {
             Read r{b};
             if constexpr(sizeof(T)<=1024){
                 T next{};
-                if(!Schema::read(r,next)||b.remaining())return false;
+                if constexpr(T::xt_ext==Ext::FINAL && std::is_same_v<Schema,Record<T>> && RootPrefix<T>::value){
+                    if(VC::native_order(e)){
+                        Buffer::ReadTransaction tx(b);
+                        if(!b.depth_valid() || !next.xt_read_prefix(b) ||
+                           !tx.commit(each(T::xt_tail_fields(),[&](auto f){return f.read(r,next,false);})))return false;
+                    }else if(!Schema::read(r,next))return false;
+                    if(b.remaining())return false;
+                }else if(!Schema::read(r,next)||b.remaining())return false;
                 out=std::move(next);
             }else{
                 auto next=std::make_unique<T>();

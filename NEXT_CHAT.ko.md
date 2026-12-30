@@ -1,3 +1,7 @@
+## 2026-12-30 · DCR-897 · 가변 필드 전후의 정적 직렬화·역직렬화 묶음 처리
+
+기준 8263efcd. 열세 39건의 로컬 중앙값이 두 매핑 모두 단축됐다. PositionData 전용 추가 분기는 보류했다. Traditional Record128 XCDR2 송신 P99 추적 필요. design/r2_3/PERF_897.ko.md 참조. Core 508825bf, B06·B18 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.
+
 ## 2026-12-30 · DCR-896 · 생성 타입의 고정폭 본문 처리와 XCDR2 수신 경계 검사 통합
 
 기준 973a0181. ② 원안은 보류하고 두 매핑에서 확인한 고정폭 조합을 채택했다. Traditional XCDR2 5건 단축, 32쌍 평균·P50·P99 통합 경고 0건. design/r2_3/PERF_896.ko.md 참조. Core 508825bf, B06·B18 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.

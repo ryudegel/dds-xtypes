@@ -45,6 +45,18 @@ module Additional {
         octet code;
     };
     @final struct FlagRow { long number; boolean valid; };
+    @final struct TextTail { string<8> label; long count; float weight; };
+    // A user type can have the name of an optional wire plan helper.
+    @final struct xt_prefix_owner { long i; long long j; string<8> s; };
+    @final struct xt_pack_prefix { long i; long long j; string<8> s; };
+    @final struct xt_read_prefix { long i; long long j; string<8> s; };
+    @final struct xt_tail_fields { long i; long long j; string<8> s; };
+    @final struct xt_prefix_max { long i; long long j; string<8> s; };
+    @final struct xt_text_tail_owner { string<8> s; long i; long j; };
+    @final struct xt_write_owner { string<8> s; long i; long j; };
+    @final struct xt_write_fields { string<8> s; long i; long j; };
+    @appendable struct xt_pack_children_v2 { FixedReport x; };
+    @appendable struct xt_read_children_v2 { FixedReport x; };
     @mutable struct Before { @id(1) long number; };
     @mutable struct After { @id(1) long number; @id(7) @optional long quality; };
     @final struct Flags { sequence<boolean, 8> entries; };
