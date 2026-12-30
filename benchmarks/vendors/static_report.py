@@ -8,6 +8,8 @@ from statistics import median
 vendors = ("Traditional", "XTypes", "FastDDS", "Cyclone")
 samples = ["Block64","Block1024","Block65536","Block1048576","TrackData-0","TrackData-10","TrackData-100"]
 if os.getenv("BENCH_UMAA")=="ON":
+    from static_cases import EXTRA, expected_body
+    samples.extend(EXTRA)
     samples.extend(["Shape1Final","Shape2Final","Shape3Final","Shape4Final","SparseReadings","OffsetReadings","TrackData-1","TrackData-37"])
     samples.extend(["UMAA::CO::CommsChannelPowerReport::CommsChannelPowerReportType",
         "UMAA::SA::DateTimeStatus::DateTimeReportType",
@@ -30,7 +32,7 @@ print("| XCDR | Sample | Bytes | XTypes Traditional (ns) | XTypes Modern (ns) | 
 print("|---|---|---:|---:|---:|---:|---:|")
 for version in (1,2):
     for name in samples:
-        reference = None
+        reference = expected_body(name, version) if os.getenv("BENCH_UMAA")=="ON" and name in EXTRA else None
         cells = []
         for vendor in vendors:
             if vendor=="Cyclone" and version==1 and name.startswith("UMAA::"):

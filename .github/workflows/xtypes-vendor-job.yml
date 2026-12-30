@@ -24,8 +24,9 @@ jobs:
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 500M
       BENCH_UMAA: ${{ inputs.suite == 'umaa-vendors' && 'ON' || 'OFF' }}
-      XTYPES_TRIALS: ${{ inputs.suite == 'umaa-vendors' && '8' || '5' }}
+      XTYPES_TRIALS: ${{ inputs.suite == 'umaa-vendors' && '16' || '5' }}
       PHASE: ${{ inputs.phase }}
+      # Keep DCR-870 as the pre-grouped-write control for the expanded Record128 test.
       BASELINE_SHA: ${{ inputs.suite == 'umaa-vendors' && '59d0917606a41e37c04b4d3bf437aff4716edc83' || '500e9d84e65265d5781e5a5f94ca029187c57726' }}
       CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
       FASTDDSGEN_SHA: cc0072b8849b35c67bd7e187990efad58e2871ae
@@ -131,7 +132,7 @@ jobs:
               lscpu | grep -E '^(Architecture|Vendor ID|CPU family|Model name|Model|Stepping|Thread.s. per core|L[123][di]? cache|CPU.s.):'
               echo "$ImageVersion $RUNNER_ARCH $CORE_SHA $CYCLONE_SHA $FASTDDS_SHA $FASTCDR_SHA $FASTDDSGEN_SHA"
               c++ -dumpfullversion
-              sha256sum benchmarks/vendors/Telemetry.idl benchmarks/vendors/static_generated.cpp benchmarks/binding_access.cpp
+              sha256sum benchmarks/vendors/Telemetry.idl benchmarks/vendors/static_generated.cpp benchmarks/binding_access.cpp benchmarks/binding_samples.hpp benchmarks/vendors/static_cases.py
               echo "trials=$XTYPES_TRIALS"
             } > "$RUNNER_TEMP/measurement-host"
             host=$(sha256sum "$RUNNER_TEMP/measurement-host" | cut -d' ' -f1)
@@ -277,8 +278,8 @@ jobs:
               v=${vendors[$(((i+j)%4))]}
               order=(build-static)
               if [[ -d paired && ( "$BENCH_UMAA" == ON || "$v" == XTYPES || "$v" == TRADITIONAL ) ]]; then
-                # Reverse each vendor's first position in the second rotation.
-                if (( (i % 2) ^ (XTYPES_TRIALS == 8 && i >= 4) )); then order+=(before-static); else order=(before-static build-static); fi
+                # Reverse the order on alternate four-round rotations.
+                if (( (i % 2) ^ (XTYPES_TRIALS == 16 && (i % 8) >= 4) )); then order+=(before-static); else order=(before-static build-static); fi
               fi
               for dir in "${order[@]}"; do
                 exe="$PWD/$dir/benchmarks/vendors/static_$v"
@@ -340,7 +341,7 @@ jobs:
             order=(build)
             if [[ -d paired ]]; then
               # ABBA balances both parities of the mapping rotation.
-              if (( XTYPES_TRIALS == 8 ? ((i-1)%4 == 0 || (i-1)%4 == 3) : i%2 )); then order=(before-dynamic build); else order+=(before-dynamic); fi
+              if (( XTYPES_TRIALS == 16 ? ((i-1)%4 == 0 || (i-1)%4 == 3) : i%2 )); then order=(before-dynamic build); else order+=(before-dynamic); fi
             fi
             for dir in "${order[@]}"; do
               dest=.

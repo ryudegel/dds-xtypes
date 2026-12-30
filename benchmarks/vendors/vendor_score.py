@@ -1,5 +1,6 @@
 """Count each measured operation once, including vendor-only operations."""
 import csv
+import os
 from collections import defaultdict
 from math import isfinite, inf
 
@@ -38,14 +39,25 @@ def score(source, dest):
             flags.append(int(comparable and min(t[i], m[i]) < rival))
         flags.extend((int(comparable and t[1] < rival), int(comparable and m[1] < rival), int(comparable)))
         writer.writerow([*key, *flags])
-        rows.append((key[0], flags))
+        rows.append((key, flags))
     print("\n### 전체 성능 시험 70% 기준\n")
     print("표본·경로·XCDR·연산별로 한 번 셉니다. 두 매핑 중 빠른 값이 측정된 모든 외부 구현보다 "
           "짧아야 우수합니다. 동률과 비교 불가는 분모에만 포함합니다. P50·P99와 할당은 별도 진단입니다.\n")
     print("|경로|전체|비교 불가|이전 우수|현재 우수|Traditional 우수|Modern 우수|현재 비율|")
     print("|---|---:|---:|---:|---:|---:|---:|---:|")
-    for mode in [*APIS, "전체"]:
-        selected = [flags for name, flags in rows if mode in (name, "전체")]
+    sections = [(mode, [f for k, f in rows if k[0] == mode]) for mode in APIS]
+    if os.getenv("BENCH_UMAA") == "ON":
+        from static_cases import EXTRA
+        added = {("static", name, v, phase) for name in EXTRA for v in ("1", "2")
+                 for phase in ("set_fields", "serialize", "deserialize")}
+        if any(set(groups.get(k, {})) != set(APIS["static"]) for k in added):
+            raise ValueError("incomplete expanded static comparison")
+        legacy = [f for k, f in rows if k not in added]
+        if len(legacy) != 344:
+            raise ValueError("unexpected original operation count")
+        sections.extend([("기존 344", legacy), ("추가 정적", [f for k, f in rows if k in added])])
+    sections.append(("전체", [f for _, f in rows]))
+    for mode, selected in sections:
         n = len(selected)
         if n:
             old, new, tw, mw, valid = map(sum, zip(*selected))

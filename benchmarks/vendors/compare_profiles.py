@@ -60,21 +60,52 @@ if os.getenv("BENCH_PROFILE"):
     print("측정 구성이 다른 실행 간 순위는 직접 비교하지 않습니다. 같은 실행의 기준본으로 판단합니다.\n")
 # The same static vendor executable is invoked twice in each pair.
 # Retain every observation. Neither the score nor timing rows are filtered.
+# Only label an XTypes measurement as a control if the whole executable matches.
+hashes = {}
+if Path("revisions.txt").is_file():
+    for line in Path("revisions.txt").read_text().splitlines():
+        parts = line.split()
+        if len(parts)==2 and len(parts[0])==64:
+            hashes[parts[1]]=parts[0]
+
+def identical(old, new):
+    return old in hashes and hashes[old]==hashes.get(new)
+
+same_static = {"FastDDS", "Cyclone"}
+for api, target in (("Traditional","TRADITIONAL"), ("XTypes","XTYPES")):
+    suffix = "-static/benchmarks/vendors/static_" + target
+    if identical("before"+suffix, "build"+suffix):
+        same_static.add(api)
+same_access = identical("before-dynamic/benchmarks/vendors/vendor_access",
+                        "build/benchmarks/vendors/vendor_access")
+by_phase = defaultdict(list)
 controls = []
 with open("comparison-stability.csv", "w", newline="") as stream:
     out = csv.writer(stream)
-    out.writerow("mode name xcdr phase api paired_median_pct paired_mad_pct first_half_pct second_half_pct".split())
+    out.writerow("mode name xcdr phase api paired_median_pct paired_mad_pct first_half_pct second_half_pct same_binary".split())
     for key in sorted(a):
         shifts = [100*(1-y/x) for x,y in zip(before[key],after[key])]
         mid = median(shifts)
         mad = median(abs(x-mid) for x in shifts)
-        out.writerow([*key, mid, mad, median(shifts[:runs//2]), median(shifts[-(runs//2):])])
+        control = key[4] in same_static if key[0]=="static" else same_access
+        first, second = median(shifts[:runs//2]), median(shifts[-(runs//2):])
+        out.writerow([*key, mid, mad, first, second, int(control)])
+        if control:
+            by_phase[key[0],key[3]].append((abs(first),abs(second),abs(mid),mad))
         if key[0]=="static" and key[4] in ("Cyclone","FastDDS"):
             controls.append(abs(mid))
 if not controls:
     raise ValueError("missing static controls")
-print(f"동일 실행 파일 대조군 {len(controls)}개에서 쌍별 변화율 중앙값의 절댓값이 "
+print(f"외부 정적 벤더 동일 실행 파일 대조군 {len(controls)}개에서 쌍별 변화율 중앙값의 절댓값이 "
       f"5% 이상인 항목은 {sum(x>=5 for x in controls)}개입니다. 전체 중앙값은 {median(controls):.2f}%입니다.\n")
+print("### 동일 바이너리 측정 편차\n")
+print("항목별 쌍별 변화율 중앙값의 절댓값을 구하고, 경로와 연산별 중앙값을 표시합니다.\n")
+print("|경로|연산|항목 수|전반|후반|전체|MAD 중앙값 (%p)|전체 5% 이상|")
+print("|---|---|---:|---:|---:|---:|---:|---:|")
+for (mode,phase), samples in sorted(by_phase.items()):
+    first, second, change, spread = zip(*samples)
+    print(f"|{mode}|{phase}|{len(change)}|{median(first):.2f}%|{median(second):.2f}%|{median(change):.2f}%|{median(spread):.2f}|{sum(x>=5 for x in change)}|")
+print("\n동일 실행 파일의 차이도 점수와 회귀 경고에 포함합니다. 원시값은 comparison-trials.csv에 보존합니다.\n")
 if median(controls) >= 5:
     print("::warning::Large shifts on identical static vendor executables. Review comparison-stability.csv")
 print(f"## 동일 CPU {os.environ['BENCH_CPU']} · {os.environ['BASELINE_SHA'][:8]} → {os.environ['GITHUB_SHA'][:8]}")

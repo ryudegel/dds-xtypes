@@ -114,10 +114,15 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     constexpr bool shape=BENCH_IS(Shape1Final) || BENCH_IS(Shape2Final) ||
                          BENCH_IS(Shape3Final) || BENCH_IS(Shape4Final);
     constexpr bool readings=BENCH_IS(SparseReadings) || BENCH_IS(OffsetReadings);
+    constexpr bool telemetry=BENCH_IS(Telemetry), position=BENCH_IS(PositionData);
+    constexpr unsigned width=BENCH_IS(Record1)?1:BENCH_IS(GnssFix)?4:BENCH_IS(Imu6)?6:
+        BENCH_IS(Record8)?8:BENCH_IS(Record9)?9:BENCH_IS(Battery12)?12:
+        BENCH_IS(Record32)?32:BENCH_IS(Record128)?128:0;
     constexpr bool angle=BENCH_IS(Shape2Final), spatial=BENCH_IS(Shape3Final);
 #undef BENCH_IS
 #else
-    constexpr bool report=false,shape=false,readings=false;
+    constexpr bool report=false,shape=false,readings=false,telemetry=false,position=false;
+    constexpr unsigned width=0;
 #endif
     if(!std::getenv("XTYPES_TRACE_BLOCK64"))
         std::cerr<<vendor<<" "<<name<<" count="<<count<<" XCDR"<<version<<" bytes="<<size<<'\n';
@@ -132,7 +137,35 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     for(unsigned i=0;i<payload.size();++i)payload[i]=static_cast<unsigned char>((i*37u+(i>>8)+(i>>16))&255u);
     auto fill=[&]{
 #ifdef BENCH_UMAA
-        if constexpr(shape){
+        if constexpr(telemetry){
+            FIELD(x,id)=-17;
+            FIELD(x,ticks)=0x102030405060708LL;
+            FIELD(x,active)=true;
+        }else if constexpr(position){
+            FIELD(x,latitude)=37.5;
+            FIELD(x,longitude)=-126.75;
+            FIELD(x,altitude)=123.25f;
+        }else if constexpr(width){
+            // Named fields only. Never assume a packed native structure.
+#define STORE(i) if constexpr(width >= i) FIELD(x,v##i)=((i)%2 ? -(i) : (i))*1009
+            STORE(1); STORE(2); STORE(3); STORE(4); STORE(5); STORE(6); STORE(7); STORE(8);
+            STORE(9); STORE(10); STORE(11); STORE(12); STORE(13); STORE(14); STORE(15); STORE(16);
+            STORE(17); STORE(18); STORE(19); STORE(20); STORE(21); STORE(22); STORE(23); STORE(24);
+            STORE(25); STORE(26); STORE(27); STORE(28); STORE(29); STORE(30); STORE(31); STORE(32);
+            STORE(33); STORE(34); STORE(35); STORE(36); STORE(37); STORE(38); STORE(39); STORE(40);
+            STORE(41); STORE(42); STORE(43); STORE(44); STORE(45); STORE(46); STORE(47); STORE(48);
+            STORE(49); STORE(50); STORE(51); STORE(52); STORE(53); STORE(54); STORE(55); STORE(56);
+            STORE(57); STORE(58); STORE(59); STORE(60); STORE(61); STORE(62); STORE(63); STORE(64);
+            STORE(65); STORE(66); STORE(67); STORE(68); STORE(69); STORE(70); STORE(71); STORE(72);
+            STORE(73); STORE(74); STORE(75); STORE(76); STORE(77); STORE(78); STORE(79); STORE(80);
+            STORE(81); STORE(82); STORE(83); STORE(84); STORE(85); STORE(86); STORE(87); STORE(88);
+            STORE(89); STORE(90); STORE(91); STORE(92); STORE(93); STORE(94); STORE(95); STORE(96);
+            STORE(97); STORE(98); STORE(99); STORE(100); STORE(101); STORE(102); STORE(103); STORE(104);
+            STORE(105); STORE(106); STORE(107); STORE(108); STORE(109); STORE(110); STORE(111); STORE(112);
+            STORE(113); STORE(114); STORE(115); STORE(116); STORE(117); STORE(118); STORE(119); STORE(120);
+            STORE(121); STORE(122); STORE(123); STORE(124); STORE(125); STORE(126); STORE(127); STORE(128);
+#undef STORE
+        }else if constexpr(shape){
 #ifdef BENCH_CYCLONE
             std::memcpy(x.color,"RED",4);
 #else
@@ -280,6 +313,7 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
             clear(version==1?77:73,3);
         }
 #ifdef BENCH_UMAA
+        if(telemetry && version==1)std::fill_n(data.begin()+4,4,0);
         if(version==1 && std::is_same_v<T,PulseReport>)std::fill_n(data.begin()+4,4,0);
         if(version==1 && std::is_same_v<T,ClockReport>)std::fill_n(data.begin()+12,4,0);
 #endif
@@ -288,7 +322,7 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     fill();
     encode(x);
     auto expected=snapshot();
-    if constexpr(!track && !report && !shape && !readings){
+    if constexpr(!track && !report && !shape && !readings && !width && !telemetry && !position){
         if(size==64){
             // Exercise every output byte with two complementary input values.
             for(int pass=0;pass<2;++pass){
@@ -317,7 +351,7 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     double rx=timing(loops,decode);
     markers[1]=1;
 #ifdef BENCH_XTYPES
-    if constexpr(!track && !report && !shape && !readings){
+    if constexpr(!track && !report && !shape && !readings && !width && !telemetry && !position){
         if(size==64 && std::getenv("XTYPES_TRACE_BLOCK64")){
             require(std::memcmp(&FIELD(*output,payload)[0],wire.data(),64)==0);
             std::cerr<<reinterpret_cast<std::uintptr_t>(&markers[0])<<' '
@@ -363,6 +397,16 @@ int main(){
         RUN(Block64,0,64);
         if(audit)return 0;
 #ifdef BENCH_UMAA
+        RUN(Record1,0,4);
+        RUN(Record8,0,32);
+        RUN(Record9,0,36);
+        RUN(Record32,0,128);
+        RUN(Record128,0,512);
+        RUN(GnssFix,0,16);
+        RUN(Imu6,0,24);
+        RUN(Battery12,0,48);
+        RUN(Telemetry,0,v==1?17:13);
+        RUN(PositionData,0,20);
         RUN(Shape1Final,0,20);
         RUN(Shape2Final,0,24);
         RUN(Shape3Final,0,24);
