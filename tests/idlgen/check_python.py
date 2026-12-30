@@ -74,4 +74,24 @@ with tempfile.TemporaryDirectory() as tmp:
         invoke("--modern",extra,"-o",out,ok=False)
         if out.read_bytes() != previous:
             raise RuntimeError("failed generation changed previous header")
+
+# A single parse feeds both mappings and the original IDL metadata.
+sys.path.insert(0, str(tool.parent))
+from cpp_emitter import Cpp
+from idl_model import Parser, sources
+from xtypes_idlgen import schema_json
+
+source = Parser(sources([here/"Device.idl"], [here/"shared"])[0]).parse()
+original = schema_json(source)
+classic = Cpp(source, False, True, True)
+modern = Cpp(source, True, True, True)
+for generator in (classic, modern):
+    header = generator.render()
+    if "_cxx_class" not in header or "_cxx__cxx_class" in header or schema_json(source) != original:
+        raise RuntimeError("mapping changed the shared IDL model")
+member = classic.model.declarations["Additional::Node"].members[0]
+member.annotations["@Additional::Unit"]["value"] = "m"
+if schema_json(source) != original or modern.model.declarations["Additional::Node"].members[0].annotations["@Additional::Unit"]["value"] != "km":
+    raise RuntimeError("C++ mappings share mutable annotations")
+
 print("Python-only IDL generation and negative checks passed")

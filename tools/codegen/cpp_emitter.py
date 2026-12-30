@@ -1,7 +1,8 @@
 """Traditional and Modern C++17 emitters share one resolved IDL model."""
 import hashlib
 import json
-from copy import deepcopy
+from copy import copy, deepcopy
+from dataclasses import replace
 from idl_model import CPP, PRIMITIVES, Type
 
 
@@ -18,21 +19,25 @@ def escaped(name):
 
 
 def cpp_model(source):
-    model = deepcopy(source)
+    # Only the C++ spelling of declarations and constants changes. The parser's
+    # token stream, XML events and resolution tables are not emission scratch.
+    model = copy(source)
+    model.declarations = {}
     def mapped(t):
         if not isinstance(t, Type):
             return t
         kind = escaped(t.kind) if t.kind in source.declarations else t.kind
         return Type(kind, tuple(map(mapped, t.args)), t.bound)
 
-    for d in model.declarations.values():
-        d.idl_name = d.name
-        d.name, d.base = escaped(d.name), escaped(d.base)
-        d.target = mapped(d.target)
-        d.values = {escaped(k):v for k,v in d.values.items()}
-        for m in d.members:
-            m.name, m.type = escaped(m.name), mapped(m.type)
-    model.declarations = {d.name:d for d in model.declarations.values()}
+    for decl in source.declarations.values():
+        members = [replace(m, name=escaped(m.name), type=mapped(m.type),
+                           annotations=deepcopy(m.annotations)) for m in decl.members]
+        d = replace(decl, name=escaped(decl.name), base=escaped(decl.base),
+                    annotations=deepcopy(decl.annotations), members=members,
+                    target=mapped(decl.target), values={escaped(k):v for k,v in decl.values.items()})
+        d.idl_name = decl.name
+        model.declarations[d.name] = d
+    model.constants = source.constants.copy()
     model.const_decls = {name:(mapped(t),raw) for name,(t,raw) in source.const_decls.items()}
     return model
 

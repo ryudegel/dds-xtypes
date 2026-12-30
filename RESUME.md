@@ -1,3 +1,7 @@
+## 2026-12-30 · DCR-889 · C++ 매핑 생성 비용 절감
+
+기준 b996dd83. A03 명시적 인스턴스화는 Traditional 입력 저하로 제외했다. 생성기의 모델 복사 범위를 줄였다. 600개 입력에서 C++ 출력 1,224개가 동일했다. 실행 경로 변경 없음. design/r2_3/PERF_889.ko.md 참조. Core 508825bf, B06·B18 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.
+
 ## 2026-12-30 · DCR-877~882 · 측정 편차와 정적 비교 범위
 
 기반 bb69b5c1. #75에서 동일 바이너리로 214 → 217/344였다. UMAA 비교는 16쌍, 정적 29종으로 확장한다. 기존 344건과 추가 60건의 점수를 분리한다. Record128 묶음 쓰기 전인 59d09176과 같은 측정 코드로 비교한다. comparison-stability.csv의 same_binary와 전후반 변화율을 먼저 확인한다. design/r2_3/VENDOR_882.ko.md 참조. 제품 코드, Core 508825bf, B06·B18 결정 유지. B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.
