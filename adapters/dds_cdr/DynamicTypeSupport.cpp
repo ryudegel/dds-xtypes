@@ -179,16 +179,6 @@ Status DynamicTypeSupport::DecodePolicy::decode_framed_exact(ByteView input,Nati
     return Status::Unsupported;
 }
 
-struct DynamicTypeSupport::State {
-    std::string name;
-    cdr::Encoding tx_encoding_=cdr::Encoding::PLAIN,rx_encoding_=cdr::Encoding::PLAIN;
-    ValueLayout layout_;
-    DynamicSupportOptions options_{{cdr::Endianness::LITTLE,0,0},{},{0,0,0,0}};
-    DynamicEncoder encoder_;
-    BoundKeyHash key_;
-    DynamicDecoder decoder_;
-};
-
 Status DynamicTypeSupport::create(const TypeRef& type,const DynamicSupportOptions& options,
                          OperationBudget& budget,DynamicTypeSupport& out) noexcept {
         ValueLayout layout;auto status=ValueLayout::compile(type,budget,layout);

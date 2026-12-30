@@ -8,6 +8,8 @@
 #include <dds/cdr/Encapsulation.h>
 #include <dds/xtypes/detail/BindingDataReference.hpp>
 #include <cstring>
+#include <type_traits>
+#include <utility>
 
 namespace dds::xtypes::detail {
 /**
@@ -42,7 +44,15 @@ public:
 };
 
 class DynamicTypeSupport final : public TypeSupport {
-    struct State;
+    struct State {
+        std::string name;
+        cdr::Encoding tx_encoding_=cdr::Encoding::PLAIN,rx_encoding_=cdr::Encoding::PLAIN;
+        ValueLayout layout_;
+        DynamicSupportOptions options_{{cdr::Endianness::LITTLE,0,0},{},{0,0,0,0}};
+        DynamicEncoder encoder_;
+        BoundKeyHash key_;
+        DynamicDecoder decoder_;
+    };
 public:
     // Explicit writer layout and reader layout. No TX profile or type-name
     // fallback is used to infer how incoming bytes should be decoded.
@@ -62,6 +72,18 @@ public:
         cdr::Encoding encoding_=cdr::Encoding::PLAIN;
         DynamicDecoder decoder_;
         NativeConversionPlan conversion_;
+    };
+
+    // One caller-owned plan per matched writer/reader. The reader binding
+    // fixes the limits, map policy, representation and framing. No sample,
+    // mutable scratch or per-call budget is retained across decodes.
+    // Publish after preparation. Concurrent reads require separate samples
+    // and budgets. Synchronize replacement and destruction with all readers.
+    class MatchedReceive final {
+        friend class DynamicTypeSupport;
+        std::weak_ptr<const State> binding_;
+        std::uint64_t writer_id_=0;
+        ReceivePlan plan_;
     };
 
     struct ReceiveProfile {
@@ -258,6 +280,37 @@ public:
                      std::vector<std::uint8_t>& out) const noexcept override;
     Status data_to_string(const ConstSampleRef& sample,std::size_t max_chars,OperationBudget& budget,
                           std::string& out) const noexcept override;
+    // Opt-in for named reader bindings. Preparation pays the normal bind
+    // budget once; each decode still pays the full per-sample work.
+    Status prepare_receive_from(const ValueLayout& writer,OperationBudget& budget,
+            MatchedReceive& out) const noexcept {
+        if(!writer)return Status::InvalidArgument;
+        if(!state_ || state_->name.empty())return Status::Precondition;
+        if(!state_->options_.rx)return Status::Unsupported;
+        MatchedReceive next;
+        next.binding_=state_;
+        next.writer_id_=writer.identity();
+        if(next.writer_id_!=state_->layout_.identity()){
+            const auto st=ReceivePlan::bind(writer,state_->layout_,state_->options_,budget,next.plan_);
+            if(st!=Status::Ok)return st;
+        }
+        static_assert(std::is_nothrow_move_assignable_v<MatchedReceive>);
+        out=std::move(next);
+        return Status::Ok;
+    }
+
+    Status deserialize_matched(const MatchedReceive& match,const ValueLayout& writer,
+            ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept {
+        if(!writer)return Status::InvalidArgument;
+        // Separate equal-looking bindings may have different policy or limits.
+        if(!state_ || match.writer_id_!=writer.identity() ||
+           !owner_matches(state_,match.binding_.lock()))return Status::Precondition;
+        if(writer.identity()==state_->layout_.identity())return deserialize(bytes,sample,budget);
+        const auto pin=lock_sample(sample);
+        auto* native=static_cast<NativeData*>(pin.get());
+        return native?match.plan_.decode_exact(bytes,*native,budget):Status::Precondition;
+    }
+
     Status deserialize_from(const ValueLayout& writer,ByteView bytes,const SampleRef& sample,
                             OperationBudget& budget) const noexcept;
     Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override;
