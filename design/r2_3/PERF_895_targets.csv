@@ -1,0 +1,17 @@
+sample,api,#80_SMART_ns,#80_FastDDS_ns,local_before_ns,local_after_ns,reduction_pct,paired_pct,slower,pairs
+Block1024,xtypes_dynamic,1006.74,449.782,896.1635,821.193,8.366,5.996,19,48
+Block1024,xtypes_modern,986.6189999999999,449.782,868.8165,792.6635,8.765,8.651,17,48
+Block1048576,xtypes_dynamic,16686.85,6639.865,30152.75,27558.4,8.604,9.282,17,48
+Block1048576,xtypes_modern,16707.8,6639.865,29181.05,27518.4,5.698,9.993,13,48
+Block64,xtypes_dynamic,995.5545,445.1535,899.416,812.7575,9.635,8.583,16,48
+Block64,xtypes_modern,981.594,445.1535,889.1435,783.54,11.877,11.732,9,48
+Block65536,xtypes_dynamic,2003.93,836.886,2538.9,2356.645,7.179,8.685,18,48
+Block65536,xtypes_modern,1995.48,836.886,2347.01,2329.06,0.765,3.628,21,48
+Record1,xtypes_dynamic,730.8415,375.6535,596.475,551.7475,7.499,7.027,15,48
+Record1,xtypes_modern,714.0395,375.6535,674.1835,511.005,24.204,12.202,13,48
+Telemetry,xtypes_dynamic,1080.2150000000001,901.683,1003.6075,891.99,11.122,13.161,14,48
+Telemetry,xtypes_modern,1049.82,901.683,961.287,867.361,9.771,12.814,13,48
+UMAA::CO::CommsChannelPowerReport::CommsChannelPowerReportType,xtypes_dynamic,2485.3,2133.685,2850.725,2248.7,21.118,20.585,10,48
+UMAA::CO::CommsChannelPowerReport::CommsChannelPowerReportType,xtypes_modern,2469.5299999999997,2133.685,2839.52,2370.95,16.502,17.994,14,48
+UMAA::SA::DateTimeStatus::DateTimeReportType,xtypes_dynamic,2225.0699999999997,1851.875,2691.61,2298.165,14.617,14.16,15,48
+UMAA::SA::DateTimeStatus::DateTimeReportType,xtypes_modern,2207.4,1851.875,2398.62,2355.66,1.791,4.592,21,48

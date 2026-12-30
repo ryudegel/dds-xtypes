@@ -19,6 +19,39 @@ template<class T> struct can_borrow_temporary<T,std::void_t<decltype(std::declva
 }
 
 int main() {
+    // Base chains and distinct child nodes share one temporary resource.
+    // Keep every declaration valid after both local and overflow storage die.
+    {
+        constexpr unsigned count=24;
+        TypeArenaBuilder builder({{2*count,2*count},1000000});
+        for(unsigned i=0;i<2*count;++i)builder.reserve_node();
+        for(unsigned i=0;i<count;++i){
+            builder.define_node(i,PrimitiveSpec{Kind::Int32});
+            StructSpec level{"Level"+std::to_string(i),AggregateExt::Mutable,{},{}};
+            if(i)level.base=count+i-1;
+            level.members.push_back({i,"field"+std::to_string(i),(7*i)%count});
+            builder.define_node(count+i,std::move(level));
+        }
+        const TypeRef root(builder.freeze(),2*count-1);
+        auto work=enough();
+        ValueLayout layout;
+        check(ValueLayout::compile(root,work,layout)==Status::Ok);
+        const auto remaining=work.remaining();
+        const auto identity=layout.identity();
+        const auto bytes=enough().remaining().bytes-remaining.bytes;
+        OperationBudget short_by_one({100000,100000,64,bytes-1});
+        check(ValueLayout::compile(root,short_by_one,layout)==Status::BudgetExceeded);
+        check(layout.identity()==identity && layout.nodes()->size()==count+1);
+        for(unsigned i=0;i<count;++i){
+            LayoutAddress address{};
+            check(layout.resolve_declared(i,address)==Status::Ok && address.slot==i);
+            const auto child=layout.nodes()->at(address.node).slots.at(i).child;
+            check(layout.model_type_at(child).node()==(7*i)%count);
+            LayoutMemberDeclaration field;
+            check(layout.structure_member_declaration(address,work,field)==Status::Ok);
+            check(field.owner.node()==count+i && field.index==0);
+        }
+    }
     // 등록 순서와 번호 순서가 다른 그래프에서 연속 참조와 기존 노드의
     // 재참조를 혼합한다. 동일 kind라도 원래 노드가 다르면 합치지 않는다.
     for (unsigned n : {1u,4u,32u}) {

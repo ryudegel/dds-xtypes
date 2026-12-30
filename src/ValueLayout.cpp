@@ -1,4 +1,6 @@
 #include <dds/xtypes/detail/ValueLayout.hpp>
+#include <functional>
+#include <memory>
 
 namespace dds::xtypes::detail {
 
@@ -8,15 +10,28 @@ class ValueLayout::WorkResource final : public std::pmr::memory_resource {
     private:
         void* do_allocate(std::size_t bytes,std::size_t alignment) override {
             require(budget_.charge(0,0,bytes));
+            // Keep temporary graph entries and base chains in this compilation.
+            // Every request is charged before use, including those served locally.
+            void* address=storage_+used_;
+            auto space=sizeof(storage_)-used_;
+            if(bytes && std::align(alignment,bytes,address,space)){
+                used_=sizeof(storage_)-space+bytes;
+                return address;
+            }
             return std::pmr::new_delete_resource()->allocate(bytes,alignment);
         }
         void do_deallocate(void* ptr,std::size_t bytes,std::size_t alignment) override {
-            std::pmr::new_delete_resource()->deallocate(ptr,bytes,alignment);
+            const auto before=std::less<const void*>{};
+            if(before(ptr,storage_) || !before(ptr,storage_+sizeof(storage_)))
+                std::pmr::new_delete_resource()->deallocate(ptr,bytes,alignment);
         }
         bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override {
             return this==&other;
         }
         OperationBudget& budget_;
+        // Only temporary PMR containers borrow this fixed, non-recursive storage.
+        alignas(std::max_align_t) std::byte storage_[384];
+        std::size_t used_=0;
     };
 
 template<class T>
@@ -56,11 +71,12 @@ Status ValueLayout::compile(const TypeRef& type,OperationBudget& budget,ValueLay
             // 별도 editable 타입 모델 또는 Arena는 만들지 않는다.
             const auto intern=[&](NodeId source)->std::uint32_t {
                 require(budget.charge(1,1,0));
-                const auto found=index.find(source);
-                if (found!=index.end()) return found->second;
+                // One search also locates the insertion position for a new node.
+                const auto found=index.lower_bound(source);
+                if (found!=index.end() && found->first==source) return found->second;
                 const auto number=checked_index(candidate.model_nodes.size());
                 prepare_append(candidate.model_nodes,budget);
-                index.emplace(source,number);
+                index.emplace_hint(found,source,number);
                 candidate.model_nodes.push_back(source);
                 return number;
             };

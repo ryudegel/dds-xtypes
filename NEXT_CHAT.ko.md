@@ -1,3 +1,7 @@
+## 2026-12-30 · DCR-895 · ValueLayout 임시 할당과 중복 검색 감소
+
+기준 782f5cce. 동적 생성 열세 8종의 양 매핑이 48쌍에서 단축됐다. Modern Block64 입력 반복 경고와 스택 증가량을 기록했다. design/r2_3/PERF_895.ko.md 참조. Core 508825bf, B06·B18 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.
+
 ## 2026-12-30 · DCR-894 · Modern 고정폭 필드 수신 시 입력 범위 검사 통합
 
 기준 ef388f51. Modern XCDR2 3종의 수신 시간이 26.79~32.14% 단축됐다. Block64 입력과 GnssFix 송신의 회차별 경고를 기록하고 사용자 결정에 따라 후보 ①을 채택했다. design/r2_3/PERF_894.ko.md 참조. Core 508825bf, B06·B18 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.
