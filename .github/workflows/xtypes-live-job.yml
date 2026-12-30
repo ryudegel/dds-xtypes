@@ -1,6 +1,10 @@
 name: XTypes B31 live transport checks
 on:
   workflow_call:
+    inputs:
+      diagnose:
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -152,6 +156,27 @@ jobs:
           set -euo pipefail
           python3 -I -B interop/live/matrix.py --build build-live \
             --opendds "$RUNNER_TEMP/peer-opendds" --out live-results
+      # This evidence is separate. A failing 12-direction test remains failed.
+      - name: B31 contrast codec, reader readiness and padding
+        if: "!cancelled() && inputs.diagnose && steps.build.outcome == 'success'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v tcpdump >/dev/null || sudo apt-get install -y tcpdump
+          # Only the ephemeral runner's own synthetic RTPS traffic on loopback.
+          # Never retain the raw trace in a log or artifact.
+          umask 077
+          raw=$(mktemp)
+          trap 'rm -f "$raw"' EXIT
+          sudo -n timeout -s INT 600 tcpdump -p -n -i lo -U -s 0 -w - -Z "$(id -un)" \
+            'ip and udp dst portrange 32650-41649 and udp[8:4] = 0x52545053' >"$raw" &
+          capture=$!
+          python3 -I -B interop/live/diagnose.py --build build-live \
+            --opendds "$RUNNER_TEMP/peer-opendds" --out contrasts
+          sudo -n kill -TERM "$capture" || true
+          wait "$capture" || true
+          python3 -I -B interop/live/rtps_evidence.py "$raw" > contrasts/loopback.csv
+          test "$(wc -l < contrasts/loopback.csv)" -gt 1
       - name: Store peer diagnostics
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -162,4 +187,5 @@ jobs:
             build-live/provider.xml
             build-live/Testing/Temporary/LastTest.log
             live-results/
+            contrasts/
           retention-days: 14

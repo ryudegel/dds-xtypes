@@ -19,9 +19,9 @@ def command(paths, peer):
     return [str(paths.build / ("live_" + peer))]
 
 
-def check_log(path, peer, role, version):
+def check_log(path, peer, role, version, label="DDS-XTypes"):
     expected = (f"peer={peer} role={role} xcdr={version} matched=1 "
-                "serial_no=-73 flags=0x12345678 label=DDS-XTypes verified=1")
+                f"serial_no=-73 flags=0x12345678 label={label} verified=1")
     lines = path.read_text(errors="replace").splitlines()
     return [line for line in lines if line.startswith("peer=")] == [expected]
 
@@ -39,7 +39,7 @@ def stop(process):
         process.wait()
 
 
-def run_pair(paths, writer, reader, version, domain):
+def run_pair(paths, writer, reader, version, domain, *, env=None, label="DDS-XTypes"):
     topic = f"Reading_{writer}_{reader}_{version}_{domain}"
     row = dict(writer=writer, reader=reader, xcdr=version, domain=domain, topic=topic,
                reliability="RELIABLE", durability="VOLATILE", result="ERROR")
@@ -52,7 +52,7 @@ def run_pair(paths, writer, reader, version, domain):
             args = command(paths, peer) + [role, str(version), str(domain), topic]
             with logs[role].open("w") as log:
                 processes[role] = subprocess.Popen(
-                    args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                    args, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                     start_new_session=True)
         while any(p.poll() is None for p in processes.values()):
             if any(p.poll() not in (0, None) for p in processes.values()):
@@ -71,7 +71,7 @@ def run_pair(paths, writer, reader, version, domain):
         p = processes.get(role)
         row[role + "_rc"] = "not-run" if p is None else p.returncode
         row[role + "_verified"] = int(p is not None and p.returncode == 0 and
-                                      check_log(logs[role], peer, role, version))
+                                      check_log(logs[role], peer, role, version, label))
     if row["result"] == "ERROR" and row["reader_verified"] and row["writer_verified"]:
         row["result"] = "PASS"
     print(topic, row["result"], row["writer_rc"], row["reader_rc"], flush=True)

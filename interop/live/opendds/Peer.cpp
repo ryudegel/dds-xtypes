@@ -21,7 +21,8 @@ static_assert(OPENDDS_MAJOR_VERSION == 3 && OPENDDS_MINOR_VERSION == 34 &&
 
 namespace {
 const char type_name[] = "R23Interop::Reading";
-const char label[] = "DDS-XTypes";
+const char* const label = std::getenv("B31_TRACE") && std::getenv("B31_LABEL") ?
+  std::getenv("B31_LABEL") : "DDS-XTypes";
 using Clock = std::chrono::steady_clock;
 
 void check(DDS::ReturnCode_t result, const char* operation)
@@ -163,6 +164,6 @@ int main(int argc, char* argv[])
   if (factory && TheServiceParticipant->shutdown() != DDS::RETCODE_OK) passed = false;
   if (!passed) return 1;
   std::cout << "peer=opendds role=" << role << " xcdr=" << version
-            << " matched=1 serial_no=-73 flags=0x12345678 label=DDS-XTypes verified=1\n";
+            << " matched=1 serial_no=-73 flags=0x12345678 label=" << label << " verified=1\n";
   return 0;
 }

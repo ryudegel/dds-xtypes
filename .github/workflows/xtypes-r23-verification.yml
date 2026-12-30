@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-905: one-shot B31 live interoperability on main.
+  # DCR-906: one-shot B31 attribution run on main.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -12,7 +12,7 @@ on:
         type: choice
         required: true
         default: application
-        options: [umaa-vendors, generated-bindings, static-vendors, idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full, live]
+        options: [umaa-vendors, generated-bindings, static-vendors, idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full, live, live-diagnose]
       source_sha:
         description: Optional full SHA to require the selected branch HEAD
         required: false
@@ -29,7 +29,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 34 &&
+        github.event.workflow_run.run_attempt == 35 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -56,7 +56,7 @@ jobs:
       - name: Select verification scope
         id: scope
         env:
-          REQUESTED: ${{ github.event_name == 'workflow_run' && 'live' || inputs.suite }}
+          REQUESTED: ${{ github.event_name == 'workflow_run' && 'live-diagnose' || inputs.suite }}
         run: |
           set -euo pipefail
           suite="$REQUESTED"
@@ -64,7 +64,7 @@ jobs:
             windows-array) matrix='{"os":["windows-2022"],"archive":["ON"]}' ;;
             codecs|codecs-then-vendors) matrix='{"os":["ubuntu-24.04","windows-2022"],"archive":["ON"]}' ;;
             full) matrix='{"os":["ubuntu-24.04","windows-2022"],"archive":["ON","OFF"]}' ;;
-            umaa-vendors|generated-bindings|static-vendors|idlgen|application|bindings-then-vendors|vendors|live) matrix='{}' ;;
+            umaa-vendors|generated-bindings|static-vendors|idlgen|application|bindings-then-vendors|vendors|live|live-diagnose) matrix='{}' ;;
             *) exit 1 ;;
           esac
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
@@ -509,5 +509,7 @@ jobs:
 
   live-interop:
     needs: gate
-    if: needs.gate.outputs.suite == 'live'
+    if: needs.gate.outputs.suite == 'live' || needs.gate.outputs.suite == 'live-diagnose'
     uses: ./.github/workflows/xtypes-live-job.yml
+    with:
+      diagnose: ${{ needs.gate.outputs.suite == 'live-diagnose' }}

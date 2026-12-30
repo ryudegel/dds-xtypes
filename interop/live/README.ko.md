@@ -22,3 +22,13 @@
 - `live-results/directions.csv`는 송수신 방향, 요청 표현, QoS, 반환 코드 및 판정을 기록한다. 토픽 이름으로 두 원본 로그를 연결한다. 최대 12개 방향이며 미실행 벤더는 성공에 넣지 않는다.
 
 이 표본은 동일 타입명과 동일 구조에서 데이터의 전달을 확인한다. 원격 SMART TypeObject 광고, 타입 진화 및 비호환 정책, 여러 호스트 간 전송, RTI와의 통신 및 전체 표준 적합성은 별도 근거가 필요하다. [Shapes 625방향](../../tests/interop/README.ko.md)과 [B28~B30 검증 기록](../../design/r2_3/VERIFICATION_904.ko.md)은 각기 다른 범위의 증거다.
+
+## DCR-906 · #85 원인 분리
+
+[실행 #85](https://github.com/ryudegel/dds-xtypes/actions/runs/52857303102)에서 SMART → Cyclone은 매칭 후 두 버전 모두 표본 수신 시간이 초과됐다. OpenDDS → SMART는 두 버전 모두 수신 코덱 또는 표현 검사에서 실패했다. SEDP의 오류 메시지는 OpenDDS가 성공적으로 수신한 경우에도 관측됐다.
+
+`live-diagnose`는 기존 12건을 실행한 후 36개 진단 대조군을 별도 실행한다. 결과는 각각 `live-results/directions.csv`와 `contrasts/contrasts.csv`에 남긴다. 대조군의 성공은 본 시험 실패를 덮어쓰지 않는다. 수신 측의 보조 역직렬화는 독립 객체에만 실행하며 판정과 반환값에 사용하지 않는다.
+
+- Cyclone 수신은 같은 Fast DDS 전송에서 SMART와 Fast DDS-Gen 송신을 바꾼다. 즉시 송신 두 번, 수신자 매칭 표시를 기다리는 경우, 표시 이후 1.2초를 더 두는 경우를 각각 구분한다. 지연은 진단 전용이다. 최초 DATA, HEARTBEAT, ACKNACK과 실제 애플리케이션 수신 기록을 대조한다.
+- OpenDDS 송신은 두 수신 코덱에 문자열 8·9·10·11자를 각각 전송한다. 첫 4바이트와 전체 길이, 원본 본문의 정확 소진 및 재직렬화 일치 여부를 확인한다. OpenDDS → Cyclone과 Cyclone → SMART도 교차 확인한다.
+- 임시 Linux 러너에서 시험용 루프백 RTPS 패킷만 관찰한다. 도메인 101~136에서 시험 필드가 일치하는 Reading 표본의 길이와 바이트를 `contrasts/loopback.csv`에 남기고 원본 캡처는 폐기한다.

@@ -122,6 +122,14 @@ static bool run(dds_entity_t participant, const char *name, bool writer, int ver
     dds_delete_qos(qos);
     if (endpoint < 0) return failed("create_endpoint", endpoint);
     if (!check_qos(endpoint, rep) || !wait_for_peer(endpoint, writer)) return false;
+    if (getenv("B31_TRACE")) {
+        fprintf(stderr, "ns=%lld event=%s_matched\n", (long long)dds_time(),writer?"writer":"reader");
+        const char *ready = getenv("B31_READER_READY");
+        if (!writer && ready) {
+            FILE *marker = fopen(ready, "wx");
+            if (!marker || fclose(marker) != 0) return false;
+        }
+    }
     return writer ? send_reading(endpoint) : receive_reading(endpoint, version);
 }
 

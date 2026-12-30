@@ -26,7 +26,7 @@ case "$mode" in
     ;;
   run)
     [[ $# == 4 && -x "$out/live_opendds" ]] || exit 2
-    exec docker run "${common[@]}" --network host \
+    exec docker run "${common[@]}" --env B31_TRACE --env B31_LABEL --network host \
       --mount "type=bind,src=$out,dst=/opt/workspace,readonly" "$image" bash -ec '
         source /opt/OpenDDS/setenv.sh
         exec timeout 35s ./live_opendds "$@"

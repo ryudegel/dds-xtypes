@@ -19,6 +19,11 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <iomanip>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -31,6 +36,28 @@ using Payload = rtps::SerializedPayload_t;
 using Rep = f::DataRepresentationId_t;
 using Sample = R23Interop::Reading;
 using namespace std::chrono_literals;
+
+const bool diagnostic = std::getenv("B31_TRACE") != nullptr;
+const char* label() {
+    const char* value = std::getenv("B31_LABEL");
+    return diagnostic && value ? value : "DDS-XTypes";
+}
+void event(const char* phase) {
+    if (diagnostic) {
+        const auto t = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        std::fprintf(stderr,"ns=%lld event=%s\n",static_cast<long long>(t),phase);
+    }
+}
+// Trace only the synthetic Reading samples. Never edit the callback buffer.
+void trace_payload(const char* direction,const Payload& p) {
+    if (!diagnostic || !p.data || p.length > 64 || p.length > p.max_size) return;
+    std::ostringstream out;
+    out << direction << " length=" << p.length << " hex=" << std::hex << std::setfill('0');
+    for (std::size_t i=0; i<p.length; ++i)
+        out << std::setw(2) << static_cast<unsigned>(p.data[i]);
+    std::cerr << out.str() << std::endl;
+}
 
 #ifdef SMART_CODEC
 constexpr auto peer = "smart";
@@ -68,8 +95,23 @@ public:
         // Check the original, complete RTPS frame. A missing pad or extra
         // body byte must fail rather than change the generated input size.
         c::Encapsulation header;
-        if (!c::inspect_encapsulation(p.data, p.length, c::WireContext::RTPS, header) ||
-                header.encoding != c::Encoding::PLAIN) return false;
+        const bool valid = c::inspect_encapsulation(p.data,p.length,c::WireContext::RTPS,header);
+        if (diagnostic) {
+            // Separate, throw-away decode. The real admission check below is unchanged.
+            const unsigned id = p.data[1];
+            const auto order = id & 1u ? c::Endianness::LITTLE : c::Endianness::BIG;
+            const auto v = id < 2u ? c::CdrVersion::XCDR1 : c::CdrVersion::XCDR2;
+            const unsigned pad = p.data[3] & 3u;
+            Sample candidate{};
+            const xtypes_gen::Bytes full(p.data+4,p.data+p.length);
+            const bool exact = Sample::TypeSupport::deserialize(full,v,order,candidate);
+            xtypes_gen::Bytes again;
+            const bool same = exact && candidate.serial_no()==-73 && candidate.flags()==0x12345678u &&
+                candidate.label()==label() && Sample::TypeSupport::serialize(candidate,v,order,again) && again==full;
+            std::fprintf(stderr,"header_ok=%d pad=%u full_exact=%d reencoded_equal=%d\n",
+                int(valid),pad,int(exact),int(same));
+        }
+        if (!valid || header.encoding != c::Encoding::PLAIN) return false;
         p.encapsulation = header.endian == c::Endianness::LITTLE ? CDR_LE : CDR_BE;
         const xtypes_gen::Bytes body(p.data + 4, p.data + p.length - header.padding);
         return Sample::TypeSupport::deserialize(body, header.version, header.endian, *static_cast<Sample*>(data));
@@ -104,10 +146,13 @@ public:
             failed = true;
             return false;
         }
+        trace_payload("tx",p);
         wrote = true;
         return true;
     }
     bool deserialize(Payload& p, void* data) override {
+        trace_payload("rx",p);
+        if (diagnostic) event(matches(p) ? "identifier_ok" : "identifier_mismatch");
         if (!matches(p) || !Codec::deserialize(p,data)) {
             failed = true;
             return false;
@@ -150,11 +195,23 @@ void exchange(f::DomainParticipant& participant, f::Topic* topic, const Observed
             require(endpoint->get_publication_matched_status(s) == f::RETCODE_OK, "publication status");
             return s.current_count > 0;
         }, 15s, "writer did not match");
+        event("writer_matched");
+        if (diagnostic) {
+            if (const char* ready = std::getenv("B31_READER_READY")) {
+                wait_until([&] { return std::ifstream(ready).good(); }, 8s, "reader marker timeout");
+                event("reader_marker_seen");
+            }
+            // Timing contrast for diagnosis only. Never enabled in the release matrix.
+            if (std::getenv("B31_LATE_SEND")) std::this_thread::sleep_for(1200ms);
+        }
         value.serial_no(-73);
         value.flags(0x12345678u);
-        value.label("DDS-XTypes");
+        value.label(label());
+        event("write_begin");
         require(endpoint->write(&value) == f::RETCODE_OK, "write");
+        event("write_return");
         require(endpoint->wait_for_acknowledgments(f::Duration_t(10,0)) == f::RETCODE_OK, "acknowledgment");
+        event("wait_for_acks_return");
         require(codec.wrote && !codec.failed, "writer codec or representation");
     } else {
         auto* sub = participant.create_subscriber(f::SUBSCRIBER_QOS_DEFAULT);
@@ -168,6 +225,7 @@ void exchange(f::DomainParticipant& participant, f::Topic* topic, const Observed
             require(endpoint->get_subscription_matched_status(s) == f::RETCODE_OK, "subscription status");
             return s.current_count > 0;
         }, 15s, "reader did not match");
+        event("reader_matched");
         wait_until([&] {
             f::SampleInfo info{};
             const auto result = endpoint->take_next_sample(&value,&info);
@@ -179,7 +237,7 @@ void exchange(f::DomainParticipant& participant, f::Topic* topic, const Observed
         require(codec.read && !codec.failed, "reader codec not invoked");
     }
     require(value.serial_no() == -73 && value.flags() == 0x12345678u &&
-            std::string(value.label().c_str()) == "DDS-XTypes", "sample mismatch");
+            std::string(value.label().c_str()) == label(), "sample mismatch");
     // Keep matched endpoints alive for peer status observation and reliable ACKs.
     std::this_thread::sleep_for(500ms);
 }
@@ -210,7 +268,7 @@ int main(int argc,char** argv) {
         require(participant->delete_contained_entities() == f::RETCODE_OK, "delete_contained_entities");
         require(factory->delete_participant(participant) == f::RETCODE_OK, "delete_participant");
         std::cout << "peer=" << peer << " role=" << role << " xcdr=" << version
-                  << " matched=1 serial_no=-73 flags=0x12345678 label=DDS-XTypes verified=1\n";
+                  << " matched=1 serial_no=-73 flags=0x12345678 label=" << label() << " verified=1\n";
         return 0;
     } catch (const std::exception& ex) {
         std::cerr << peer << ": " << ex.what() << '\n';
