@@ -217,7 +217,9 @@ class Cpp:
         self.delimited_sizes[d.name] = offset
         lines = [f"    static constexpr std::uint32_t xt_body_size_v2={offset}u;"]
         # An IDL type may itself have a generated helper's name.
-        if nested and d.name.rsplit("::", 1)[-1] in ("xt_pack_children_v2", "xt_read_children_v2"):
+        write_name = "xt_pack_children_v2" if nested else "xt_pack_delimited"
+        read_name = "xt_read_children_v2" if nested else "xt_read_body_v2"
+        if d.name.rsplit("::", 1)[-1] in (write_name, read_name):
             return lines
         # Bound stack use and preserve nested records' transaction guards.
         if eligible and offset <= 256 and offset % 4 == 0:
@@ -225,8 +227,6 @@ class Cpp:
             # Noncanonical nested lengths require the general evolution reader.
             if not nested:
                 self.delimited_leaves.add(d.name)
-            write_name = "xt_pack_children_v2" if nested else "xt_pack_delimited"
-            read_name = "xt_read_children_v2" if nested else "xt_read_body_v2"
             lines += [f"    bool {write_name}(std::uint8_t* dst,std::size_t capacity) const noexcept {{",
                       "        if(capacity<4+xt_body_size_v2 || !::xtypes_gen::VC::write_native_at(dst,capacity,0,xt_body_size_v2))return false;"]
             lines += ["        " + line for line in packed]
@@ -244,6 +244,11 @@ class Cpp:
     def packed_record(self, d):
         # Descending wire widths prove that alignment cannot insert gaps.
         # Keep the normal codec for variable, inherited or constrained fields.
+        name = d.name.rsplit("::", 1)[-1]
+        # A declaration with the class name denotes a constructor in C++.
+        # Keep the user's spelling and fall back to the ordinary schema.
+        if d.ext == "appendable" and name == "xt_body_size_v2":
+            return []
         if d.base and d.ext == "appendable":
             # Never inherit the base record's DHEADER length.
             return ["    static constexpr std::uint32_t xt_body_size_v2=0;"]
@@ -252,6 +257,8 @@ class Cpp:
         widths = WIRE_WIDTHS
         if d.ext == "appendable":
             return self.appendable_size(d, widths)
+        if name in ("xt_pack", "xt_unpack", "xt_unpack_rows", "xt_packed_width", "xt_first_width"):
+            return []
         first = previous = offset = 0
         writes = []
         reads = []
@@ -292,7 +299,7 @@ class Cpp:
         # Keep Modern's existing writer. The new prefix path improved the
         # Traditional mapping, but affected Modern field input (DCR-864).
         prefix = (["    static constexpr bool xt_known_sequence_length=true;"]
-                  if not self.modern and offset % 4 == 0 else [])
+                  if not self.modern and offset % 4 == 0 and name != "xt_known_sequence_length" else [])
         if self.modern:
             unpack = ["        if(!src || capacity<xt_packed_width)return false;",
                       "        " + "\n        ".join(reads),

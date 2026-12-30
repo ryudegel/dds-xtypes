@@ -55,6 +55,15 @@ module Additional {
     @final struct xt_text_tail_owner { string<8> s; long i; long j; };
     @final struct xt_write_owner { string<8> s; long i; long j; };
     @final struct xt_write_fields { string<8> s; long i; long j; };
+    @final struct xt_pack { long number; boolean valid; };
+    @final struct xt_unpack { long number; boolean valid; };
+    @final struct xt_unpack_rows { long number; boolean valid; };
+    @final struct xt_packed_width { long number; boolean valid; };
+    @final struct xt_first_width { long number; boolean valid; };
+    @final struct xt_known_sequence_length { long number; };
+    @appendable struct xt_pack_delimited { long number; };
+    @appendable struct xt_read_body_v2 { long number; };
+    @appendable struct xt_body_size_v2 { long number; };
     @appendable struct xt_pack_children_v2 { FixedReport x; };
     @appendable struct xt_read_children_v2 { FixedReport x; };
     @mutable struct Before { @id(1) long number; };

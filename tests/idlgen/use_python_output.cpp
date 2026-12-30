@@ -834,6 +834,20 @@ int main(){
         static_assert(!RootPrefix<Additional::xt_read_prefix>::value);
         static_assert(!GroupedWrite<Additional::xt_write_owner>::value);
         static_assert(!TextTail<Additional::xt_text_tail_owner>::value);
+        static_assert(!Packed<Record<Additional::xt_pack>>::width);
+        static_assert(!KnownSequenceLength<Additional::xt_known_sequence_length>::value);
+        static_assert(!PackedDelimiter<Additional::xt_pack_delimited>::value);
+        static_assert(!ReadDelimitedBody<Additional::xt_read_body_v2>::value);
+        static_assert(!DelimitedSize<Additional::xt_body_size_v2>::value);
+        {
+            Additional::xt_pack row{};
+            FIELD(row,number)=-453;
+            FIELD(row,valid)=true;
+            roundtrip(row,[](const auto& y){CHECK(FIELD(y,number)==-453 && FIELD(y,valid));});
+            Additional::xt_body_size_v2 leaf{};
+            FIELD(leaf,number)=213;
+            roundtrip(leaf,[](const auto& y){CHECK(FIELD(y,number)==213);});
+        }
         static_assert(!ReadDelimitedChildren<Additional::xt_read_children_v2>::value);
         static_assert(!PackedChildren<Additional::xt_pack_children_v2>::value);
         Additional::Flags flags;
