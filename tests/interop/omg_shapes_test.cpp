@@ -125,6 +125,30 @@ char compare_pair(const Model& reader,const Model& writer,bool same){
     transfer(reader,writer,plan,budget);
     return 'Y';
 }
+// Keep historical spreadsheet observations independent of these XCDR2
+// policy requirements. A return to a historical N must not silently pass.
+void check_policies(const Models& readers,const Models& writers){
+    const auto verify=[&](const std::string& writer,const std::string& reader,
+                          char expected,WireAssignmentVerdict strict){
+        const auto& target=readers.at(reader);
+        const auto& source=writers.at(writer);
+        const auto pair=writer+" -> "+reader;
+        require(compare_pair(target,source,false)==expected,"default policy: "+pair);
+        WireAssignmentOptions options{};
+        options.prevent_type_widening=true;
+        auto budget=work();
+        WireAssignment result;
+        checked(WireAssignability::compare(TargetSchema(target.schema),SourceSchema(source.schema),
+                budget,result,RepresentationId::Xcdr2,options),"prevent_type_widening: "+pair);
+        require(result.verdict==strict,"strict policy: "+pair);
+    };
+    using Verdict=WireAssignmentVerdict;
+    verify("Shape2Final","Shape5Final",'Y',Verdict::Assignable);
+    verify("Shape5Final","Shape2Final",'Y',Verdict::Assignable);
+    verify("Shape1Mutable","Shape2Mutable",'Y',Verdict::NotAssignable);
+    verify("Shape2Mutable","Shape1Mutable",'Y',Verdict::Assignable);
+    verify("Shape1Final","Shape2Final",'N',Verdict::NotAssignable);
+}
 int run(const std::string& folder){
     const auto writers=parse(folder+"/shapes.idl",TypeSyntax::Idl);
     const auto readers=parse(folder+"/shapes.xml",TypeSyntax::Xml);
@@ -159,6 +183,7 @@ int run(const std::string& folder){
     report.close();
     require(bool(report),"cannot save matrix");
     std::cout<<pairs<<" directed pairs, "<<errors<<" errors, "<<differences<<" historical differences\n";
+    check_policies(readers,writers);
     return errors==0 && pairs==625?0:1;
 }
 }

@@ -5,7 +5,7 @@ The [UMAA test archive](tests/umaa/fixtures/6.0-exp/) and its contents are exclu
 
 ## R2.3 status
 
-[B27 implementation scope](design/r2_3/B27_DCR749.ko.md) is closed for the supported subset. B28 verification is in progress. See the [current checkpoint](CURRENT_CHECKPOINT.ko.md), [sample processing design](ARCHITECTURE.md) and [DCR-765–768 changes, rationale and limits](design/r2_3/HOT_PATH_DCR768.ko.md).
+[B27 implementation scope](design/r2_3/B27_DCR749.ko.md) is closed for the supported subset. B28 verification is in progress. The [R2.3 release checklist](design/r2_3/RELEASE_READINESS_901.ko.md) tracks the four build configurations, installed SDK tests and remaining release gates. See the [IDL generator installation guide](tools/codegen/README.ko.md). See the [current checkpoint](CURRENT_CHECKPOINT.ko.md), [sample processing design](ARCHITECTURE.md) and [DCR-765–768 changes, rationale and limits](design/r2_3/HOT_PATH_DCR768.ko.md).
 
 The [CDR component design](design/r2_3/CDR_ADAPTER_DCR673.ko.md) assigns the existing 37 wire headers to 11 groups. TypeLookupService now requires the wire library. The public header paths remain available.
 
@@ -36,4 +36,4 @@ See [module definitions](cmake/XTypesModules.cmake) and [dependency review](desi
 
 See the [source review of 32 AR-008 findings](design/r2_3/B27_AR008.tsv). The latest scope and remaining work are recorded in [CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) and [the design change review](design/r2_3/DESIGN_CHANGE_REVIEW.ko.md). The [review disposition](design/r2_3/REVIEW_DISPOSITION_R23.tsv) tracks independent decisions.
 
-The adapter can project supported ordinary native types through OrdinaryTypeInformation::from_native. Closed recursive groups have a separate candidate body API, project_native_closed_group. Registration and endpoint advertisement remain separate. The stage is awaiting implementation completion before execution and independent review.
+The adapter can project supported ordinary native types through OrdinaryTypeInformation::from_native. Closed recursive groups have a separate candidate body API, project_native_closed_group. Registration and endpoint advertisement remain separate. Full installation verification and independent release review remain open.

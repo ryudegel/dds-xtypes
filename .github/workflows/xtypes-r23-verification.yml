@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-898: one-shot UMAA vendor comparison on main.
+  # DCR-901: one-shot full release verification on main.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -29,7 +29,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 31 &&
+        github.event.workflow_run.run_attempt == 32 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -56,7 +56,7 @@ jobs:
       - name: Select verification scope
         id: scope
         env:
-          REQUESTED: ${{ github.event_name == 'workflow_run' && 'umaa-vendors' || inputs.suite }}
+          REQUESTED: ${{ github.event_name == 'workflow_run' && 'full' || inputs.suite }}
         run: |
           set -euo pipefail
           suite="$REQUESTED"
@@ -121,11 +121,21 @@ jobs:
           cmake -S _core -B core-check -DCMAKE_BUILD_TYPE=Release -DDDS_CDR_BUILD_TESTS=ON
           cmake --build core-check --config Release --parallel 2 --target test_value
           ctest --test-dir core-check -C Release --no-tests=error --output-on-failure -R "^cdr_value$" --output-junit results-core.xml
+      - name: Verify host generation without a C++ compiler
+        if: needs.gate.outputs.suite == 'full' && runner.os == 'Linux' && matrix.archive == 'ON'
+        run: |
+          set -euo pipefail
+          python3 --version | tee -a revisions.txt
+          python3 -S -B tests/idlgen/check_python.py
+          python3 -S -B tests/idlgen/check_support.py
+          python3 -S -B tests/idlgen/generate_fixture.py "$RUNNER_TEMP/fixture"
+          python3 -S -B benchmarks/generate_bindings.py "$RUNNER_TEMP/bench" Record1 Record128 Imu6
       - name: Configure C++17 with both PSMs and XML
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
           -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
           -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=${{ matrix.archive }}
+          -DXTYPES_TEST_IDLGEN=${{ needs.gate.outputs.suite == 'full' && 'ON' || 'OFF' }}
           -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
           -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
       - name: Build and run selected tests only
@@ -159,6 +169,22 @@ jobs:
       - name: CTest
         if: needs.gate.outputs.suite == 'full'
         run: ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit results.xml
+      - name: Verify relocated C++17 installation with both PSMs and XML
+        if: needs.gate.outputs.suite == 'full'
+        shell: pwsh
+        run: |
+          Move-Item -LiteralPath stage -Destination 'relocated SDK'
+          $prefix = (Resolve-Path -LiteralPath 'relocated SDK').Path
+          "OS ${{ matrix.os }} archive ${{ matrix.archive }}" >> revisions.txt
+          Get-ChildItem -File -Recurse -LiteralPath $prefix | Sort-Object FullName | ForEach-Object {
+            $relative = [IO.Path]::GetRelativePath($prefix, $_.FullName).Replace('\', '/')
+            "$((Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash)  $relative"
+          } | Set-Content -Encoding utf8 installed.sha256
+          cmake -S tests/installed_codegen -B check-installed -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 "-DXTYPES_INSTALL_PREFIX=$prefix" "-DXTYPES_EXPECT_PRODUCT=${{ matrix.archive }}" -DXTYPES_CHECK_XML=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build check-installed --config Release --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir check-installed -C Release --no-tests=error --output-on-failure --output-junit results-installed.xml
       - name: Retain revision and test evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -166,9 +192,67 @@ jobs:
           name: xtypes-${{ matrix.os }}-archive-${{ matrix.archive }}-${{ github.sha }}
           path: |
             revisions.txt
+            installed.sha256
+            check-installed/results-installed.xml
+            check-installed/Testing/Temporary/LastTest.log
             build/results*.xml
             core-check/results-core.xml
             build/Testing/Temporary/LastTest.log
+          retention-days: 14
+
+  sanitizers:
+    needs: gate
+    if: needs.gate.outputs.suite == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Build independent memory diagnostics
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
+          cmake -S . -B checked -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=17 \
+            -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
+            '-DCMAKE_CXX_FLAGS_DEBUG=-O0 -g1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all'
+          cmake --build checked --parallel 2 --target native_fixed_scalar_test native_octet_stress_test \
+            native_loan_lease_test native_staged_write_test native_optional_compound_test matched_receive_test
+      - name: Check bounds, lifetime, undefined behavior and leaks
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          set -euo pipefail
+          ctest --test-dir checked -C Debug --output-on-failure --no-tests=error \
+            -R '^(native_fixed_scalar|native_octet_stress|native_loan_lease|native_staged_write|native_optional_compound|matched_receive)_test$' \
+            --output-junit results-memory.xml
+          python3 - <<'PYTEST'
+          import xml.etree.ElementTree as ET
+          suite = ET.parse('checked/results-memory.xml')
+          cases = suite.findall('.//testcase')
+          if len(cases) != 6 or any(c.find('skipped') is not None for c in cases):
+              raise SystemExit('Six executed memory tests required')
+          PYTEST
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: memory-linux-${{ github.sha }}
+          path: |
+            revisions.txt
+            checked/results-memory.xml
+            checked/Testing/Temporary/LastTest.log
           retention-days: 14
 
   shapes:
@@ -303,7 +387,7 @@ jobs:
             revisions.txt
 
   application-performance:
-    needs: [gate, build, shapes, idlgen]
+    needs: [gate, build, shapes, idlgen, sanitizers]
     if: >-
       needs.gate.result == 'success' && !cancelled() &&
       ((needs.gate.outputs.suite == 'generated-bindings' && needs.idlgen.result == 'success' && needs.build.result == 'skipped' &&
@@ -311,7 +395,7 @@ jobs:
        ((needs.gate.outputs.suite == 'application' || needs.gate.outputs.suite == 'bindings-then-vendors') &&
         needs.build.result == 'skipped' && needs.shapes.result == 'skipped') ||
        (needs.gate.outputs.suite == 'full' &&
-        needs.build.result == 'success' && needs.shapes.result == 'success'))
+        needs.build.result == 'success' && needs.shapes.result == 'success' && needs.sanitizers.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
