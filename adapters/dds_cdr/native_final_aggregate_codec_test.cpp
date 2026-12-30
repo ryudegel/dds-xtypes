@@ -23,7 +23,8 @@ static void exact_aggregate_replacement_cost(){
     const auto arena=b.freeze();
     for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
     for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE})
-    for(bool graph:{false,true}){
+    for(bool graph:{false,true})
+    for(const std::size_t length:{1U,256U}){
         OperationBudget budget({20000000,20000000,64,128*1024*1024});
         const BarePrimitiveProfile p{endian,1024*1024,100000,version};
         const DataAccessLimits ample{4,0,0,1024*1024};
@@ -31,7 +32,8 @@ static void exact_aggregate_replacement_cost(){
         check(DynamicTypeSupport::create(TypeRef(arena,3),{p,p,ample,graph},budget,support)==Status::Ok);
         const auto layout=support.layout();
         const auto text=nested(1,1),num=nested(1,2);
-        const ValueInput large{Kind::String8,std::string(70000,'x')},small{Kind::String8,std::string("a")};
+        const std::string replacement(length,'a');
+        const ValueInput large{Kind::String8,std::string(70000,'x')},small{Kind::String8,replacement};
         NativeData probe;check(support.create_sample(budget,probe)==Status::Ok);
         DataStorageUsage baseline{},during{},large_usage{};
         check(probe.storage_usage(baseline)==Status::Ok);
@@ -64,7 +66,7 @@ static void exact_aggregate_replacement_cost(){
         check(support.deserialize_bare_exact({trailing.data(),trailing.size()},p,dst,budget)==Status::Malformed);
         std::uint64_t root=0;check(stable.root_instance(root)==Status::Ok);
         check(dst.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
-        const auto faults=sweep([&](std::size_t n){
+        const auto replace=[&](std::size_t n){
             OperationBudget attempt({200000,200000,64,1024*1024});
             Status status;
             {FailAllocation fail(n);status=support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,attempt);}
@@ -75,10 +77,21 @@ static void exact_aggregate_replacement_cost(){
             check(dst.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
             ValueInput v{};check(dst.read(text,v,budget)==Status::Ok && std::get<std::string>(v.scalar)==std::get<std::string>(large.scalar));
             return true;
-        });
-        check(faults>0 && stable.root_instance(root)==Status::Precondition);
+        };
+        if(graph && length==1){
+            // The exact graph patch keeps this string inline. A first-allocation
+            // trap must stay armed, not merely be caught and retried.
+            OperationBudget attempt({200000,200000,64,1024*1024});
+            FailAllocation fail(0);
+            check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,attempt)==Status::Ok);
+            check(injecting);
+        }else{
+            // Both codecs must also replace a heap-backed string atomically.
+            check(sweep(replace)>0);
+        }
+        check(stable.root_instance(root)==Status::Precondition);
         check(dst.storage_usage(after)==Status::Ok && after.charged_bytes<before.charged_bytes);
-        ValueInput out{};check(dst.read(text,out,budget)==Status::Ok && std::get<std::string>(out.scalar)=="a");
+        ValueInput out{};check(dst.read(text,out,budget)==Status::Ok && std::get<std::string>(out.scalar)==replacement);
         check(dst.read(num,out,budget)==Status::Ok && std::get<std::int64_t>(out.scalar)==7);
     }
 }
