@@ -23,6 +23,10 @@
 
 이 표본은 동일 타입명과 동일 구조에서 데이터의 전달을 확인한다. 원격 SMART TypeObject 광고, 타입 진화 및 비호환 정책, 여러 호스트 간 전송, RTI와의 통신 및 전체 표준 적합성은 별도 근거가 필요하다. [Shapes 625방향](../../tests/interop/README.ko.md)과 [B28~B30 검증 기록](../../design/r2_3/VERIFICATION_904.ko.md)은 각기 다른 범위의 증거다.
 
+## DCR-907 · B31 완료 및 연동 제약
+
+사용자 결정으로 B31을 완료했다. #85·#86에서 정식 12건 중 각각 8건이 통과했고 4건이 실패했다. 두 실행의 실패 판정과 기존 시험 조건을 유지한다. [원인 분석 및 적용 범위](../../design/r2_3/B31_INTEROP_907.ko.md)와 [정식·진단 결과 CSV](../../design/r2_3/B31_EVIDENCE_907.csv)에 초기 표본 유실과 OpenDDS 패딩 누락 근거를 기록했다.
+
 ## DCR-906 · #85 원인 분리
 
 [실행 #85](https://github.com/ryudegel/dds-xtypes/actions/runs/52857303102)에서 SMART → Cyclone은 매칭 후 두 버전 모두 표본 수신 시간이 초과됐다. OpenDDS → SMART는 두 버전 모두 수신 코덱 또는 표현 검사에서 실패했다. SEDP의 오류 메시지는 OpenDDS가 성공적으로 수신한 경우에도 관측됐다.

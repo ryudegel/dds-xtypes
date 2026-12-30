@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-907 · B31 완료
+
+[상호운용 실패 원인과 근거](design/r2_3/B31_INTEROP_907.ko.md). 사용자 결정으로 B31을 IMPLEMENTED로 종료했다. #85·#86은 각각 정식 8건 통과, 4건 실패다. SMART → Cyclone DDS는 원격 Writer 등록 전 첫 표본 유실, OpenDDS 3.34.0 → SMART는 선언한 패딩 누락이 원인이다. #86 진단 36건은 별도 집계했다. B32·B33은 HOLD, 제품 출시는 NO-GO다. Core 508825bf 고정, RTI 실행 보류, B06·B18 기존 결정을 유지한다. 아래는 이전 기록이다.
+
 ## 2026-12-31 · DCR-904~905 · B31 실제 통신 검증
 
 [#84 B28~B30 근거](design/r2_3/VERIFICATION_904.ko.md) 및 [B31 실행 범위](interop/live/README.ko.md). 4c7cbcdd의 네 구성과 메모리 검사가 통과했다. DCR-905의 live 실행에서 directions.csv와 양쪽 로그를 확인한다. Core 508825bf 고정, RTI 실행 보류 유지. B31 진행 중, B32·B33 보류. B06·B18 현행 유지. 제품 NO-GO. 아래는 이전 기록이다.
