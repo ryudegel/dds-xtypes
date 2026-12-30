@@ -242,6 +242,46 @@ int main(){
                 }
             }
         }
+#ifdef CHECK_MODERN
+        {
+            Bench::TrackData value;
+            value.name("TRK-0000");
+            value.name("TRK-1234");
+            CHECK(value.name()=="TRK-1234");
+            char mutable_name[]="changed!";
+            value.name(mutable_name);
+            mutable_name[0]='x';
+            CHECK(value.name()=="changed!");
+            value.name("a\0b");
+            CHECK(value.name()=="a");
+            value.name("");
+            value.name("");
+            CHECK(value.name().empty() && value.name().c_str()[0]=='\0');
+            const std::string next(128,'y');
+            char text[129]{};
+            for (int i=0;i<128;++i) text[i]='x';
+            value.name(text);
+            auto* const storage=value.name().data();
+            for (int i=0;i<128;++i) text[i]='y';
+            value.name(text);
+            CHECK(value.name().data()==storage && value.name()==next && storage[128]=='\0');
+            const char* self=value.name().c_str();
+            value.name(self);
+            CHECK(value.name()==next);
+            value.name(value.name().data()+8);
+            CHECK(value.name()==next.substr(8));
+            const std::string embedded("xy\0z",4);
+            value.name(embedded);
+            CHECK(value.name()==embedded);
+            value.name(std::string("moved"));
+            CHECK(value.name()=="moved");
+            value.name({});
+            CHECK(value.name().empty());
+            char missing[3]={'b','a','d'};
+            try { value.name(missing); CHECK(false); } catch(const std::invalid_argument&) {}
+            CHECK(value.name().empty());
+        }
+#endif
         Bench::TrackData track;
         FIELD(track,track_id)=0x01020304;
         FIELD(track,timestamp)=1234567890123ULL;

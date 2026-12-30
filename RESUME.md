@@ -1,3 +1,7 @@
+## 2026-12-30 · DCR-893 · Modern 문자열 필드의 동일 길이 문자 배열 대입에서 저장 공간 재사용
+
+기준 a870c4ba. Actions #78의 57건 중 생성 설정자를 호출한 입력 4건에서 64쌍 로컬 단축을 확인했다. 나머지 53건과 CI 결과는 미확정이다. design/r2_3/PERF_893.ko.md 참조. Core 508825bf, B06·B18 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.
+
 ## 2026-12-30 · DCR-892 · 동적 객체 생성 시 구조체 선언 중복 조회 제거
 
 기준 8f926682. 구조체 필드의 ID·타입·키·optional을 같은 선언에서 함께 읽는다. 동적 생성 24종과 정적 80쌍 검토 결과를 기록했다. 벤더 비교에서 Modern Block64 송신 P50과 빈 TrackData 입력 P99를 재확인한다. design/r2_3/PERF_892.ko.md 참조. Core 508825bf, B06·B18 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.

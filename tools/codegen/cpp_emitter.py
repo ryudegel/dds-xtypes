@@ -365,6 +365,17 @@ class Cpp:
                                 f"    void {m.name}({arg} v) {{ {var} = v; }}"])
                 if not scalar:
                     methods.append(f"    void {m.name}({cpp}&& v) {{ {var} = std::move(v); }}")
+                if cpp == "std::string":
+                    # 실제 C 문자열에만 직접 대입한다. std::string의 내장 NUL,
+                    # 기존 복사·이동 오버로드 및 사용자 정의 변환을 구분한다.
+                    methods.extend([
+                        f"    template<std::size_t xt_n> void {m.name}(const char (&v)[xt_n]) {{",
+                        "        const auto* xt_end=std::char_traits<char>::find(v,xt_n,char{});",
+                        '        if(!xt_end) throw std::invalid_argument("unterminated array");',
+                        "        const auto xt_len=static_cast<std::size_t>(xt_end-v);",
+                        f"        if({var}.size()==xt_len) std::char_traits<char>::move({var}.data(),v,xt_len);",
+                        f"        else {var}=std::string(v,xt_len);",
+                        "    }"])
         if self.modern:
             lines.extend(["public:"]+methods)
         if self.wire:
