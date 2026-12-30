@@ -592,6 +592,130 @@ int main(){
                 }
             }
         }
+        {
+            // Validate whole-body publication, buffer limits and active guards
+            // for both byte arrays and exact-width integer records.
+            auto verify=[](const auto& value){
+                using T=std::decay_t<decltype(value)>;
+                using Support=typename T::TypeSupport;
+                for(auto version:{Version::XCDR1,Version::XCDR2}){
+                    for(auto order:{Endian::LITTLE,Endian::BIG}){
+                        Bytes reference;
+                        CHECK(Support::serialize(value,version,order,reference));
+                        CHECK(!reference.empty());
+                        Buffer exact(version,order,reference.size());
+                        CHECK(exact.configure_decode_budgets(1,1,1));
+                        Buffer short_buffer(version,order,reference.size()-1);
+                        const Bytes sentinel{0xff,0xee};
+                        Bytes out=sentinel;
+                        CHECK(!Support::serialize_reusing(value,short_buffer,out));
+                        CHECK(out==sentinel && short_buffer.position()==0 && short_buffer.idle());
+                        {
+                            Buffer::WriteTransaction held(exact);
+                            CHECK(held.valid());
+                            CHECK(!Support::serialize_reusing(value,exact,out));
+                            CHECK(exact.position()==0 && out==sentinel);
+                        }
+                        CHECK(Support::serialize_reusing(value,exact,out));
+                        CHECK(out==reference && exact.position()==0 && exact.idle());
+                        CHECK(Support::serialize_reusing(value,exact,out));
+                        CHECK(out==reference && exact.position()==0 && exact.idle());
+                    }
+                }
+            };
+            Bench::Block64 small{};
+            for(std::size_t i=0;i<64;++i)FIELD(small,payload)[i]=static_cast<std::uint8_t>(i+1);
+            verify(small);
+            verify(*block);
+            Additional::Id value{};
+            FIELD(value,ignored)=-1234;
+            FIELD(value,number)=0x123456;
+            verify(value);
+        }
+        {
+            // Sparse IDs and keys do not change the declaration order on the wire.
+            using Pair=Additional::Id;
+            static_assert(!DenseInteger<Example::Options>::value);
+            static_assert(!DenseInteger<Additional::FlagRow>::value);
+            static_assert(!DenseInteger<Additional::Sample>::value);
+            static_assert(!DenseInteger<Bench::PositionData>::value);
+            static_assert(!GroupedWrite<Pair>::value);
+            static_assert(DenseInteger<Pair>::value);
+            for(auto v:{Version::XCDR1,Version::XCDR2}){
+                for(auto e:{Endian::BIG,Endian::LITTLE}){
+                    Pair source{},out{};
+                    FIELD(source,ignored)=-16777215;
+                    FIELD(source,number)=0x12345678;
+                    Buffer reference(v,e,64);
+                    CHECK(each(Pair::xt_fields(),[&](auto f){return f.write(reference,source,false);}));
+                    Bytes bytes(reference.input_data(),reference.input_data()+reference.position());
+                    CHECK(bytes.size()==8 && Pair::TypeSupport::deserialize(bytes,v,e,out));
+                    CHECK(FIELD(out,ignored)==FIELD(source,ignored));
+                    CHECK(FIELD(out,number)==FIELD(source,number));
+                    FIELD(out,ignored)=75;
+                    FIELD(out,number)=-99;
+                    auto reject=[&](const Bytes& input,Version ver,Endian order){
+                        CHECK(!Pair::TypeSupport::deserialize(input,ver,order,out));
+                        CHECK(FIELD(out,ignored)==75 && FIELD(out,number)==-99);
+                    };
+                    for(std::size_t n=0;n<bytes.size();++n)
+                        reject(Bytes(bytes.begin(),bytes.begin()+n),v,e);
+                    // The direct reader rejects invalid enumeration values.
+                    reject(bytes,static_cast<Version>(255),e);
+                    reject(bytes,v,static_cast<Endian>(255));
+                    bytes.push_back(0);
+                    reject(bytes,v,e);
+                }
+            }
+        }
+        {
+            // Root size and both nested boundaries must remain independent.
+            using Envelope=Additional::NestedReport;
+            static_assert(ReadDelimitedChildren<Envelope>::value);
+            for(auto e:{Endian::LITTLE,Endian::BIG}){
+                Envelope source,received;
+                FIELD(source,code)=7;
+                FIELD(FIELD(source,first),valid)=true;
+                FIELD(FIELD(source,second),number)=-31;
+                Bytes data;
+                CHECK(Envelope::TypeSupport::serialize(source,Version::XCDR2,e,data));
+                CHECK(data.size()==32);
+                const unsigned low=e==Endian::LITTLE?0:3;
+                auto accept=[&]{
+                    CHECK(Envelope::TypeSupport::deserialize(data,Version::XCDR2,e,received));
+                    CHECK(FIELD(received,code)==7 && FIELD(FIELD(received,first),valid));
+                    CHECK(FIELD(FIELD(received,second),number)==-31);
+                };
+                auto reject=[&]{
+                    FIELD(received,code)=99;
+                    CHECK(!Envelope::TypeSupport::deserialize(data,Version::XCDR2,e,received));
+                    CHECK(FIELD(received,code)==99);
+                };
+                accept();
+                data[12]=2;
+                reject();
+                data[12]=1;
+                data[8+low]=7;
+                reject();
+                data[8+low]=9;
+                // A one-byte extension shifts the next header past three padding bytes.
+                data.insert(data.begin()+20,4,0xab);
+                reject();
+                data[low]=32;
+                accept();
+                data[24+low]=9;
+                reject();
+                data.push_back(0x55);
+                data[low]=33;
+                accept();
+                data.push_back(0x66);
+                reject();
+                data[low]=34;
+                accept();
+                data[8+low]=255;
+                reject();
+            }
+        }
         Additional::Flags flags;
         FIELD(flags,entries)={true,false,true};
         roundtrip(flags,[](const auto& y){CHECK(FIELD(y,entries)==std::vector<bool>({true,false,true}));});

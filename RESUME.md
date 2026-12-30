@@ -1,3 +1,7 @@
+## 2026-12-30 · DCR-896 · 생성 타입의 고정폭 본문 처리와 XCDR2 수신 경계 검사 통합
+
+기준 973a0181. ② 원안은 보류하고 두 매핑에서 확인한 고정폭 조합을 채택했다. Traditional XCDR2 5건 단축, 32쌍 평균·P50·P99 통합 경고 0건. design/r2_3/PERF_896.ko.md 참조. Core 508825bf, B06·B18 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.
+
 ## 2026-12-30 · DCR-895 · ValueLayout 임시 할당과 중복 검색 감소
 
 기준 782f5cce. 동적 생성 열세 8종의 양 매핑이 48쌍에서 단축됐다. Modern Block64 입력 반복 경고와 스택 증가량을 기록했다. design/r2_3/PERF_895.ko.md 참조. Core 508825bf, B06·B18 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.

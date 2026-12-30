@@ -47,6 +47,7 @@ class Cpp:
         self.model, self.modern, self.wire, self.metadata = cpp_model(model), modern, wire, metadata
         self.complete = set()
         self.delimited_sizes = {}
+        self.delimited_leaves = set()
         self.document = "source_" + hashlib.sha256(model.source.encode()).hexdigest()[:20]
 
     def types(self, t, projection=False):
@@ -158,16 +159,16 @@ class Cpp:
         return lines
 
     @staticmethod
-    def load_fixed(kind, dst, offset, width, *, may_overlap=False):
+    def load_fixed(kind, dst, offset, width, *, may_overlap=False, source="src"):
         # Only called after the containing span and native byte order are known.
         # Copy individual scalars, never host record padding or an unchecked bool.
         if kind == "boolean":
-            return [f"if(src[{offset}]>1)return false;", f"{dst}=src[{offset}]!=0;"]
+            return [f"if({source}[{offset}]>1)return false;", f"{dst}={source}[{offset}]!=0;"]
         lines = [f"static_assert(sizeof({dst})=={width});"]
         if kind in ("float", "double"):
             lines.append(f"static_assert(std::numeric_limits<decltype({dst})>::is_iec559);")
         copy = "memmove" if may_overlap else "memcpy"
-        lines.append(f"std::{copy}(&{dst},src+{offset},{width});")
+        lines.append(f"std::{copy}(&{dst},{source}+{offset},{width});")
         return lines
 
     def appendable_size(self, d, widths):
@@ -176,7 +177,9 @@ class Cpp:
         offset = 0
         packed = []
         unpacked = []
+        nested = False
         array_bytes = 0
+        eligible = True
         for member in d.members:
             if member.annotations.get("optional") or member.annotations.get("external"):
                 return []
@@ -195,26 +198,41 @@ class Cpp:
                 return []
             offset += (-offset) % alignment
             field = "this->" + self.storage(member)
-            if t.kind in widths:
+            if t.kind in self.delimited_leaves:
+                nested = True
+                unpacked.append(f"if(!::xtypes_gen::read_leaf_v2(src+{offset}, {size-4}, {field}, fixed_left))return false;")
+            elif t.kind in widths:
                 unpacked.extend(self.load_fixed(t.kind, field, offset, size))
                 packed.append(f"if(!::xtypes_gen::VC::write_native_at(dst,capacity,{offset+4},{field}))return false;")
             elif t.kind == "array" and t.args[0].kind == "octet":
                 unpacked.append(f"std::memcpy({field}.data(),src+{offset},{size});")
                 array_bytes += size
                 packed.append(f"std::memcpy(dst+{offset+4},{field}.data(),{size});")
+            else:
+                eligible = False
             offset += size
         if not 0 < offset <= 0xffffffff:
             return []
         self.delimited_sizes[d.name] = offset
         lines = [f"    static constexpr std::uint32_t xt_body_size_v2={offset}u;"]
+        # An IDL type may itself have a generated helper's name.
+        if nested and d.name.rsplit("::", 1)[-1] in ("xt_pack_children_v2", "xt_read_children_v2"):
+            return lines
         # Bound stack use and preserve nested records' transaction guards.
-        if len(packed) == len(d.members) and offset <= 256 and offset % 4 == 0:
-            lines += ["    bool xt_pack_delimited(std::uint8_t* dst,std::size_t capacity) const noexcept {",
-                      "        if(capacity<4+xt_body_size_v2 || !::xtypes_gen::VC::write_native_at(dst,capacity,0,xt_body_size_v2))return false;"]
-            lines += ["        " + line for line in packed]
-            lines += ["        return true;", "    }"]
-            lines += ["    bool xt_read_body_v2(const std::uint8_t* src,std::size_t length,std::size_t& fixed_left) noexcept {",
-                      "        if(!src || length<xt_body_size_v2)return false;"]
+        if eligible and offset <= 256 and offset % 4 == 0:
+            # This plan applies only to a complete root and its direct leaves.
+            # Noncanonical nested lengths require the general evolution reader.
+            if nested:
+                lines += ["    bool xt_read_children_v2(const std::uint8_t* src,std::size_t length,std::size_t& fixed_left) noexcept {",
+                          "        if(!src || length<xt_body_size_v2)return false;"]
+            else:
+                self.delimited_leaves.add(d.name)
+                lines += ["    bool xt_pack_delimited(std::uint8_t* dst,std::size_t capacity) const noexcept {",
+                          "        if(capacity<4+xt_body_size_v2 || !::xtypes_gen::VC::write_native_at(dst,capacity,0,xt_body_size_v2))return false;"]
+                lines += ["        " + line for line in packed]
+                lines += ["        return true;", "    }"]
+                lines += ["    bool xt_read_body_v2(const std::uint8_t* src,std::size_t length,std::size_t& fixed_left) noexcept {",
+                          "        if(!src || length<xt_body_size_v2)return false;"]
             if array_bytes:
                 lines += [f"        if(fixed_left<{array_bytes})return false;", f"        fixed_left-={array_bytes};"]
             else:
@@ -299,6 +317,22 @@ class Cpp:
                 "        return true;",
                 "    }"]
 
+    def dense_integer(self, d):
+        # Exact-width integers only. The C++ trait also checks ownership,
+        # trivial copying, standard layout and both kinds of padding.
+        if (d.base or d.ext != "final" or not d.members or
+                d.name.rsplit("::", 1)[-1].startswith("xt_dense_")):
+            return []
+        k = d.members[0].type.kind
+        if (k not in WIRE_WIDTHS or k in ("boolean", "float", "double", "char") or
+                any(m.type.kind != k or m.annotations.get("optional") or
+                    m.annotations.get("external") for m in d.members)):
+            return []
+        return [f"    using xt_dense_owner = ::{d.name};",
+                f"    using xt_dense_scalar = {PRIMITIVES[k]};",
+                f"    static constexpr std::size_t xt_dense_count = {len(d.members)};",
+                f"    static constexpr std::size_t xt_dense_width = {WIRE_WIDTHS[k]};"]
+
     def grouped_write(self, d):
         # Equal-width consecutive scalars have the alignment of a CDR array.
         # Keep optional, external, nested and variable fields on the normal path.
@@ -309,18 +343,6 @@ class Cpp:
                 return None
             return WIRE_WIDTHS.get(m.type.kind)
 
-        # 상속과 간접 멤버가 없는 같은 종류의 필수 정수만 허용한다.
-        # 실제 폭·패딩 검사는 생성된 C++에서 한다. 일반 처리 경로도 유지한다.
-        markers = []
-        if len(d.members) > 32 and not d.name.rsplit("::", 1)[-1].startswith("xt_dense_"):
-            k = d.members[0].type.kind
-            if (k in WIRE_WIDTHS and k not in ("boolean", "float", "double", "char")
-                    and all(m.type.kind == k and width(m) for m in d.members)):
-                markers = [
-                    f"    using xt_dense_owner = ::{d.name};",
-                    f"    using xt_dense_scalar = {PRIMITIVES[k]};",
-                    f"    static constexpr std::size_t xt_dense_count = {len(d.members)};",
-                    f"    static constexpr std::size_t xt_dense_width = {WIRE_WIDTHS[k]};"]
         fields = []
         i = 0
         while i < len(d.members):
@@ -338,7 +360,7 @@ class Cpp:
             i = end
         if len(fields) == len(d.members):
             return []
-        return markers + [f"    using xt_write_owner = ::{d.name};",
+        return [f"    using xt_write_owner = ::{d.name};",
                 "    static constexpr auto xt_write_fields() { return std::make_tuple(" +
                 ",\n            ".join(fields) + "); }"]
 
@@ -394,6 +416,7 @@ class Cpp:
             lines.extend(["public:"]+methods)
         if self.wire:
             lines.extend(self.support(d,name,f"::xtypes_gen::Record<{name}>"))
+            lines.extend(self.dense_integer(d))
             lines.extend(self.packed_record(d) or self.grouped_write(d))
         return lines+["};"]
 
