@@ -126,24 +126,35 @@ Status ValueLayout::compile(const TypeRef& type,OperationBudget& budget,ValueLay
                     // label/default/name 등의 의미 정보는 복제하지 않고 원본 모델에서 읽는다.
                     auto append_member=[&](const MemberView& member) {
                         require(budget.charge(0,1,0));
-                        const auto id=member.get_id();
-                        const auto declared=member.get_type();
-                        if (!id || !declared) throw Failure{Status::InsufficientInformation};
+                        const auto site=member.site();
+                        MemberId id{};
+                        NodeId declared{};
+                        bool optional=false,key=false;
+                        if (node.kind==Kind::Structure && site.kind==AnnotationSiteKind::StructMember) {
+                            // TypeView가 찾은 실제 선언(상속 포함)을 이 순회 동안만 빌린다.
+                            // 같은 불변 Arena에서 멤버와 자식 노드의 범위를 모두 확인한다.
+                            const auto& owner=std::get<StructSpec>(type.spec_at(site.node));
+                            const auto& field=owner.members.at(site.index);
+                            (void)type.spec_at(field.type);
+                            id=field.id;
+                            declared=field.type;
+                            optional=field.optional;
+                            key=field.key;
+                        } else {
+                            const auto member_id=member.get_id();
+                            const auto member_type=member.get_type();
+                            if (!member_id || !member_type) throw Failure{Status::InsufficientInformation};
+                            id=*member_id;
+                            declared=member_type.node();
+                        }
                         const auto slot=checked_index(node.slots.size());
                         const auto ordinal=checked_index(member.index());
                         if (ordinal!=slot) throw Failure{Status::Error};
-                        bool optional=false,key=false;
-                        if (node.kind==Kind::Structure) {
-                            const auto owner=member.declaring_type();
-                            const auto& declaration=std::get<StructSpec>(owner.spec()).members.at(member.site().index);
-                            optional=declaration.optional;
-                            key=declaration.key;
-                        }
-                        const auto child=intern(declared.node());
+                        const auto child=intern(declared);
                         prepare_append(node.slots,budget);
-                        node.slots.push_back({*id,ordinal,slot,child,optional,key});
+                        node.slots.push_back({id,ordinal,slot,child,optional,key});
                         prepare_append(sites,budget);
-                        sites.push_back({member.site().node,member.site().index});
+                        sites.push_back({site.node,site.index});
                         return true;
                     };
                     TypeView(type.related(source)).visit_members_impl(

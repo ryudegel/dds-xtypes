@@ -19,6 +19,50 @@ template<class T> struct can_borrow_temporary<T,std::void_t<decltype(std::declva
 }
 
 int main() {
+    // 등록 순서와 번호 순서가 다른 그래프에서 연속 참조와 기존 노드의
+    // 재참조를 혼합한다. 동일 kind라도 원래 노드가 다르면 합치지 않는다.
+    for (unsigned n : {1u,4u,32u}) {
+        TypeArenaBuilder b({{n+1,3*n},100000});
+        for(unsigned i=0;i<=n;++i)b.reserve_node();
+        StructSpec group{"Group",AggregateExt::Final,{},{}};
+        for(unsigned i=0;i<n;++i){
+            b.define_node(i,PrimitiveSpec{Kind::Int32});
+            const auto next=n-1-i;
+            group.members.push_back({3*i,"x"+std::to_string(i),next,true,false,true});
+            group.members.push_back({1+3*i,"y"+std::to_string(i),next,false,true,false});
+            group.members.push_back({2+3*i,"z"+std::to_string(i),n-1});
+        }
+        b.define_node(n,std::move(group));
+        const TypeRef type(b.freeze(),n);
+        auto first=enough();
+        auto second=enough();
+        ValueLayout original,other;
+        check(ValueLayout::compile(type,first,original)==Status::Ok);
+        check(ValueLayout::compile(type,second,other)==Status::Ok);
+        check(original.identity()!=other.identity() && original.nodes()->size()==n+1);
+        const auto remaining=first.remaining();
+        check(remaining.bytes==second.remaining().bytes);
+        auto exact=enough().remaining();
+        exact.bytes-=remaining.bytes;
+        const auto old=original.identity();
+        OperationBudget short_by_one({exact.steps,exact.items,exact.depth,exact.bytes-1});
+        check(ValueLayout::compile(type,short_by_one,original)==Status::BudgetExceeded);
+        check(original.identity()==old);
+        for(unsigned i=0;i<3*n;++i){
+            LayoutAddress address{};
+            check(original.resolve_declared(i,address)==Status::Ok && address.slot==i);
+            const auto& slot=original.nodes()->at(address.node).slots.at(i);
+            check(slot.child==(i%3==2 ? 1u : 1u+i/3));
+            check(slot.member==i && slot.declaration_index==i);
+            check(slot.key==(i%3==0) && slot.optional==(i%3==1));
+            LayoutMemberDeclaration declaration;
+            check(original.structure_member_declaration(address,first,declaration)==Status::Ok);
+            check(declaration.owner.same_snapshot(type) && declaration.index==i);
+            check(other.structure_member_declaration(address,second,declaration)==Status::InvalidArgument);
+        }
+        OperationBudget tight(exact);
+        check(ValueLayout::compile(type,tight,original)==Status::Ok && tight.remaining().bytes==0);
+    }
     {
         TypeArenaBuilder builder_for_order({{1,8},2000});
         builder_for_order.reserve_node();
