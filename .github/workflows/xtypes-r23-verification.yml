@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-901: one-shot full release verification on main.
+  # DCR-903: one-shot full release verification on main.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -29,7 +29,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 32 &&
+        github.event.workflow_run.run_attempt == 33 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -185,6 +185,22 @@ jobs:
           cmake --build check-installed --config Release --parallel 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --test-dir check-installed -C Release --no-tests=error --output-on-failure --output-junit results-installed.xml
+      - name: B29 - Consume each split PSM installation in isolation
+        if: needs.gate.outputs.suite == 'full' && matrix.archive == 'OFF'
+        shell: pwsh
+        run: |
+          foreach ($component in 'traditional_preview','psm2012_preview') {
+            $prefix = Join-Path $PWD.Path "isolated $component"
+            $out = "check-$component"
+            cmake --install build --config Release --prefix "$prefix" --component $component
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cmake -S tests/installed_psm -B "$out" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 "-DXTYPES_INSTALL_PREFIX=$prefix" "-DXTYPES_COMPONENT=$component"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cmake --build "$out" --config Release --parallel 2
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            ctest --test-dir "$out" -C Release --no-tests=error --output-on-failure --output-junit results-psm.xml
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Retain revision and test evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -193,6 +209,8 @@ jobs:
           path: |
             revisions.txt
             installed.sha256
+            check-*_preview/results-psm.xml
+            check-*_preview/Testing/Temporary/LastTest.log
             check-installed/results-installed.xml
             check-installed/Testing/Temporary/LastTest.log
             build/results*.xml
@@ -201,7 +219,7 @@ jobs:
           retention-days: 14
 
   sanitizers:
-    needs: gate
+    needs: [gate, build]
     if: needs.gate.outputs.suite == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -228,7 +246,7 @@ jobs:
             -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
             '-DCMAKE_CXX_FLAGS_DEBUG=-O0 -g1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all'
           cmake --build checked --parallel 2 --target native_fixed_scalar_test native_octet_stress_test \
-            native_loan_lease_test native_staged_write_test native_optional_compound_test matched_receive_test
+            native_loan_lease_test native_staged_write_test native_optional_compound_test matched_receive_test native_final_aggregate_codec_test
       - name: Check bounds, lifetime, undefined behavior and leaks
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
@@ -236,14 +254,14 @@ jobs:
         run: |
           set -euo pipefail
           ctest --test-dir checked -C Debug --output-on-failure --no-tests=error \
-            -R '^(native_fixed_scalar|native_octet_stress|native_loan_lease|native_staged_write|native_optional_compound|matched_receive)_test$' \
+            -R '^(native_fixed_scalar|native_octet_stress|native_loan_lease|native_staged_write|native_optional_compound|matched_receive|native_final_aggregate_codec)_test$' \
             --output-junit results-memory.xml
           python3 - <<'PYTEST'
           import xml.etree.ElementTree as ET
           suite = ET.parse('checked/results-memory.xml')
           cases = suite.findall('.//testcase')
-          if len(cases) != 6 or any(c.find('skipped') is not None for c in cases):
-              raise SystemExit('Six executed memory tests required')
+          if len(cases) != 7 or any(c.find('skipped') is not None for c in cases):
+              raise SystemExit('Seven executed memory tests required')
           PYTEST
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
@@ -256,10 +274,10 @@ jobs:
           retention-days: 14
 
   shapes:
-    needs: [gate, idlgen]
+    needs: [gate, idlgen, sanitizers]
     if: >-
       !cancelled() && needs.gate.result == 'success' &&
-      (needs.gate.outputs.suite == 'full' ||
+      ((needs.gate.outputs.suite == 'full' && needs.sanitizers.result == 'success') ||
        (needs.gate.outputs.suite == 'umaa-vendors' && needs.idlgen.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 35
