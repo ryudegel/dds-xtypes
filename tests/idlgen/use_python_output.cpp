@@ -217,8 +217,33 @@ int main(){
         CHECK(load_schema<Bench::TrackData>(setup,schema)==native::Status::Ok);
         static_assert(Bench::PositionData::xt_packed_width==20);
         static_assert(CanReadRows<Bench::PositionData>::value);
+#ifdef CHECK_MODERN
+        static_assert(!KnownSequenceLength<Bench::PositionData>::value);
+#else
+        static_assert(KnownSequenceLength<Bench::PositionData>::value);
+#endif
         {
             using History=List<Bench::PositionData::xt_schema,100,false>;
+            // The 20-byte row crosses the 1 KiB chunk boundary at row 52.
+            // Check a non-aligned sequence start and rollback on a short output.
+            for(unsigned n:{0u,1u,51u,52u,100u}){
+                History::value points(n,FIELD(track,position));
+                for(auto endian:{Endian::LITTLE,Endian::BIG}){
+                    const auto total=12u+20u*n;
+                    const std::uint8_t prefix=42;
+                    Buffer small(Version::XCDR2,endian,total-1);
+                    CHECK(small.write_scalar(&prefix,1));
+                    CHECK(!History::write(small,points));
+                    CHECK(small.position()==1 && small.input_data()[0]==prefix);
+                    Buffer exact(Version::XCDR2,endian,total);
+                    CHECK(exact.write_scalar(&prefix,1) && History::write(exact,points));
+                    CHECK(exact.position()==total);
+                    CHECK(exact.seek(1));
+                    std::uint32_t header[2]{};
+                    CHECK(exact.read_array(header,2,4));
+                    CHECK(header[0]==4u+20u*n && header[1]==n);
+                }
+            }
             // An empty sequence needs one depth level. A row needs a second.
             for(unsigned n:{0u,1u}){
                 Bytes input(8+20*n);

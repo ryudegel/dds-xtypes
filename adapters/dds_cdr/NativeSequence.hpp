@@ -27,7 +27,7 @@ struct NativeSequence {
         return size.scalar(first) && size.bytes(width-first+(count-1)*stride);
     }
 
-    template<std::size_t Width=0,class Emit>
+    template<std::size_t Width=0,bool KnownLength=false,class Emit>
     static bool write(cdr::CdrBuffer& b,std::size_t count,std::size_t first,
                       std::size_t width,Emit emit){
         if(count>(std::numeric_limits<std::uint32_t>::max)() ||
@@ -35,6 +35,18 @@ struct NativeSequence {
         cdr::CdrBuffer::WriteTransaction tx(b);
         if(!tx.valid())return false;
         const bool delimited=b.version()==cdr::CdrVersion::XCDR2;
+        // A generated width divisible by four needs no inter-row padding
+        // after the aligned XCDR2 count. Compute the length before emitting
+        // either word. Width == 0 is the runtime layout, unchanged below.
+        if constexpr(KnownLength && Width && Width<=max_width && Width%4==0){
+            if(delimited && width==Width){
+                if(count>((std::numeric_limits<std::uint32_t>::max)()-4u)/Width)return false;
+                const std::uint32_t prefix[2]={static_cast<std::uint32_t>(4+count*Width),
+                                               static_cast<std::uint32_t>(count)};
+                if(!b.write_array(prefix,2,4))return false;
+                return tx.commit(!count || records<Width>(b,count,first,Width,emit));
+            }
+        }
         // Empty non-primitive sequence: the only XCDR2 body is the count.
         // Both words have the same alignment. Core owns padding and byte order.
         if(!count && delimited){

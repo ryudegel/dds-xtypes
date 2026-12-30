@@ -242,7 +242,11 @@ class Cpp:
             offset += width
         # One span check for the whole sequence. Keep boolean domain
         # checks per row and avoid a separate call per floating-point field.
-        return [f"    static constexpr std::size_t xt_packed_width={offset};",
+        # Keep Modern's existing writer. The new prefix path improved the
+        # Traditional mapping, but affected Modern field input (DCR-864).
+        prefix = (["    static constexpr bool xt_known_sequence_length=true;"]
+                  if not self.modern and offset % 4 == 0 else [])
+        return prefix + [f"    static constexpr std::size_t xt_packed_width={offset};",
                 f"    static constexpr std::size_t xt_first_width={first};",
                 "    bool xt_pack(std::uint8_t* dst,std::size_t capacity) const noexcept {",
                 "        if(capacity<xt_packed_width)return false;",

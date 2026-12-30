@@ -138,6 +138,10 @@ template<class T,class=void> struct CanReadRows : std::false_type {};
 template<class T> struct CanReadRows<T,std::void_t<decltype(&T::xt_unpack_rows)>>
     : std::is_invocable_r<bool,decltype(&T::xt_unpack_rows),const std::uint8_t*,std::size_t,
                           std::size_t,std::vector<T>&> {};
+// Previously generated headers and unmarked mappings use the original path.
+template<class T,class=void> struct KnownSequenceLength : std::false_type {};
+template<class T> struct KnownSequenceLength<T,std::void_t<decltype(T::xt_known_sequence_length)>>
+    : std::bool_constant<T::xt_known_sequence_length> {};
 using NativeSequence=::dds::xtypes::detail::NativeSequence;
 template<class E,std::size_t N,bool Fixed> struct List : Composite {
     using T=typename E::value;
@@ -166,7 +170,7 @@ template<class E,std::size_t N,bool Fixed> struct List : Composite {
         if(v.size()>limit)return false;
         if constexpr(!Fixed && Packed<E>::width!=0){
             if(VC::native_order(b.endianness()))
-                return NativeSequence::write<Packed<E>::width>(b,v.size(),T::xt_first_width,Packed<E>::width,
+                return NativeSequence::write<Packed<E>::width,KnownSequenceLength<T>::value>(b,v.size(),T::xt_first_width,Packed<E>::width,
                     [&](std::size_t i,std::uint8_t* dst){return v[i].xt_pack(dst,Packed<E>::width);});
         }
         if constexpr(bulk){
