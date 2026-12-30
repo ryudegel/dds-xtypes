@@ -106,8 +106,18 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
 #ifdef BENCH_UMAA
     constexpr bool report=std::is_same_v<T,PowerReport> || std::is_same_v<T,DateReport> || std::is_same_v<T,PulseReport> || std::is_same_v<T,ClockReport>;
     const auto row=umaa_bench::values(0);
+#ifdef BENCH_CYCLONE
+#define BENCH_IS(t) std::is_same_v<T,Bench_##t>
 #else
-    constexpr bool report=false;
+#define BENCH_IS(t) std::is_same_v<T,Bench::t>
+#endif
+    constexpr bool shape=BENCH_IS(Shape1Final) || BENCH_IS(Shape2Final) ||
+                         BENCH_IS(Shape3Final) || BENCH_IS(Shape4Final);
+    constexpr bool readings=BENCH_IS(SparseReadings) || BENCH_IS(OffsetReadings);
+    constexpr bool angle=BENCH_IS(Shape2Final), spatial=BENCH_IS(Shape3Final);
+#undef BENCH_IS
+#else
+    constexpr bool report=false,shape=false,readings=false;
 #endif
     if(!std::getenv("XTYPES_TRACE_BLOCK64"))
         std::cerr<<vendor<<" "<<name<<" count="<<count<<" XCDR"<<version<<" bytes="<<size<<'\n';
@@ -122,7 +132,23 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     for(unsigned i=0;i<payload.size();++i)payload[i]=static_cast<unsigned char>((i*37u+(i>>8)+(i>>16))&255u);
     auto fill=[&]{
 #ifdef BENCH_UMAA
-        if constexpr(report){
+        if constexpr(shape){
+#ifdef BENCH_CYCLONE
+            std::memcpy(x.color,"RED",4);
+#else
+            FIELD(x,color)="RED";
+#endif
+            FIELD(x,x)=17;
+            FIELD(x,y)=-8;
+            FIELD(x,shapesize)=12;
+            if constexpr(angle)FIELD(x,angle)=2.5f;
+            if constexpr(spatial)FIELD(x,z)=9;
+        }else if constexpr(readings){
+            FIELD(x,v1)=0;
+            FIELD(x,v2)=1;
+            FIELD(x,v3)=2;
+            FIELD(x,v4)=3;
+        }else if constexpr(report){
             auto stamp=[](auto& target,const auto& value){
                 FIELD(target,seconds)=value.seconds;
                 FIELD(target,nanoseconds)=value.nanos;
@@ -262,7 +288,7 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     fill();
     encode(x);
     auto expected=snapshot();
-    if constexpr(!track && !report){
+    if constexpr(!track && !report && !shape && !readings){
         if(size==64){
             // Exercise every output byte with two complementary input values.
             for(int pass=0;pass<2;++pass){
@@ -291,7 +317,7 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     double rx=timing(loops,decode);
     markers[1]=1;
 #ifdef BENCH_XTYPES
-    if constexpr(!track && !report){
+    if constexpr(!track && !report && !shape && !readings){
         if(size==64 && std::getenv("XTYPES_TRACE_BLOCK64")){
             require(std::memcmp(&FIELD(*output,payload)[0],wire.data(),64)==0);
             std::cerr<<reinterpret_cast<std::uintptr_t>(&markers[0])<<' '
@@ -337,6 +363,13 @@ int main(){
         RUN(Block64,0,64);
         if(audit)return 0;
 #ifdef BENCH_UMAA
+        RUN(Shape1Final,0,20);
+        RUN(Shape2Final,0,24);
+        RUN(Shape3Final,0,24);
+        RUN(Shape4Final,0,20);
+        RUN(SparseReadings,0,16);
+        RUN(OffsetReadings,0,16);
+        for(unsigned n:{1u,37u})RUN(TrackData,n,84+n*(v==1?24:20));
         UMAA_RUN(PowerReport,power,UMAA_CO_CommsChannelPowerReport_CommsChannelPowerReportType,v==1?52:64);
         UMAA_RUN(DateReport,date,UMAA_SA_DateTimeStatus_DateTimeReportType,v==1?44:56);
         UMAA_RUN(PulseReport,pulse,UMAA_SO_HeartbeatPulseStatus_HeartbeatPulseReportType,v==1?52:60);

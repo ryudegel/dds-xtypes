@@ -157,7 +157,18 @@ int main(){
         BindingDataReference src,wrong;
         check(BindingDataReference::create(TypeRef(arena,1),limits,work,src)==Status::Ok);
         check(BindingDataReference::create(TypeRef(arena,3),limits,work,wrong)==Status::Ok);
-        check(binding_write(src,7,std::int32_t{65},work)==Status::Ok);
+        // Exact primitive writes with a nonzero first ID must charge the
+        // same lookup, selector and value costs as the general binding.
+        OperationBudget short_write({4,3,1,3});
+        check(binding_write(src,7,std::int32_t{42},short_write)==Status::BudgetExceeded);
+        std::int32_t prior=-1;
+        check(binding_read(src,7,prior,work)==Status::Ok && prior==0);
+        OperationBudget exact_write({4,3,1,4});
+        check(binding_write(src,7,std::int32_t{65},exact_write)==Status::Ok);
+        check(!exact_write.remaining().steps && !exact_write.remaining().items &&
+              !exact_write.remaining().bytes);
+        check(binding_write(src,6,std::int32_t{54},work)==Status::NotFound);
+        check(binding_read(src,7,prior,work)==Status::Ok && prior==65);
         for(NodeId type:{2u,3u,4u}){
             BindingDataReference dst,result;
             check(BindingDataReference::create(TypeRef(arena,type),limits,work,dst)==Status::Ok);

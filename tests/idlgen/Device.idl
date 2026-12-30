@@ -27,6 +27,9 @@ module Additional {
     @final struct Id { @id(2) long ignored; @key @id(1) long number; };
     @final struct Sample { @key Id identity; @external long counter; };
     @appendable struct FixedReport { boolean valid; octet raw[3]; long number; };
+    @appendable struct NestedReport { octet code; FixedReport first; FixedReport second; };
+    @final struct MixedRun { @id(11) long first; @id(33) double stamp; @optional long marker;
+                             long counts[2]; float scales[2]; string<32> label; };
     @final struct FlagRow { long number; boolean valid; };
     @mutable struct Before { @id(1) long number; };
     @mutable struct After { @id(1) long number; @id(7) @optional long quality; };

@@ -13,12 +13,14 @@ typed = ["Record1", "Record8", "Record9", "Record32", "Record128", "GnssFix", "I
 batches = dict.fromkeys(["Telemetry"] + typed + ["Block64", "Block1024"], 32)
 batches.update(Block65536=4, Block1048576=1)
 if vendors and os.getenv("BENCH_UMAA")=="ON":
+    batches.update(dict.fromkeys(["Shape1Final","Shape2Final","Shape3Final","Shape4Final","SparseReadings","OffsetReadings"],32))
     batches.update(dict.fromkeys(["UMAA::CO::CommsChannelPowerReport::CommsChannelPowerReportType",
         "UMAA::SA::DateTimeStatus::DateTimeReportType",
         "UMAA::SO::HeartbeatPulseStatus::HeartbeatPulseReportType",
         "UMAA::CO::CommsChannelSystemTimeReport::CommsChannelSystemTimeReportType"],16))
 roots = list(batches) + ["TrackData"]
-batches.update({f"TrackData{n}": 8 for n in (0, 10, 100)})
+lengths = (0,1,10,37,100) if vendors and os.getenv("BENCH_UMAA")=="ON" else (0,10,100)
+batches.update({f"TrackData{n}": 8 for n in lengths})
 dynamic = ["xtypes_dynamic", "xtypes_modern"] + (["fastdds_dynamic"] if vendors else [])
 generated = ["xtypes_generated", "cyclone_idlc"] if vendors else ["xtypes_generated"]
 phases = ["set_fields", "serialize_xcdr1", "deserialize_xcdr1", "serialize_xcdr2", "deserialize_xcdr2"]
@@ -85,7 +87,7 @@ if vendors:
     print("1 MiB CDR 본문 행은 Cyclone 생성 기술자, 런타임 CDR 행은 동적 기술자를 사용합니다.")
     print("벤더 시간비는 각 XTypes 시간 ÷ Fast DDS 시간입니다. Fast DDS가 없는 CDR 본문·런타임 CDR 행에서는 Cyclone 시간을 사용합니다. — 는 미측정입니다.")
 print("M/T는 Modern ÷ Traditional입니다. 1보다 작으면 Modern이 빠릅니다. 정적 필드 시험은 Python Traditional 생성 코드를 사용합니다.")
-print("TrackData 타입 생성은 세 이력 길이에 공통입니다. Static은 생성 필드 접근만 비교합니다.\n")
+print("TrackData 타입 생성은 모든 이력 길이에 공통입니다. Static은 생성 필드 접근만 비교합니다.\n")
 labels = {
     "create_data": "객체 생성",
     "register_descriptor": "등록·기술자 생성",
@@ -177,7 +179,7 @@ with open("access-comparison.csv", "w", encoding="utf-8-sig", newline="") as str
             emit(writer, root, "register_descriptor", "Cyclone 등록")
         if vendors and os.getenv("BENCH_UMAA")=="ON":
             emit(writer,root,"create_data")
-        samples = ["TrackData0", "TrackData10", "TrackData100"] if root == "TrackData" else [root]
+        samples = [f"TrackData{n}" for n in lengths] if root == "TrackData" else [root]
         for sample in samples:
             for phase in phases:
                 emit(writer, sample, phase)

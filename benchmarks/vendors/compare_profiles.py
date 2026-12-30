@@ -69,10 +69,29 @@ for mode,title,apis in [
             cells=[f"{a[k]:.2f} → {b[k]:.2f} ({1-b[k]/a[k]:+.1%})" if k in a else "지원 안 됨" for k in keys]
             print(f"|{name.split('::')[-1]}|{label}|"+ "|".join(cells)+"|")
 
+# Give each sample one vote. Never let large payloads dominate the result.
+print("\n### XCDR2 유형별 검토 · 같은 CPU에서 5회 교대 측정\n")
+print("양수는 단축률입니다. 5회 중 4회 이상 느리고 중앙값 기준 5% 이상 늘어난 항목을 별도로 표시합니다. 이 표시는 원인 판정이 아닙니다.\n")
+print("|구분|매핑|항목|단축 표본 / 전체|변화율 중앙값|가장 낮은 변화율|반복 저하|")
+print("|---|---|---|---:|---:|---|---|")
+for mode,title,apis in [("static","정적",("Traditional","XTypes")),
+                        ("dynamic","동적",("xtypes_dynamic","xtypes_modern"))]:
+    for api,mapping in zip(apis,("Traditional","Modern")):
+        for phase,label in (("set_fields","입력"),("serialize","직렬화"),("deserialize","역직렬화")):
+            version="0" if mode=="dynamic" and phase=="set_fields" else "2"
+            keys=[k for k in a if k[0]==mode and k[2:]==(version,phase,api)]
+            changes={k:1-b[k]/a[k] for k in keys}
+            worst=min(changes,key=changes.get)
+            slower=[k[1].split("::")[-1] for k in keys if changes[k]<=-0.05 and
+                    sum(y>x for x,y in zip(before[k],after[k]))>=4]
+            print(f"|{title}|{mapping}|{label}|{sum(v>0 for v in changes.values())}/{len(keys)}|"
+                  f"{median(changes.values()):+.1%}|{worst[1].split('::')[-1]} {changes[worst]:+.1%}|"
+                  f"{', '.join(sorted(slower)) or '—'}|")
+
 print("\n### 정적 TrackData · XCDR2 회차별 단축률\n")
 print("|표본|항목|매핑|단축 횟수|최솟값 / 중앙값 / 최댓값|")
 print("|---|---|---|---:|---:|")
-for name in ("TrackData-0","TrackData-10","TrackData-100"):
+for name in ("TrackData-0","TrackData-1","TrackData-10","TrackData-37","TrackData-100"):
     for phase,op in (("serialize","직렬화"),("deserialize","역직렬화")):
         for api,label in (("Traditional","Traditional"),("XTypes","Modern")):
             k=("static",name,"2",phase,api)

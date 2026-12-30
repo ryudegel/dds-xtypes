@@ -1,6 +1,7 @@
 """고정된 UMAA 자료에서 공통 성능 시험에 필요한 선언만 뽑는다."""
 from pathlib import Path
 import hashlib
+import re
 import sys
 
 sys.path.insert(0,str(Path("tools/codegen").resolve()))
@@ -19,7 +20,19 @@ for topic in topics:
     paths.append(path)
 model=Parser(sources(paths,[root])[0]).parse()
 emitted=set()
-lines=[]
+# Normalize the pinned OMG comment annotations with the same code as
+# the full 625-pair regression. Keep the four independent FINAL shapes
+# in the benchmark namespace for all generators and runtime type builders.
+sys.path.insert(0,str(Path("tests/interop").resolve()))
+from prepare_shapes import normalized_idl, read_blob
+shapes=normalized_idl(read_blob(Path("_shapes"),"ShapeType.idl").decode())
+definitions=re.findall(r"@final struct Shape[1-4]Final [^}]+};",shapes)
+if len(definitions)!=4:
+    raise ValueError("unexpected OMG ShapeType.idl")
+lines=["module Bench {",shapes.split(";",1)[0]+";",*definitions,
+       "@final struct SparseReadings { @id(2) long v1; @id(19) long v2; @id(113) long v3; @id(501) long v4; };",
+       "@final struct OffsetReadings { @id(41) long v1; @id(42) long v2; @id(43) long v3; @id(44) long v4; };",
+       "};"]
 
 def emit(name):
     if name in emitted:

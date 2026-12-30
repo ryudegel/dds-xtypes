@@ -625,13 +625,19 @@ bool LoanLease::same_token(const LoanToken& a,const LoanToken& b) noexcept {
     }
 
 const NativeData::LoanRecord* LoanLease::active() const noexcept {
+        NativeData::InstanceRecord* ignored=nullptr;
+        return active_record(ignored);
+    }
+
+// Resolve the live leaf once. The caller uses the record only in this operation.
+const NativeData::LoanRecord* LoanLease::active_record(NativeData::InstanceRecord*& record) const noexcept {
         if(!NativeData::live(control_) || NativeData::callback_busy(control_) ||
            control_->active_stage_serial || control_->loans.empty() ||
            control_->active_leaf_serial!=token_.serial ||
            token_.storage_id!=control_->storage_id ||
-           !same_token(control_->loans.back().token,token_) ||
-           !NativeData::record_at(*control_->payload,control_->loans.back().instance)) return nullptr;
-        return &control_->loans.back();
+           !same_token(control_->loans.back().token,token_)) return nullptr;
+        record=NativeData::record_at(*control_->payload,control_->loans.back().instance);
+        return record?&control_->loans.back():nullptr;
     }
 
 const NativeData::LoanRecord* LoanLease::writable() const noexcept {

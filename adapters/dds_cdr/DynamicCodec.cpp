@@ -575,6 +575,26 @@ Status GraphSizer::aggregate(cdr::CdrSizeCalculator& size,const WirePlan::Entry&
                 if(!found)return Status::Error;
             }
         }else for(const auto& m:e.members){
+            // For atomic output the writer checks every required field on
+            // the same revision. Preserve partial debits on a tight budget.
+            if(followed_by_write_ && !frame.mut && !m.optional && m.address.layout_id){
+                const auto& child=plan_.entry(m.child);
+                if(child.leaf && is_primitive(child.kind) && !child.leaf.text() &&
+                   budget_.charge(2,2,child.leaf.width())==Status::Ok){
+                    const auto st=child.leaf.advance_size(size,1);
+                    if(st!=Status::Ok)return st;
+                    continue;
+                }
+                // Presence, child resolution, node entry and collection count.
+                if(child.kind==Kind::Array && child.primitive_collection &&
+                   child.extent<=child.limit && length_ok(child.extent) &&
+                   depth<graph_stack_limit && depth<budget_.remaining().depth &&
+                   budget_.charge(4,3,0)==Status::Ok){
+                    const auto width=plan_.entry(*child.element).leaf.width();
+                    if(!size.array(child.extent,width))return Status::LimitExceeded;
+                    continue;
+                }
+            }
             bool present=false;auto st=access_.slot_present(id,m.address,present,budget_);if(st!=Status::Ok)return st;
             if(!present && !m.optional)return Status::Error;
             st=size_field(size,plan_,frame.mut,m,present,plan_.profile().max_bytes,

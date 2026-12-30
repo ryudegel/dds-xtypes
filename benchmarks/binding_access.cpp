@@ -96,14 +96,15 @@ void wire_time(const std::string& name,const char* api,unsigned batch,unsigned v
 // Compare dynamic bodies to the same verified static reference.
 void check_report(const std::string& name,unsigned version,const std::uint8_t* bytes,std::size_t length){
     const bool track=name.rfind("TrackData",0)==0;
-    if(!track && name.rfind("Block",0)!=0 && !umaa_bench::report(name))return;
+    const bool extra=name.rfind("Shape",0)==0 || name=="SparseReadings" || name=="OffsetReadings";
+    if(!track && !extra && name.rfind("Block",0)!=0 && !umaa_bench::report(name))return;
     const auto label=track?"TrackData-"+name.substr(9):name;
     require_ok(length>=4);
     std::vector<unsigned char> body(bytes+4,bytes+length);
     std::ifstream stream("XTypes-"+label+"-"+std::to_string(version)+".bin",std::ios::binary);
     require_ok(stream.good());
     std::vector<unsigned char> expected{std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>()};
-    require_ok(!stream.bad() && body.size()==expected.size() && body.size()>=44);
+    require_ok(!stream.bad() && body.size()==expected.size() && body.size()>=(extra?16u:44u));
     if(track){
         const auto count=std::stoul(name.substr(9));
         require_ok(body.size()==84+count*(version==1?24:20));
@@ -292,6 +293,43 @@ template<class Data,class Check,class Wire>
 void fields(const std::string& name,const char* api,Data& data,Check check,Wire& wire){
     const auto type=bench_schema::type(name);
     const auto& members=std::get<n::StructSpec>(type.spec()).members;
+#ifdef BENCH_UMAA
+    if(name.rfind("Shape",0)==0){
+        const bool angle=name=="Shape2Final", spatial=name=="Shape3Final", reordered=name=="Shape4Final";
+        const unsigned x=reordered?2:1,y=reordered?3:2,size=reordered?1:spatial?4:3;
+        using Values=std::tuple<std::string,std::int32_t,std::int32_t,std::int32_t,std::int32_t,float>;
+        access(name,api,data,Values{"RED",17,-8,12,spatial?9:0,angle?2.5f:0.f},
+            Values{"BLUE",21,5,19,spatial?3:0,angle?1.25f:0.f},32,
+            [&](auto& s,const Values& v){
+                const auto& [color,a,b,diameter,z,f]=v;
+                if constexpr(modern<Data>){
+                    s.value(0,color);s.value(x,a);s.value(y,b);s.value(size,diameter);
+                    if(spatial)s.value(3,z);
+                    if(angle)s.value(4,f);
+                }else{
+                    check(s->set_string_value(0,color));check(s->set_int32_value(x,a));
+                    check(s->set_int32_value(y,b));check(s->set_int32_value(size,diameter));
+                    if(spatial)check(s->set_int32_value(3,z));
+                    if(angle)check(s->set_float32_value(4,f));
+                }
+            },
+            [&](auto& s,Values& v){
+                auto& [color,a,b,diameter,z,f]=v;
+                if constexpr(modern<Data>){
+                    color=s.template value<std::string>(0);a=s.template value<std::int32_t>(x);
+                    b=s.template value<std::int32_t>(y);diameter=s.template value<std::int32_t>(size);
+                    if(spatial)z=s.template value<std::int32_t>(3);
+                    if(angle)f=s.template value<float>(4);
+                }else{
+                    check(s->get_string_value(color,0));check(s->get_int32_value(a,x));
+                    check(s->get_int32_value(b,y));check(s->get_int32_value(diameter,size));
+                    if(spatial)check(s->get_int32_value(z,3));
+                    if(angle)check(s->get_float32_value(f,4));
+                }
+            },std::ref(wire));
+        return;
+    }
+#endif
     if(name=="Telemetry"){
         using Values=std::tuple<std::int32_t,std::int64_t,bool>;
         access(name,api,data,Values{17,10000000017LL,true},Values{18,10000000018LL,false},32,
@@ -553,7 +591,8 @@ void run(const char* file,unsigned trial){
     for(const std::string name:{"Block1048576","Telemetry","Record1","Record8","Record9","Record32","Record128",
                                 "GnssFix","Imu6","Battery12","Block64","Block1024","Block65536","TrackData"
 #ifdef BENCH_UMAA
-                                ,umaa_bench::power,umaa_bench::date,umaa_bench::pulse,umaa_bench::clock_report
+                                ,"Shape1Final","Shape2Final","Shape3Final","Shape4Final","SparseReadings","OffsetReadings"
+                ,umaa_bench::power,umaa_bench::date,umaa_bench::pulse,umaa_bench::clock_report
 #endif
                                 }){
         std::cerr<<"Loading "<<name<<'\n';
@@ -633,12 +672,19 @@ void run(const char* file,unsigned trial){
 #endif
 #ifdef BENCH_UMAA
         const auto local_factory=tr::DynamicDataFactory::get_instance();
-        const auto fast_factory=comparison::fd::DynamicDataFactory::get_instance();
+
         object_time(name,"xtypes_dynamic",[&]{return local_factory->create_data(type,{work,storage});});
         object_time(name,"xtypes_modern",[&]{return mo::DynamicData(types.second,{work,storage});});
+#ifdef XTYPES_VENDOR_RUN
+        const auto fast_factory=comparison::fd::DynamicDataFactory::get_instance();
         if(other)object_time(name,"fastdds_dynamic",[&]{return fast_factory->create_data(other);});
 #endif
-        for(unsigned count:{0u,10u,100u}){
+#endif
+        for(unsigned count:{0u,10u,100u
+#ifdef BENCH_UMAA
+                            ,1u,37u
+#endif
+                            }){
             auto local=tr::DynamicDataFactory::get_instance()->create_data(type,{work,storage});
             require_ok(bool(local));
             LocalWire wire{local,{}};

@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-857: one-shot UMAA vendor comparison on main.
+  # DCR-863: one-shot UMAA vendor comparison on main.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -29,7 +29,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 19 &&
+        github.event.workflow_run.run_attempt == 20 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -172,8 +172,11 @@ jobs:
           retention-days: 14
 
   shapes:
-    needs: gate
-    if: needs.gate.outputs.suite == 'full'
+    needs: [gate, idlgen]
+    if: >-
+      !cancelled() && needs.gate.result == 'success' &&
+      (needs.gate.outputs.suite == 'full' ||
+       (needs.gate.outputs.suite == 'umaa-vendors' && needs.idlgen.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -390,12 +393,12 @@ jobs:
             revisions.txt
 
   vendor-comparison:
-    needs: [gate, build, application-performance, idlgen]
+    needs: [gate, build, application-performance, idlgen, shapes]
     if: >-
       !cancelled() && needs.gate.result == 'success' &&
       (((needs.gate.outputs.suite == 'bindings-then-vendors' || needs.gate.outputs.suite == 'generated-bindings') && needs.build.result == 'skipped' &&
         needs.application-performance.result == 'success') ||
-       (needs.gate.outputs.suite == 'umaa-vendors' && needs.idlgen.result == 'success' && needs.build.result == 'skipped') ||
+       (needs.gate.outputs.suite == 'umaa-vendors' && needs.idlgen.result == 'success' && needs.shapes.result == 'success' && needs.build.result == 'skipped') ||
        ((needs.gate.outputs.suite == 'static-vendors' || needs.gate.outputs.suite == 'vendors') && needs.build.result == 'skipped') ||
        (needs.gate.outputs.suite == 'codecs-then-vendors' && needs.build.result == 'success'))
     uses: ./.github/workflows/xtypes-vendor-job.yml

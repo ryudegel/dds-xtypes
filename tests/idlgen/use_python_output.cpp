@@ -328,6 +328,37 @@ int main(){
             CHECK(Additional::Before::TypeSupport::deserialize(body,v,Endian::LITTLE,old_sample));
             CHECK(FIELD(old_sample,number)==81);
         }
+        {
+            Additional::MixedRun mixed;
+            FIELD(mixed,first)=-8;
+            FIELD(mixed,stamp)=8.5;
+            FIELD(mixed,counts)[1]=-5;
+            FIELD(mixed,scales)[0]=0.125f;
+            FIELD(mixed,label)="valid";
+            for(bool present:{false,true}){
+                if(present)FIELD(mixed,marker)=11;
+                roundtrip(mixed,[&](const auto& y){
+                    CHECK(FIELD(y,first)==-8 && FIELD(y,stamp)==8.5);
+                    CHECK(FIELD(y,marker)==FIELD(mixed,marker));
+                    CHECK(FIELD(y,counts)[1]==-5 && FIELD(y,scales)[0]==0.125f);
+                    CHECK(FIELD(y,label)=="valid");
+                });
+            }
+            using Nested=Additional::NestedReport;
+            Nested nested;
+            FIELD(nested,code)=77;
+            FIELD(FIELD(nested,first),valid)=true;
+            FIELD(FIELD(nested,second),number)=-42;
+            roundtrip(nested,[](const auto& y){
+                CHECK(FIELD(y,code)==77 && FIELD(FIELD(y,first),valid));
+                CHECK(FIELD(FIELD(y,second),number)==-42);
+            });
+            Buffer limited(Version::XCDR2,Endian::LITTLE,256);
+            CHECK(limited.configure_decode_limits(64,1));
+            Bytes previous{42};
+            CHECK(!Nested::TypeSupport::serialize_reusing(nested,limited,previous));
+            CHECK(previous==Bytes{42} && limited.position()==0);
+        }
         // Both generated mappings must honor the declared XCDR2 boundary.
         using Report=Additional::FixedReport;
         static_assert(ReadDelimitedBody<Report>::value);

@@ -1463,6 +1463,7 @@ private:
     friend class BindingDataReference;
     static bool same_token(const LoanToken& a,const LoanToken& b) noexcept;
     const NativeData::LoanRecord* active() const noexcept;
+    const NativeData::LoanRecord* active_record(NativeData::InstanceRecord*&) const noexcept;
     const NativeData::LoanRecord* writable() const noexcept;
     // 소멸은 자신 및 하위 대여를 회수한다. 폐기된 핸들은 control만 유지.
     void release() noexcept;

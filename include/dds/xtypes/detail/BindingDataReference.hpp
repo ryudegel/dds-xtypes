@@ -204,9 +204,51 @@ public:
         if(status!=Status::Ok) return status;
         return write_inspected(view,id,value,budget);
     }
-    // Only the stack frame of this call owns the resolved slot. No member
-    // location survives a mutation, a returned loan or a change of sample.
+    // Keep a scalar in its exact C++ domain until lookup succeeds. Conversion
+    // and non-structure access still use the owning ValueInput path.
+    template<Kind K,class T>
+    Status write_scalar(MemberId id,T input,OperationBudget& budget) noexcept {
+        static_assert(binding_collection_kind<T,K>() &&
+                      ((std::is_integral_v<T> && K!=Kind::Char16) ||
+                       std::is_same_v<T,float> || std::is_same_v<T,double>));
+        if constexpr(std::is_same_v<T,bool> || std::is_floating_point_v<T>)
+            return write_input<K>(id,input,budget);
+        else if constexpr(std::is_same_v<T,char>)
+            return write_input<K>(id,std::uint64_t{static_cast<unsigned char>(input)},budget);
+        else if constexpr(std::is_signed_v<T>)
+            return write_input<K>(id,static_cast<std::int64_t>(input),budget);
+        else return write_input<K>(id,static_cast<std::uint64_t>(input),budget);
+    }
+
     Status write_typed(MemberId id,ValueInput& value,OperationBudget& budget) noexcept {
+        return write_input<Kind::None>(id,value,budget);
+    }
+private:
+    static Status admit_write(MemberId id,NativeData::StorageState* state,OperationBudget& budget) noexcept {
+        if(id==self_id)return Status::InvalidArgument;
+        const auto status=budget.charge(1,1,0);
+        if(status!=Status::Ok)return status;
+        if(!state)return Status::Precondition;
+        if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
+        return budget.remaining().depth?Status::Ok:Status::BudgetExceeded;
+    }
+
+    static Status resolve_member(const View& view,const NativeData::InstanceRecord& record,
+                                 MemberId id,std::size_t& slot,OperationBudget& budget) noexcept {
+        const auto& slots=view.payload->layout.state_->nodes[record.node].slots;
+        // IDs need not be ordinals. Use the prediction only on an exact
+        // match and preserve the immutable reverse index's logical cost.
+        const auto first=slots.empty()?0:slots.front().member;
+        if(id>=first && id-first<slots.size() && slots[id-first].member==id){
+            slot=id-first;
+            return budget.charge(binary_lookup_steps(slots.size()),1,0);
+        }
+        return NativeData::find_slot(*view.payload,record,id,slot,budget);
+    }
+
+    // Only the stack frame of this call owns the resolved slot.
+    template<Kind K,class Input>
+    Status write_input(MemberId id,Input&& input,OperationBudget& budget) noexcept {
         View view{};
         WriteAccess access;
         auto status=inspect(view,&access);
@@ -216,49 +258,65 @@ public:
             if(!access.record)return Status::Error;
             auto& record=*access.record;
             const auto& nodes=view.payload->layout.state_->nodes;
-            const auto& slots=nodes[record.node].slots;
-            // IDs need not be ordinals. Use the prediction only on an exact
-            // match and preserve the immutable reverse index's logical cost.
-            if(id<slots.size() && slots[id].member==id){
-                slot=id;
-                status=budget.charge(binary_lookup_steps(slots.size()),1,0);
-            }else status=NativeData::find_slot(*view.payload,record,id,slot,budget);
+            status=resolve_member(view,record,id,slot,budget);
             if(status!=Status::Ok)return status;
-            auto& field=record.aggregate.fields[slot];
-            auto* current=field.value?std::get_if<FixedScalarValue>(&*field.value):nullptr;
-            const bool direct=current && nodes[field.resolved_node].kind==value.kind &&
-                value.kind!=Kind::Char16 && FixedScalarStorage::primitive_width(value.kind);
-            const TypeSpec* spec=nullptr;
-            const PrimitiveSpec* primitive=nullptr;
-            if(!direct){
-                spec=&NativeData::field_spec(*view.payload,field);
-                primitive=std::get_if<PrimitiveSpec>(spec);
-                if(!primitive || primitive->kind!=value.kind){
-                    status=convert_access_value(*spec,value,value.kind,true,budget);
+            if constexpr(K!=Kind::None){
+                auto& field=record.aggregate.fields[slot];
+                auto* current=field.value?std::get_if<FixedScalarValue>(&*field.value):nullptr;
+                const auto width=FixedScalarStorage::primitive_width(K);
+                if(current && nodes[field.resolved_node].kind==K && width){
+                    status=admit_write(id,access.state,budget);
+                    if(status==Status::Ok)status=budget.charge(1,1,width);
                     if(status!=Status::Ok)return status;
+                    *current=input;
+                    ++access.state->revision;
+                    return Status::Ok;
                 }
-            }
-            // Keep the selector debit and failure order even for a read-only loan.
-            if(id==self_id)return Status::InvalidArgument;
-            status=budget.charge(1,1,0);
-            if(status!=Status::Ok)return status;
-            auto* state=access.state;
-            if(!state)return Status::Precondition;
-            if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
-            if(!budget.remaining().depth)return Status::BudgetExceeded;
-            if(direct)
-                status=FixedScalarStorage::prepare_primitive(value.kind,value.scalar,budget,*current);
-            else status=primitive?
-                NativeData::write_fixed_field(*state->payload,field,*spec,value.kind,value.scalar,budget):
-                NativeData::write_field(*state->payload,record,slot,value,budget);
-            if(status==Status::Ok)++state->revision;
-            return status;
+                ValueInput value{K,input};
+                return write_resolved(view,access,id,slot,value,budget);
+            }else return write_resolved(view,access,id,slot,input,budget);
         }
-        status=promote_inspected(view,id,value,value.kind,true,budget,slot);
+        if constexpr(K!=Kind::None){
+            ValueInput value{K,input};
+            return write_other(view,id,value,budget);
+        }else return write_other(view,id,input,budget);
+    }
+    static Status write_resolved(const View& view,WriteAccess access,MemberId id,
+                                 std::size_t slot,ValueInput& value,OperationBudget& budget) noexcept {
+        auto& record=*access.record;
+        auto& field=record.aggregate.fields[slot];
+        auto* current=field.value?std::get_if<FixedScalarValue>(&*field.value):nullptr;
+        const auto& nodes=view.payload->layout.state_->nodes;
+        auto status=Status::Ok;
+        const bool direct=current && nodes[field.resolved_node].kind==value.kind &&
+            value.kind!=Kind::Char16 && FixedScalarStorage::primitive_width(value.kind);
+        const TypeSpec* spec=nullptr;
+        const PrimitiveSpec* primitive=nullptr;
+        if(!direct){
+            spec=&NativeData::field_spec(*view.payload,field);
+            primitive=std::get_if<PrimitiveSpec>(spec);
+            if(!primitive || primitive->kind!=value.kind){
+                status=convert_access_value(*spec,value,value.kind,true,budget);
+                if(status!=Status::Ok)return status;
+            }
+        }
+        auto* state=access.state;
+        status=admit_write(id,state,budget);
+        if(status!=Status::Ok)return status;
+        if(direct)
+            status=FixedScalarStorage::prepare_primitive(value.kind,value.scalar,budget,*current);
+        else status=primitive?
+            NativeData::write_fixed_field(*state->payload,field,*spec,value.kind,value.scalar,budget):
+            NativeData::write_field(*state->payload,record,slot,value,budget);
+        if(status==Status::Ok)++state->revision;
+        return status;
+    }
+    Status write_other(const View& view,MemberId id,ValueInput& value,OperationBudget& budget) noexcept {
+        std::size_t slot=0;
+        auto status=promote_inspected(view,id,value,value.kind,true,budget,slot);
         if(status!=Status::Ok)return status;
         return write_inspected(view,id,value,budget);
     }
-private:
     static Status promote_inspected(const View&,MemberId,ValueInput&,Kind,bool,
                                     OperationBudget&,std::size_t&) noexcept;
     Status write_inspected(const View& view,MemberId id,const ValueInput& value,
@@ -396,8 +454,11 @@ public:
         std::uint64_t instance=base;
         if(member){
             if(!budget.remaining().depth)return Status::BudgetExceeded;
-            std::uint32_t declared=0;
-            status=NativeData::follow_child(*state->payload,base,MemberSelector{id},instance,declared,budget);
+            if(!access.record)return Status::Unsupported;
+            std::size_t slot=0;
+            status=resolve_member(view,*access.record,id,slot,budget);
+            if(status!=Status::Ok)return status;
+            status=NativeData::member_child(*state->payload,*access.record,slot,instance);
             if(status!=Status::Ok)return status;
         }
         Status changed;
@@ -469,11 +530,10 @@ private:
             return Status::Ok;
         }
         if(const auto* loan=std::get_if<Lease>(&owner_)) {
-            const auto* active=(*loan)->active();
+            NativeData::InstanceRecord* record=nullptr;
+            const auto* active=(*loan)->active_record(record);
             if(!active) return Status::Precondition;
             auto& payload=*(*loan)->control_->payload;
-            auto* record=NativeData::record_at(payload,active->instance);
-            if(!record) return Status::Error;
             out={&payload,active->instance,payload.layout.state_->nodes[record->node].kind};
             if(access && out.kind==Kind::Structure)
                 *access={active->mode==LoanMode::ReadWrite?(*loan)->control_.get():nullptr,record};
@@ -600,6 +660,11 @@ Status binding_read(const BindingDataReference& ref,MemberId id,T& out,Operation
 template<class T,Kind K=DataValueTraits<T>::kind>
 Status binding_write(BindingDataReference& ref,MemberId id,const T& input,OperationBudget& budget) noexcept {
     try {
+        if constexpr(binding_collection_kind<T,K>() &&
+                     ((std::is_integral_v<T> && K!=Kind::Char16) ||
+                      std::is_same_v<T,float> || std::is_same_v<T,double>)){
+            return ref.write_scalar<K>(id,input,budget);
+        }
         ValueInput value{K,false};
         if constexpr(std::is_same_v<T,long double>){
             Binary128 bits{};
