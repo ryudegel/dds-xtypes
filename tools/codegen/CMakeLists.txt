@@ -5,6 +5,9 @@ foreach(source IN LISTS generator_files)
   configure_file("${source}" "${CMAKE_CURRENT_BINARY_DIR}/${source}" COPYONLY)
 endforeach()
 add_custom_target(xtypes_idlgen SOURCES ${generator_files})
+# Keep the host scripts and the version-matched templates together. This
+# component can be installed on its own, without a C++ runtime or test build.
+install(FILES ${generator_files} DESTINATION share/dds_xtypes/codegen COMPONENT xtypes_idlgen)
 if(NOT XTYPES_TEST_IDLGEN)
   return()
 endif()
@@ -47,6 +50,10 @@ foreach(mode IN ITEMS traditional modern)
     VERBATIM)
   add_executable(python_idl_${mode} "${test_dir}/use_python_output.cpp" ${outputs})
   target_include_directories(python_idl_${mode} PRIVATE "${dir}")
+  if(MSVC)
+    # The fixture contains UTF-8 strings. Match the generated source encoding.
+    target_compile_options(python_idl_${mode} PRIVATE /utf-8)
+  endif()
   target_link_libraries(python_idl_${mode} PRIVATE dds::xtypes_type_parser dds::xtypes_type_object_xcdr2
       dds::xtypes_dynamic_primitive_xcdr2)
   if(XTYPES_ENABLE_XML_FRONTEND)

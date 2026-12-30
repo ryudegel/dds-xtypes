@@ -1,0 +1,6 @@
+module PackageCheck {
+    @final struct Sample {
+        long number;
+        string<32> label;
+    };
+};

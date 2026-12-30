@@ -11,6 +11,22 @@ python3 tools/codegen/xtypes_idlgen.py --traditional benchmarks/vendors/Telemetr
 
 기본 출력은 독립 헤더다. 같은 프로그램에는 같은 IDL의 매핑 하나만 사용한다. `--wire`는 같은 C++ 타입에 TypeSupport를 연결하고 공통 템플릿 헤더를 복사한다. DDS-CDR Core, XTypes 헤더와 라이브러리가 필요하다. `--metadata`는 wire를 포함하며 추가로 기존 XTypes 파서와 TypeObject 어댑터에 링크한다. 등록 시점에만 포함된 IDL을 읽어 표준 객체를 투영한다. 빌드 예시는 [CMake](CMakeLists.txt)와 [소비자](../../tests/idlgen/use_python_output.cpp)를 참조한다.
 
+## 설치한 생성기로 빌드하기
+
+네이티브 호스트 빌드에서 전체 설치 또는 `xtypes_idlgen` 구성요소 설치를 선택하면 `share/dds_xtypes/codegen`에 Python 파일 4개와 C++ 템플릿 헤더 2개가 함께 설치된다. 이 디렉터리는 통째로 이동할 수 있다. 교차 컴파일할 때는 같은 커밋의 네이티브 호스트 빌드에서 생성기를 설치한다.
+
+```sh
+cmake -S . -B host-tools
+cmake --install host-tools --prefix "$PWD/host" --component xtypes_idlgen
+python3 -E -B -S host/share/dds_xtypes/codegen/xtypes_idlgen.py --modern tests/installed_codegen/Sample.idl -o out/Sample.hpp
+```
+
+생성기만 설치하면 C++ 라이브러리는 포함되지 않는다. [외부 소비자 시험](../../tests/installed_codegen/CMakeLists.txt)은 두 프리뷰를 켠 전체 설치본을 새 위치로 옮긴 후 `XTYPES_INSTALL_PREFIX`에 그 절대 경로를 지정해 실행한다. `XTYPES_EXPECT_PRODUCT`에는 해당 빌드의 `XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE`와 같은 값을 준다. 두 구성은 각각 다른 설치 경로와 소비자 빌드 디렉터리를 사용한다.
+
+- ON에서는 `dds::xtypes`로 생성된 두 매핑의 XCDR1·2 송수신과 메타데이터 게시를 검증한다.
+- OFF에서는 독립 C++ 타입을 생성하고 각 프리뷰가 별도 DAT 런타임을 사용하는지 확인한다. 두 구성 모두 각 매핑의 DynamicData를 생성하고 값을 읽고 쓴다.
+- XML을 포함한 설치본은 소비자 구성 시 `-DXTYPES_CHECK_XML=ON`을 지정한다. 두 매핑에서 설치한 생성기로 XML을 만들고 설치한 XML 프런트엔드로 읽는다.
+
 ## DCR-796 고정 구조체 시퀀스
 
 `--wire` 생성 코드는 같은 버전의 XTypes wire 헤더(NativeSequence.hpp 포함)를 사용한다. 필수 스칼라의 폭이 선언 순서대로 같거나 작아지는 FINAL 구조체를 대상으로 Python이 필드별 저장 위치를 확정한다. 포인터·가상 함수·C++ 구조체 패딩을 전송하지 않는다. 송신 바이트 순서가 호스트와 다르면 기존 원소별 코덱을 쓴다. 사용자 호출은 TypeSupport::serialize로 동일하다.
