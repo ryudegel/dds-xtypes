@@ -152,3 +152,5 @@ Python CLI 및 지원 코드 검사, native_binding_data_reference, native_loan_
 |deserialize_xcdr2|TrackData37|3369.14 → 3275.79 (+2.8%, 6/12)|3061.12 → 3375.23 (-10.3%, 5/12)|
 
 정적 후보 제외 후 공통 IDL에서 생성 헤더가 기준과 일치했고 시험 실행 파일 SHA-256도 각각 같았다. Modern 3161568ab8e9c8dbb586b77378c58ccaf86faa666263edb39cbb253d53687982, Traditional a223ec45072eb9a5b464112bc91e2f2b6f0ee40b9f68898c07919ea2184d543c.
+
+DCR-863 실행 정정 · 52657908002는 경고 추가 중 중복 삽입된 YAML로 작업 생성 전에 중단됐다. 중복을 제거하고 두 YAML의 파싱과 경고 단계 bash -n을 확인했다. 비교 기준 f088f417과 시험 소스는 동일하다.
