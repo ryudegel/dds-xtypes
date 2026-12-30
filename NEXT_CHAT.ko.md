@@ -1,3 +1,7 @@
+## 2026-12-30 · DCR-894 · Modern 고정폭 필드 수신 시 입력 범위 검사 통합
+
+기준 ef388f51. Modern XCDR2 3종의 수신 시간이 26.79~32.14% 단축됐다. Block64 입력과 GnssFix 송신의 회차별 경고를 기록하고 사용자 결정에 따라 후보 ①을 채택했다. design/r2_3/PERF_894.ko.md 참조. Core 508825bf, B06·B18 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.
+
 ## 2026-12-30 · DCR-893 · Modern 문자열 필드의 동일 길이 문자 배열 대입에서 저장 공간 재사용
 
 기준 a870c4ba. Actions #78의 57건 중 생성 설정자를 호출한 입력 4건에서 64쌍 로컬 단축을 확인했다. 나머지 53건과 CI 결과는 미확정이다. design/r2_3/PERF_893.ko.md 참조. Core 508825bf, B06·B18 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.

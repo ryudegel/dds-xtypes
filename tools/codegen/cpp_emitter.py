@@ -158,7 +158,7 @@ class Cpp:
         return lines
 
     @staticmethod
-    def load_fixed(kind, dst, offset, width):
+    def load_fixed(kind, dst, offset, width, *, may_overlap=False):
         # Only called after the containing span and native byte order are known.
         # Copy individual scalars, never host record padding or an unchecked bool.
         if kind == "boolean":
@@ -166,7 +166,8 @@ class Cpp:
         lines = [f"static_assert(sizeof({dst})=={width});"]
         if kind in ("float", "double"):
             lines.append(f"static_assert(std::numeric_limits<decltype({dst})>::is_iec559);")
-        lines.append(f"std::memcpy(&{dst},src+{offset},{width});")
+        copy = "memmove" if may_overlap else "memcpy"
+        lines.append(f"std::{copy}(&{dst},src+{offset},{width});")
         return lines
 
     def appendable_size(self, d, widths):
@@ -250,6 +251,7 @@ class Cpp:
                     "        for(auto& row:values){",
                     "            const auto* src=data+offset;",
                     "            offset+=stride;"]
+        # Keep Traditional on unpack_at. Its field-input regression is tracked in DCR-894.
         for m in d.members:
             width = widths.get(m.type.kind)
             if (not width or (previous and previous < width) or
@@ -258,7 +260,13 @@ class Cpp:
             first = first or width
             previous = width
             writes.append(f"::xtypes_gen::VC::write_native_at(dst,xt_packed_width,{offset},this->{self.storage(m)})")
-            reads.append(f"::xtypes_gen::unpack_at(src,xt_packed_width,{offset},this->{self.storage(m)})")
+            if self.modern:
+                # The generated offsets are checked as a single span. Copy each
+                # scalar separately, without assuming a native record layout.
+                reads.extend(self.load_fixed(m.type.kind, "this->"+self.storage(m), offset, width,
+                                             may_overlap=True))
+            else:
+                reads.append(f"::xtypes_gen::unpack_at(src,xt_packed_width,{offset},this->{self.storage(m)})")
             rows.extend(self.load_fixed(m.type.kind, target+self.storage(m), offset, width))
             offset += width
         # One span check for the whole sequence. Keep boolean domain
@@ -267,14 +275,20 @@ class Cpp:
         # Traditional mapping, but affected Modern field input (DCR-864).
         prefix = (["    static constexpr bool xt_known_sequence_length=true;"]
                   if not self.modern and offset % 4 == 0 else [])
+        if self.modern:
+            unpack = ["        if(!src || capacity<xt_packed_width)return false;",
+                      "        " + "\n        ".join(reads),
+                      "        return true;"]
+        else:
+            unpack = ["        if(capacity<xt_packed_width)return false;",
+                      "        return " + " &&\n            ".join(reads) + ";"]
         return prefix + [f"    static constexpr std::size_t xt_packed_width={offset};",
                 f"    static constexpr std::size_t xt_first_width={first};",
                 "    bool xt_pack(std::uint8_t* dst,std::size_t capacity) const noexcept {",
                 "        if(capacity<xt_packed_width)return false;",
                 "        return " + " &&\n            ".join(writes) + ";", "    }",
                 "    bool xt_unpack(const std::uint8_t* src,std::size_t capacity) noexcept {",
-                "        if(capacity<xt_packed_width)return false;",
-                "        return " + " &&\n            ".join(reads) + ";", "    }",
+                *unpack, "    }",
                 f"    static bool xt_unpack_rows(const std::uint8_t* data,std::size_t size,std::size_t stride,std::vector<::{d.name}>& values) noexcept {{",
                 "        if(values.empty())return true;",
                 "        if(!data || stride<xt_packed_width || size<xt_packed_width ||",

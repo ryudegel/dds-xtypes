@@ -562,6 +562,36 @@ int main(){
             CHECK(Additional::FlagRow::xt_unpack_rows(rows.data(),rows.size(),5,flags_in));
             CHECK(!FIELD(flags_in[0],valid) && FIELD(flags_in[1],valid));
         }
+        {
+            // The generated native-order decoder validates the span once.
+            // Boolean values still have to be checked before publication.
+            using Row=Additional::FlagRow;
+            Row source{},out{};
+            FIELD(source,number)=-12345;
+            FIELD(source,valid)=true;
+            Bytes bytes(Row::xt_packed_width);
+            CHECK(source.xt_pack(bytes.data(),bytes.size()));
+            CHECK(!out.xt_unpack(nullptr,bytes.size()));
+            for(std::size_t n=0;n<bytes.size();++n){
+                CHECK(!out.xt_unpack(bytes.data(),n));
+                CHECK(FIELD(out,number)==0 && !FIELD(out,valid));
+            }
+            CHECK(out.xt_unpack(bytes.data(),bytes.size()));
+            CHECK(FIELD(out,number)==-12345 && FIELD(out,valid));
+            for(auto v:{Version::XCDR1,Version::XCDR2}){
+                for(auto e:{Endian::BIG,Endian::LITTLE}){
+                    CHECK(Row::TypeSupport::serialize(source,v,e,bytes));
+                    CHECK(bytes.size()==5);
+                    for(unsigned invalid:{2u,255u}){
+                        bytes.back()=static_cast<std::uint8_t>(invalid);
+                        FIELD(out,number)=78;
+                        FIELD(out,valid)=false;
+                        CHECK(!Row::TypeSupport::deserialize(bytes,v,e,out));
+                        CHECK(FIELD(out,number)==78 && !FIELD(out,valid));
+                    }
+                }
+            }
+        }
         Additional::Flags flags;
         FIELD(flags,entries)={true,false,true};
         roundtrip(flags,[](const auto& y){CHECK(FIELD(y,entries)==std::vector<bool>({true,false,true}));});
