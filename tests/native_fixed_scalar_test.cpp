@@ -19,8 +19,77 @@ bool equal_scalar(const ScalarValue& left,const ScalarValue& right) {
         else return value==other;
     },left);
 }
+void fixed_byte_defaults() {
+    TypeArenaBuilder builder({{8,8},10000});
+    for(unsigned i=0;i<8;++i) builder.reserve_node();
+    builder.define_node(0,PrimitiveSpec{Kind::Byte});
+    builder.define_node(1,AliasSpec{"ExplicitByte",0});
+    builder.define_node(2,AliasSpec{"UnknownByte",0});
+    builder.define_node(3,AliasSpec{"ZeroByte",0});
+    builder.define_node(4,PrimitiveSpec{Kind::Boolean});
+    builder.define_node(5,PrimitiveSpec{Kind::Char8});
+    builder.define_node(6,PrimitiveSpec{Kind::UInt8});
+    builder.define_node(7,BitmaskSpec{"Mask",8,Extensibility::Final,{{"Active",3}}});
+    const auto arena=builder.freeze();
+    MemberDefaultBuilder defaults(arena);
+    defaults.add_alias(1,AnnotationValue{std::uint64_t{173}});
+    defaults.mark_unknown_alias(2);
+    defaults.add_alias(3,AnnotationValue{std::uint64_t{0}});
+    DeclarationMetadataParts parts;
+    parts.defaults=defaults.freeze();
+    const auto metadata=std::make_shared<const DeclarationMetadata>(arena,parts);
+    const TypeRef byte(arena,0,metadata);
+    constexpr std::size_t extent=65539;
+    const SampleStorageAllocator<std::byte> owner(2*extent);
+    for(NodeId id:{0u,1u,2u,3u}) {
+        TypedBlock block(TypeRef(arena,id,metadata),byte,true,extent,owner);
+        OperationBudget budget({500000,500000,64,500000});
+        if(id==2) {
+            check(block.initialize(budget)==Status::InsufficientInformation);
+            check(block.size()==0 && owner.requested_bytes()==0);
+            continue;
+        }
+        check(block.initialize(budget)==Status::Ok && block.size()==extent);
+        check(owner.requested_bytes().value()>=extent);
+        for(std::size_t i=0;i<extent;++i) {
+            ScalarValue value;
+            check(block.read(i,value,budget)==Status::Ok);
+            check(std::get<std::uint64_t>(value)==(id==1?173u:0u));
+        }
+    }
+    for(NodeId id:{4u,5u,6u,7u}) {
+        const TypeRef type(arena,id,metadata);
+        TypedBlock typed(type,type,true,17,owner);
+        auto work=enough();
+        check(typed.initialize(work)==Status::Ok && typed.size()==17);
+        for(unsigned i=0;i<17;++i) {
+            ScalarValue value;
+            check(typed.read(i,value,work)==Status::Ok);
+            if(id==4) check(!std::get<bool>(value));
+            else check(std::get<std::uint64_t>(value)==0);
+        }
+    }
+    check(owner.requested_bytes()==0);
+    TypedBlock block(byte,byte,true,extent,owner);
+    OperationBudget short_work({500000,500000,64,extent-1});
+    check(block.initialize(short_work)==Status::BudgetExceeded);
+    check(!block.size() && owner.requested_bytes()==0);
+    const SampleStorageAllocator<std::byte> short_owner(extent-1);
+    TypedBlock other(byte,byte,true,extent,short_owner);
+    auto budget=enough();
+    check(other.initialize(budget)==Status::LimitExceeded);
+    check(!other.size() && short_owner.requested_bytes()==0);
+    TypedBlock sequence(TypeRef(arena,1,metadata),byte,false,extent,owner);
+    check(sequence.initialize(budget)==Status::Ok && !sequence.size());
+    check(sequence.append(Kind::Byte,std::uint64_t{51},budget)==Status::Ok);
+    check(sequence.resize(3,budget)==Status::Ok);
+    ScalarValue value;
+    check(sequence.read(0,value,budget)==Status::Ok && std::get<std::uint64_t>(value)==51);
+    check(sequence.read(2,value,budget)==Status::Ok && std::get<std::uint64_t>(value)==173);
+}
 }
 int main() {
+    fixed_byte_defaults();
     // 전체 고정 primitive와 Enum/Bitmask를 동일 NativeData 권한으로 처리한다.
     const std::array<Kind,15> kinds{Kind::Boolean,Kind::Byte,Kind::Int8,Kind::UInt8,
         Kind::Int16,Kind::UInt16,Kind::Int32,Kind::UInt32,Kind::Int64,Kind::UInt64,

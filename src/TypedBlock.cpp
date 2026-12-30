@@ -353,7 +353,16 @@ Status TypedBlock::resize_impl(std::uint64_t count,OperationBudget& budget) noex
                 const auto charged=charge_elements(n-old,n>values.capacity()?old:0,budget);
                 if (charged!=Status::Ok) return charged;
                 // trivial vector의 strong guarantee; 재할당 때 old+new를 같은 장부에 청구.
-                values.resize(n,stored<T>(initial));
+                const auto fill=stored<T>(initial);
+                if constexpr (std::is_same_v<T,std::uint8_t>) {
+                    // A fresh, fixed zero-default block needs no repeated source
+                    // value. Value-initialize the entire extent on its own account.
+                    if (fixed_ && old==0 && fill==0) {
+                        values.resize(n);
+                        return Status::Ok;
+                    }
+                }
+                values.resize(n,fill);
                 return Status::Ok;
             });
         } catch (const std::length_error&) { return Status::LimitExceeded; }

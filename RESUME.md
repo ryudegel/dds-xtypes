@@ -1,3 +1,7 @@
+## 2026-12-30 · DCR-898 · 기본값을 검증한 동적 고정 배열의 값 초기화
+
+기준 b1859be4. 64 KiB·1 MiB 생성 시간 32쌍에서 양 매핑 단축. 레이아웃 추가 후보는 보류. design/r2_3/PERF_898.ko.md 참조. Core 508825bf, B06·B18 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.
+
 ## 2026-12-30 · DCR-897 · 가변 필드 전후의 정적 직렬화·역직렬화 묶음 처리
 
 기준 8263efcd. 열세 39건의 로컬 중앙값이 두 매핑 모두 단축됐다. PositionData 전용 추가 분기는 보류했다. Traditional Record128 XCDR2 송신 P99 추적 필요. design/r2_3/PERF_897.ko.md 참조. Core 508825bf, B06·B18 유지, B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.
