@@ -541,10 +541,14 @@ Status GraphSizer::aggregate(cdr::CdrSizeCalculator& size,const WirePlan::Entry&
         // A failed combined debit leaves the budget intact. Use the usual
         // per-member path in that case to preserve partial failure accounting.
         if(e.body_width && budget_.charge(2*e.members.size(),2*e.members.size(),e.body_width)==Status::Ok){
-            const auto fields=e.members.size();
-            const auto status=access_.visit_fixed_record(fields,
-                [](std::size_t,const FixedScalarValue&){return true;},id);
-            if(status!=Status::Ok)return status;
+            // In an atomic encode the writer checks each required value on
+            // the same bound revision before publication. Standalone size()
+            // and optional XCDR1 measurement still perform the full walk.
+            if(!followed_by_write_){
+                const auto status=access_.visit_fixed_record(e.members.size(),
+                    [](std::size_t,const FixedScalarValue&){return true;},id);
+                if(status!=Status::Ok)return status;
+            }
             if(!NativeSequence::measure(size,plan_.profile().version,1,e.first_width,e.body_width))
                 return Status::LimitExceeded;
             return frame.finish(size);
@@ -608,7 +612,15 @@ Status GraphSizer::node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::ui
             const auto fields=child.members.size();
             // Element, child lookup, node, then presence + read per field.
             const auto work=3+2*fields;
-            for(std::size_t i=0;i<count;++i){
+            const auto left=budget_.remaining();
+            // A count and a fixed stride determine the entire wire extent.
+            // Bound each product before combining debits. Retain per-row
+            // accounting if the budget could run out partway through.
+            if(followed_by_write_ && count<=left.steps/work && count<=left.items/work &&
+               count<=left.bytes/child.packed_width){
+                st=budget_.charge(count*work,count*work,count*child.packed_width);
+                if(st!=Status::Ok)return st;
+            }else for(std::size_t i=0;i<count;++i){
                 st=budget_.charge(work,work,child.packed_width);
                 if(st!=Status::Ok)return st;
                 st=access_.visit_fixed_element(id,i,*e.element,fields,
@@ -917,7 +929,7 @@ Status DynamicEncoder::measure_bound(const NativeData& data,ConstBoundAccess& ac
             if(st==Status::Ok)out=graph->fixed_root_bytes();
             return st;
         }
-        if(graph)return GraphSizer(*graph,access,budget).measure(out);
+        if(graph)return GraphSizer(*graph,access,budget,captured_text!=nullptr).measure(out);
         const auto profile=flat?flat->profile():root->profile();
         cdr::CdrSizeCalculator size(profile.version,profile.max_bytes);
         st=execution_.visit_leaves([&](const PrimitiveWirePlan& p,const FinalAggregatePlan::Leaf* field){

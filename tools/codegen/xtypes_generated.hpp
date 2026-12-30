@@ -128,6 +128,9 @@ template<class T> struct DelimitedSize<T,std::void_t<decltype(T::xt_body_size_v2
 template<class T,class=void> struct PackedDelimiter : std::false_type {};
 template<class T> struct PackedDelimiter<T,std::void_t<decltype(&T::xt_pack_delimited)>>
     : std::is_same<decltype(&T::xt_pack_delimited),bool(T::*)(std::uint8_t*,std::size_t) const noexcept> {};
+template<class T,class=void> struct ReadDelimitedBody : std::false_type {};
+template<class T> struct ReadDelimitedBody<T,std::void_t<decltype(&T::xt_read_body_v2)>>
+    : std::is_same<decltype(&T::xt_read_body_v2),bool(T::*)(const std::uint8_t*,std::size_t,std::size_t&) noexcept> {};
 // Previously emitted headers provide xt_pack only.
 template<class T,class=void> struct CanUnpack : std::false_type {};
 template<class T> struct CanUnpack<T,std::void_t<decltype(&T::xt_unpack)>> : std::true_type {};
@@ -505,6 +508,13 @@ template<class T> struct Record : Composite {
             },&ctx,required.data(),count);
         }else return Aggregate::read(r.b,T::xt_ext,[](Buffer&,void* x){
             auto& a=*static_cast<Context*>(x);
+            if constexpr(ReadDelimitedBody<T>::value && DelimitedSize<T>::value!=0){
+                auto& b=a.r.b;
+                // Core already restricted the reader to the DHEADER. Its
+                // APPENDABLE transaction skips any unknown suffix on success.
+                if(b.version()==Version::XCDR2 && VC::native_order(b.endianness()))
+                    return a.t.xt_read_body_v2(b.input_data()+b.position(),b.remaining(),a.r.fixed_left);
+            }
             return each(T::xt_fields(),[&](auto f){return f.read(a.r,a.t,false);});
         },&ctx);
     }

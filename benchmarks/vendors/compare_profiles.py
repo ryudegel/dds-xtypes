@@ -88,6 +88,18 @@ for phase,label in (("serialize","직렬화"),("deserialize","역직렬화")):
     cells=[f"{a[k]:.2f} → {b[k]:.2f} ({1-b[k]/a[k]:+.1%})" for k in keys]
     print(f"|{label}|"+ "|".join(cells)+"|")
 print("캡슐화와 필드 입력은 제외했습니다. Fast DDS의 프레임 포함 시간은 위 동적 표에서 비교합니다.")
+print("\n### Block 1 MiB · XCDR2 역직렬화 (ns, 재사용)\n")
+print("5회 평균의 중앙값과 별도 호출 분포를 구분합니다. P50·P99는 개별 호출을 별도 측정했습니다.\n")
+print("|경로|매핑·벤더|회차 평균의 중앙값 전 → 후|단축 횟수|P50 전 → 후|P99 전 → 후|")
+print("|---|---|---:|---:|---:|---:|")
+for mode,path,apis in [
+    ("dynamic","프레임 포함",(("xtypes_dynamic","Traditional"),("xtypes_modern","Modern"),("fastdds_dynamic","Fast DDS"))),
+    ("bare","본문",(("xtypes_body","Traditional"),("xtypes_modern_body","Modern"),("cyclone_body","Cyclone IDLC"),("cyclone_runtime_body","Cyclone 런타임")))]:
+    for api,label in apis:
+        k=(mode,"Block1048576","2","deserialize",api)
+        t=(mode,k[1],api,k[2],k[3],"reuse")
+        wins=sum(new<old for old,new in zip(before[k],after[k]))
+        print(f"|{path}|{label}|{a[k]:.1f} → {b[k]:.1f}|{wins}/5|{ta[t][0]} → {tb[t][0]}|{ta[t][1]} → {tb[t][1]}|")
 print("\n### 동적 XCDR2 · 재사용 시 할당 호출 수 (회/표본)\n")
 print("|표본|항목|Traditional|Modern|Fast DDS|Cyclone|")
 print("|---|---|---:|---:|---:|---:|")

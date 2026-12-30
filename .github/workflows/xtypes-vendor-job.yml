@@ -25,7 +25,7 @@ jobs:
       CCACHE_MAXSIZE: 500M
       BENCH_UMAA: ${{ inputs.suite == 'umaa-vendors' && 'ON' || 'OFF' }}
       PHASE: ${{ inputs.phase }}
-      BASELINE_SHA: ${{ inputs.suite == 'umaa-vendors' && '29011007c44929f6d4ff3915f6e0790f2f7034b3' || '500e9d84e65265d5781e5a5f94ca029187c57726' }}
+      BASELINE_SHA: ${{ inputs.suite == 'umaa-vendors' && '517268a2586703003711aef59df28a9b21891883' || '500e9d84e65265d5781e5a5f94ca029187c57726' }}
       CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
       FASTDDSGEN_SHA: cc0072b8849b35c67bd7e187990efad58e2871ae
       FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797

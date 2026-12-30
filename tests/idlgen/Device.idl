@@ -26,6 +26,8 @@ module Additional {
     @final struct Node { @Unit("km") long class; Children children; };
     @final struct Id { @id(2) long ignored; @key @id(1) long number; };
     @final struct Sample { @key Id identity; @external long counter; };
+    @appendable struct FixedReport { boolean valid; octet raw[3]; long number; };
+    @final struct FlagRow { long number; boolean valid; };
     @mutable struct Before { @id(1) long number; };
     @mutable struct After { @id(1) long number; @id(7) @optional long quality; };
     @final struct Flags { sequence<boolean, 8> entries; };

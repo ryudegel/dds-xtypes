@@ -675,8 +675,9 @@ private:
 
 class GraphSizer final {
 public:
-    GraphSizer(const WirePlan& plan,const ConstBoundAccess& access,OperationBudget& budget) noexcept
-        :plan_(plan),access_(access),budget_(budget){}
+    GraphSizer(const WirePlan& plan,const ConstBoundAccess& access,OperationBudget& budget,
+               bool followed_by_write=false) noexcept
+        :plan_(plan),access_(access),budget_(budget),followed_by_write_(followed_by_write){}
     Status measure(std::size_t& out);
     Status member(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t parent,std::size_t depth);
 private:
@@ -686,6 +687,7 @@ private:
     Status aggregate(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,std::uint64_t id,std::size_t depth);
     Status node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::uint64_t id,std::size_t depth);
     const WirePlan& plan_;const ConstBoundAccess& access_;OperationBudget& budget_;
+    bool followed_by_write_;
 };
 
 class GraphWriter final {

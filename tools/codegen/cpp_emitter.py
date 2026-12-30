@@ -144,11 +144,25 @@ class Cpp:
         lines.append("    static constexpr auto xt_keys() { return std::make_tuple("+",".join(fields)+"); }")
         return lines
 
+    @staticmethod
+    def load_fixed(kind, dst, offset, width):
+        # Only called after the containing span and native byte order are known.
+        # Copy individual scalars, never host record padding or an unchecked bool.
+        if kind == "boolean":
+            return [f"if(src[{offset}]>1)return false;", f"{dst}=src[{offset}]!=0;"]
+        lines = [f"static_assert(sizeof({dst})=={width});"]
+        if kind in ("float", "double"):
+            lines.append(f"static_assert(std::numeric_limits<decltype({dst})>::is_iec559);")
+        lines.append(f"std::memcpy(&{dst},src+{offset},{width});")
+        return lines
+
     def appendable_size(self, d, widths):
         # DHEADER ends on a four-byte boundary. XCDR2 caps alignment at four.
         # A known nested APPENDABLE starts with its own aligned DHEADER.
         offset = 0
         packed = []
+        unpacked = []
+        array_bytes = 0
         for member in d.members:
             if member.annotations.get("optional") or member.annotations.get("external"):
                 return []
@@ -168,8 +182,11 @@ class Cpp:
             offset += (-offset) % alignment
             field = "this->" + self.storage(member)
             if t.kind in widths:
+                unpacked.extend(self.load_fixed(t.kind, field, offset, size))
                 packed.append(f"if(!::xtypes_gen::VC::write_native_at(dst,capacity,{offset+4},{field}))return false;")
             elif t.kind == "array" and t.args[0].kind == "octet":
+                unpacked.append(f"std::memcpy({field}.data(),src+{offset},{size});")
+                array_bytes += size
                 packed.append(f"std::memcpy(dst+{offset+4},{field}.data(),{size});")
             offset += size
         if not 0 < offset <= 0xffffffff:
@@ -181,6 +198,14 @@ class Cpp:
             lines += ["    bool xt_pack_delimited(std::uint8_t* dst,std::size_t capacity) const noexcept {",
                       "        if(capacity<4+xt_body_size_v2 || !::xtypes_gen::VC::write_native_at(dst,capacity,0,xt_body_size_v2))return false;"]
             lines += ["        " + line for line in packed]
+            lines += ["        return true;", "    }"]
+            lines += ["    bool xt_read_body_v2(const std::uint8_t* src,std::size_t length,std::size_t& fixed_left) noexcept {",
+                      "        if(!src || length<xt_body_size_v2)return false;"]
+            if array_bytes:
+                lines += [f"        if(fixed_left<{array_bytes})return false;", f"        fixed_left-={array_bytes};"]
+            else:
+                lines.append("        (void)fixed_left;")
+            lines += ["        " + line for line in unpacked]
             lines += ["        return true;", "    }"]
         return lines
 
@@ -203,6 +228,7 @@ class Cpp:
         first = previous = offset = 0
         writes = []
         reads = []
+        rows = []
         for m in d.members:
             width = widths.get(m.type.kind)
             if (not width or (previous and previous < width) or
@@ -212,10 +238,10 @@ class Cpp:
             previous = width
             writes.append(f"::xtypes_gen::VC::write_native_at(dst,xt_packed_width,{offset},this->{self.storage(m)})")
             reads.append(f"::xtypes_gen::unpack_at(src,xt_packed_width,{offset},this->{self.storage(m)})")
+            rows.extend(self.load_fixed(m.type.kind, "values[i]."+self.storage(m), offset, width))
             offset += width
-        # One span check for the whole sequence. Retain Core's scalar domain
-        # checks (including non-canonical boolean rejection) for every row.
-        rows = [read.replace("this->", "values[i].") for read in reads]
+        # One span check for the whole sequence. Keep boolean domain
+        # checks per row and avoid a separate call per floating-point field.
         return [f"    static constexpr std::size_t xt_packed_width={offset};",
                 f"    static constexpr std::size_t xt_first_width={first};",
                 "    bool xt_pack(std::uint8_t* dst,std::size_t capacity) const noexcept {",
@@ -230,7 +256,7 @@ class Cpp:
                 "           values.size()-1>(size-xt_packed_width)/stride)return false;",
                 "        for(std::size_t i=0;i<values.size();++i){",
                 "            const auto* src=data+i*stride;",
-                "            if(!(" + " &&\n                 ".join(rows) + "))return false;",
+                "            " + "\n            ".join(rows),
                 "        }",
                 "        return true;",
                 "    }"]

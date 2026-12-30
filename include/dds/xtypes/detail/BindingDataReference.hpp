@@ -215,14 +215,28 @@ public:
         if(view.kind==Kind::Structure){
             if(!access.record)return Status::Error;
             auto& record=*access.record;
-            status=NativeData::find_slot(*view.payload,record,id,slot,budget);
+            const auto& nodes=view.payload->layout.state_->nodes;
+            const auto& slots=nodes[record.node].slots;
+            // IDs need not be ordinals. Use the prediction only on an exact
+            // match and preserve the immutable reverse index's logical cost.
+            if(id<slots.size() && slots[id].member==id){
+                slot=id;
+                status=budget.charge(binary_lookup_steps(slots.size()),1,0);
+            }else status=NativeData::find_slot(*view.payload,record,id,slot,budget);
             if(status!=Status::Ok)return status;
             auto& field=record.aggregate.fields[slot];
-            const auto& spec=NativeData::field_spec(*view.payload,field);
-            const auto* primitive=std::get_if<PrimitiveSpec>(&spec);
-            if(!primitive || primitive->kind!=value.kind){
-                status=convert_access_value(spec,value,value.kind,true,budget);
-                if(status!=Status::Ok)return status;
+            auto* current=field.value?std::get_if<FixedScalarValue>(&*field.value):nullptr;
+            const bool direct=current && nodes[field.resolved_node].kind==value.kind &&
+                value.kind!=Kind::Char16 && FixedScalarStorage::primitive_width(value.kind);
+            const TypeSpec* spec=nullptr;
+            const PrimitiveSpec* primitive=nullptr;
+            if(!direct){
+                spec=&NativeData::field_spec(*view.payload,field);
+                primitive=std::get_if<PrimitiveSpec>(spec);
+                if(!primitive || primitive->kind!=value.kind){
+                    status=convert_access_value(*spec,value,value.kind,true,budget);
+                    if(status!=Status::Ok)return status;
+                }
             }
             // Keep the selector debit and failure order even for a read-only loan.
             if(id==self_id)return Status::InvalidArgument;
@@ -232,11 +246,10 @@ public:
             if(!state)return Status::Precondition;
             if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
             if(!budget.remaining().depth)return Status::BudgetExceeded;
-            auto* current=primitive && field.value?std::get_if<FixedScalarValue>(&*field.value):nullptr;
-            if(current && primitive->kind==value.kind && value.kind!=Kind::Char16)
+            if(direct)
                 status=FixedScalarStorage::prepare_primitive(value.kind,value.scalar,budget,*current);
             else status=primitive?
-                NativeData::write_fixed_field(*state->payload,field,spec,value.kind,value.scalar,budget):
+                NativeData::write_fixed_field(*state->payload,field,*spec,value.kind,value.scalar,budget):
                 NativeData::write_field(*state->payload,record,slot,value,budget);
             if(status==Status::Ok)++state->revision;
             return status;
@@ -367,7 +380,8 @@ public:
     Status write_typed_values(MemberId id,const std::vector<T>& input,OperationBudget& budget) noexcept {
         static_assert(binding_collection_kind<T,K>(),"exact scalar collection element required");
         View view{};
-        auto status=inspect(view);
+        WriteAccess access;
+        auto status=inspect(view,&access);
         if(status!=Status::Ok)return status;
         const bool member=view.kind==Kind::Structure;
         if(member)status=validate_scalar_id(view,id,budget,sizeof(SelectorStep));
@@ -375,8 +389,8 @@ public:
             status=id==self_id?budget.charge(1,0,0):Status::InvalidArgument;
         else return Status::Unsupported;
         if(status!=Status::Ok)return status;
-        std::uint64_t base=1;
-        auto* state=writable_state(&base);
+        std::uint64_t base=view.id;
+        auto* state=member?access.state:writable_state(&base);
         if(!state) return Status::Precondition;
         if(state->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
         std::uint64_t instance=base;

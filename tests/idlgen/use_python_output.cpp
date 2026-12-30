@@ -79,6 +79,8 @@ void cross_read(const native::TypeRef& schema,const Bench::TrackData& track,unsi
             CHECK(support.deserialize_bare_exact({body.data(),body.size()},profile,data,work)==native::Status::Ok);
             std::size_t n=0;
             CHECK(data.item_count(history,n,work)==native::Status::Ok && n==count);
+            std::size_t measured=0;
+            CHECK(support.size(data,work,measured)==native::Status::Ok && measured==body.size());
             CHECK(support.serialize(data,work,again)==native::Status::Ok && body==again);
             // Same extent, changed early members, then a late failure. Never
             // publish partial strings, fixed arrays or nested fields.
@@ -204,7 +206,10 @@ int main(){
             Bytes rows(44);
             CHECK(!Bench::PositionData::xt_unpack_rows(rows.data(),43,24,points));
             CHECK(!Bench::PositionData::xt_unpack_rows(rows.data(),44,19,points));
+            const double lat=-17.25;
+            std::memcpy(rows.data()+24,&lat,sizeof(lat));
             CHECK(Bench::PositionData::xt_unpack_rows(rows.data(),44,24,points));
+            CHECK(FIELD(points[0],latitude)==0 && FIELD(points[1],latitude)==lat);
         }
         for(unsigned count:{0u,1u,10u,42u,43u,51u,52u,100u}){
             FIELD(track,history).assign(count,FIELD(track,position));
@@ -289,6 +294,44 @@ int main(){
             CHECK(Additional::After::TypeSupport::serialize(upgraded,v,Endian::LITTLE,body));
             CHECK(Additional::Before::TypeSupport::deserialize(body,v,Endian::LITTLE,old_sample));
             CHECK(FIELD(old_sample,number)==81);
+        }
+        // Both generated mappings must honor the declared XCDR2 boundary.
+        using Report=Additional::FixedReport;
+        static_assert(ReadDelimitedBody<Report>::value);
+        Report report;
+        FIELD(report,valid)=true;
+        FIELD(report,raw)[2]=0xfe;
+        FIELD(report,number)=81;
+        roundtrip(report,[](const auto& y){
+            CHECK(FIELD(y,valid) && FIELD(y,raw)[2]==0xfe && FIELD(y,number)==81);
+        });
+        for(auto endian:{Endian::LITTLE,Endian::BIG}){
+            Bytes body;
+            CHECK(Report::TypeSupport::serialize(report,Version::XCDR2,endian,body));
+            CHECK(body.size()==12);
+            Report unchanged;
+            FIELD(unchanged,number)=99;
+            body[4]=2;
+            CHECK(!Report::TypeSupport::deserialize(body,Version::XCDR2,endian,unchanged));
+            CHECK(FIELD(unchanged,number)==99);
+            body[4]=1;
+            const auto low=endian==Endian::LITTLE?0:3;
+            body[low]=4;
+            CHECK(!Report::TypeSupport::deserialize(body,Version::XCDR2,endian,unchanged));
+            CHECK(FIELD(unchanged,number)==99);
+            body[low]=12;
+            body.resize(16,0xab);
+            CHECK(Report::TypeSupport::deserialize(body,Version::XCDR2,endian,unchanged));
+            CHECK(FIELD(unchanged,number)==81 && FIELD(unchanged,valid));
+        }
+        {
+            Bytes rows(10);
+            std::vector<Additional::FlagRow> flags_in(2);
+            rows[9]=2;
+            CHECK(!Additional::FlagRow::xt_unpack_rows(rows.data(),rows.size(),5,flags_in));
+            rows[9]=1;
+            CHECK(Additional::FlagRow::xt_unpack_rows(rows.data(),rows.size(),5,flags_in));
+            CHECK(!FIELD(flags_in[0],valid) && FIELD(flags_in[1],valid));
         }
         Additional::Flags flags;
         FIELD(flags,entries)={true,false,true};

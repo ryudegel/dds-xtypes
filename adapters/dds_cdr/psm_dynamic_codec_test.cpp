@@ -175,7 +175,7 @@ int main(){
                 check(ModernAccess::serialize(direct,modern_packet,budget,roundtrip)==n::Status::Ok &&
                       roundtrip.data()==storage && roundtrip==std::vector<std::uint8_t>({4,3,2,1}));
                 n::DynamicSupportOptions framed{profile,profile,options.limits,true};
-                framed.tx_frame=n::SampleFraming::CoreTable39FourOctet;
+                framed.tx_frame=framed.rx_frame=n::SampleFraming::CoreTable39FourOctet;
                 n::DynamicTypeSupport packet_tx;
                 check(ClassicAccess::bind(packet,framed,budget,packet_tx)==n::Status::Ok);
                 std::vector<std::uint8_t> message;
@@ -188,6 +188,15 @@ int main(){
                 n::OperationBudget tight({10000,10000,64,12});
                 check(ClassicAccess::serialize_framed(packet_tx,packet,tight,message)==n::Status::BudgetExceeded &&
                       message==reference);
+                auto invalid=message;
+                invalid[0]=0xff;
+                check(ClassicAccess::deserialize_framed_exact(packet_tx,{invalid.data(),invalid.size()},packet,budget)!=n::Status::Ok);
+                check(packet->get_byte_values(received,1)==tr::RETCODE_OK && received==bytes);
+                message.back()=42;
+                check(ClassicAccess::deserialize_framed_exact(packet_tx,{message.data(),message.size()},packet,budget)==n::Status::Ok);
+                check(packet->get_byte_values(received,1)==tr::RETCODE_OK &&
+                      received==std::vector<std::uint8_t>({0,127,128,42}));
+                check(packet->set_byte_values(1,bytes)==tr::RETCODE_OK);
                 const std::vector<std::uint8_t> candidate{7,8,9,10,11};
                 for(auto len:{0u,3u,5u}){
                     check(ClassicAccess::deserialize(direct,{candidate.data(),len},profile,packet,budget)==n::Status::Malformed);

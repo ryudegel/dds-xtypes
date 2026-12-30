@@ -286,6 +286,19 @@ Status TypedBlock::read_block(BulkRequest request,MutableByteView output,BulkRes
 
 Status TypedBlock::write_block(BulkRequest request,ByteView input,OperationBudget& budget) noexcept {
         if (request.kind!=kind_) return Status::InvalidArgument;
+        // Fixed octet arrays accept every bit pattern. Select the typed
+        // storage once and keep the two original budget debits in order.
+        if(kind_==Kind::Byte && fixed_ && !request.start && request.count==input.size){
+            auto& bytes=std::get<Values<std::uint8_t>>(values_);
+            const auto checked=validate_bulk_request(request,bytes.size(),input.size,budget);
+            if(checked!=Status::Ok)return checked;
+            if((input.size && !input.data) || byte_ranges_overlap(input.data,input.size,&budget,sizeof(budget)))
+                return Status::InvalidArgument;
+            const auto charged=budget.charge(1,input.size,input.size);
+            if(charged!=Status::Ok)return charged;
+            if(input.size)std::memmove(bytes.data(),input.data,input.size);
+            return Status::Ok;
+        }
         const auto checked=validate_bulk_request(request,size(),input.size/width(),budget);
         if (checked!=Status::Ok) return checked;
         const auto bytes=request.count*width();

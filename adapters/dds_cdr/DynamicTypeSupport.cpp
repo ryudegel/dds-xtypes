@@ -545,18 +545,28 @@ Status DynamicTypeSupport::deserialize_framed_prefix(ByteView input,std::size_t 
         };
         if(overlaps(input.data,input.size) || overlaps(&target,sizeof(target)) || overlaps(&budget,sizeof(budget)))
             return Status::InvalidArgument;
-        ByteView body{};
-        auto st=inspect_sample_frame({input.data,frame_bytes},*context,*state_->options_.rx,
-                                     state_->rx_encoding_,budget,body);
-        if(st!=Status::Ok)return st;
-        st=state_->decoder_.decode_exact(body,target,budget);
+        const auto st=decode_frame({input.data,frame_bytes},*context,target,budget);
         if(st==Status::Ok)consumed=frame_bytes;
         return st;
     }
 
 Status DynamicTypeSupport::deserialize_framed_exact(ByteView input,NativeData& target,OperationBudget& budget) const noexcept {
-        std::size_t consumed=0;return deserialize_framed_prefix(input,input.size,target,budget,consumed);
-    }
+    if(!state_)return Status::Precondition;
+    if(!state_->options_.rx || !state_->options_.rx_frame)return Status::Unsupported;
+    const auto context=frame_context(*state_->options_.rx_frame);
+    if(!context)return Status::Unsupported;
+    if(!input.data || input.size<4)return Status::Malformed;
+    return decode_frame(input,*context,target,budget);
+}
+
+// Exact decoding has no caller-owned consumed count to check for aliases.
+// Both entry points still validate the complete encapsulation and body.
+Status DynamicTypeSupport::decode_frame(ByteView input,cdr::WireContext context,NativeData& target,
+                                        OperationBudget& budget) const noexcept {
+    ByteView body{};
+    const auto st=inspect_sample_frame(input,context,*state_->options_.rx,state_->rx_encoding_,budget,body);
+    return st==Status::Ok?state_->decoder_.decode_exact(body,target,budget):st;
+}
 
 Status DynamicTypeSupport::deserialize_framed_exact(ByteView input,BindingDataReference& ref,
                                          OperationBudget& budget) const noexcept {
