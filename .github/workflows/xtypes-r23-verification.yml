@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-906: one-shot B31 attribution run on main.
+  # DCR-908: one-shot B32 candidate verification on main.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -12,7 +12,7 @@ on:
         type: choice
         required: true
         default: application
-        options: [umaa-vendors, generated-bindings, static-vendors, idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full, live, live-diagnose]
+        options: [umaa-vendors, generated-bindings, static-vendors, idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full, live, live-diagnose, b32]
       source_sha:
         description: Optional full SHA to require the selected branch HEAD
         required: false
@@ -29,7 +29,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 35 &&
+        github.event.workflow_run.run_attempt == 36 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -56,15 +56,19 @@ jobs:
       - name: Select verification scope
         id: scope
         env:
-          REQUESTED: ${{ github.event_name == 'workflow_run' && 'live-diagnose' || inputs.suite }}
+          REQUESTED: ${{ github.event_name == 'workflow_run' && 'b32' || inputs.suite }}
         run: |
           set -euo pipefail
           suite="$REQUESTED"
+          if [[ "$suite" == b32 ]]; then
+            awk -F '\t' '$1=="B31" {n++; if ($4=="IMPLEMENTED") done_count++}
+              END {exit !(n==1 && done_count==1)}' DEVELOPMENT_BATCH_STATUS.tsv
+          fi
           case "$suite" in
             windows-array) matrix='{"os":["windows-2022"],"archive":["ON"]}' ;;
             codecs|codecs-then-vendors) matrix='{"os":["ubuntu-24.04","windows-2022"],"archive":["ON"]}' ;;
             full) matrix='{"os":["ubuntu-24.04","windows-2022"],"archive":["ON","OFF"]}' ;;
-            umaa-vendors|generated-bindings|static-vendors|idlgen|application|bindings-then-vendors|vendors|live|live-diagnose) matrix='{}' ;;
+            umaa-vendors|generated-bindings|static-vendors|idlgen|application|bindings-then-vendors|vendors|live|live-diagnose|b32) matrix='{}' ;;
             *) exit 1 ;;
           esac
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
@@ -278,7 +282,7 @@ jobs:
     if: >-
       !cancelled() && needs.gate.result == 'success' &&
       ((needs.gate.outputs.suite == 'full' && needs.sanitizers.result == 'success') ||
-       (needs.gate.outputs.suite == 'umaa-vendors' && needs.idlgen.result == 'success'))
+       ((needs.gate.outputs.suite == 'umaa-vendors' || needs.gate.outputs.suite == 'b32') && needs.idlgen.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -320,7 +324,7 @@ jobs:
 
   idlgen:
     needs: gate
-    if: needs.gate.outputs.suite == 'idlgen' || needs.gate.outputs.suite == 'umaa-vendors' || needs.gate.outputs.suite == 'generated-bindings'
+    if: needs.gate.outputs.suite == 'b32' || needs.gate.outputs.suite == 'idlgen' || needs.gate.outputs.suite == 'umaa-vendors' || needs.gate.outputs.suite == 'generated-bindings'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -412,6 +416,8 @@ jobs:
         needs.shapes.result == 'skipped') ||
        ((needs.gate.outputs.suite == 'application' || needs.gate.outputs.suite == 'bindings-then-vendors') &&
         needs.build.result == 'skipped' && needs.shapes.result == 'skipped') ||
+       (needs.gate.outputs.suite == 'b32' && needs.idlgen.result == 'success' &&
+        needs.shapes.result == 'success' && needs.build.result == 'skipped') ||
        (needs.gate.outputs.suite == 'full' &&
         needs.build.result == 'success' && needs.shapes.result == 'success' && needs.sanitizers.result == 'success'))
     runs-on: ubuntu-24.04
@@ -447,6 +453,28 @@ jobs:
           -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
           -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
           -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - name: B32 candidate stress, evolution, TypeObject and allocation failures
+        if: needs.gate.outputs.suite == 'b32'
+        run: |
+          set -euo pipefail
+          python3 -I -B tools/verification/b32.py
+          {
+            echo '### B32 candidate — 16 CTests, 24 octet configurations'
+            echo 'Storage charges are in bytes. Peak process RSS is a separate Linux run.'
+            echo '```csv'
+            cat b32/storage.csv b32/rss.csv
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain B32 evidence even on a failed test
+        if: always() && needs.gate.outputs.suite == 'b32'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: b32-stress-${{ github.sha }}
+          path: |
+            b32/
+            revisions.txt
+            build/Testing/Temporary/LastTest.log
+          retention-days: 14
       - name: Check generated static and both dynamic C++ bindings
         if: needs.gate.outputs.suite == 'application' || needs.gate.outputs.suite == 'bindings-then-vendors' || needs.gate.outputs.suite == 'generated-bindings'
         run: |
@@ -500,12 +528,15 @@ jobs:
       !cancelled() && needs.gate.result == 'success' &&
       (((needs.gate.outputs.suite == 'bindings-then-vendors' || needs.gate.outputs.suite == 'generated-bindings') && needs.build.result == 'skipped' &&
         needs.application-performance.result == 'success') ||
+       (needs.gate.outputs.suite == 'b32' && needs.idlgen.result == 'success' &&
+        needs.shapes.result == 'success' && needs.application-performance.result == 'success' &&
+        needs.build.result == 'skipped') ||
        (needs.gate.outputs.suite == 'umaa-vendors' && needs.idlgen.result == 'success' && needs.shapes.result == 'success' && needs.build.result == 'skipped') ||
        ((needs.gate.outputs.suite == 'static-vendors' || needs.gate.outputs.suite == 'vendors') && needs.build.result == 'skipped') ||
        (needs.gate.outputs.suite == 'codecs-then-vendors' && needs.build.result == 'success'))
     uses: ./.github/workflows/xtypes-vendor-job.yml
     with:
-      suite: ${{ needs.gate.outputs.suite }}
+      suite: ${{ needs.gate.outputs.suite == 'b32' && 'umaa-vendors' || needs.gate.outputs.suite }}
 
   live-interop:
     needs: gate
