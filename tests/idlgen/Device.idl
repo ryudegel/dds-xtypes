@@ -30,6 +30,20 @@ module Additional {
     @appendable struct NestedReport { octet code; FixedReport first; FixedReport second; };
     @final struct MixedRun { @id(11) long first; @id(33) double stamp; @optional long marker;
                              long counts[2]; float scales[2]; string<32> label; };
+    @final struct ScalarGroups {
+        string<12> label;
+        long number;
+        float weight;
+        unsigned long count;
+        long delta;
+        long extra1;
+        long extra2;
+        long extra3;
+        long extra4;
+        @optional long marker;
+        boolean enabled;
+        octet code;
+    };
     @final struct FlagRow { long number; boolean valid; };
     @mutable struct Before { @id(1) long number; };
     @mutable struct After { @id(1) long number; @id(7) @optional long quality; };

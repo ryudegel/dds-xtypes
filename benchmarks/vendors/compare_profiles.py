@@ -6,10 +6,12 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import median
 
+runs = int(os.getenv("XTYPES_TRIALS", "5"))
+
 def load(folder):
     values = defaultdict(list)
     limits = set()
-    for i in range(5):
+    for i in range(runs):
         with (folder / f"static-{i}.csv").open() as stream:
             for api, name, version, _, *times in csv.reader(stream):
                 for op, ns in zip(("set_fields", "serialize", "deserialize"), times):
@@ -26,7 +28,7 @@ def load(folder):
                     mode = "typed"
                 values[mode, name, version or "0", op, api].append(float(row["mean_ns"]))
     for key, trials in values.items():
-        if len(trials)!=5 or any(not math.isfinite(v) or v<=0 for v in trials):
+        if len(trials)!=runs or any(not math.isfinite(v) or v<=0 for v in trials):
             raise ValueError(key)
     with (folder / "tails.csv").open() as stream:
         tails = {tuple(r[:6]):tuple(r[6:]) for r in list(csv.reader(stream))[1:]}
@@ -53,8 +55,30 @@ with open("comparison-tails.csv","w") as stream:
     for k in sorted(ta):
         out.writerow([*k,*ta[k],*tb[k]])
 
+if os.getenv("BENCH_PROFILE"):
+    print(f"하드웨어 {os.environ['BENCH_MODEL']} · 측정 구성 {os.environ['BENCH_PROFILE'][:16]}\n")
+    print("측정 구성이 다른 실행 간 순위는 직접 비교하지 않습니다. 같은 실행의 기준본으로 판단합니다.\n")
+# The same static vendor executable is invoked twice in each pair.
+# Retain every observation. Neither the score nor timing rows are filtered.
+controls = []
+with open("comparison-stability.csv", "w", newline="") as stream:
+    out = csv.writer(stream)
+    out.writerow("mode name xcdr phase api paired_median_pct paired_mad_pct first_half_pct second_half_pct".split())
+    for key in sorted(a):
+        shifts = [100*(1-y/x) for x,y in zip(before[key],after[key])]
+        mid = median(shifts)
+        mad = median(abs(x-mid) for x in shifts)
+        out.writerow([*key, mid, mad, median(shifts[:runs//2]), median(shifts[-(runs//2):])])
+        if key[0]=="static" and key[4] in ("Cyclone","FastDDS"):
+            controls.append(abs(mid))
+if not controls:
+    raise ValueError("missing static controls")
+print(f"동일 실행 파일 대조군 {len(controls)}개에서 쌍별 변화율 중앙값의 절댓값이 "
+      f"5% 이상인 항목은 {sum(x>=5 for x in controls)}개입니다. 전체 중앙값은 {median(controls):.2f}%입니다.\n")
+if median(controls) >= 5:
+    print("::warning::Large shifts on identical static vendor executables. Review comparison-stability.csv")
 print(f"## 동일 CPU {os.environ['BENCH_CPU']} · {os.environ['BASELINE_SHA'][:8]} → {os.environ['GITHUB_SHA'][:8]}")
-print("5회 중앙값(ns)과 시간 단축률. Fast DDS와 Cyclone은 같은 버전을 재측정했습니다. 전체 결과는 comparison-times.csv와 comparison-tails.csv에 있습니다.")
+print(f"{runs}회 중앙값(ns)과 시간 단축률. Fast DDS와 Cyclone은 같은 버전을 재측정했습니다. 전체 결과는 comparison-times.csv와 comparison-tails.csv에 있습니다.")
 for mode,title,apis in [
     ("static","정적",("Traditional","XTypes","FastDDS","Cyclone")),
     ("dynamic","동적",("xtypes_dynamic","xtypes_modern","fastdds_dynamic","cyclone_dynamic"))]:
@@ -70,8 +94,8 @@ for mode,title,apis in [
             print(f"|{name.split('::')[-1]}|{label}|"+ "|".join(cells)+"|")
 
 # Give each sample one vote. Never let large payloads dominate the result.
-print("\n### XCDR2 유형별 검토 · 같은 CPU에서 5회 교대 측정\n")
-print("양수는 단축률입니다. 5회 중 4회 이상 느리고 중앙값 기준 5% 이상 늘어난 항목을 별도로 표시합니다. 이 표시는 원인 판정이 아닙니다.\n")
+print(f"\n### XCDR2 유형별 검토 · 같은 CPU에서 {runs}회 교대 측정\n")
+print("양수는 단축률입니다. 전체 회차의 80% 이상 느리고 중앙값 기준 5% 이상 늘어난 항목을 별도로 표시합니다. 이 표시는 원인 판정이 아닙니다.\n")
 print("|구분|매핑|항목|단축 표본 / 전체|변화율 중앙값|가장 낮은 변화율|반복 저하|")
 print("|---|---|---|---:|---:|---|---|")
 for mode,title,apis in [("static","정적",("Traditional","XTypes")),
@@ -83,7 +107,7 @@ for mode,title,apis in [("static","정적",("Traditional","XTypes")),
             changes={k:1-b[k]/a[k] for k in keys}
             worst=min(changes,key=changes.get)
             slower=[k[1].split("::")[-1] for k in keys if changes[k]<=-0.05 and
-                    sum(y>x for x,y in zip(before[k],after[k]))>=4]
+                    sum(y>x for x,y in zip(before[k],after[k]))*5>=4*runs]
             print(f"|{title}|{mapping}|{label}|{sum(v>0 for v in changes.values())}/{len(keys)}|"
                   f"{median(changes.values()):+.1%}|{worst[1].split('::')[-1]} {changes[worst]:+.1%}|"
                   f"{', '.join(sorted(slower)) or '—'}|")
@@ -96,7 +120,7 @@ for name in ("TrackData-0","TrackData-1","TrackData-10","TrackData-37","TrackDat
         for api,label in (("Traditional","Traditional"),("XTypes","Modern")):
             k=("static",name,"2",phase,api)
             changes=[1-new/old for old,new in zip(before[k],after[k])]
-            print(f"|{name}|{op}|{label}|{sum(v>0 for v in changes)}/5|{min(changes):+.1%} / {median(changes):+.1%} / {max(changes):+.1%}|")
+            print(f"|{name}|{op}|{label}|{sum(v>0 for v in changes)}/{runs}|{min(changes):+.1%} / {median(changes):+.1%} / {max(changes):+.1%}|")
 
 print("\n### Block 1 MiB · XCDR2 본문만 비교 (ns)\n")
 print("|항목|Traditional|Modern|Cyclone IDLC 본문|Cyclone 런타임 본문|")
@@ -108,7 +132,7 @@ for phase,label in (("serialize","직렬화"),("deserialize","역직렬화")):
     print(f"|{label}|"+ "|".join(cells)+"|")
 print("캡슐화와 필드 입력은 제외했습니다. Fast DDS의 프레임 포함 시간은 위 동적 표에서 비교합니다.")
 print("\n### Block 1 MiB · XCDR2 역직렬화 (ns, 재사용)\n")
-print("5회 평균의 중앙값과 별도 호출 분포를 구분합니다. P50·P99는 개별 호출을 별도 측정했습니다.\n")
+print(f"{runs}회 평균의 중앙값과 별도 호출 분포를 구분합니다. P50·P99는 개별 호출을 별도 측정했습니다.\n")
 print("|경로|매핑·벤더|회차 평균의 중앙값 전 → 후|단축 횟수|P50 전 → 후|P99 전 → 후|")
 print("|---|---|---:|---:|---:|---:|")
 for mode,path,apis in [
@@ -118,7 +142,7 @@ for mode,path,apis in [
         k=(mode,"Block1048576","2","deserialize",api)
         t=(mode,k[1],api,k[2],k[3],"reuse")
         wins=sum(new<old for old,new in zip(before[k],after[k]))
-        print(f"|{path}|{label}|{a[k]:.1f} → {b[k]:.1f}|{wins}/5|{ta[t][0]} → {tb[t][0]}|{ta[t][1]} → {tb[t][1]}|")
+        print(f"|{path}|{label}|{a[k]:.1f} → {b[k]:.1f}|{wins}/{runs}|{ta[t][0]} → {tb[t][0]}|{ta[t][1]} → {tb[t][1]}|")
 print("\n### 동적 XCDR2 · 재사용 시 할당 호출 수 (회/표본)\n")
 print("|표본|항목|Traditional|Modern|Fast DDS|Cyclone|")
 print("|---|---|---:|---:|---:|---:|")

@@ -8,7 +8,7 @@ from statistics import median
 if sys.argv[1:] not in (["local"], ["vendors"]):
     raise SystemExit("expected local or vendors")
 vendors = sys.argv[1] == "vendors"
-runs = 5 if vendors else 1
+runs = int(os.getenv("XTYPES_TRIALS", "5")) if vendors else 1
 typed = ["Record1", "Record8", "Record9", "Record32", "Record128", "GnssFix", "Imu6", "Battery12"]
 batches = dict.fromkeys(["Telemetry"] + typed + ["Block64", "Block1024"], 32)
 batches.update(Block65536=4, Block1048576=1)

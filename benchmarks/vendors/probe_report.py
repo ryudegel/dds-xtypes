@@ -1,6 +1,7 @@
 """Check the independent latency and allocator passes against the primary CSVs."""
 import csv
 import math
+import os
 from collections import defaultdict
 from statistics import median
 
@@ -42,7 +43,8 @@ def read(path, width, runs):
             raise ValueError((path, key, len(values)))
     return data
 
-times = read("probes.csv", 2, 5)
+runs = int(os.getenv("XTYPES_TRIALS", "5"))
+times = read("probes.csv", 2, runs)
 counts = read("allocations.csv", 1, 1)
 groups = defaultdict(dict)
 with open("tails.csv", "w") as f:
@@ -55,7 +57,7 @@ with open("tails.csv", "w") as f:
         kind, name, api, version, phase, policy = key
         groups[kind, name, version, phase, policy][api] = f"{p50:g} / {p99:g} / {calls:g}"
 
-print("단일 호출 P50 ns / P99 ns / 할당 함수 호출 수. 시간은 201회씩 5개 프로세스의 분위수 중앙값입니다.")
+print(f"단일 호출 P50 ns / P99 ns / 할당 함수 호출 수. 시간은 201회씩 {runs}개 프로세스의 분위수 중앙값입니다.")
 print("할당은 별도 실행에서 측정한 스레드의 malloc, calloc, realloc 8회 표본 평균입니다. — 는 비교 경로 없음입니다.")
 for section, title, apis in [
     ("static","정적",["Traditional","XTypes","FastDDS","Cyclone"]),

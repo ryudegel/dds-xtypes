@@ -412,6 +412,20 @@ template<class T> struct KeyRecord : Composite {
         return each(T::xt_keys(),[&](auto f){return f.write(b,t,false);});
     }
 };
+// Pack individual fields, never C++ object padding. Core aligns once and
+// swaps each scalar independently when the target byte order differs.
+template<std::size_t Width,auto... Ptr> struct ScalarRun {
+    template<class T> static bool write(Buffer& b,const T& t,bool){
+        static_assert(((sizeof(t.*Ptr)==Width) && ...));
+        std::uint8_t data[sizeof...(Ptr)*Width];
+        std::size_t i=0;
+        return (VC::write_native_at(data,sizeof(data),Width*i++,t.*Ptr) && ...) &&
+               b.write_array(data,sizeof...(Ptr),Width);
+    }
+};
+template<class T,class=void> struct GroupedWrite : std::false_type {};
+template<class T> struct GroupedWrite<T,std::void_t<typename T::xt_write_owner>>
+    : std::is_same<T,typename T::xt_write_owner> {};
 template<class T> struct Record : Composite {
     using value=T;
     static constexpr bool mut=T::xt_ext==Ext::MUTABLE;
@@ -439,7 +453,10 @@ template<class T> struct Record : Composite {
                         (width==first || b.write_bytes(data+first,width-first)));
                 }
             }
-            return tx.commit(each(T::xt_fields(),[&](auto f){return f.write(b,t,false);}));
+            if constexpr(GroupedWrite<T>::value)
+                return tx.commit(each(T::xt_write_fields(),[&](auto f){return f.write(b,t,false);}));
+            else
+                return tx.commit(each(T::xt_fields(),[&](auto f){return f.write(b,t,false);}));
         }else if constexpr(T::xt_ext==Ext::APPENDABLE){
             Buffer::WriteTransaction tx(b);
             if(!tx.valid())return false;

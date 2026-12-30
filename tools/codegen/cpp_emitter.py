@@ -5,6 +5,14 @@ from copy import deepcopy
 from idl_model import CPP, PRIMITIVES, Type
 
 
+WIRE_WIDTHS = {"boolean":1, "octet":1, "char":1, "short":2, "unsigned short":2,
+          "long":4, "unsigned long":4, "long long":8, "unsigned long long":8,
+          "float":4, "double":8}
+for bits in (8,16,32,64):
+    for prefix in ("int","uint"):
+        WIRE_WIDTHS[prefix+str(bits)] = bits//8
+
+
 def escaped(name):
     return "::".join("_cxx_" + part if part in CPP else part for part in name.split("::"))
 
@@ -217,12 +225,7 @@ class Cpp:
             return ["    static constexpr std::uint32_t xt_body_size_v2=0;"]
         if d.base or d.ext not in ("final", "appendable") or not 1 <= len(d.members) <= 32:
             return []
-        widths = {"boolean":1, "octet":1, "char":1, "short":2, "unsigned short":2,
-                  "long":4, "unsigned long":4, "long long":8, "unsigned long long":8,
-                  "float":4, "double":8}
-        for bits in (8,16,32,64):
-            for prefix in ("int","uint"):
-                widths[prefix+str(bits)] = bits//8
+        widths = WIRE_WIDTHS
         if d.ext == "appendable":
             return self.appendable_size(d, widths)
         first = previous = offset = 0
@@ -277,6 +280,37 @@ class Cpp:
                 "        return true;",
                 "    }"]
 
+    def grouped_write(self, d):
+        # Equal-width consecutive scalars have the alignment of a CDR array.
+        # Keep optional, external, nested and variable fields on the normal path.
+        if d.base or d.ext != "final":
+            return []
+        def width(m):
+            if m.annotations.get("optional") or m.annotations.get("external"):
+                return None
+            return WIRE_WIDTHS.get(m.type.kind)
+
+        fields = []
+        i = 0
+        while i < len(d.members):
+            w = width(d.members[i])
+            end = i+1
+            while (w and end < len(d.members) and (end-i+1)*w <= 256
+                   and width(d.members[end]) == w):
+                end += 1
+            # Keep short runs on the original path to avoid regressions on small records.
+            if end-i < 8:
+                fields.extend(self.field(d,m) for m in d.members[i:end])
+            else:
+                ptrs = ",".join(f"&::{d.name}::{self.storage(m)}" for m in d.members[i:end])
+                fields.append(f"::xtypes_gen::ScalarRun<{w},{ptrs}>{{}}")
+            i = end
+        if len(fields) == len(d.members):
+            return []
+        return [f"    using xt_write_owner = ::{d.name};",
+                "    static constexpr auto xt_write_fields() { return std::make_tuple(" +
+                ",\n            ".join(fields) + "); }"]
+
     def structure(self, d, name):
         suffix = f" : public ::{d.base}" if d.base else ""
         lines = [f"struct {name}{suffix} {{"]
@@ -318,7 +352,7 @@ class Cpp:
             lines.extend(["public:"]+methods)
         if self.wire:
             lines.extend(self.support(d,name,f"::xtypes_gen::Record<{name}>"))
-            lines.extend(self.packed_record(d))
+            lines.extend(self.packed_record(d) or self.grouped_write(d))
         return lines+["};"]
 
     def union(self, d, name):

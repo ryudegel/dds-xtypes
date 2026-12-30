@@ -320,6 +320,43 @@ int main(){
         CHECK(!Wire::serialize(track,Version::XCDR1,Endian::LITTLE,retained));
         CHECK(retained==Bytes{1});
 
+        {
+            using Group=Additional::ScalarGroups;
+            static_assert(GroupedWrite<Group>::value);
+            Group sample;
+            FIELD(sample,label)="ab";
+            FIELD(sample,number)=-7;
+            FIELD(sample,weight)=3.25f;
+            FIELD(sample,count)=0x11223344u;
+            FIELD(sample,delta)=-222;
+            FIELD(sample,extra4)=314;
+            FIELD(sample,enabled)=true;
+            FIELD(sample,code)=0xa5;
+            for(bool present:{false,true}){
+                if(present)FIELD(sample,marker)=19;
+                for(auto version:{Version::XCDR1,Version::XCDR2}){
+                    for(auto order:{Endian::BIG,Endian::LITTLE}){
+                        Buffer reference(version,order,256);
+                        CHECK(each(Group::xt_fields(),[&](auto field){
+                            return field.write(reference,sample,false);
+                        }));
+                        Bytes actual;
+                        CHECK(Group::TypeSupport::serialize(sample,version,order,actual));
+                        CHECK(actual.size()==reference.position());
+                        CHECK(std::memcmp(actual.data(),reference.input_data(),actual.size())==0);
+                        Buffer small(version,order,actual.size()-1);
+                        CHECK(!Group::xt_schema::write(small,sample));
+                        CHECK(small.position()==0);
+                    }
+                }
+                roundtrip(sample,[&](const auto& result){
+                    CHECK(FIELD(result,number)==-7 && FIELD(result,weight)==3.25f);
+                    CHECK(FIELD(result,count)==0x11223344u && FIELD(result,enabled));
+                    CHECK(FIELD(result,delta)==-222 && FIELD(result,extra4)==314);
+                    CHECK(FIELD(result,code)==0xa5 && FIELD(result,marker)==FIELD(sample,marker));
+                });
+            }
+        }
         Example::Device device;
         FIELD(device,device)=42;
         FIELD(device,flags)=Example::Flags::Ready|Example::Flags::Warning;
