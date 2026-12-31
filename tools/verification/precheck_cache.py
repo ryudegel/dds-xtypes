@@ -56,8 +56,10 @@ def source_key(job, entries, workflow):
         if not row:
             continue
         path = row.split(b"\t", 1)[1]
-        if path.startswith(b".github/workflows/") or path.endswith(b".md") or path in (
+        if path.startswith((b".github/workflows/", b"tools/verification/")) or path.endswith(b".md") or path in (
                 b"DEVELOPMENT_BATCH_STATUS.tsv", b"design/r2_3/DESIGN_CHANGE_REGISTER_R23.tsv"):
+            continue
+        if job == "shapes" and path.startswith((b"tools/codegen/", b"benchmarks/", b"tests/idlgen/")):
             continue
         h.update(b"\0" + row)
     return h.hexdigest()

@@ -24,6 +24,7 @@ on:
       metrics:
         value: ${{ jobs.benchmark.outputs.metrics }}
 permissions:
+  actions: read
   contents: read
 jobs:
   benchmark:
@@ -200,8 +201,17 @@ jobs:
           echo "namespace=$namespace" >> "$GITHUB_OUTPUT"
           echo "sdk_key=dds-linux-sdk-v2-$namespace-$abi" >> "$GITHUB_OUTPUT"
           echo "START_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
+      - name: Restore vendor SDK and generator from verified artifact ZIP
+        id: vendor_zip
+        if: inputs.suite == 'umaa-vendors' && inputs.phase == 'normal'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SDK_KEY: ${{ steps.abi.outputs.sdk_key }}
+          GEN_KEY: ${{ steps.abi.outputs.jar_key }}
+        run: python3 -B tools/verification/vendor_artifact.py dependencies
       - name: Restore pinned vendor libraries and idlc
         id: sdk_restore
+        if: steps.vendor_zip.outputs.sdk != 'true'
         continue-on-error: true
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
@@ -211,7 +221,7 @@ jobs:
           key: ${{ steps.abi.outputs.sdk_key }}
       - name: Restore Fast DDS-Gen
         id: generator_restore
-        if: steps.abi.outputs.jar_key != ''
+        if: steps.vendor_zip.outputs.generator != 'true' && (steps.abi.outputs.jar_key != '')
         continue-on-error: true
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -235,9 +245,9 @@ jobs:
             rm -rf -- "$path" ".vendor-cache/linux-$name.json"
             echo "$name=false" >> "$GITHUB_OUTPUT"
           }
-          verify sdk "${{ steps.abi.outputs.sdk_key }}" "${{ steps.sdk_restore.outputs.cache-hit }}" "$RUNNER_TEMP/vendor-install"
+          verify sdk "${{ steps.abi.outputs.sdk_key }}" "${{ steps.vendor_zip.outputs.sdk || steps.sdk_restore.outputs.cache-hit }}" "$RUNNER_TEMP/vendor-install"
           if [[ -n "${{ steps.abi.outputs.jar_key }}" ]]; then
-            verify generator "${{ steps.abi.outputs.jar_key }}" "${{ steps.generator_restore.outputs.cache-hit }}" _fastgen/share/fastddsgen/java/fastddsgen.jar
+            verify generator "${{ steps.abi.outputs.jar_key }}" "${{ steps.vendor_zip.outputs.generator || steps.generator_restore.outputs.cache-hit }}" _fastgen/share/fastddsgen/java/fastddsgen.jar
           fi
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         if: steps.reuse.outputs.sdk == 'false'
@@ -325,9 +335,16 @@ jobs:
           set -euo pipefail
           deps=$(sha256sum .vendor-cache/linux-{sdk,generator}.json | sha256sum | cut -d' ' -f1)
           echo "key=dds-linux-static-v2-${{ steps.abi.outputs.static }}-$deps" >> "$GITHUB_OUTPUT"
+      - name: Restore external codecs from the matching SDK bundle
+        id: artifact_static
+        if: steps.vendor_zip.outputs.source != ''
+        env:
+          SOURCE_RUN: ${{ steps.vendor_zip.outputs.source }}
+          STATIC_KEY: ${{ steps.static_key.outputs.key }}
+        run: python3 -B tools/verification/vendor_artifact.py static
       - name: Restore independent Fast and Cyclone executables
         id: binaries_restore
-        if: steps.static_key.outputs.key != ''
+        if: steps.artifact_static.outputs.static != 'true' && (steps.static_key.outputs.key != '')
         continue-on-error: true
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -343,11 +360,11 @@ jobs:
           set -euo pipefail
           files=(build-static/benchmarks/vendors/static_{FAST,CYCLONE})
           key="${{ steps.static_key.outputs.key }}"
-          if [[ "${{ steps.binaries_restore.outputs.cache-hit }}" == true ]] &&
+          if [[ "${{ steps.artifact_static.outputs.static || steps.binaries_restore.outputs.cache-hit }}" == true ]] &&
              python3 -B tools/verification/vendor_cache.py verify linux-static "$key" "${files[@]}"; then
             echo "cache-hit=true" >> "$GITHUB_OUTPUT"
           else
-            if [[ "${{ steps.binaries_restore.outputs.cache-hit }}" == true || -e "${files[0]}" || -e "${files[1]}" ]]; then
+            if [[ "${{ steps.artifact_static.outputs.static || steps.binaries_restore.outputs.cache-hit }}" == true || -e "${files[0]}" || -e "${files[1]}" ]]; then
               echo "::warning::Invalid Linux static executable cache, rebuilding $key" | tee -a revisions.txt
             fi
             rm -rf -- "${files[@]}" .vendor-cache/linux-static.json
@@ -357,9 +374,15 @@ jobs:
         id: driver_key
         if: inputs.suite == 'umaa-vendors'
         run: python3 -B tools/verification/driver_cache.py key
+      - name: Restore paired drivers only on an exact native input match
+        id: artifact_drivers
+        if: steps.artifact_static.outputs.static == 'true'
+        env:
+          DRIVER_KEY: ${{ steps.driver_key.outputs.driver_key }}
+        run: python3 -B tools/verification/vendor_artifact.py drivers
       - name: Restore exact SMART binaries and mixed vendor drivers
         id: driver_restore
-        if: inputs.suite == 'umaa-vendors' && steps.binaries.outputs.cache-hit == 'true'
+        if: steps.artifact_drivers.outputs.drivers != 'true' && (inputs.suite == 'umaa-vendors' && steps.binaries.outputs.cache-hit == 'true')
         continue-on-error: true
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -370,7 +393,7 @@ jobs:
         if: inputs.suite == 'umaa-vendors'
         env:
           DRIVER_KEY: ${{ steps.driver_key.outputs.driver_key }}
-          DRIVER_HIT: ${{ steps.driver_restore.outputs.cache-hit }}
+          DRIVER_HIT: ${{ steps.artifact_drivers.outputs.drivers || steps.driver_restore.outputs.cache-hit }}
         run: python3 -B tools/verification/driver_cache.py restore
       - name: Restore C and C++ compiler cache
         id: objects
@@ -420,7 +443,7 @@ jobs:
               build-static/benchmarks/vendors/static_{FAST,CYCLONE}
           fi
       - name: Save only the external static binaries before any timing trials
-        if: steps.build_static.outcome == 'success' && steps.binaries_restore.outputs.cache-hit != 'true'
+        if: steps.build_static.outcome == 'success' && steps.artifact_static.outputs.static != 'true' && steps.binaries_restore.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -508,10 +531,11 @@ jobs:
           path: .vendor-cache/drivers
           key: ${{ steps.driver_key.outputs.driver_key }}
       - name: Archive the verified SDK, generators and benchmark programs
-        if: inputs.build_only
+        if: inputs.suite == 'umaa-vendors' && inputs.phase == 'normal'
         run: python3 -B tools/verification/vendor_bundle.py
       - name: Store downloadable Linux vendor build
-        if: inputs.build_only
+        id: published
+        if: inputs.suite == 'umaa-vendors' && inputs.phase == 'normal'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: vendor-build-Linux
@@ -522,6 +546,14 @@ jobs:
             vendor-build-Linux.tar.gz.sha256
             revisions.txt
           retention-days: 90
+      - name: Download and verify the published ZIP before measurement
+        if: steps.published.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRIVER_KEY: ${{ steps.driver_key.outputs.driver_key }}
+          ARCHIVE_ID: ${{ steps.published.outputs.artifact-id }}
+          ARCHIVE_DIGEST: ${{ steps.published.outputs.artifact-digest }}
+        run: python3 -B tools/verification/vendor_artifact.py validate
       - name: Run selected paired Linux benchmarks and validate results
         if: inputs.suite == 'umaa-vendors' && inputs.build_only == false
         env:

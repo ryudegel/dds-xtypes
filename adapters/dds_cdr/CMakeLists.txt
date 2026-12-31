@@ -139,12 +139,14 @@ if(XTYPES_BUILD_TESTS AND "dynamic_data" IN_LIST selected_modules)
                         "${fixture_dir}/Type_Choice.hpp" "${fixture_dir}/Type_Bound.hpp"
                         "${fixture_dir}/Type_BoundChoice.hpp" "${fixture_dir}/Type_BoundArray.hpp"
                         "${fixture_dir}/Type_BoundOctets.hpp")
-    add_custom_command(OUTPUT ${fixture_headers}
-      COMMAND "${CMAKE_COMMAND}" -E make_directory "${fixture_dir}"
-      COMMAND "${Python3_EXECUTABLE}" -S -B "${fixture_source}/generate_fixture.py" "${fixture_dir}"
-      DEPENDS "${fixture_source}/generate_fixture.py" "${fixture_source}/StaticFixture.idl"
-              "${pygen}/xtypes_idlgen.py" "${pygen}/idl_model.py" "${pygen}/support_emitter.py"
-              "${pygen}/cpp_emitter.py" VERBATIM)
+    if(NOT XTYPES_CI_VERIFIED_IDL)
+      add_custom_command(OUTPUT ${fixture_headers}
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${fixture_dir}"
+        COMMAND "${Python3_EXECUTABLE}" -S -B "${fixture_source}/generate_fixture.py" "${fixture_dir}"
+        DEPENDS "${fixture_source}/generate_fixture.py" "${fixture_source}/StaticFixture.idl"
+                "${pygen}/xtypes_idlgen.py" "${pygen}/idl_model.py" "${pygen}/support_emitter.py"
+                "${pygen}/cpp_emitter.py" VERBATIM)
+    endif()
     add_custom_target(generate_static_fixture DEPENDS ${fixture_headers})
     add_executable(generated_static_consumer "${PROJECT_SOURCE_DIR}/tests/${xtypes_static_consumer_source}"
                    ${fixture_headers})

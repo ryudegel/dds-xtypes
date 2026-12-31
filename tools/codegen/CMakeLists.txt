@@ -20,11 +20,13 @@ foreach(mode IN ITEMS traditional modern)
   set(dir "${CMAKE_CURRENT_BINARY_DIR}/${mode}")
   file(MAKE_DIRECTORY "${dir}")
   set(headers "${dir}/Telemetry.hpp" "${dir}/BlockSupport.hpp" "${dir}/OctetSupport.hpp")
-  add_custom_command(OUTPUT ${headers}
-    COMMAND ${idl_tool} --${mode} "${schema}" -o "${dir}/Telemetry.hpp"
-    COMMAND ${idl_tool} --${mode} "${schema}" -o "${dir}/BlockSupport.hpp" --support Bench::Block1048576
-    COMMAND ${idl_tool} --${mode} "${test_dir}/Octets.idl" -o "${dir}/OctetSupport.hpp" --support Sample::Octets
-    DEPENDS "${generator}" idl_model.py cpp_emitter.py support_emitter.py "${schema}" "${test_dir}/Octets.idl" VERBATIM)
+  if(NOT XTYPES_CI_VERIFIED_IDL)
+    add_custom_command(OUTPUT ${headers}
+      COMMAND ${idl_tool} --${mode} "${schema}" -o "${dir}/Telemetry.hpp"
+      COMMAND ${idl_tool} --${mode} "${schema}" -o "${dir}/BlockSupport.hpp" --support Bench::Block1048576
+      COMMAND ${idl_tool} --${mode} "${test_dir}/Octets.idl" -o "${dir}/OctetSupport.hpp" --support Sample::Octets
+      DEPENDS "${generator}" idl_model.py cpp_emitter.py support_emitter.py "${schema}" "${test_dir}/Octets.idl" VERBATIM)
+  endif()
   add_executable(idlgen_${mode} "${test_dir}/use_cpp.cpp" ${headers})
   target_include_directories(idlgen_${mode} PRIVATE "${dir}")
   target_link_libraries(idlgen_${mode} PRIVATE dds::xtypes_static_primitive_xcdr2)
@@ -38,16 +40,18 @@ foreach(mode IN ITEMS traditional modern)
   set(dir "${CMAKE_CURRENT_BINARY_DIR}/python/${mode}")
   set(outputs "${dir}/Telemetry.xml" "${dir}/Telemetry.json" "${dir}/TelemetryPython.hpp" "${dir}/Device.hpp"
       "${dir}/xtypes_generated.hpp" "${dir}/xtypes_metadata.hpp")
-  add_custom_command(OUTPUT ${outputs}
-    COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --xml "${schema}" -o "${dir}/Telemetry.xml"
-    COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --json "${schema}" -o "${dir}/Telemetry.json"
-    COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --${mode} "${schema}"
-            --metadata -o "${dir}/TelemetryPython.hpp"
-    COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --${mode} -I "${test_dir}/shared"
-            "${test_dir}/Device.idl" --wire -o "${dir}/Device.hpp"
-    DEPENDS "${generator}" idl_model.py cpp_emitter.py xtypes_generated.hpp xtypes_metadata.hpp
-            "${schema}" "${test_dir}/Device.idl" "${test_dir}/shared/Types.idl"
-    VERBATIM)
+  if(NOT XTYPES_CI_VERIFIED_IDL)
+    add_custom_command(OUTPUT ${outputs}
+      COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --xml "${schema}" -o "${dir}/Telemetry.xml"
+      COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --json "${schema}" -o "${dir}/Telemetry.json"
+      COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --${mode} "${schema}"
+              --metadata -o "${dir}/TelemetryPython.hpp"
+      COMMAND "${Python3_EXECUTABLE}" -S -B "${generator}" --${mode} -I "${test_dir}/shared"
+              "${test_dir}/Device.idl" --wire -o "${dir}/Device.hpp"
+      DEPENDS "${generator}" idl_model.py cpp_emitter.py xtypes_generated.hpp xtypes_metadata.hpp
+              "${schema}" "${test_dir}/Device.idl" "${test_dir}/shared/Types.idl"
+      VERBATIM)
+  endif()
   add_executable(python_idl_${mode} "${test_dir}/use_python_output.cpp" ${outputs})
   target_include_directories(python_idl_${mode} PRIVATE "${dir}")
   if(MSVC)

@@ -23,7 +23,9 @@ FIRST_RUNTIME_INPUTS = "506fd61fa110c6dd8119d1a0ddc3f377ebb0fd0de21956e62437343e
 RUNTIME_ONLY = {
     b"DEVELOPMENT_BATCH_STATUS.tsv", b"design/r2_3/DESIGN_CHANGE_REGISTER_R23.tsv",
     *(b"tools/verification/" + name for name in (
-        b"precheck_cache.py", b"test_precheck_cache.py",
+        b"precheck_cache.py", b"test_precheck_cache.py", b"precheck_artifact.py",
+        b"ci_artifact.py", b"test_ci_artifact.py", b"vendor_artifact.py", b"vendor_bundle.py",
+        b"vcpkg_artifact.py",
         b"driver_cache.py", b"test_driver_cache.py", b"vendor_bench.py", b"vendor_plan.py",
         b"vendor_runtime.py", b"vendor_subset.py", b"windows_vendor_trials.py",
         b"test_vendor_plan.py", b"test_vendor_runtime.py", b"test_vendor_launcher.py",

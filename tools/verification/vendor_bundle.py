@@ -30,7 +30,10 @@ def entries(system, sdk):
         yield path, path.as_posix()
     # Limit each checkout to its distribution notices, never the source tree.
     for folder in ("_fastcdr", "_fastdds", "_cyclone", "_fastgen"):
-        for path in sorted(Path(folder).glob("*")):
+        source = Path(folder)
+        if not (source / ".git").exists():
+            source = Path(os.environ["RUNNER_TEMP"]) / "verified-vendor" / "licenses" / folder
+        for path in sorted(source.glob("*")):
             if path.name.upper().startswith(("LICENSE", "LICENCE", "NOTICE", "COPYING")) and path.is_file():
                 yield path, f"licenses/{folder}/{path.name}"
     if windows:

@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-924: one Quick (8 pairs) run for Linux and Windows comparison with portable Core.
+  # DCR-926: verify artifact reuse with one Quick (8 pairs) run for Linux and Windows comparison with portable Core.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -37,6 +37,7 @@ on:
         type: string
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
@@ -47,7 +48,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 45 &&
+        github.event.workflow_run.run_attempt == 46 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -111,6 +112,7 @@ jobs:
         run: |
           python3 -B tools/verification/test_precheck_cache.py
           python3 -B tools/verification/test_driver_cache.py
+          python3 -B tools/verification/test_ci_artifact.py
 
       - name: Verify vendor precision reporting before the full comparison
         if: steps.scope.outputs.suite == 'umaa-vendors' || steps.scope.outputs.suite == 'windows-vendors' || steps.scope.outputs.suite == 'b32'
@@ -395,6 +397,10 @@ jobs:
           retention-days: 14
 
   shapes:
+    outputs:
+      archive: ${{ steps.publish.outputs.artifact-id }}
+      checksum: ${{ steps.publish.outputs.artifact-digest }}
+      identity: ${{ steps.precheck_key.outputs.key }}
     needs: [gate, idlgen, sanitizers]
     if: >-
       !cancelled() && needs.gate.result == 'success' &&
@@ -420,15 +426,22 @@ jobs:
             /ShapeType.xml
             /compatibility_matrix.xlsx
       - run: sudo apt-get update && sudo apt-get install -y libxml2-dev
+      - name: Identify shapes build inputs
+        id: precheck_key
+        run: python3 -B tools/verification/precheck_cache.py key shapes
+      - name: Restore verified shapes artifact before cache lookup
+        id: archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_KEY: ${{ steps.precheck_key.outputs.key }}
+        run: python3 -B tools/verification/precheck_artifact.py restore shapes
       - name: Configure independent Shapes regression
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
           -DXTYPES_BUILD_TESTS=ON -DXTYPES_ENABLE_XML_FRONTEND=ON
           -DXTYPES_OMG_SHAPES_DIR="$GITHUB_WORKSPACE/_shapes"
-      - name: Identify shapes build inputs
-        id: precheck_key
-        run: python3 -B tools/verification/precheck_cache.py key shapes
       - name: Restore exact shapes outputs
+        if: steps.archive.outputs.hit != 'true'
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         id: precheck_restore
         with:
@@ -445,17 +458,18 @@ jobs:
         run: cmake --build build --target omg_shapes_test --parallel 4 -- -k
       - run: ctest --test-dir build -R '^omg_shapes_625$' -FS omg_shapes_input --no-tests=error --output-on-failure --output-junit shapes.xml
       - name: Collect successful shapes outputs
-        if: steps.reuse.outputs.hit != 'true' && steps.precheck_restore.outputs.cache-hit != 'true'
-        id: collect
         env:
           CACHE_KEY: ${{ steps.precheck_key.outputs.key }}
         run: python3 -B tools/verification/precheck_cache.py stage shapes
-      - name: Save shapes outputs for subsequent runs
-        if: steps.collect.outcome == 'success'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+      - name: Publish reusable shapes executables and data
+        id: publish
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          path: .precheck-cache
-          key: ${{ steps.precheck_key.outputs.key }}
+          name: ${{ steps.precheck_key.outputs.key }}
+          path: .precheck-cache/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
       - name: Retain matrix and diagnostics
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -468,6 +482,10 @@ jobs:
           retention-days: 14
 
   idlgen:
+    outputs:
+      archive: ${{ steps.publish.outputs.artifact-id }}
+      checksum: ${{ steps.publish.outputs.artifact-digest }}
+      identity: ${{ steps.precheck_key.outputs.key }}
     needs: gate
     if: needs.gate.outputs.suite == 'b32' || needs.gate.outputs.suite == 'idlgen' || needs.gate.outputs.suite == 'umaa-vendors' || needs.gate.outputs.suite == 'generated-bindings'
     runs-on: ubuntu-24.04
@@ -501,17 +519,24 @@ jobs:
           python3 -S -B tests/idlgen/check_support.py
       - name: Install XML type reader dependency
         run: sudo apt-get update && sudo apt-get install -y libxml2-dev
+      - name: Identify idlgen build inputs
+        id: precheck_key
+        run: python3 -B tools/verification/precheck_cache.py key idlgen
+      - name: Restore verified idlgen artifact before cache lookup
+        id: archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_KEY: ${{ steps.precheck_key.outputs.key }}
+        run: python3 -B tools/verification/precheck_artifact.py restore idlgen
       - name: Configure current tests and consumers
         run: |
           set -euo pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
-            -DXTYPES_BUILD_TESTS=ON -DXTYPES_TEST_IDLGEN=ON -DXTYPES_ENABLE_XML_FRONTEND=ON \
+            -DXTYPES_BUILD_TESTS=ON -DXTYPES_TEST_IDLGEN=ON -DXTYPES_CI_VERIFIED_IDL=${{ steps.archive.outputs.headers == 'true' && 'ON' || 'OFF' }} -DXTYPES_ENABLE_XML_FRONTEND=ON \
             -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON \
             -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
-      - name: Identify idlgen build inputs
-        id: precheck_key
-        run: python3 -B tools/verification/precheck_cache.py key idlgen
       - name: Restore exact idlgen outputs
+        if: steps.archive.outputs.hit != 'true'
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         id: precheck_restore
         with:
@@ -525,7 +550,9 @@ jobs:
       - name: Generate standalone fixtures and benchmark bindings
         if: steps.reuse.outputs.hit != 'true'
         run: |
-          python3 -S -B tests/idlgen/generate_fixture.py build/fixture
+          if [[ "${{ steps.archive.outputs.headers }}" != true ]]; then
+            python3 -S -B tests/idlgen/generate_fixture.py build/fixture
+          fi
           python3 -S -B benchmarks/generate_bindings.py build/bench Record1 Record128 Imu6
       - name: Build Traditional and Modern consumers
         if: steps.reuse.outputs.hit != 'true'
@@ -548,18 +575,31 @@ jobs:
         run: |
           ctest --test-dir build -C Release --no-tests=error --output-on-failure \
             -R '^(native_dynamic_codec_test|native_dynamic_codec_extended_test|complete_xcdr2_test|native_binding_data_reference_test|psm_dynamic_codec_test)$' --output-junit generator-native.xml
+      - name: Preserve generated files separately from engine builds
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: idl-outputs-${{ steps.archive.outputs.generation }}
+          path: |
+            build/tools/codegen/traditional/*.hpp
+            build/tools/codegen/modern/*.hpp
+            build/tools/codegen/python/**/*
+            build/adapters/dds_cdr/generated_static/*.hpp
+            revisions.txt
+          if-no-files-found: error
+          retention-days: 90
       - name: Collect successful idlgen outputs
-        if: steps.reuse.outputs.hit != 'true' && steps.precheck_restore.outputs.cache-hit != 'true'
-        id: collect
         env:
           CACHE_KEY: ${{ steps.precheck_key.outputs.key }}
         run: python3 -B tools/verification/precheck_cache.py stage idlgen
-      - name: Save idlgen outputs for subsequent runs
-        if: steps.collect.outcome == 'success'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+      - name: Publish reusable idlgen executables and data
+        id: publish
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          path: .precheck-cache
-          key: ${{ steps.precheck_key.outputs.key }}
+          name: ${{ steps.precheck_key.outputs.key }}
+          path: .precheck-cache/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: python-idlgen
@@ -587,6 +627,62 @@ jobs:
             build/idlgen.xml
             build/generator-native.xml
             revisions.txt
+
+  verify-precheck-archives:
+    needs: [idlgen, shapes]
+    if: >-
+      !cancelled() && github.event_name == 'workflow_run' &&
+      github.event.workflow_run.run_attempt == 46 &&
+      needs.idlgen.result == 'success' && needs.shapes.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ryudegel/dds-cdr
+          ref: b683fa333ba33c096bf668f4371b70cfc4f7d453
+          path: _core
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: omg-dds/dds-xtypes
+          ref: 46581e53a72374cbe0eb6061eb478a403c32f9b1
+          path: _shapes
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /ShapeType.idl
+            /ShapeType.xml
+            /compatibility_matrix.xlsx
+      - run: sudo apt-get update && sudo apt-get install -y libxml2-dev
+      - name: Verify idlgen ZIP and run all 11 tests without building
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE_ID: ${{ needs.idlgen.outputs.archive }}
+          ARCHIVE_DIGEST: ${{ needs.idlgen.outputs.checksum }}
+          CACHE_KEY: ${{ needs.idlgen.outputs.identity }}
+        run: |
+          python3 -B tools/verification/precheck_artifact.py validate idlgen
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+            -DXTYPES_BUILD_TESTS=ON -DXTYPES_TEST_IDLGEN=ON -DXTYPES_CI_VERIFIED_IDL=ON -DXTYPES_ENABLE_XML_FRONTEND=ON \
+            -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON \
+            -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
+          ctest --test-dir build --no-tests=error --output-on-failure -R '^(python_idl_(traditional|modern)|idlgen_(traditional|modern|unknown_root)|generated_static_consumer|native_dynamic_codec_test|native_dynamic_codec_extended_test|complete_xcdr2_test|native_binding_data_reference_test|psm_dynamic_codec_test)$'
+          mv build tested-idl
+      - name: Verify Shapes ZIP and run 625 cases without building
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE_ID: ${{ needs.shapes.outputs.archive }}
+          ARCHIVE_DIGEST: ${{ needs.shapes.outputs.checksum }}
+          CACHE_KEY: ${{ needs.shapes.outputs.identity }}
+        run: |
+          python3 -B tools/verification/precheck_artifact.py validate shapes
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+            -DXTYPES_BUILD_TESTS=ON -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_OMG_SHAPES_DIR="$GITHUB_WORKSPACE/_shapes"
+          ctest --test-dir build -R '^omg_shapes_625$' --no-tests=error --output-on-failure
 
   application-performance:
     needs: [gate, build, shapes, idlgen, sanitizers]
