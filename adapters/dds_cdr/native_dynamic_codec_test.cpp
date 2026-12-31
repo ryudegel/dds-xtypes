@@ -21,7 +21,28 @@ constexpr DataAccessLimits cap{1,0,0,4*1024*1024};
 constexpr std::size_t sample_storage_bytes=64*1024;
 ValueSelector at(std::uint64_t i){return ValueSelector{{IndexSelector{i}}};}
 }
+template<std::size_t N> static void array_candidate(){
+    struct Record {std::array<std::uint8_t,N> values;bool valid;};
+    using Codec=StaticFinalStructCodec<Record,StaticArrayField<1,&Record::values>,StaticField<2,&Record::valid>>;
+    const StaticScalarProfile profile{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::BIG,N+1};
+    Record target{};
+    target.values.fill(7);
+    std::vector<std::uint8_t> wire(N+1,9);
+    wire.back()=2;
+    auto budget=enough();
+    const ByteView bytes{wire.data(),wire.size()};
+    check(Codec::decode_bare_exact(bytes,profile,target,budget)==Status::Malformed);
+    check(!target.valid && std::all_of(target.values.begin(),target.values.end(),[](auto v){return v==7;}));
+    wire.back()=1;
+    OperationBudget tiny({100000,100000,64,N});
+    check(Codec::decode_bare_exact(bytes,profile,target,tiny)==Status::BudgetExceeded);
+    check(!target.valid && target.values.front()==7 && target.values.back()==7);
+    check(Codec::decode_bare_exact(bytes,profile,target,budget)==Status::Ok);
+    check(target.valid && std::all_of(target.values.begin(),target.values.end(),[](auto v){return v==9;}));
+}
 int main(){
+    array_candidate<1023>();
+    array_candidate<1024>();
     // Verify lookup cost at powers of two and across byte boundaries.
     for(std::size_t n=0;;n=n*2+1){
         std::size_t expected=1;

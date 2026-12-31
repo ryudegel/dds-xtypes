@@ -135,6 +135,14 @@ private:
             detail::OperationBudget& budget,std::optional<OrdinaryTypeInformation>& out,
             const detail::ArenaLimits* annotation_limits) noexcept;
 
+    enum class CatalogOrigin { Caller, Received };
+    static detail::Status describe_catalog(CatalogOrigin origin,
+            const CompleteOrdinaryWireEvidence& complete,const MinimalOrdinaryWireEvidence& minimal,
+            const CompleteDependencies& complete_dependencies,const MinimalDependencies& minimal_dependencies,
+            const CompleteToMinimalIds& ids,std::size_t suboperation_bytes,std::size_t suboperation_steps,
+            detail::OperationBudget& budget,std::optional<OrdinaryTypeInformation>& out,
+            const detail::ArenaLimits* annotation_limits) noexcept;
+
     static detail::Status describe_closure_impl(
             const CompleteOrdinaryWireEvidence& complete,const MinimalOrdinaryWireEvidence& minimal,
             const CompleteDependencies& complete_dependencies,const MinimalDependencies& minimal_dependencies,

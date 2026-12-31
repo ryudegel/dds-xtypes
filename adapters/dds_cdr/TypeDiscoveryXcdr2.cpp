@@ -2,6 +2,189 @@
 
 namespace dds::xtypes::type_object_preview {
 
+detail::Status OrdinarySnapshotVerifier::verify_ordinary_lookup_snapshot(const detail::TypeLookupStore& store,
+        detail::LookupDeadline deadline,const TypeInformationAdvertisement& advertisement,
+        const CompleteToMinimalIds& candidates,std::size_t suboperation_bytes,
+        std::size_t suboperation_steps,detail::OperationBudget& budget,
+        std::optional<VerifiedOrdinaryLookupSnapshot>& out,
+        const std::vector<CompleteHash>& annotation_candidates,
+        const std::optional<detail::ArenaLimits>& annotation_limits,
+        const detail::MixedLookupReply* assembled,detail::TypeLookupStore* destination,
+        std::optional<MinimalOrdinaryWireEvidence>* minimal_out) noexcept {
+    using detail::Status;
+    if((assembled!=nullptr)!=(destination!=nullptr) || (destination && destination!=&store))
+        return Status::InvalidArgument;
+    if(!suboperation_bytes || !suboperation_steps ||
+       (!annotation_candidates.empty() && !annotation_limits))return Status::InvalidArgument;
+    if(!candidates.components.empty())return Status::Unsupported;
+    const auto* complete=std::get_if<CompleteHash>(&advertisement.complete.root.id.value);
+    const auto* minimal=std::get_if<MinimalHash>(&advertisement.minimal.root.id.value);
+    if(!complete || !minimal)return Status::Unsupported;
+    try {
+        const auto n=candidates.objects.size();
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        if(n>(max-2)/2 || annotation_candidates.size()>max-(2+2*n))
+            return Status::LimitExceeded;
+        const auto count=2+2*n+annotation_candidates.size();
+        if(count>max/sizeof(TypeIdentifier))return Status::LimitExceeded;
+        auto st=budget.charge(count,count,count*sizeof(TypeIdentifier));
+        if(st!=Status::Ok)return st;
+        detail::TypeObjectQuery query;
+        query.roots.reserve(count);
+        query.roots.push_back(TypeIdentifier{*complete});
+        query.roots.push_back(TypeIdentifier{*minimal});
+        std::set<EquivalenceHash> minimal_ids;
+        for(const auto& entry:candidates.objects){
+            if(entry.first==complete->bytes || entry.second.bytes==minimal->bytes)
+                return Status::InsufficientInformation;
+            query.roots.push_back(TypeIdentifier{CompleteHash{entry.first}});
+            minimal_ids.insert(entry.second.bytes);
+        }
+        // Complete-only 후보는 별도의 명시적 조회 힌트다. 중복/매핑 충돌은 거부.
+        std::set<EquivalenceHash> annotation_ids;
+        for(const auto& id:annotation_candidates){
+            if(id.bytes==complete->bytes || candidates.objects.count(id.bytes) ||
+               !annotation_ids.insert(id.bytes).second)return Status::InsufficientInformation;
+            query.roots.push_back(TypeIdentifier{id});
+        }
+        for(const auto& id:minimal_ids)query.roots.push_back(TypeIdentifier{MinimalHash{id}});
+        detail::TypeObjectReply reply;
+        if(assembled){
+            st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
+            if(assembled->records.size()!=query.roots.size())return Status::InsufficientInformation;
+            st=budget.charge(count,count,count*sizeof(detail::ObjectRecord));if(st!=Status::Ok)return st;
+            reply.objects.reserve(query.roots.size());
+            for(const auto& wanted:query.roots){
+                const detail::ObjectRecord* match=nullptr;
+                for(const auto& item:assembled->records){
+                    st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                    if(item.id.value.index()!=wanted.value.index())continue;
+                    const bool same=std::holds_alternative<CompleteHash>(wanted.value)?
+                        std::get<CompleteHash>(item.id.value).bytes==std::get<CompleteHash>(wanted.value).bytes:
+                        std::get<MinimalHash>(item.id.value).bytes==std::get<MinimalHash>(wanted.value).bytes;
+                    if(same){if(match)return Status::Malformed;match=&item;}
+                }
+                if(!match)return Status::InsufficientInformation;
+                st=budget.charge(1,1,match->body.size());if(st!=Status::Ok)return st;
+                reply.objects.push_back(*match);
+            }
+        }else{
+            st=store.get_types_before(query,deadline,budget,reply);if(st!=Status::Ok)return st;
+        }
+        if(reply.objects.size()!=query.roots.size())return Status::Malformed;
+        const auto body=[](const auto& bytes){
+            return std::string_view(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+        };
+        const auto reserve=[&]{return budget.charge(suboperation_steps,0,suboperation_bytes);};
+        CompleteDependencies cd;
+        MinimalDependencies md;
+        for(std::size_t i=0;i<reply.objects.size();++i){
+            const auto& record=reply.objects[i];
+            if(record.body.empty())return Status::Malformed;
+            if(const auto* cid=std::get_if<CompleteHash>(&query.roots[i].value)){
+                const auto* got=std::get_if<CompleteHash>(&record.id.value);
+                if(!got || got->bytes!=cid->bytes)return Status::Malformed;
+                if(i>=2){
+                    st=reserve();if(st!=Status::Ok)return st;
+                    cd.emplace(cid->bytes,CompleteXcdr2Wire::decode_wire_object(*cid,body(record.body),
+                        suboperation_bytes,suboperation_steps));
+                }
+            }else{
+                const auto* mid=std::get_if<MinimalHash>(&query.roots[i].value);
+                const auto* got=std::get_if<MinimalHash>(&record.id.value);
+                if(!mid || !got || got->bytes!=mid->bytes)return Status::Malformed;
+                if(i>=2){
+                    st=reserve();if(st!=Status::Ok)return st;
+                    md.emplace(mid->bytes,MinimalXcdr2Wire::decode_wire_object(*mid,body(record.body),
+                        suboperation_bytes,suboperation_steps));
+                }
+            }
+        }
+        st=reserve();if(st!=Status::Ok)return st;
+        auto c=CompleteXcdr2Wire::decode_ordinary_evidence(*complete,body(reply.objects[0].body),
+            cd,suboperation_bytes,suboperation_steps);
+        st=reserve();if(st!=Status::Ok)return st;
+        auto m=MinimalXcdr2Wire::decode_ordinary_evidence(*minimal,body(reply.objects[1].body),
+            md,suboperation_bytes,suboperation_steps);
+        std::optional<OrdinaryTypeInformation> candidate;
+        if(c.dependencies().size()!=cd.size() || m.dependencies().size()!=md.size())
+            return Status::InsufficientInformation;
+        st=OrdinaryTypeInformation::describe_catalog(OrdinaryTypeInformation::CatalogOrigin::Received,
+            c,m,cd,md,candidates,
+            suboperation_bytes,suboperation_steps,budget,candidate,annotation_limits?&*annotation_limits:nullptr);
+        if(st!=Status::Ok)return st;
+        if(annotation_limits){
+            if(candidate->annotation_only_dependencies().size()!=annotation_ids.size())return Status::InsufficientInformation;
+            for(const auto& id:candidate->annotation_only_dependencies()){
+                st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                if(!annotation_ids.count(id.bytes))return Status::InsufficientInformation;
+            }
+        }
+        st=TypeInformationWire::check_ordinary_advertisement(advertisement,*candidate,budget);
+        if(st!=Status::Ok)return st;
+        st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
+        // 두 domain을 검증한 조회의 소유 DTO를 재조회 없이 상위 투영에 전달한다.
+        VerifiedOrdinaryLookupSnapshot next{std::move(*candidate),std::move(c),std::move(cd)};
+        static_assert(std::is_nothrow_move_assignable_v<VerifiedOrdinaryLookupSnapshot>);
+        if(destination){
+            std::vector<detail::VerifiedLookupObject> sealed;
+            st=budget.charge(count,count,count*sizeof(detail::VerifiedLookupObject));if(st!=Status::Ok)return st;
+            sealed.reserve(reply.objects.size());
+            for(auto& item:reply.objects)
+                sealed.push_back(detail::VerifiedLookupObject(std::move(item.id),std::move(item.body)));
+            // Only verified root and dependency pairs can populate the reverse
+            // lookup. Neither reply hints nor annotation-only objects qualify.
+            detail::TypeLookupStore::Mappings pairs;
+            const auto pair_count=candidates.objects.size()+1;
+            if(pair_count>pairs.max_size())return Status::LimitExceeded;
+            st=budget.charge(pair_count,pair_count,pair_count*sizeof(detail::TypeLookupStore::Mappings::value_type));
+            if(st!=Status::Ok)return st;
+            pairs.emplace(complete->bytes,*minimal);
+            for(const auto& mapping:candidates.objects)pairs.emplace(mapping.first,mapping.second);
+            st=destination->insert_batch(sealed,budget,[](const auto& record){return &record;},&deadline,&pairs);
+            if(st!=Status::Ok)return st;
+        }
+        static_assert(std::is_nothrow_move_assignable_v<std::optional<MinimalOrdinaryWireEvidence>>);
+        if(minimal_out)*minimal_out=std::move(m);
+        out=std::move(next);
+        return Status::Ok;
+    }catch(const std::length_error&){return Status::LimitExceeded;}
+    catch(const std::bad_alloc&){return Status::NoMemory;}
+    catch(const std::invalid_argument&){return Status::InsufficientInformation;}
+    catch(...){return Status::Malformed;}
+}
+
+// Projection-local view. Preserve the order of the received evidence and
+// charge the same lookup budget even when the search depth is already known.
+class AnnotationLookup final {
+public:
+    explicit AnnotationLookup(const std::vector<CompleteHash>& ids):ids_(ids){}
+    detail::Status find(const EquivalenceHash& id,detail::OperationBudget& budget,bool& known) {
+        using detail::Status;
+        const auto less=[](const auto& a,const auto& b){return a.bytes<b.bytes;};
+        if(!steps_){
+            const auto st=budget.charge(ids_.size(),0,0);if(st!=Status::Ok)return st;
+            ordered_=std::is_sorted(ids_.begin(),ids_.end(),less);
+            if(ordered_){
+                steps_=1;
+                for(auto n=ids_.size();n;n>>=1)++steps_;
+            }else steps_=ids_.size();
+        }
+        const auto st=budget.charge(steps_,0,0);if(st!=Status::Ok)return st;
+        if(ordered_){
+            const auto it=std::lower_bound(ids_.begin(),ids_.end(),CompleteHash{id},less);
+            known=it!=ids_.end() && it->bytes==id;
+        }else{
+            known=std::any_of(ids_.begin(),ids_.end(),[&](const auto& a){return a.bytes==id;});
+        }
+        return Status::Ok;
+    }
+private:
+    const std::vector<CompleteHash>& ids_;
+    std::size_t steps_=0;
+    bool ordered_=false;
+};
+
 // 이미 정규 검증을 끝낸 DTO에서 wire 필드만 읽는다. 임시 graph는
 // 한 번 성공한 hash 노드를 공유하고 native arena를 만들지 않는다.
 class OrdinaryRemoteSchema::Projection final {
@@ -151,24 +334,7 @@ private:
     // 검증된 구조체/union/alias/collection custom 사이트를 별도 추적한다.
     // builtin 및 다른 사이트의 의미는 임의로 지우지 않는다.
     Status annotation_known(const EquivalenceHash& id,bool& known) {
-        // Check ordering once per projection. Never reorder the evidence itself.
-        if(!ordered_annotations_.has_value()){
-            auto st=budget_.charge(annotations_.size(),0,0);if(st!=Status::Ok)return st;
-            ordered_annotations_=std::is_sorted(annotations_.begin(),annotations_.end(),
-                [](const auto& a,const auto& b){return a.bytes<b.bytes;});
-        }
-        if(!*ordered_annotations_){
-            auto st=budget_.charge(annotations_.size(),0,0);if(st!=Status::Ok)return st;
-            known=std::any_of(annotations_.begin(),annotations_.end(),[&](const auto& a){return a.bytes==id;});
-            return Status::Ok;
-        }
-        std::size_t steps=1;
-        for(auto n=annotations_.size();n;n>>=1)++steps;
-        auto st=budget_.charge(steps,0,0);if(st!=Status::Ok)return st;
-        const auto it=std::lower_bound(annotations_.begin(),annotations_.end(),id,
-            [](const auto& a,const auto& key){return a.bytes<key;});
-        known=it!=annotations_.end() && it->bytes==id;
-        return Status::Ok;
+        return annotations_.find(id,budget_,known);
     }
     template<class Applications>
     Status annotation_sites(const Applications& applications) {
@@ -450,9 +616,8 @@ private:
     std::vector<Node> nodes_;
     std::map<EquivalenceHash,ComponentSlots> components_;
     std::map<EquivalenceHash,Index> resolved_;
-    const std::vector<CompleteHash>& annotations_;
+    AnnotationLookup annotations_;
     bool verified_annotation_context_;
-    std::optional<bool> ordered_annotations_;
     std::set<EquivalenceHash> annotation_seen_;
 };
 

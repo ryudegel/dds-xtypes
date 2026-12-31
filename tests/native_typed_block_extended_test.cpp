@@ -154,6 +154,27 @@ int main() {
     check(data.replace_collection({},{{Kind::Enum,std::int64_t{-32768}},{Kind::Enum,std::int64_t{32767}}},budget)==Status::Ok);
     check(data.read_collection_as({},Kind::Enum,budget,output)==Status::Ok && output.size()==2);
     check(std::get<std::int64_t>(output[0].scalar)==-32768);
+    for(const auto invalid:{-32769,0,32768}){
+        check(data.replace_collection({},{{Kind::Enum,std::int64_t{32767}},{Kind::Enum,std::int64_t{invalid}}},budget)!=Status::Ok);
+        check(data.read_collection_as({},Kind::Enum,budget,output)==Status::Ok && output.size()==2);
+        check(std::get<std::int64_t>(output[0].scalar)==-32768 && std::get<std::int64_t>(output[1].scalar)==32767);
+    }
+    {
+        StagedWrite stage;
+        check(data.begin_write(enumeration,stage,budget)==Status::Ok);
+        check(stage.prepare_collection(1,2,budget)==Status::Ok);
+        std::int16_t raw[]{32767,-32768};
+        const auto steps=2+2*(1+binary_lookup_steps(2));
+        OperationBudget shortfall({steps-1,2,64,2*sizeof(raw)});
+        check(stage.write_collection_block(1,{0,2,Kind::Enum},
+            {reinterpret_cast<const std::uint8_t*>(raw),sizeof(raw)},shortfall)==Status::BudgetExceeded);
+        OperationBudget exact({steps,2,64,2*sizeof(raw)});
+        check(stage.write_collection_block(1,{0,2,Kind::Enum},
+            {reinterpret_cast<const std::uint8_t*>(raw),sizeof(raw)},exact)==Status::Ok);
+        check(!exact.remaining().steps && !exact.remaining().bytes && !exact.remaining().items);
+        stage.abort();
+        check(data.read_collection_as({},Kind::Enum,budget,output)==Status::Ok && std::get<std::int64_t>(output[0].scalar)==-32768);
+    }
     ValueLayout bounded;
     check(ValueLayout::compile(TypeRef(arena,37),budget,bounded)==Status::Ok);
     check(NativeData::create(bounded,{},limits,budget,data)==Status::Ok);

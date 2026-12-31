@@ -1824,6 +1824,12 @@ int main() {
         WireAssignment assignment;
         check(WireAssignability::compare(schema,schema,budget,assignment)==Status::Ok &&
               assignment.verdict==WireAssignmentVerdict::Indeterminate);
+        TypeArenaBuilder native({{1,2},10000});
+        const auto bits=native.reserve_node();
+        native.define_node(bits,BitsetSpec{"Flags",1,{{"flag",0,1,Kind::Boolean}}});
+        const auto* retained_nodes=schema.nodes();
+        check(NativeSchema::from_type(TypeRef(native.freeze(),bits),budget,schema)==Status::Unsupported);
+        check(schema.nodes()==retained_nodes && schema.nodes()->at(schema.root()).bitset_extent==32u);
     }
     const w::CompleteAnnotationType annotation{0,{"M::Note"},{{0,integer,"count",Kind::Int32,std::int64_t{3},true},
         {0,integer,"level",Kind::Int32,std::int64_t{-8},true}},std::vector<std::size_t>{1,0}};
@@ -1946,6 +1952,23 @@ int main() {
             .take_lookup_object(),annotation_budget)==d::Status::Ok);
         check(w::OrdinaryRemoteSchema::resolve_advertised_with_annotations(store,deadline,announcement,{}, {note_id},
             limits,4096,10000,annotation_budget,remote)==d::Status::Ok && remote);
+        // Resolving the same advertisement again owns a fresh snapshot.
+        // Both validated roots and the single annotation dependency are sufficient.
+        {
+            const auto original=remote->schema();
+            d::OperationBudget empty({0,0,0,0});
+            check(w::OrdinaryRemoteSchema::resolve_advertised_with_annotations(store,deadline,announcement,{}, {note_id},
+                limits,4096,10000,empty,remote)==d::Status::BudgetExceeded && remote);
+            const auto retained=remote->schema();
+            check(retained.nodes()==original.nodes());
+            for(unsigned i=0;i<3;++i){
+                d::OperationBudget repeated({10000000,1000000,64,64*1024*1024});
+                check(w::OrdinaryRemoteSchema::resolve_advertised_with_annotations(store,deadline,announcement,{}, {note_id},
+                    limits,4096,10000,repeated,remote)==d::Status::Ok && remote);
+                const auto current_schema=remote->schema();
+                check(current_schema.nodes()->at(current_schema.root()).members.size()==1);
+            }
+        }
         const auto remote_schema=remote->schema();
         check(remote_schema.nodes()->at(remote_schema.root()).members.size()==1);
         d::TypeConsistencyPolicy policy;policy.kind=d::TypeConsistencyKind::DisallowCoercion;

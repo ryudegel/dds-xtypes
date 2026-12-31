@@ -13,6 +13,9 @@ int main() {
     for(auto p:{P::SeparateDiscriminator,P::ReserveZero}) {
         const auto start=p==P::ReserveZero?1u:0u;
         check(assign_union_branch_ids(p,seq,{},{{"a",{},{}},{"b",7,{}},{"c",{},{}}})==Ids({start,7,8}));
+        check(assign_union_branch_ids(p,seq,{},{{"a",11,{}},{"b",3,{}},{"c",{},{}}})==Ids({11,3,4}));
+        rejects([&]{assign_union_branch_ids(p,seq,{},{{"a",4,{}},{"b",3,{}},{"c",{},{}}});});
+        rejects([&]{assign_union_branch_ids(p,seq,{4,3},{{"c",{},{}}});});
         check(assign_union_branch_ids(p,seq,{9,3},{{"d",{},{}}})==Ids({4}));
         check(assign_union_branch_ids(p,hash,{},{{"color",{},{}},{"size",{},std::string("shapesize")}})==Ids({0x0fa5dd70,0x047790da}));
         check(assign_union_branch_ids(p,seq,{},{{"color",{},std::string{}}})==Ids({0x0fa5dd70}));

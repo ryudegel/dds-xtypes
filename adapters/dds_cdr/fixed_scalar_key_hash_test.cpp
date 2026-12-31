@@ -1,3 +1,5 @@
+#include <cmath>
+#include <cstring>
 #include "StaticKeyProjection.hpp"
 #include "StaticUnionCodec.hpp"
 #include "CanonicalKeyProjection.hpp"
@@ -62,7 +64,63 @@ static void inherited_array(){
     check(sample.write(member(1),{Kind::UInt32,std::uint64_t{123}},work)==Status::Ok);
     check(bound.calculate(sample,work,actual)==Status::Ok && actual==expected);
 }
+template<class T> static void floating_point_contract(Kind kind){
+    struct Record {T value;};
+    using Key=StaticFinalStructCodec<Record,StaticKeyField<1,&Record::value>>;
+    using Codec=StaticScalarCodec<T>;
+    TypeArenaBuilder types({{2,2},10000});
+    const auto scalar=add(types,PrimitiveSpec{kind});
+    const auto root=add(types,StructSpec{"Floating",AggregateExt::Final,{},{{1,"value",scalar,true,false,true}}});
+    const auto arena=types.freeze();
+    auto work=enough();
+    ValueLayout layout,plain;
+    check(ValueLayout::compile(TypeRef(arena,root),work,layout)==Status::Ok);
+    check(ValueLayout::compile(TypeRef(arena,scalar),work,plain)==Status::Ok);
+    NativeData sample,number;
+    check(NativeData::create(layout,{},cap,work,sample)==Status::Ok);
+    check(NativeData::create(plain,{},cap,work,number)==Status::Ok);
+    CanonicalKeyProjection keys;
+    check(CanonicalKeyProjection::lower(layout,16,work,keys)==Status::Ok);
+    BoundKeyHash bound;
+    check(BoundKeyHash::bind(keys,layout,work,bound)==Status::Ok);
+    using E=dds::cdr::Endianness;
+    using V=dds::cdr::CdrVersion;
+    const T inf=std::numeric_limits<T>::infinity();
+    for(T v:{T{0},-T{0},inf,-inf,std::numeric_limits<T>::quiet_NaN()}){
+        check(sample.write(member(1),{kind,v},work)==Status::Ok);
+        check(number.write({},{kind,v},work)==Status::Ok);
+        KeyHash expected{},classic{},dynamic{};
+        for(auto version:{V::XCDR1,V::XCDR2})for(auto endian:{E::BIG,E::LITTLE}){
+            const StaticScalarProfile p{version,endian,16};
+            std::vector<std::uint8_t> bytes;
+            check(Codec::encode_atomic(v,p,work,bytes)==Status::Ok && bytes.size()==sizeof(T));
+            T copy{};
+            check(Codec::decode_bare_exact({bytes.data(),bytes.size()},p,copy,work)==Status::Ok);
+            check(std::memcmp(&v,&copy,sizeof(T))==0);
+            if(endian==E::BIG)std::copy(bytes.begin(),bytes.end(),expected.begin());
+        }
+        check(Key::calculate_key_hash({v},16,work,classic)==Status::Ok && classic==expected);
+        check(bound.calculate(sample,work,dynamic)==Status::Ok && dynamic==expected);
+        std::string diagnostic;
+        check(Codec::print_data(v,64,work,diagnostic)==Status::Ok && !diagnostic.empty());
+        for(auto syntax:{DataSyntax::Json,DataSyntax::Xml}){
+            std::string token="prior";
+            if(std::isfinite(v)){
+                check(write_text(syntax,number,work,token)==Status::Ok);
+                check(token==(std::signbit(v)?"-0":"0"));
+                check(read_text(syntax,token,number,work)==Status::Ok);
+            }else{
+                check(write_text(syntax,number,work,token)==Status::Unsupported && token=="prior");
+                check(read_text(syntax,diagnostic,number,work)==Status::Malformed);
+            }
+            ValueInput out{};
+            check(number.read({},out,work)==Status::Ok && std::memcmp(&v,&std::get<T>(out.scalar),sizeof(T))==0);
+        }
+    }
+}
 int main(){
+    floating_point_contract<float>(Kind::Float32);
+    floating_point_contract<double>(Kind::Float64);
     inherited_array();
     {
         auto work=enough();

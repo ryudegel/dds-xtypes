@@ -331,6 +331,27 @@ int main() {
 
     // Deep equality cannot be inferred from member-local fields, reference
     // identity, or an unsupported descriptor projection.
+    // A descriptor lacking comparable evidence must not publish false.
+    {
+        TypeArenaBuilder raw(limits);
+        const auto scalar=raw.reserve_node();
+        raw.define_node(scalar,PrimitiveSpec{Kind::Int32});
+        const auto snap=raw.freeze();
+        TypeUsageBuilder usage(snap);usage.add(scalar,{{},{all_representations,5u}});
+        auto meta=std::make_shared<const DeclarationMetadata>(snap,DeclarationMetadataParts{{},{},{},usage.freeze(),{}});
+        m::MemberDescriptorValue left,right;
+        left.properties.name=right.properties.name="first";
+        left.properties.type.type=TypeRef(snap,scalar,meta);
+        right.properties.type.type=TypeRef(snap,scalar);
+        for(bool initial:{false,true}){
+            bool result=initial;
+            check(MO::equals(&left.properties,&left.options,&right.properties,&right.options,&result)==t::return_code(S::Unsupported));
+            check(result==initial);
+        }
+        rejects<m::UnsupportedError>([&]{(void)left.equals(right);});
+        right.properties.name="other";
+        check(!left.equals(right));
+    }
     auto p2=m::ReferenceFactory::get_primitive_type(Kind::Int32,limits);
     check(primitive.equals(p2) && !primitive.equals({}));
     check(before.equals(before) && before.member(7).equals(before.member_by_name("field")));

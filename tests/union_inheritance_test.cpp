@@ -48,6 +48,17 @@ int main() {
         if(mode==8) rejects<std::invalid_argument>([&]{b.define_node(4,derived);});
         else { b.define_node(4,derived); rejects<std::invalid_argument>([&]{b.freeze();}); }
     }
+    // Base and derived types must agree on the discriminator ID space.
+    for(bool reserve:{false,true}){
+        TypeArenaBuilder b({{3,8},200});
+        for(unsigned i=0;i<3;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        UnionSpec base{"Base",ext,0,{{1,"a",0,{{s(1)}}}}};
+        UnionSpec derived{"Derived",ext,0,{{2,"b",0,{{s(2)}}}},false,false,AutoId::Sequential,TryConstruct::Discard,1};
+        (reserve?base:derived).id_policy=UnionIdPolicy::ReserveZero;
+        b.define_node(1,std::move(base));b.define_node(2,std::move(derived));
+        rejects<std::invalid_argument>([&]{b.freeze();});
+    }
     // Equal-looking but distinct enum definitions are not identical discriminators.
     for (bool same : {false,true}) {
         TypeArenaBuilder b({{4,6},100}); for(int i=0;i<4;++i)b.reserve_node();

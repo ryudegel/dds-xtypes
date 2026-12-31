@@ -823,6 +823,16 @@ detail::Status OrdinaryTypeInformation::describe_verified_closure(
             const CompleteToMinimalIds& ids,std::size_t suboperation_bytes,std::size_t suboperation_steps,
             detail::OperationBudget& budget,std::optional<OrdinaryTypeInformation>& out,
             const detail::ArenaLimits* annotation_limits) noexcept {
+        return describe_catalog(CatalogOrigin::Caller,c,m,complete_dependencies,minimal_dependencies,
+            ids,suboperation_bytes,suboperation_steps,budget,out,annotation_limits);
+    }
+
+detail::Status OrdinaryTypeInformation::describe_catalog(CatalogOrigin origin,
+            const CompleteOrdinaryWireEvidence& c,const MinimalOrdinaryWireEvidence& m,
+            const CompleteDependencies& complete_dependencies,const MinimalDependencies& minimal_dependencies,
+            const CompleteToMinimalIds& ids,std::size_t suboperation_bytes,std::size_t suboperation_steps,
+            detail::OperationBudget& budget,std::optional<OrdinaryTypeInformation>& out,
+            const detail::ArenaLimits* annotation_limits) noexcept {
         using detail::Status;
         const auto reserve=[&] {return budget.charge(suboperation_steps,0,suboperation_bytes);};
         try {
@@ -835,18 +845,23 @@ detail::Status OrdinaryTypeInformation::describe_verified_closure(
                 return Status::InsufficientInformation;
             std::set<EquivalenceHash> annotation_closure;
             if(annotation_limits){
-                // caller DTO에만 존재하는 declaration order 등의 witness를 신뢰하지 않는다.
-                // 실제 도달 객체의 정규 bytes를 다시 decode한 카탈로그에서 의미 검사를 수행한다.
+                // Only the verifier's exact received catalog has already passed wire decoding.
+                // Keep temporary declaration order and defaults isolated from the snapshot.
                 CompleteDependencies decoded;
                 for(const auto& dep:cd){
                     const auto source=complete_dependencies.find(dep.id.bytes);
                     if(source==complete_dependencies.end())return Status::InsufficientInformation;
                     st=reserve();if(st!=Status::Ok)return st;
-                    const auto bytes=CompleteXcdr2Wire::encode_wire_object(source->second,
-                        suboperation_bytes,suboperation_steps);
-                    st=reserve();if(st!=Status::Ok)return st;
-                    auto object=CompleteXcdr2Wire::decode_wire_object(dep.id,
-                        {reinterpret_cast<const char*>(bytes.data()),bytes.size()},suboperation_bytes,suboperation_steps);
+                    CompleteTypeObject object;
+                    if(origin==CatalogOrigin::Received){
+                        object=source->second;
+                    }else{
+                        const auto bytes=CompleteXcdr2Wire::encode_wire_object(source->second,
+                            suboperation_bytes,suboperation_steps);
+                        st=reserve();if(st!=Status::Ok)return st;
+                        object=CompleteXcdr2Wire::decode_wire_object(dep.id,
+                            {reinterpret_cast<const char*>(bytes.data()),bytes.size()},suboperation_bytes,suboperation_steps);
+                    }
                     st=budget.charge(1,1,sizeof(CompleteTypeObject));if(st!=Status::Ok)return st;
                     // wire에는 원본 annotation 선언 순서와 명시 default 여부가 없다.
                     // importer의 기존 값 검사를 위한 임시 순서/유효 default 표현만 구성한다.
