@@ -29,7 +29,8 @@ class PlanTest(unittest.TestCase):
             self.assertEqual((args.trials, args.official, len(plan)), (n, n == 80, 58))
             for size, *calls in plan.values():
                 n_calls = min(256, max(8, 65536 // size)) if preset == "quick" else min(100000, max(101, 64000000 // size))
-                self.assertEqual(calls, [n_calls] * 5)
+                fields = min(4096, max(8, 131072 // size)) if preset == "quick" else n_calls
+                self.assertEqual(calls, [fields, fields, n_calls, n_calls, n_calls])
             keys = {key[:4] for key in expected_calls(plan, "both")}
             self.assertEqual(Counter(k[0] for k in keys), dict(static=174, dynamic=212, typed=16, bare=2))
         self.assertTrue(parse([])[0].official)

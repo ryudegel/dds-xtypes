@@ -18,8 +18,8 @@ class QuickTest(unittest.TestCase):
         self.assertEqual(len({k[:4] for k in after}), 404)
         self.assertEqual(args.trials, 8)
         self.assertFalse(args.official)
-        self.assertLess(sum(after.values()) * 300, sum(before.values()))
-        self.assertEqual(sum(after.values()) * 16, 4129696)
+        self.assertLess(sum(after.values()) * 70, sum(before.values()))
+        self.assertEqual(sum(after.values()) * 16, 16799136)
 
     def test_explicit_counts_still_win(self):
         _, plan = vendor_plan.parse(["--profile", "quick", "--calls", "945", "--set", "708",

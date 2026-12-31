@@ -119,10 +119,13 @@ def row(size, args, rules, by_type):
     # type set and probes, but bound timed work per API and wire size.
     default = (min(256, max(8, 65536 // size)) if args.profile == "quick"
                else min(100000, max(101, 64000000 // size)))
-    fallback = args.calls or default
+    # Very short field access can take less than a Windows clock tick.
+    # Apply the same byte budget to every type, implementation and platform.
+    fields = min(4096, max(8, 131072 // size)) if args.profile == "quick" else default
     by_size = {op: n for low, high, op, n in rules if low <= size <= high}
 
     def calls(op):
+        fallback = args.calls or (fields if op in ("set", "get") else default)
         return (by_type.get(op) or by_type.get(None) or by_size.get(op) or
                 by_size.get(None) or getattr(args, op) or fallback)
 

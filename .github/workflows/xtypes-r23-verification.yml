@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-928: verify Windows DLL checks and bounded Quick replay with one (8 pairs) run for Linux and Windows comparison with portable Core.
+  # DCR-929: keep short field timings above timer resolution with one (8 pairs) run for Linux and Windows comparison with portable Core.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -48,7 +48,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 48 &&
+        github.event.workflow_run.run_attempt == 49 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
