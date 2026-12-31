@@ -103,9 +103,11 @@ jobs:
       - name: Identify vendor ABI and build inputs
         id: abi
         env:
+          STATIC_INPUTS: ${{ hashFiles('CMakeLists.txt', 'cmake/**', 'benchmarks/CMakeLists.txt', 'benchmarks/**/*.cmake', 'benchmarks/vendors/CMakeLists.txt', 'benchmarks/vendors/Telemetry.idl', 'benchmarks/vendors/static_generated.cpp', 'benchmarks/vendors/cyclone.c', 'benchmarks/vendors/measurement_count.hpp', 'benchmarks/vendors/umaa_values.hpp', 'benchmarks/vendors/probe.hpp') }}
           SUITE: ${{ inputs.suite }}
         run: |
           set -euo pipefail
+          python3 -B tools/verification/test_vendor_cache.py
           sudo apt-get update
           sudo apt-get install -y libasio-dev libtinyxml2-dev libfoonathan-memory-dev libssl-dev ninja-build ccache
           prefix="$RUNNER_TEMP/vendor-install"
@@ -114,18 +116,45 @@ jobs:
           echo "CMAKE_PREFIX_PATH=$prefix" >> "$GITHUB_ENV"
           profile=full
           if [[ "$SUITE" == static-vendors ]]; then profile=static; fi
+          # Hash the build recipes independently of reporting and trial steps.
+          recipe() {
+            awk -v target="$1" '
+              $1 == "id:" && $2 == target { found=1 }
+              found && /^      - / { exit }
+              found { print }
+              END { if (!found) exit 1 }
+            ' .github/workflows/xtypes-vendor-job.yml
+          }
           {
-            echo "$ImageOS $ImageVersion $RUNNER_ARCH $prefix $JAVA_HOME_17_X64"
-            echo "$FASTCDR_SHA $FASTDDS_SHA $CYCLONE_SHA"
+            echo "$ImageOS $ImageVersion $RUNNER_ARCH $prefix $profile"
+            echo "$FASTCDR_SHA $CYCLONE_SHA"
+            if [[ "$profile" == full ]]; then echo "$FASTDDS_SHA"; fi
+            echo "${CC-} ${CXX-} ${CFLAGS-} ${CXXFLAGS-} ${CPPFLAGS-} ${LDFLAGS-}"
             cc -v 2>&1
             c++ -v 2>&1
             cmake --version
+            ninja --version
             dpkg-query -W
-            sha256sum .github/workflows/xtypes-vendor-job.yml
+            recipe build_sdk
           } > "$RUNNER_TEMP/vendor-abi"
           abi=$(sha256sum "$RUNNER_TEMP/vendor-abi" | cut -d' ' -f1)
           echo "abi=$abi" >> "$GITHUB_OUTPUT"
           echo "Vendor ABI $abi ($profile)" >> revisions.txt
+          if [[ "$SUITE" == static-vendors || "$SUITE" == generated-bindings || "$SUITE" == umaa-vendors ]]; then
+            gen=$({
+              echo "$ImageOS $ImageVersion $RUNNER_ARCH $JAVA_HOME_17_X64 $FASTDDSGEN_SHA"
+              "$JAVA_HOME_17_X64/bin/java" -version 2>&1
+              recipe build_generator
+            } | sha256sum | cut -d' ' -f1)
+            echo "jar_key=dds-linux-gen-v2-$gen" >> "$GITHUB_OUTPUT"
+            test -n "$STATIC_INPUTS"
+            static=$({
+              echo "$abi $gen $CORE_SHA $BENCH_UMAA $STATIC_INPUTS"
+              java -version 2>&1
+              recipe build_static
+            } | sha256sum | cut -d' ' -f1)
+            echo "static=$static" >> "$GITHUB_OUTPUT"
+          fi
           if [[ "$BENCH_UMAA" == ON ]]; then
             export LC_ALL=C
             model=$(lscpu | sed -n 's/^Model name: *//p')
@@ -147,55 +176,95 @@ jobs:
           namespace=regular
           if [[ "$PHASE" != normal ]]; then namespace="pair-$GITHUB_RUN_ID"; fi
           echo "namespace=$namespace" >> "$GITHUB_OUTPUT"
+          echo "sdk_key=dds-linux-sdk-v2-$namespace-$abi" >> "$GITHUB_OUTPUT"
           echo "START_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
       - name: Restore pinned vendor libraries and idlc
-        id: sdk
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        id: sdk_restore
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          path: ${{ runner.temp }}/vendor-install
-          key: dds-sdk-${{ steps.abi.outputs.namespace }}-${{ inputs.suite == 'static-vendors' && 'static' || 'full' }}-${{ steps.abi.outputs.abi }}
+          path: |
+            ${{ runner.temp }}/vendor-install
+            .vendor-cache/linux-sdk.json
+          key: ${{ steps.abi.outputs.sdk_key }}
       - name: Restore Fast DDS-Gen
-        id: generator
-        if: (inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors')
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        id: generator_restore
+        if: steps.abi.outputs.jar_key != ''
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
-          path: _fastgen/share/fastddsgen/java/fastddsgen.jar
-          key: dds-gen-${{ steps.abi.outputs.abi }}-${{ env.FASTDDSGEN_SHA }}
+          path: |
+            _fastgen/share/fastddsgen/java/fastddsgen.jar
+            .vendor-cache/linux-generator.json
+          key: ${{ steps.abi.outputs.jar_key }}
+      - name: Check exact keys and contents before skipping vendor checkouts
+        id: reuse
+        run: |
+          set -euo pipefail
+          verify() {
+            local name=$1 key=$2 hit=$3 path=$4
+            if [[ "$hit" == true ]] && python3 -B tools/verification/vendor_cache.py verify "linux-$name" "$key" "$path"; then
+              echo "$name=true" >> "$GITHUB_OUTPUT"
+              return
+            fi
+            if [[ "$hit" == true || -e "$path" ]]; then
+              echo "::warning::Invalid Linux $name cache, rebuilding $key" | tee -a revisions.txt
+            fi
+            rm -rf -- "$path" ".vendor-cache/linux-$name.json"
+            echo "$name=false" >> "$GITHUB_OUTPUT"
+          }
+          verify sdk "${{ steps.abi.outputs.sdk_key }}" "${{ steps.sdk_restore.outputs.cache-hit }}" "$RUNNER_TEMP/vendor-install"
+          if [[ -n "${{ steps.abi.outputs.jar_key }}" ]]; then
+            verify generator "${{ steps.abi.outputs.jar_key }}" "${{ steps.generator_restore.outputs.cache-hit }}" _fastgen/share/fastddsgen/java/fastddsgen.jar
+          fi
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        if: steps.sdk.outputs.cache-hit != 'true'
+        if: steps.reuse.outputs.sdk == 'false'
         with:
           repository: eProsima/Fast-CDR
           ref: ${{ env.FASTCDR_SHA }}
           path: _fastcdr
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        if: steps.sdk.outputs.cache-hit != 'true' && inputs.suite != 'static-vendors'
+        if: steps.reuse.outputs.sdk == 'false' && inputs.suite != 'static-vendors'
         with:
           repository: eProsima/Fast-DDS
           ref: ${{ env.FASTDDS_SHA }}
           path: _fastdds
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        if: steps.sdk.outputs.cache-hit != 'true'
+        if: steps.reuse.outputs.sdk == 'false'
         with:
           repository: eclipse-cyclonedds/cyclonedds
           ref: ${{ env.CYCLONE_SHA }}
           path: _cyclone
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        if: (inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors') && steps.generator.outputs.cache-hit != 'true'
+        if: steps.reuse.outputs.generator == 'false'
         with:
           repository: eProsima/Fast-DDS-Gen
           ref: ${{ env.FASTDDSGEN_SHA }}
           path: _fastgen
           persist-credentials: false
       - name: Build the pinned Fast DDS generator
-        if: (inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors') && steps.generator.outputs.cache-hit != 'true'
+        id: build_generator
+        if: steps.reuse.outputs.generator == 'false'
         run: |
           test "$(git -C _fastgen rev-parse HEAD)" = "$FASTDDSGEN_SHA"
           (cd _fastgen && JAVA_HOME="$JAVA_HOME_17_X64" bash gradlew --no-daemon jar)
+          test -s _fastgen/share/fastddsgen/java/fastddsgen.jar
+          python3 -B tools/verification/vendor_cache.py record linux-generator "${{ steps.abi.outputs.jar_key }}" _fastgen/share/fastddsgen/java/fastddsgen.jar
+      - name: Save Fast DDS-Gen immediately after build
+        if: steps.build_generator.outcome == 'success' && steps.generator_restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: |
+            _fastgen/share/fastddsgen/java/fastddsgen.jar
+            .vendor-cache/linux-generator.json
+          key: ${{ steps.abi.outputs.jar_key }}
       - name: Prepare isolated Release dependencies
-        if: steps.sdk.outputs.cache-hit != 'true'
+        id: build_sdk
+        if: steps.reuse.outputs.sdk == 'false'
         env:
           SUITE: ${{ inputs.suite }}
         run: |
@@ -216,15 +285,52 @@ jobs:
             build_vendor _fastdds "$FASTDDS_SHA" -DCOMPILE_TOOLS=OFF -DTHIRDPARTY=OFF
           fi
           build_vendor _cyclone "$CYCLONE_SHA" -DBUILD_IDLC=ON -DBUILD_DDSPERF=OFF -DENABLE_LTO=OFF
+          test -x "$prefix/bin/idlc"
+          python3 -B tools/verification/vendor_cache.py record linux-sdk "${{ steps.abi.outputs.sdk_key }}" "$prefix"
+      - name: Save Linux vendor SDK before measuring applications
+        if: inputs.phase == 'normal' && steps.build_sdk.outcome == 'success' && steps.sdk_restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: |
+            ${{ runner.temp }}/vendor-install
+            .vendor-cache/linux-sdk.json
+          key: ${{ steps.abi.outputs.sdk_key }}
+      - name: Bind static executable cache to the actual SDK and generator
+        if: steps.abi.outputs.static != ''
+        id: static_key
+        run: |
+          set -euo pipefail
+          deps=$(sha256sum .vendor-cache/linux-{sdk,generator}.json | sha256sum | cut -d' ' -f1)
+          echo "key=dds-linux-static-v2-${{ steps.abi.outputs.static }}-$deps" >> "$GITHUB_OUTPUT"
       - name: Restore independent Fast and Cyclone executables
-        id: binaries
-        if: (inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors')
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        id: binaries_restore
+        if: steps.static_key.outputs.key != ''
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: |
             build-static/benchmarks/vendors/static_FAST
             build-static/benchmarks/vendors/static_CYCLONE
-          key: dds-static-${{ steps.abi.outputs.abi }}-${{ env.FASTDDSGEN_SHA }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'benchmarks/CMakeLists.txt', 'benchmarks/vendors/**') }}
+            .vendor-cache/linux-static.json
+          key: ${{ steps.static_key.outputs.key }}
+      - name: Verify both independent executables
+        if: steps.static_key.outputs.key != ''
+        id: binaries
+        run: |
+          set -euo pipefail
+          files=(build-static/benchmarks/vendors/static_{FAST,CYCLONE})
+          key="${{ steps.static_key.outputs.key }}"
+          if [[ "${{ steps.binaries_restore.outputs.cache-hit }}" == true ]] &&
+             python3 -B tools/verification/vendor_cache.py verify linux-static "$key" "${files[@]}"; then
+            echo "cache-hit=true" >> "$GITHUB_OUTPUT"
+          else
+            if [[ "${{ steps.binaries_restore.outputs.cache-hit }}" == true || -e "${files[0]}" || -e "${files[1]}" ]]; then
+              echo "::warning::Invalid Linux static executable cache, rebuilding $key" | tee -a revisions.txt
+            fi
+            rm -rf -- "${files[@]}" .vendor-cache/linux-static.json
+            echo "cache-hit=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Restore C and C++ compiler cache
         id: objects
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
@@ -240,8 +346,9 @@ jobs:
           ccache --zero-stats
       - name: Record cache decisions
         run: |
-          echo "Cache hits (true = reused): ccache=${{ steps.objects.outputs.cache-hit || 'no exact match' }} SDK=${{ steps.sdk.outputs.cache-hit || 'miss' }} generator=${{ steps.generator.outputs.cache-hit || 'miss/n.a.' }} static=${{ steps.binaries.outputs.cache-hit || 'miss/n.a.' }}" | tee -a revisions.txt >> "$GITHUB_STEP_SUMMARY"
+          echo "Cache hits (true = reused): ccache=${{ steps.objects.outputs.cache-hit || 'no exact match' }} SDK=${{ steps.reuse.outputs.sdk || 'miss' }} generator=${{ steps.reuse.outputs.generator || 'miss/n.a.' }} static=${{ steps.binaries.outputs.cache-hit || 'miss/n.a.' }}" | tee -a revisions.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Build generated static application codecs
+        id: build_static
         if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors'
         run: |
           echo "Fast-DDS-Gen $FASTDDSGEN_SHA" >> revisions.txt
@@ -265,6 +372,22 @@ jobs:
               -DXTYPES_STATIC_COMPARE=ON -DFASTDDSGEN_JAR="$PWD/_fastgen/share/fastddsgen/java/fastddsgen.jar"
             cmake --build before-static --parallel 2 --target static_XTYPES static_TRADITIONAL
           fi
+          if [[ "${{ steps.binaries.outputs.cache-hit }}" != true ]]; then
+            test -x build-static/benchmarks/vendors/static_FAST
+            test -x build-static/benchmarks/vendors/static_CYCLONE
+            python3 -B tools/verification/vendor_cache.py record linux-static "${{ steps.static_key.outputs.key }}" \
+              build-static/benchmarks/vendors/static_{FAST,CYCLONE}
+          fi
+      - name: Save only the external static binaries before any timing trials
+        if: steps.build_static.outcome == 'success' && steps.binaries_restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: |
+            build-static/benchmarks/vendors/static_FAST
+            build-static/benchmarks/vendors/static_CYCLONE
+            .vendor-cache/linux-static.json
+          key: ${{ steps.static_key.outputs.key }}
       - name: Compare generated bodies and measure static operations
         if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors'
         run: |
@@ -440,7 +563,7 @@ jobs:
       - name: Record compiler hits and dynamic build times
         id: stats
         env:
-          SDK: ${{ steps.sdk.outputs.cache-hit || 'false' }}
+          SDK: ${{ steps.reuse.outputs.sdk || 'false' }}
           OBJECTS: ${{ steps.objects.outputs.cache-hit || 'false' }}
         run: |
           set -euo pipefail
@@ -457,6 +580,16 @@ jobs:
             echo "metrics=$prepare $compile $hits $SDK $OBJECTS" >> "$GITHUB_OUTPUT"
             echo "$PHASE prepare_ms=$prepare compile_ms=$compile compiler_hits=$hits sdk=$SDK objects=$OBJECTS" | tee -a revisions.txt >> "$GITHUB_STEP_SUMMARY"
           fi
+      # Keep cache publication outside the special cold/warm build time measurements.
+      - name: Save isolated SDK for the warm cache audit
+        if: inputs.phase != 'normal' && steps.build_sdk.outcome == 'success' && steps.sdk_restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: |
+            ${{ runner.temp }}/vendor-install
+            .vendor-cache/linux-sdk.json
+          key: ${{ steps.abi.outputs.sdk_key }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
