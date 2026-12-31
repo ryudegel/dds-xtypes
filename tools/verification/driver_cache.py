@@ -21,6 +21,8 @@ INDEX = CACHE / "index.json"
 FIRST_RUNTIME_SHA = "e2164a628e8859da940b355cb3cc5a57d475e7b9"
 FIRST_RUNTIME_INPUTS = "506fd61fa110c6dd8119d1a0ddc3f377ebb0fd0de21956e62437343e09db07ed"
 RUNTIME_ONLY = {
+    b".github/workflows/xtypes-quick.yml", b"tools/verification/quick_replay.py",
+    b"tools/verification/test_quick_replay.py",
     b"DEVELOPMENT_BATCH_STATUS.tsv", b"design/r2_3/DESIGN_CHANGE_REGISTER_R23.tsv",
     *(b"tools/verification/" + name for name in (
         b"precheck_cache.py", b"test_precheck_cache.py", b"precheck_artifact.py",
@@ -67,7 +69,7 @@ def build_source(revision):
     return FIRST_RUNTIME_SHA if signature == FIRST_RUNTIME_INPUTS else "inputs-" + signature
 
 
-def cache_key():
+def cache_key(bundle=None):
     # SDK and generator manifests bind toolchains, flags, versions and files.
     facts = {name: os.environ[name] for name in (
         "RUNNER_OS", "RUNNER_ARCH", "ImageVersion", "GITHUB_SHA", "BASELINE_SHA",
@@ -76,9 +78,13 @@ def cache_key():
     if system not in ("windows", "linux") or facts["BENCH_UMAA"] != "ON" or not all(facts.values()):
         raise ValueError("expected complete UMAA benchmark build environment")
     facts["GITHUB_SHA"] = build_source(facts["GITHUB_SHA"])
-    facts.update(workspace=str(Path.cwd()), idl=digest(Path("benchmarks/vendors/Telemetry.idl")),
-                 sdk=digest(manifest(system + "-sdk")),
-                 generator=digest(manifest(system + "-generator")))
+    def component(kind):
+        name = system + "-" + kind
+        return manifest(name) if bundle is None else bundle / "manifests" / (name + ".json")
+
+    source = Path(".") if bundle is None else bundle
+    facts.update(workspace=str(Path.cwd()), idl=digest(source / "benchmarks/vendors/Telemetry.idl"),
+                 sdk=digest(component("sdk")), generator=digest(component("generator")))
     signature = hashlib.sha256(json.dumps(facts, sort_keys=True).encode()).hexdigest()
     return f"dds-{system}-drivers-v1-{signature}"
 

@@ -154,7 +154,7 @@ def worker_environment(build):
         else:
             key, dirs = "LD_LIBRARY_PATH", ("vendor-install/lib", "vendor-install/lib64")
         paths = [str(build / d) for d in dirs]
-        if os.name != "nt" and env.get("BENCH_SUITE") == "replay-92":
+        if os.name != "nt" and env.get("BENCH_SUITE") in ("replay-92", "quick-replay"):
             paths.append(str(ROOT / "runtime-libs/usr/lib/x86_64-linux-gnu"))
         if env.get(key):
             paths.append(env[key])

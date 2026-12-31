@@ -115,7 +115,11 @@ def type_rules(items, labels, mode):
 
 
 def row(size, args, rules, by_type):
-    fallback = args.calls or min(100000, max(101, 64000000 // size))
+    # Quick is a coverage smoke test. Retain the balanced 8-pair order, full
+    # type set and probes, but bound timed work per API and wire size.
+    default = (min(256, max(8, 65536 // size)) if args.profile == "quick"
+               else min(100000, max(101, 64000000 // size)))
+    fallback = args.calls or default
     by_size = {op: n for low, high, op, n in rules if low <= size <= high}
 
     def calls(op):
@@ -220,6 +224,6 @@ def parse(argv, ci=False):
         p.error(str(exc))
     if ci:
         suite = os.environ.get("BENCH_SUITE")
-        if suite and suite not in ("replay-92", "umaa-vendors", "both-vendors", "windows-vendors") and not args.official:
+        if suite and suite not in ("replay-92", "quick-replay", "umaa-vendors", "both-vendors", "windows-vendors") and not args.official:
             p.error("custom measurements require replay-92, umaa-vendors, both-vendors or windows-vendors")
     return args, plan

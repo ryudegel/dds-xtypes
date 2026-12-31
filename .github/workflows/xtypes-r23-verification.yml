@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-926: verify artifact reuse with one Quick (8 pairs) run for Linux and Windows comparison with portable Core.
+  # DCR-927: verify bounded Quick replay with one (8 pairs) run for Linux and Windows comparison with portable Core.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -19,7 +19,7 @@ on:
         options: [both, linux, windows]
         default: both
       bench_profile:
-        description: Paired UMAA trials (Quick 8, Standard 16, Extended 40, Release 80)
+        description: Paired UMAA trials (Quick 8 with reduced calls, Standard 16, Extended 40, Release 80)
         type: choice
         options: [release, quick, standard, extended]
         default: release
@@ -48,7 +48,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 46 &&
+        github.event.workflow_run.run_attempt == 47 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -113,6 +113,8 @@ jobs:
           python3 -B tools/verification/test_precheck_cache.py
           python3 -B tools/verification/test_driver_cache.py
           python3 -B tools/verification/test_ci_artifact.py
+          python3 -B tools/verification/test_vendor_plan.py
+          python3 -B tools/verification/test_quick_replay.py
 
       - name: Verify vendor precision reporting before the full comparison
         if: steps.scope.outputs.suite == 'umaa-vendors' || steps.scope.outputs.suite == 'windows-vendors' || steps.scope.outputs.suite == 'b32'
@@ -798,10 +800,33 @@ jobs:
             build/native_binding_data_reference_test.xml
             revisions.txt
 
+  quick_linux:
+    needs: gate
+    if: >-
+      (github.event_name == 'workflow_run' || inputs.bench_profile == 'quick') &&
+      (needs.gate.outputs.requested == 'both-vendors' || needs.gate.outputs.requested == 'umaa-vendors')
+    uses: ./.github/workflows/xtypes-quick.yml
+    with:
+      runner: ubuntu-24.04
+      trials: ${{ inputs.bench_trials || '' }}
+      args: ${{ inputs.bench_args || '' }}
+
+  quick_windows:
+    needs: gate
+    if: >-
+      (github.event_name == 'workflow_run' || inputs.bench_profile == 'quick') &&
+      (needs.gate.outputs.requested == 'both-vendors' || needs.gate.outputs.requested == 'windows-vendors')
+    uses: ./.github/workflows/xtypes-quick.yml
+    with:
+      runner: windows-2022
+      trials: ${{ inputs.bench_trials || '' }}
+      args: ${{ inputs.bench_args || '' }}
+
   vendor-comparison:
-    needs: [gate, build, application-performance, idlgen, shapes]
+    needs: [gate, build, application-performance, idlgen, shapes, quick_linux]
     if: >-
       !cancelled() && needs.gate.result == 'success' &&
+      (needs.quick_linux.result == 'skipped' || (needs.quick_linux.result == 'success' && needs.quick_linux.outputs.hit == 'false')) &&
       (needs.gate.outputs.suite == 'vendor-builds' ||
        ((needs.gate.outputs.suite == 'bindings-then-vendors' || needs.gate.outputs.suite == 'generated-bindings') && needs.build.result == 'skipped' &&
         needs.application-performance.result == 'success') ||
@@ -832,8 +857,11 @@ jobs:
     uses: ./.github/workflows/xtypes-release-memory.yml
 
   windows-vendors:
-    needs: gate
-    if: needs.gate.outputs.requested == 'vendor-builds' || needs.gate.outputs.requested == 'windows-vendors' || needs.gate.outputs.requested == 'both-vendors' || needs.gate.outputs.requested == 'release-vendors'
+    needs: [gate, quick_windows]
+    if: >-
+      !cancelled() && needs.gate.result == 'success' &&
+      (needs.quick_windows.result == 'skipped' || (needs.quick_windows.result == 'success' && needs.quick_windows.outputs.hit == 'false')) &&
+      (needs.gate.outputs.requested == 'vendor-builds' || needs.gate.outputs.requested == 'windows-vendors' || needs.gate.outputs.requested == 'both-vendors' || needs.gate.outputs.requested == 'release-vendors')
     uses: ./.github/workflows/xtypes-windows-vendor.yml
     with:
       build_only: ${{ needs.gate.outputs.requested == 'vendor-builds' }}

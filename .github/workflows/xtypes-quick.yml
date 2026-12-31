@@ -1,0 +1,100 @@
+name: Verified Quick artifact
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: true
+      trials:
+        type: string
+        default: ''
+      args:
+        type: string
+        default: ''
+    outputs:
+      hit:
+        value: ${{ jobs.replay.outputs.hit }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    outputs:
+      hit: ${{ steps.select.outputs.hit }}
+    env:
+      BENCH_UMAA: 'ON'
+      BENCH_SUITE: quick-replay
+      BENCH_PRESET: quick
+      BENCH_TRIALS: ${{ inputs.trials }}
+      BENCH_ARGS: ${{ inputs.args }}
+      PYTHONUTF8: '1'
+      BASELINE_SHA: 59d0917606a41e37c04b4d3bf437aff4716edc83
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Validate diagnostic plan
+        id: plan
+        run: python -B tools/verification/vendor_bench.py --ci-plan
+      - name: Match complete builds before SDK setup
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -B tools/verification/quick_replay.py select
+      - name: Verify Linux runtime libraries
+        if: steps.select.outputs.hit == 'true' && runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/verification/vendor_debs.py
+      - name: Measure fresh pairs using verified binaries
+        if: steps.select.outputs.hit == 'true'
+        run: python -B tools/verification/quick_replay.py run
+      - name: Publish the Quick measurements
+        if: always() && steps.select.outputs.hit == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ${{ runner.os == 'Linux' && 'vendor-comparison-linux' || 'vendor-comparison-windows' }}
+          if-no-files-found: error
+          path: |
+            *.csv
+            paired/*.csv
+            paired/*.md
+            vendor-*.md
+            vendor-*.txt
+            revisions.txt
+      - name: Check Block64 audit evidence for the exact Linux programs
+        id: audit
+        if: runner.os == 'Linux' && steps.select.outputs.hit == 'true' && steps.plan.outputs.trace == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/verification/quick_replay.py audit
+      - name: Trace both Block64 mappings when verified evidence is missing
+        if: steps.audit.outputs.trace == 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends valgrind
+          echo '## Block64 · Release memory audit' | tee block64.md >> "$GITHUB_STEP_SUMMARY"
+          for v in TRADITIONAL XTYPES; do
+            exe="./audit/static_$v"
+            XTYPES_TRACE_BLOCK64=1 valgrind --tool=lackey --trace-mem=yes --log-file="$RUNNER_TEMP/trace" \
+              "$exe" >/dev/null 2> "$RUNNER_TEMP/addresses"
+            label=Traditional
+            if [[ "$v" == XTYPES ]]; then label=Modern; fi
+            python3 benchmarks/vendors/check_block64.py "$label" "$RUNNER_TEMP/addresses" "$RUNNER_TEMP/trace" \
+              | tee -a block64.md >> "$GITHUB_STEP_SUMMARY"
+            rm "$RUNNER_TEMP/trace"
+          done
+      - name: Preserve verified memory audit evidence
+        if: steps.audit.outcome == 'success'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: quick-block64-evidence
+          path: |
+            block64.md
+            revisions.txt
+          if-no-files-found: error
+          retention-days: 90
