@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-909~911 · B32 릴리스 전 운영체제별 검증
+
+[#87](https://github.com/ryudegel/dds-xtypes/actions/runs/52864782968)은 작업 성공. [확대 검증 범위](design/r2_3/B32_RELEASE_VENDOR_911.ko.md)에 따라 GitHub Actions에서 같은 후보의 Linux 메모리 검사와 Windows·Linux 벤더 비교를 실행한다. OS별 점수와 개별 실측값을 구분하고 미측정은 별도 기록한다. B31 완료와 외부 연동 제약 유지. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. Core 508825bf, RTI 실행 보류, B06·B18 결정 유지. 아래는 이전 기록이다.
+
 ## 2026-12-31 · DCR-908 · B32 성능 및 대용량 스트레스 검증
 
 [B32 실행 범위와 확인 항목](design/r2_3/B32_VERIFICATION_908.ko.md). B31 완료 및 외부 연동 제약 유지. B32는 진행 중이다. 실제 실행 SHA의 CTest 16건, 대용량 24조합과 최대 RSS, 응용 지연, 기존 UMAA 벤더 비교 16쌍의 점수·편차·회귀·할당 결과를 확인한다. B33 HOLD, 제품 출시 NO-GO. Core 508825bf, RTI 실행 보류 및 B06·B18 결정 유지. 아래는 이전 기록이다.
