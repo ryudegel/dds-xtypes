@@ -80,14 +80,24 @@ jobs:
           "MSVC $env:VCToolsVersion" >> revisions.txt
           cmake --version >> revisions.txt
           ./tools/verification/windows_vendor_sdk.ps1
-      - name: Build static codecs, validate bytes and measure 80 paired trials
-        run: |
-          . ./tools/verification/windows_msvc.ps1
-          python -B tools/verification/windows_vendor.py static
-      - name: Build DynamicData and typed access paths and measure 80 paired trials
+      - name: Build and link DynamicData and typed access for both revisions
         run: |
           . ./tools/verification/windows_msvc.ps1
           python -B tools/verification/windows_vendor.py dynamic
+      - name: Build and link static codecs for both revisions and the external vendors
+        run: |
+          . ./tools/verification/windows_msvc.ps1
+          python -B tools/verification/windows_vendor.py static
+      - name: Verify all eight Windows x64 executables before timing
+        run: python -B tools/verification/windows_vendor_trials.py verify
+      - name: Validate static bytes and measure 80 paired trials
+        run: |
+          . ./tools/verification/windows_msvc.ps1
+          python -B tools/verification/windows_vendor_trials.py static
+      - name: Measure DynamicData and typed access in 80 paired trials
+        run: |
+          . ./tools/verification/windows_msvc.ps1
+          python -B tools/verification/windows_vendor_trials.py dynamic
       - name: Check coverage, compare vendors and report Windows results
         run: |
           . ./tools/verification/windows_msvc.ps1

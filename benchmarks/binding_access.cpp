@@ -354,7 +354,9 @@ void fields(const std::string& name,const char* api,Data& data,Check check,Wire&
                     check(s->set_boolean_value(3,std::get<2>(v)));
                 }
             },
-            [&](auto& s,Values& v){
+            // Input and decoded output share Data. Explicitly bind the status
+            // checker so MSVC need not infer it in a nested generic lambda.
+            [&check](Data& s,Values& v){
                 if constexpr(modern<Data>){
                     v={s.template value<std::int32_t>(1),s.template value<std::int64_t>(2),s.template value<bool>(3)};
                 }else{

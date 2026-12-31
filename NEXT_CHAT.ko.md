@@ -1,3 +1,9 @@
+## 2026-12-31 · DCR-915 · B32 Windows 동적 시험 도구 재검증
+
+[#89](https://github.com/ryudegel/dds-xtypes/actions/runs/52876582019/job/163694847345)는 정적 16쌍·바이트 검증을 통과했다. 원시 정적 174건의 단순 승리는 기준본 79건, 후보 96건이다. 후보는 우위 58건, 유사 76건, 열세 40건으로 집계했다. 동적 시험 도구 빌드 중 MSVC 19.44가 Telemetry 읽기 람다의 check를 찾지 못해 C3861 세 건으로 중단됐다. 동적 측정과 전체 404건 점수는 없다.
+
+[#90](https://github.com/ryudegel/dds-xtypes/actions/runs/52879431836)의 1539ab13에도 해당 람다가 남아 있다. 읽기 인자와 검사 함수 캡처를 명시하고 [80쌍 비교](design/r2_3/B32_VENDOR_REPETITIONS_914.ko.md)의 Windows 작업만 새 SHA로 실행한다. 동적·정적 빌드와 링크를 모두 마치고 x64 실행 파일 8개를 확인한 뒤에만 정적·동적 순서로 측정한다. Linux는 #90에서 검토한다. 각 실행 SHA와 OS를 구분하고 이전 16쌍 자료와 합치지 않는다. 제품 코드·반환값 검사·점수 유지. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. 아래는 이전 기록이다.
+
 ## 2026-12-31 · DCR-913~914 · B32 정적·동적 호출 수 및 80쌍 비교
 
 [운영체제별 실행 범위와 검토 방법](design/r2_3/B32_VENDOR_REPETITIONS_914.ko.md). 같은 표본·버전의 정적/동적 호출 수를 맞추고, Linux와 Windows에서 각각 80쌍을 실행한다. vendor-precision.csv와 vendor-precision-review.csv를 기존 404건 점수 및 회귀 대조와 함께 검토한다. #89는 이전 16쌍 설정이다. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. Core 508825bf, B06·B18 결정과 RTI 실행 보류 유지. 아래는 이전 기록이다.

@@ -1,6 +1,6 @@
 """Windows launcher for the 80 paired UMAA trials in xtypes-vendor-job.yml.
 
-Run static, dynamic and report in order from the checkout root. Time only in
+Build both suites first. Run verify, static, dynamic and report in order. Time only in
 the existing executables. Use the same Python validators and scorers as Linux.
 """
 import argparse
@@ -108,6 +108,25 @@ def check_bodies():
                     raise ValueError(f"wire bytes differ: {path} vs {other}")
 
 
+def verify_build():
+    # Check the exact paths that the two launchers will use. The two external
+    # static vendors intentionally share their executables between both sides.
+    paths = {exe for order in (static_order(0), dynamic_order(1)) for _, exe in order}
+    if len(paths) != 8:
+        raise ValueError("expected six static and two dynamic Windows executables")
+    for path in sorted(paths):
+        with path.open("rb") as stream:
+            if stream.read(2) != b"MZ":
+                raise ValueError(f"invalid Windows executable: {path}")
+            stream.seek(60)
+            stream.seek(int.from_bytes(stream.read(4), "little"))
+            # PE signature followed by IMAGE_FILE_MACHINE_AMD64 (0x8664).
+            if stream.read(6) != b"PE\0\0\x64\x86":
+                raise ValueError(f"expected x64 Windows executable: {path}")
+        print(path.relative_to(ROOT))
+    publish("### Windows x64 · 빌드 확인\n\n후보와 기준본의 정적 6개, 동적 2개 실행 파일을 확인했습니다.\n")
+
+
 def measure(phase):
     static = phase == "static"
     order = static_order if static else dynamic_order
@@ -177,7 +196,7 @@ def finish():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("static", "dynamic", "report"))
+    parser.add_argument("phase", choices=("verify", "static", "dynamic", "report"))
     phase = parser.parse_args().phase
     if sys.platform != "win32":
         raise SystemExit("Windows runner required")
@@ -186,6 +205,9 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     os.environ.update(PYTHONUTF8="1", PYTHONIOENCODING="utf-8",
                       XTYPES_TRIALS=str(TRIALS), BENCH_UMAA="ON")
+    if phase == "verify":
+        verify_build()
+        return
     metadata(phase)
     if phase == "report":
         finish()

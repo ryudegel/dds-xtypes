@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-914: paired 80-trial comparisons on Linux and Windows.
+  # DCR-915: verify the Telemetry reader in the Windows 80-pair comparison.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -29,7 +29,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 39 &&
+        github.event.workflow_run.run_attempt == 40 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -57,7 +57,7 @@ jobs:
       - name: Select verification scope
         id: scope
         env:
-          REQUESTED: ${{ github.event_name == 'workflow_run' && 'both-vendors' || inputs.suite }}
+          REQUESTED: ${{ github.event_name == 'workflow_run' && 'windows-vendors' || inputs.suite }}
         run: |
           set -euo pipefail
           suite="$REQUESTED"

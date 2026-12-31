@@ -13,7 +13,6 @@ CONTROL = ROOT / "_baseline"
 IDL = Path("benchmarks/vendors/Telemetry.idl")
 PROFILE = "6b3bc0420eee7ac5365da4d0a7f7322cfede47375039fb3bf0d73ad35790e7b6"
 ARCHIVE = Path("tests/umaa/fixtures/6.0-exp/umaa-6.0-idl-with-exp-services.zip")
-TRIALS = ROOT / "tools/verification/windows_vendor_trials.py"
 
 
 def digest(path):
@@ -77,7 +76,6 @@ def build(phase):
         subprocess.run(["cmake", "-S", source, "-B", directory, *args], check=True)
         subprocess.run(["cmake", "--build", directory, "--parallel", "2", "--target", *targets], check=True)
     verify_profile()
-    subprocess.run([sys.executable, "-B", TRIALS, phase], check=True)
 
 
 if __name__ == "__main__":
