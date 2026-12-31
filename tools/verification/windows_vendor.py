@@ -45,10 +45,13 @@ def prepare():
         ["git", "-C", "_shapes", "show", "HEAD:ShapeType.idl"]))
     with Path("revisions.txt").open("ab") as log:
         subprocess.run([sys.executable, "-B", "benchmarks/vendors/umaa_profile.py"], stdout=log, check=True)
-    # Both products keep their own src/, headers and IDL generator. The entire
+    # Both products keep their own engine and IDL generator. The entire
     # measurement harness, including Windows-only filename handling, must match.
     shutil.copytree("benchmarks", CONTROL / "benchmarks", dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("results", "__pycache__"))
+    with Path("revisions.txt").open("ab") as log:
+        subprocess.run([sys.executable, "-B", "tools/verification/public_import_baseline.py", CONTROL],
+                       stdout=log, check=True)
     verify_profile()
     Path("paired").mkdir()
 

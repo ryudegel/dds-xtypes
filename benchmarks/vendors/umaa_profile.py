@@ -18,7 +18,8 @@ paths=[]
 for topic in topics:
     path,=root.rglob(topic.split("::")[-1]+".idl")
     paths.append(path)
-model=Parser(sources(paths,[root])[0]).parse()
+text,dependencies=sources(paths,[root])
+model=Parser(text).parse()
 emitted=set()
 # Normalize the pinned OMG comment annotations with the same code as
 # the full 625-pair regression. Keep the four independent FINAL shapes
@@ -64,6 +65,20 @@ def emit(name):
     lines.extend("};" for part in modules)
     emitted.add(name)
 
+# Preserve the unmodified IDL and its closure for SMART data operations.
+# The combined file below remains the byte-identical cross-vendor input.
+raw=Path("benchmarks/vendors/original")
+raw.mkdir(exist_ok=False)
+for path in dependencies:
+    target=raw/path.relative_to(root.resolve())
+    target.parent.mkdir(parents=True,exist_ok=True)
+    target.write_bytes(path.read_bytes())
+(raw/"LICENSE").write_bytes(Path("tests/umaa/fixtures/6.0-exp/LICENSE").read_bytes())
+(raw/"Telemetry.idl").write_bytes(Path("benchmarks/vendors/Telemetry.idl").read_bytes())
+(raw/"Extra.idl").write_bytes(("\n".join(lines)+"\n").encode())
+with (raw/"roots.tsv").open("w",encoding="utf8",newline="\n") as index:
+    for topic,path in zip(topics,paths):
+        print(topic,path.relative_to(root).as_posix(),sep="\t",file=index)
 for topic in topics:
     if model.constants[topic+"Topic"]!=topic:
         raise ValueError(topic)

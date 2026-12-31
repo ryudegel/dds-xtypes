@@ -28,6 +28,11 @@ def entries(system, sdk):
         yield INDEX, "manifests/drivers.json"
     for path in sorted(files(Path("."), windows) | set(external) | {JAR, IDL, Path("revisions.txt")}):
         yield path, path.as_posix()
+    original = IDL.parent / "original"
+    if original.is_dir():
+        for path in sorted(original.rglob("*")):
+            if path.is_file() and (path.suffix == ".idl" or path in (original/"LICENSE",original/"roots.tsv")):
+                yield path, path.as_posix()
     # Limit each checkout to its distribution notices, never the source tree.
     for folder in ("_fastcdr", "_fastdds", "_cyclone", "_fastgen"):
         source = Path(folder)

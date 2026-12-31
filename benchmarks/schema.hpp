@@ -1,6 +1,7 @@
 #pragma once
 #include "benchmark_idl.hpp"
-#include <dds/xtypes/detail/IdlTypeParser.hpp>
+#include <dds/xtypes/frontend/LocalTypeImport.hpp>
+#include <dds/xtypes/traditional/DynamicType.hpp>
 #include <memory>
 #include <iostream>
 #include <stdexcept>
@@ -8,30 +9,17 @@
 // Resolve declarations once before timing. No file search or include fallback.
 namespace bench_schema {
 using namespace dds::xtypes::detail;
-struct ClosedSource final : TypeSourceResolver {
-    Status resolve(const ParserSourceRequest&,OperationBudget&,ParserSourceText&) noexcept override {
-        return Status::Unsupported;
-    }
-};
-
+// The codec and sample metadata need a native view after public construction.
 inline TypeRef type(const std::string& local){
-    static const auto document=[]{
-        TypeParser parser(std::make_shared<ClosedSource>(),std::make_shared<IdlTypeParser>(),{});
-        TypeParseOptions opts{TypeSyntax::Idl,{}, {65536,256,0,64,0,64*1024*1024}};
-        opts.memory=ParserMemoryPolicy::SourceBoundedDom;
-        OperationBudget setup({100000000,10000000,128,256*1024*1024});
-        ParsedTypeDocument result;
-        ParseFailure failure{};
-        std::cerr<<"Telemetry.idl SHA256 "<<benchmark_idl_sha256<<'\n';
-        auto st=parser.load_document({"local:Telemetry.idl",benchmark_idl},opts,setup,result,&failure);
-        if(st!=Status::Ok)throw std::runtime_error("Telemetry.idl line "+std::to_string(failure.line)+
-            " status "+std::to_string(static_cast<int>(st)));
-        return result;
-    }();
-    for(const auto& root:document.roots){
-        const auto* spec=std::get_if<StructSpec>(&root.spec());
-        if(spec && spec->name=="Bench::"+local && spec->ext==AggregateExt::Final)return root;
-    }
-    throw std::runtime_error("Missing FINAL declaration Bench::"+local);
+    namespace t=dds::xtypes::traditional;
+    dds::xtypes::frontend::ScopedIdlImport source(".");
+    const auto name="Bench::"+local;
+    auto builder=t::DynamicTypeBuilderFactory::create_type_w_document(benchmark_idl,name,{});
+    auto built=builder?builder->build():nullptr;
+    if(!built || built->get_name()!=name)throw std::runtime_error("Cannot import "+name);
+    auto ref=t::preview_detail::Access::get(built)->model_type();
+    const auto* spec=std::get_if<StructSpec>(&ref.spec());
+    if(!spec || spec->ext!=AggregateExt::Final)throw std::runtime_error("Missing FINAL declaration "+name);
+    return ref;
 }
 }

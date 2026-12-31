@@ -1,5 +1,13 @@
 name: XTypes UMAA model
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/xtypes-umaa.yml
+      - tests/umaa/original_wire.py
+      - tests/umaa/dynamic.cpp
+      - tests/umaa/matrix.hpp
+      - tests/interop/omg_shapes_test.cpp
   workflow_dispatch:
     inputs:
       static_cpp:
@@ -31,7 +39,7 @@ jobs:
   model:
     if: >-
       github.repository == 'ryudegel/dds-xtypes' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.id == 52498597060 &&
         github.event.workflow_run.run_attempt == 11 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
@@ -55,7 +63,7 @@ jobs:
           path: _core
           persist-credentials: false
       - name: Fetch original RTI XML fixtures
-        if: env.SCHEMA_ONLY != 'true' && inputs.profiles_xml
+        if: env.SCHEMA_ONLY != 'true'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: rticommunity/rticonnextdds-usecases-umaa
@@ -63,6 +71,19 @@ jobs:
           path: _rti
           sparse-checkout: datamodel/umaa/xml_flat
           persist-credentials: false
+      - name: Fetch pinned Shapes test inputs
+        if: env.SCHEMA_ONLY != 'true'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: omg-dds/dds-xtypes
+          ref: 46581e53a72374cbe0eb6061eb478a403c32f9b1
+          path: _shapes
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /ShapeType.idl
+            /ShapeType.xml
+            /compatibility_matrix.xlsx
       - name: Verify the pinned IDL archive
         run: |
           set -euo pipefail
@@ -88,12 +109,15 @@ jobs:
           cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
             -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
             -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON \
-            -DXTYPES_ENABLE_PSM2012_PREVIEW=ON -DXTYPES_TEST_UMAA=ON -DXTYPES_BUILD_TESTS=ON
-          cmake --build build --target umaa_dynamic xml_type_source_test scoped_integer_constants_test integer_expression_test --parallel 2
-          ctest --test-dir build --output-on-failure -R '^(xml_type_source_test|scoped_integer_constants_test|integer_expression_test)$' --no-tests=error
+            -DXTYPES_ENABLE_PSM2012_PREVIEW=ON -DXTYPES_TEST_UMAA=ON -DXTYPES_BUILD_TESTS=ON -DXTYPES_OMG_SHAPES_DIR="$PWD/_shapes"
+          cmake --build build --target umaa_dynamic omg_shapes_test xml_type_source_test scoped_integer_constants_test integer_expression_test --parallel 2
+          ctest --test-dir build --output-on-failure -R '^(module_inventory|omg_shapes_625|xml_type_source_test|scoped_integer_constants_test|integer_expression_test)$' --no-tests=error
       - name: Run IDL samples and selected C++ interoperability checks
         if: env.SCHEMA_ONLY != 'true'
         run: python3 -B tests/umaa/suite.py ${{ inputs.profiles_xml && '--profiles' || inputs.matrix_xml && '--matrix' || inputs.static_cpp && '--static' || '' }}
+      - name: Cross-read original RTI XML and original IDL in both XCDR versions and byte orders
+        if: env.SCHEMA_ONLY != 'true'
+        run: python3 -B tests/umaa/original_wire.py
       - name: Validate flat and split OMG XML with the published XSD
         if: ${{ !cancelled() && (env.SCHEMA_ONLY == 'true' || inputs.profiles_xml) && hashFiles('_report/inventory.json') != '' }}
         run: |

@@ -297,7 +297,7 @@ int main(int argc,char** argv){
     if(argc!=5 && argc!=6 && argc!=8)return 2;
     const std::string mapping=argc>=6?argv[5]:"";
     if(argc==6 && mapping!="matrix" && mapping!="traditional" && mapping!="modern")return 2;
-    if(argc==8 && (mapping!="matrix" || (std::string(argv[7])!="omg" && std::string(argv[7])!="rti")))return 2;
+    if(argc==8 && ((mapping!="matrix" && mapping!="original") || (std::string(argv[7])!="omg" && std::string(argv[7])!="rti")))return 2;
     std::cout<<std::unitbuf;
     Type type;
     bool failed=false;
@@ -307,6 +307,30 @@ int main(int argc,char** argv){
         catch(...){failed=true;std::cout<<label<<"\tFAIL exception\n";}
         return false;
     };
+    // A dedicated dynamic-only pair. The complete matrix still requires both static peers.
+    if(mapping=="original"){
+#ifdef UMAA_XML_MATRIX
+        if(argc!=8 || std::string(argv[7])!="rti")return 2;
+        Type xml;
+        run("matrix-idl",[&]{type=load(argv[2],argv[3],argv[1]);});
+        run("xml-create",[&]{xml=load_xml(argv[6],argv[1],true,true);});
+        if(!type || !xml)return 1;
+        run("xml-descriptors",[&]{descriptors(type,xml);});
+        auto edge=[&](const Type& receiver,const std::string& sender,const std::string& prefix){
+            auto report=[&](const std::string& stage,auto action){return run(prefix+stage,action);};
+            for(bool full:{false,true})exercise(receiver,argv[4],full,report,sender,".xml");
+        };
+        edge(xml,"","xml-self-");
+        edge(xml,"idl","idl-to-xml-");
+        edge(type,"xml","xml-to-idl-");
+        for(bool full:{false,true})run(full?"full-key":"minimal-key",[&]{
+            require(sample_key(type,full)==sample_key(xml,full),"original key mismatch");
+        });
+        return failed?1:0;
+#else
+        return 2;
+#endif
+    }
     if(mapping=="matrix"){
 #ifdef UMAA_XML_MATRIX
         matrix(argv[1],argv[2],argv[3],argv[4],run,argc==8?argv[6]:nullptr,argc==8 && std::string(argv[7])=="rti");

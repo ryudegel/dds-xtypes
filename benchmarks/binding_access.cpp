@@ -3,6 +3,7 @@
 #include "vendors/umaa_values.hpp"
 #endif
 #include "schema.hpp"
+#include <dds/xtypes/frontend/LocalTypeImport.hpp>
 #include "TraditionalDynamicCodec.hpp"
 #ifdef XTYPES_BENCH_MODERN
 #include "ModernDynamicCodec.hpp"
@@ -39,30 +40,85 @@ bool valid_type(const mo::DynamicType& type){return !type.is_nil();}
 void ok(n::Status status){
     if(status!=n::Status::Ok)throw std::runtime_error("XTypes status "+std::to_string(static_cast<int>(status)));
 }
+namespace files=dds::xtypes::frontend;
+namespace fs=std::filesystem;
+
+static tr::DynamicTypeRef classic(const std::string& url,const std::string& name){
+    auto builder=tr::DynamicTypeBuilderFactory::create_type_w_uri(url,name,{});
+    require_ok(bool(builder));
+    auto type=builder->build();
+    require_ok(type && type->get_name()==name);
+    return type;
+}
+
+// Keep idl_to_type comparable across vendors. Use the original tree for the
+// SMART data objects; never substitute the flattened type on a failed import.
 template<class Build>
-auto load_type(const char* file,const std::string& name,const char* api,Build build){
-    const std::string qualified=name.rfind("UMAA::",0)==0?name:"Bench::"+name;
+auto load_public(const char* file,const std::string& name,const char* api,Build build){
+    const bool report=name.rfind("UMAA::",0)==0;
+    const std::string qualified=report?name:"Bench::"+name;
+    const auto input=fs::absolute(file);
+    const auto url=files::file_url(input);
     double elapsed=0;
     for(int i=-1;i<11;++i){
-        n::OperationBudget budget(work);
-        n::TypeParseOptions opts{n::TypeSyntax::Idl,{}, {65536,256,0,64,0,64*1024*1024}};
-        opts.memory=n::ParserMemoryPolicy::SourceBoundedDom;
         const auto start=Clock::now();
-        std::ifstream stream(file,std::ios::binary);
-        require_ok(stream.is_open());
-        n::ParserSourceText source{"local:Telemetry.idl",std::string(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>())};
-        n::TypeParser parser(std::make_shared<bench_schema::ClosedSource>(),std::make_shared<n::IdlTypeParser>(),{});
-        auto type=build(parser,source,qualified,opts,budget);
+        auto type=build(url,qualified);
         const auto stop=Clock::now();
-        require_ok(valid_type(type) && source.text==benchmark_idl);
+        require_ok(valid_type(type));
         if(i>=0)elapsed+=std::chrono::duration<double,std::nano>(stop-start).count();
         if(i==10){
             std::cout<<name<<','<<api<<",idl_to_type,11,"<<elapsed/11<<'\n';
+#ifndef BENCH_UMAA
             return type;
+#endif
         }
     }
+#ifdef BENCH_UMAA
+    const auto base=input.parent_path()/(input.filename()=="vendor-runtime.idl"?"vendor-runtime-inputs":"original");
+    fs::path source="Telemetry.idl";
+    if(report){
+        std::ifstream index(base/"roots.tsv");
+        std::string row;
+        source.clear();
+        while(std::getline(index,row)){
+            if(row.rfind(name+"\t",0)==0){
+                require_ok(source.empty());
+                source=fs::u8path(row.substr(name.size()+1));
+            }
+        }
+        require_ok(!source.empty());
+    }else if(name.rfind("Shape",0)==0 || name=="SparseReadings" || name=="OffsetReadings"){
+        source="Extra.idl";
+    }
+    files::ScopedIdlImport original(base);
+    auto result=build(files::file_url(base/source),qualified);
+    require_ok(valid_type(result));
+    return result;
+#else
     throw std::runtime_error("No type built");
+#endif
 }
+#ifdef XTYPES_VENDOR_RUN
+template<class Build>
+auto load_peer(const char* file,const std::string& name,const char* api,Build build){
+    const auto url=files::file_url(file);
+    const std::string qualified=name.rfind("UMAA::",0)==0?name:"Bench::"+name;
+    double elapsed=0;
+    for(int i=-1;i<11;++i){
+        const auto start=Clock::now();
+        auto type=classic(url,qualified);
+        auto result=build(tr::preview_detail::Access::get(type)->model_type(),qualified);
+        const auto stop=Clock::now();
+        require_ok(valid_type(result));
+        if(i>=0)elapsed+=std::chrono::duration<double,std::nano>(stop-start).count();
+        if(i==10){
+            std::cout<<name<<','<<api<<",idl_to_type,11,"<<elapsed/11<<'\n';
+            return result;
+        }
+    }
+    throw std::runtime_error("No peer type built");
+}
+#endif
 #ifdef BENCH_UMAA
 template<class Operation>
 void wire_probe(const std::string& name,const char* api,unsigned version,const char* phase,
@@ -595,6 +651,11 @@ void object_time(const std::string& name,const char* api,Make make){
 }
 #endif
 void run(const char* file,unsigned trial){
+    files::ScopedIdlImport imports(fs::absolute(file).parent_path());
+    std::ifstream stream(file,std::ios::binary);
+    require_ok(stream.good());
+    const std::string actual{std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>()};
+    require_ok(!stream.bad() && actual==benchmark_idl);
     unsigned ordinal=trial;
     std::cout<<std::unitbuf<<"sample,api,phase,samples,mean_ns\n";
     generated_access();
@@ -613,17 +674,14 @@ void run(const char* file,unsigned trial){
 #endif
         std::cerr<<"Loading "<<name<<'\n';
         const auto traditional_type=[&]{
-            return load_type(file,name,"xtypes_dynamic",[](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
-                auto builder=tr::DynamicTypeBuilderFactory::get_instance()->create_type_w_document_from(
-                    parser,source,root,opts,budget);
-                require_ok(bool(builder));
-                return builder->build();
-            });
+            return load_public(file,name,"xtypes_dynamic",classic);
         };
 #ifdef XTYPES_BENCH_MODERN
         const auto modern_type=[&]{
-            return load_type(file,name,"xtypes_modern",[](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
-                return mo::TypeProvider::load_type_from_document(parser,source,root,opts,budget);
+            return load_public(file,name,"xtypes_modern",[](const auto& url,const auto& root){
+                auto result=mo::TypeProvider::load_type(url,root);
+                require_ok(!result.is_nil() && result.name()==root);
+                return result;
             });
         };
         const bool first_modern=(ordinal++%2)!=0;
@@ -649,9 +707,7 @@ void run(const char* file,unsigned trial){
         };
 #endif
         auto build_fast=[&]{
-            return load_type(file,name,"fastdds_dynamic",[](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
-                n::TypeRef model;
-                ok(parser.load_named_document(source,root,opts,budget,model));
+            return load_peer(file,name,"fastdds_dynamic",[](const auto& model,const auto&){
                 return comparison::make_type(model);
             });
         };
@@ -659,9 +715,7 @@ void run(const char* file,unsigned trial){
         const char* cyclone_phase="type";
 #endif
         auto build_descriptor=[&]{
-            auto cyclone=load_type(file,name,"cyclone_dynamic",[&](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
-                n::TypeRef model;
-                ok(parser.load_named_document(source,root,opts,budget,model));
+            auto cyclone=load_peer(file,name,"cyclone_dynamic",[&](const auto& model,const auto& root){
                 return comparison::cyclone_build(participant.id,model,root);
             });
 #ifdef BENCH_UMAA

@@ -1,4 +1,4 @@
-#include <dds/xtypes/frontend/XmlTypeSource.hpp>
+#include <dds/xtypes/frontend/LocalXmlImport.hpp>
 #include <dds/core/xtypes/TypeProvider.hpp>
 #include <dds/xtypes/extensions/BindingInterop.hpp>
 #include <filesystem>
@@ -7,37 +7,15 @@
 namespace modern=dds::core::xtypes;
 namespace classic=dds::xtypes::traditional;
 namespace extensions=dds::xtypes::extensions;
-// The existing preview frontend registration hook is the sole internal
-// integration dependency. No native arena access or allocation injection.
-using Loading=dds::xtypes::detail::ExternalTypeLoading;
 static void require(bool value,int line) {if(!value) throw std::runtime_error("installed XML check at line "+std::to_string(line));}
 #define check(value) require((value),__LINE__)
-static std::string file_uri(const std::filesystem::path& path) {
-    std::string uri="file://";
-#ifdef _WIN32
-    uri+='/';
-#endif
-    for(unsigned char c:std::filesystem::absolute(path).generic_u8string()) {
-        if(c==' '||c=='%'||c=='#'||c=='?'||c>=128) {
-            constexpr char hex[]="0123456789ABCDEF";
-            uri+='%';uri+=hex[c>>4];uri+=hex[c&15];
-        } else uri+=static_cast<char>(c);
-    }
-    return uri;
-}
-struct Registration {
-    std::shared_ptr<const dds::xtypes::detail::ExternalTypeSource> previous;
-    Registration():previous(Loading::exchange_source(std::make_shared<dds::xtypes::frontend::XmlTypeSource>())) {}
-    ~Registration(){(void)Loading::exchange_source(std::move(previous));}
-    Registration(const Registration&)=delete;
-    Registration& operator=(const Registration&)=delete;
-};
 int main(int argc,char** argv) {
     check(argc==2);
-    const auto uri=file_uri(std::filesystem::u8path(argv[1]));
+    const auto path=std::filesystem::absolute(std::filesystem::u8path(argv[1]));
+    const auto uri=dds::xtypes::frontend::file_url(path);
     modern::DynamicType retained;
     {
-        Registration source;
+        dds::xtypes::frontend::ScopedXmlImport source(path.parent_path());
         const auto all=modern::TypeProvider::load_types(uri);
         check(all.size()==2 && all[0].name()=="M::Record" && all[1].name()=="M::Other");
         retained=modern::TypeProvider::load_type(uri,"::M::Record");

@@ -41,6 +41,9 @@ def runtime():
 def prepare(root):
     for path in [*bench.verify(root), root / bench.IDL, root / "revisions.txt"]:
         copy(path, BUILD / path.relative_to(root))
+    original = bench.IDL.parent / "original"
+    if (root / original).is_dir():
+        shutil.copytree(root / original, BUILD / original)
     shutil.copytree(root / "licenses", BUILD / "licenses")
     if WINDOWS:
         for folder in ("vendor-install/bin", "vcpkg/bin"):

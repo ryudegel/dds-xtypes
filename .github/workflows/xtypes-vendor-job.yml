@@ -86,7 +86,8 @@ jobs:
           if [[ "$SUITE" == generated-bindings || "$BENCH_UMAA" == ON ]]; then
             test "$(git -C _baseline rev-parse HEAD)" = "$BASELINE_SHA"
             cmp benchmarks/vendors/Telemetry.idl _baseline/benchmarks/vendors/Telemetry.idl
-            cp benchmarks/binding_access.cpp benchmarks/binding_samples.hpp _baseline/benchmarks/
+            cp benchmarks/binding_access.cpp benchmarks/binding_samples.hpp benchmarks/schema.hpp _baseline/benchmarks/
+            python3 -B tools/verification/public_import_baseline.py _baseline >> revisions.txt
             cp benchmarks/vendors/measurement_count.hpp _baseline/benchmarks/vendors/
             cp benchmarks/vendors/static_generated.cpp _baseline/benchmarks/vendors/
             mv _baseline "$RUNNER_TEMP/before"

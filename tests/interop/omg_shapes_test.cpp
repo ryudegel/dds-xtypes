@@ -1,6 +1,7 @@
 // Interoperability regression only. No DDS participant or vendor match is implied.
-#include <dds/xtypes/detail/IdlTypeParser.hpp>
-#include <dds/xtypes/frontend/XmlTypeSource.hpp>
+#include <dds/xtypes/frontend/LocalXmlImport.hpp>
+#include <dds/xtypes/traditional/DynamicData.hpp>
+#include <dds/core/xtypes/TypeProvider.hpp>
 #include <dds/xtypes/detail/NativeConversion.hpp>
 #include <dds/xtypes/detail/NativeSchema.hpp>
 #include <dds/xtypes/detail/WireAssignability.hpp>
@@ -12,11 +13,6 @@
 
 namespace {
 using namespace dds::xtypes::detail;
-struct LocalOnly final : TypeSourceResolver {
-    Status resolve(const ParserSourceRequest&,OperationBudget&,ParserSourceText&) noexcept override {
-        return Status::NotFound;
-    }
-};
 void require(bool ok,const std::string& message) {
     if(!ok)throw std::runtime_error(message);
 }
@@ -26,23 +22,20 @@ void checked(Status status,const std::string& stage) {
 OperationBudget work(){return OperationBudget({10000000,10000000,128,67108864});}
 struct Model { ValueLayout layout; WireSchema schema; };
 using Models=std::map<std::string,Model>;
-Models parse(const std::string& path,TypeSyntax syntax) {
-    std::ifstream file(path);
-    require(bool(file),path);
-    const std::string text{std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>()};
-    TypeParser parser(std::make_shared<LocalOnly>(),std::make_shared<IdlTypeParser>(),
-                      std::make_shared<dds::xtypes::frontend::XmlParserBackend>());
-    TypeParseOptions options{syntax,{}, {65536,256,0,128,0,16777216}};
-    options.memory=ParserMemoryPolicy::SourceBoundedDom;
-    options.default_ext=AggregateExt::Appendable;
+template<class Source>
+Models parse(const std::string& path) {
+    namespace t=dds::xtypes::traditional;
+    namespace m=dds::core::xtypes;
+    Source source(std::filesystem::path(path).parent_path());
+    auto uri=dds::xtypes::frontend::file_url(path);
     auto budget=work();
-    ParsedTypeDocument doc;
-    ParseFailure failure{};
-    const auto st=parser.load_document({"local:shapes",text},options,budget,doc,&failure);
-    checked(st,path+" line "+std::to_string(failure.line));
     Models result;
-    for(const auto& type:doc.roots){
-        const auto& name=std::get<StructSpec>(type.spec()).name;
+    for(const auto& listed:m::TypeProvider::load_types(uri)){
+        const auto& name=listed.name();
+        auto builder=t::DynamicTypeBuilderFactory::create_type_w_uri(uri,name,{});
+        auto built=builder?builder->build():nullptr;
+        require(built && built->get_name()==name && t::DynamicDataFactory::create_data(built),name+" public import");
+        const auto type=t::preview_detail::Access::get(built)->model_type();
         auto entry=result.try_emplace(name);
         require(entry.second,"duplicate "+name);
         auto& model=entry.first->second;
@@ -150,8 +143,8 @@ void check_policies(const Models& readers,const Models& writers){
     verify("Shape1Final","Shape2Final",'N',Verdict::NotAssignable);
 }
 int run(const std::string& folder){
-    const auto writers=parse(folder+"/shapes.idl",TypeSyntax::Idl);
-    const auto readers=parse(folder+"/shapes.xml",TypeSyntax::Xml);
+    const auto writers=parse<dds::xtypes::frontend::ScopedIdlImport>(folder+"/shapes.idl");
+    const auto readers=parse<dds::xtypes::frontend::ScopedXmlImport>(folder+"/shapes.xml");
     std::ifstream baseline(folder+"/baseline.txt");
     std::vector<std::pair<std::string,std::string>> cases;
     std::string name,row;

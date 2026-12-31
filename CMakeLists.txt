@@ -345,7 +345,7 @@ if(XTYPES_ENABLE_XML_FRONTEND)
       set(shapes_output "${CMAKE_CURRENT_BINARY_DIR}/omg_shapes")
       add_executable(omg_shapes_test "tests/${xtypes_shapes_source}")
       target_link_libraries(omg_shapes_test PRIVATE dds::xtypes_xml_frontend dds::xtypes_type_parser
-        dds::xtypes_dynamic_data dds::xtypes_native_schema)
+        dds::xtypes_dynamic_data dds::xtypes_native_schema dds::xtypes_dynamic_type dds::xtypes_type_object)
       xtypes_strict(omg_shapes_test)
       add_test(NAME omg_shapes_prepare COMMAND "${Python3_EXECUTABLE}"
         "${PROJECT_SOURCE_DIR}/tests/interop/prepare_shapes.py" "${XTYPES_OMG_SHAPES_DIR}" "${shapes_output}")

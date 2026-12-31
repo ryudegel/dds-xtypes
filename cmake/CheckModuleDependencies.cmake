@@ -79,7 +79,7 @@ endif()
 set(seen_tests ${xtypes_test_fixtures} ${xtypes_shapes_source}
     ${xtypes_static_consumer_source} idlgen/use_cpp.cpp idlgen/use_python_output.cpp
     installed_codegen/consumer.cpp
-    umaa/dynamic.cpp umaa/matrix.hpp umaa/static.hpp)
+    umaa/dynamic.cpp umaa/matrix.hpp umaa/static.hpp umaa/perf.cpp public_import/main.cpp)
 foreach(module IN LISTS xtypes_modules)
   foreach(test IN LISTS xtypes_tests_${module})
     if("${test}.cpp" IN_LIST seen_tests)
@@ -108,7 +108,7 @@ function(check_includes path allowed allow_fixture)
   file(STRINGS "${path}" includes REGEX "^[ \t]*#[ \t]*include([ \t]+|[<\"])")
   foreach(line IN LISTS includes)
     if(path STREQUAL "${test_root}/${xtypes_shapes_source}" AND
-       line MATCHES "^[ \t]*#[ \t]*include[ \t]*<dds/xtypes/frontend/XmlTypeSource[.]hpp>")
+       line MATCHES "^[ \t]*#[ \t]*include[ \t]*<dds/(xtypes/frontend/LocalXmlImport|xtypes/traditional/DynamicData|core/xtypes/TypeProvider)[.]hpp>")
       continue()
     endif()
     if(line MATCHES "^[ \t]*#[ \t]*include[ \t]*\"([^\"]+)\"")

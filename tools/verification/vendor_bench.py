@@ -223,6 +223,10 @@ def measure(args, plan, build):
     if args.mode != "static" and os.name == "nt" and not str(build / IDL).isascii():
         with Path("vendor-runtime.idl").open("xb") as local_idl:
             local_idl.write((build / IDL).read_bytes())
+        original = (build / IDL).parent / "original"
+        if original.is_dir():
+            import shutil
+            shutil.copytree(original, "vendor-runtime-inputs")
     if not args.official:
         env["XTYPES_BENCH_PLAN"] = str(Path("vendor-plan.txt").resolve())
     bodies = {k: row[0] for k, row in plan.items() if k[0] != "TrackData"}
