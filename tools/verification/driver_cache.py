@@ -26,7 +26,8 @@ RUNTIME_ONLY = {
         b"driver_cache.py", b"test_driver_cache.py", b"vendor_bench.py", b"vendor_plan.py",
         b"vendor_runtime.py", b"vendor_subset.py", b"windows_vendor_trials.py",
         b"test_vendor_plan.py", b"test_vendor_runtime.py", b"test_vendor_launcher.py",
-        b"test_vendor_subset.py")),
+        b"test_vendor_subset.py", b"vendor_debs.py", b"vendor_preflight.py",
+        b"test_vendor_preflight.py")),
 }
 
 

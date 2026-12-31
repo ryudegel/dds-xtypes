@@ -154,6 +154,8 @@ def worker_environment(build):
         else:
             key, dirs = "LD_LIBRARY_PATH", ("vendor-install/lib", "vendor-install/lib64")
         paths = [str(build / d) for d in dirs]
+        if os.name != "nt" and env.get("BENCH_SUITE") == "replay-92":
+            paths.append(str(ROOT / "runtime-libs/usr/lib/x86_64-linux-gnu"))
         if env.get(key):
             paths.append(env[key])
         env[key] = os.pathsep.join(paths)
@@ -271,6 +273,9 @@ def run(args, plan, ci, build):
         if key in os.environ:
             raise ValueError(f"{key} is reserved for the launcher")
     programs = verify(build, args.mode)
+    if args.bundle:
+        from vendor_preflight import check
+        check(programs, build, ALLOC, worker_environment(build))
     if not ci:
         dest = args.output or ROOT / "benchmark-results" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         dest.mkdir(parents=True, exist_ok=False)

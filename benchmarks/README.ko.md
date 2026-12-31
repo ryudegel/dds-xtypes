@@ -224,3 +224,11 @@ FINAL Telemetry의 int32 id, int64 ticks, boolean active를 순서대로 사용�
 XTypes R2.3 verification에서 `replay-92`와 `quick`을 선택하면 Linux와 Windows에서 각각 #92의 ZIP을 받고 정적·동적 8쌍을 병렬 작업으로 실행한다. 두 OS의 결과는 `replay-92-<OS>-<attempt>`로 분리한다. 다른 프로필, 반복 횟수와 시험 인자도 동일하게 적용된다. 수동 실행의 기본 프로필은 release이므로 퀵시험은 quick을 명시한다.
 
 실측 대상은 #92의 e2164a62와 59d09176이다. 현재 체크아웃은 실행기와 보고서에 사용한다. 제품 변경 후 새 빌드가 필요하면 기존 vendor-builds 또는 both-vendors를 사용한다. #92는 캐시 쓰기가 거부됐으나 두 아티팩트는 업로드됐다. 만료 예정일은 2027-03-31이다. 다운로드 실패, ZIP 해시 또는 내부 파일 검증 실패 시 재빌드 없이 종료한다. Quick은 진단용이며 릴리즈 판정용 80쌍을 대체하지 않는다.
+
+### #92 런타임 의존성 및 OS별 재실행 (DCR-922)
+
+`replay_os`는 both, linux, windows 중 선택한다. #93 Linux는 정적 8쌍을 완료한 후 첫 동적 실행에서 Fast DDS의 libfoonathan_memory.so.0.7.3 로드에 실패했다. libtinyxml2.so.10도 외부 의존성이므로 두 패키지를 함께 준비한다.
+
+Linux에서는 #92 환경에 맞춘 Ubuntu 24.04 amd64 원본 deb 두 개를 GitHub Actions 아티팩트 `vendor-92-noble-amd64-v1`에 90일간 보관한다. 이후 실행에서 아티팩트를 먼저 조회하며 Ubuntu 패키지 색인의 SHA256과 일치할 때만 사용한다. 없거나 만료되면 고정 버전을 APT로 받고 검증 후 새로 보관한다. 압축을 작업 디렉터리에 풀고 시험 자식 프로세스에만 라이브러리 경로를 추가한다. #92 ZIP의 만료일과 바이너리는 그대로 유지한다.
+
+측정 전 Linux는 ldd 결과와 종료 코드를 함께 확인하고 Windows는 Visual Studio dumpbin으로 의존 DLL을 재귀 검사한다. 누락 시 첫 정적 측정 전에 중단한다. 이 검사는 실행 시점에 선택적으로 로드하는 플러그인의 기능 시험을 대체하지 않는다.

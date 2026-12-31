@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-921: one Quick replay of #92 on both systems.
+  # DCR-922: retry only the failed Linux job from #93.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -13,6 +13,11 @@ on:
         required: true
         default: application
         options: [replay-92, vendor-builds, umaa-vendors, generated-bindings, static-vendors, idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full, live, live-diagnose, b32, release-memory, windows-vendors, both-vendors, release-vendors]
+      replay_os:
+        description: Operating system for replay-92
+        type: choice
+        options: [both, linux, windows]
+        default: both
       bench_profile:
         description: Paired UMAA trials (Quick 8, Standard 16, Extended 40, Release 80)
         type: choice
@@ -42,7 +47,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 42 &&
+        github.event.workflow_run.run_attempt == 43 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -115,13 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            artifact: '18301014192'
-            digest: 6c8003f42b5c9ea2d1a171390782972d695c42a0256ce195adfb299acba6a82f
-          - os: windows-2022
-            artifact: '18303567388'
-            digest: 8abd0be964d15f4777d20a12c39216110505e2d8eb5ad5a72b42478163a3ba3e
+        os: ${{ fromJSON((github.event_name == 'workflow_run' || inputs.replay_os == 'linux') && '["ubuntu-24.04"]' || inputs.replay_os == 'windows' && '["windows-2022"]' || '["ubuntu-24.04","windows-2022"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
@@ -140,8 +139,8 @@ jobs:
         shell: python
         env:
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT_ID: ${{ matrix.artifact }}
-          EXPECTED: ${{ matrix.digest }}
+          ARTIFACT_ID: ${{ runner.os == 'Linux' && '18301014192' || '18303567388' }}
+          EXPECTED: ${{ runner.os == 'Linux' && '6c8003f42b5c9ea2d1a171390782972d695c42a0256ce195adfb299acba6a82f' || '8abd0be964d15f4777d20a12c39216110505e2d8eb5ad5a72b42478163a3ba3e' }}
         run: |
           import hashlib, os, pathlib, subprocess
           archive = pathlib.Path("vendor-92.zip")
@@ -154,6 +153,21 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
               print("### Build #92 · e2164a62 vs 59d09176 · " + os.environ["RUNNER_OS"], file=out)
               print("Artifact", os.environ["ARTIFACT_ID"], "SHA256", digest, file=out)
+      - name: Restore Linux runtime packages or download from authenticated Ubuntu indexes
+        if: runner.os == 'Linux'
+        id: runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/verification/vendor_debs.py
+      - name: Preserve verified Ubuntu packages for subsequent replays
+        if: runner.os == 'Linux' && steps.runtime.outputs.save == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: vendor-92-noble-amd64-v1
+          path: runtime-debs/*.deb
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
       - name: Run verified binaries without compilation
         run: python -B tools/verification/vendor_bench.py --ci-run
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
