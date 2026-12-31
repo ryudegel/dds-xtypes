@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <type_traits>
+#include <tuple>
 #include <limits>
 #include <utility>
 
@@ -125,6 +126,58 @@ detail::Status TypeLookupService::pin_paired_endpoint(const detail::TypeRegistry
     return Status::Ok;
 }
 
+detail::Status TypeLookupService::pin_component_sequence(const detail::TypeRef& type,
+        detail::ArenaLimits arena,cdr::Endianness endian,AdvertisementLimits policy,
+        std::size_t bytes,std::size_t steps,Budget& budget,LookupAdvertisementLease& out) noexcept {
+    if(!store_)return Status::Precondition;
+    auto st=budget.charge(1,1,sizeof(NativePublication));if(st!=Status::Ok)return st;
+    return locked([&]()->Status{
+        st=budget.charge(pins_.size(),1,sizeof(std::weak_ptr<const NativePublication>));
+        if(st!=Status::Ok)return st;
+        pins_.erase(std::remove_if(pins_.begin(),pins_.end(),[](const auto& p){return p.expired();}),pins_.end());
+        if(pins_.size()>=limits_.pinned_snapshots || pins_.size()==pins_.max_size())return Status::LimitExceeded;
+        pins_.reserve(pins_.size()+1);
+        auto next=std::make_shared<NativePublication>();
+        NativeComponentPublication component{};
+        st=project_native_component(type,bytes,steps,budget,component);
+        if(st!=Status::Ok)return st;
+        const auto count=component.snapshot.records.size();
+        if(count<2)return Status::Error;
+        constexpr auto unit=sizeof(TypeIdentifier)+2*sizeof(Entry);
+        if(count>INT32_MAX || count>(SIZE_MAX-sizeof(TypeInformationAdvertisement))/unit)return Status::LimitExceeded;
+        st=budget.charge(count,count,sizeof(TypeInformationAdvertisement)+count*unit);
+        if(st!=Status::Ok)return st;
+        auto index=std::make_shared<TypeInformationAdvertisement>();
+        std::vector<TypeIdentifier> ids;
+        ids.reserve(count);
+        for(const auto& record:component.snapshot.records){
+            Key k{};
+            if(!key(record.id,k))return Status::Malformed;
+            if(record.body.size()>UINT32_MAX)return Status::LimitExceeded;
+            auto& domain=k.first?index->complete:index->minimal;
+            const Entry entry{record.id,static_cast<std::uint32_t>(record.body.size())};
+            // Projection emits the two root groups first.
+            if(ids.size()<2)domain.root=entry;
+            else domain.dependent_typeids.push_back(entry);
+            ids.push_back(record.id);
+        }
+        for(auto* d:{&index->minimal,&index->complete})
+            d->dependent_typeid_count=static_cast<std::int32_t>(d->dependent_typeids.size());
+        next->body=TypeInformationWire::encode_component(*index,policy,bytes,steps,endian);
+        st=budget.charge(next->body.size(),1,next->body.size());if(st!=Status::Ok)return st;
+        st=MixedSccLookupAdmission::insert(*store_,std::move(component.snapshot),index->complete.root,
+                index->minimal.root,component.mapping,arena,bytes,steps,budget);
+        if(st!=Status::Ok)return st;
+        next->component_index=std::move(index);
+        next->mapping=std::move(component.mapping);
+        detail::TypeLookupStore::RecordLease records;
+        st=store_->pin_mixed(ids,budget,records);if(st!=Status::Ok)return st;
+        pins_.push_back(next);
+        out.records_=std::move(records);
+        out.store_=store_;out.publication_=std::move(next);return Status::Ok;
+    });
+}
+
 detail::Status TypeLookupService::pin_advertisement(const detail::TypeRef& type,cdr::Endianness endian,AdvertisementLimits policy,
         std::size_t bytes,std::size_t steps,Budget& budget,LookupAdvertisementLease& out) noexcept {
     if(!store_)return Status::Precondition;
@@ -199,7 +252,7 @@ detail::Status TypeLookupService::page(const Peer& peer,const LookupAdvertisemen
         fresh.leases.reserve(size);
         for(std::size_t i=0;i<size;++i){
             if(!leases[i] || leases[i].store_!=store_)return Status::Precondition;
-            if(roots[i].length)return Status::Unsupported;
+            if(bool(roots[i].length)!=bool(leases[i].get()->component_index))return Status::Unsupported;
             if(roots[i].first!=roots.front().first)return Status::InvalidArgument;
             fresh.leases.emplace_back(leases[i].publication_);
         }
@@ -219,31 +272,42 @@ detail::Status TypeLookupService::page(const Peer& peer,const LookupAdvertisemen
             st=store_->check_deadline(cursor->deadline);if(st!=Status::Ok)return st;
         }else{
             st=store_->deadline_after(limits_.ttl,fresh.deadline);if(st!=Status::Ok)return st;
-            std::map<EquivalenceHash,std::uint32_t> unique;
+            using Identity=std::pair<EquivalenceHash,std::int32_t>;
+            std::map<Identity,std::uint32_t> unique;
             for(std::size_t i=0;i<size;++i){
-                const auto& info=*leases[i].get()->information;
+                const auto& publication=*leases[i].get();
                 const auto collect=[&](const auto& domain,const auto& deps)->Status{
-                    if(roots[i].second!=domain.id.bytes)return Status::NotFound;
+                    Key root{};
+                    if(!key(TypeIdentifier{domain.id},root) || !(roots[i]==root))return Status::NotFound;
                     for(const auto& d:deps){
                         auto debit=budget.charge(detail::binary_lookup_steps(unique.size())+size,1,
-                            sizeof(std::pair<const EquivalenceHash,std::uint32_t>));
+                            sizeof(std::pair<const Identity,std::uint32_t>));
                         if(debit!=Status::Ok)return debit;
-                        if(contains(roots,{roots[i].first,d.id.bytes}))continue;
-                        auto added=unique.emplace(d.id.bytes,d.serialized_body_size);
+                        Key dep{};
+                        if(!key(TypeIdentifier{d.id},dep) || dep.first!=root.first)return Status::Malformed;
+                        if(contains(roots,dep))continue;
+                        auto added=unique.emplace(Identity{dep.second,dep.length},d.serialized_body_size);
                         if(!added.second && added.first->second!=d.serialized_body_size)return Status::Malformed;
                         if(unique.size()>limits_.assembly_items)return Status::LimitExceeded;
                     }
                     return Status::Ok;
                 };
-                st=roots[i].first?collect(info.complete(),info.complete_dependencies()):
-                                  collect(info.minimal(),info.minimal_dependencies());
+                if(publication.component_index){
+                    const auto& index=*publication.component_index;
+                    const auto& d=roots[i].first?index.complete:index.minimal;
+                    st=collect(d.root,d.dependent_typeids);
+                }else{
+                    const auto& info=*publication.information;
+                    st=roots[i].first?collect(info.complete(),info.complete_dependencies()):
+                                      collect(info.minimal(),info.minimal_dependencies());
+                }
                 if(st!=Status::Ok)return st;
             }
             if(unique.size()>fresh.entries.max_size())return Status::LimitExceeded;
             st=budget.charge(unique.size(),unique.size(),unique.size()*sizeof(Entry));if(st!=Status::Ok)return st;
             fresh.entries.reserve(unique.size());
             for(const auto& item:unique)
-                fresh.entries.push_back({identifier({roots.front().first,item.first}),item.second});
+                fresh.entries.push_back({identifier({roots.front().first,item.first.first,item.first.second}),item.second});
             fresh.roots=std::move(roots);
         }
         const auto count=(std::min)(limits_.reply_items,cursor->entries.size()-cursor->offset);
@@ -371,6 +435,18 @@ detail::Status TypeLookupService::verify_and_publish(AssemblyTicket t,const Peer
 detail::Status TypeLookupService::publish_snapshot(AssemblyTicket t,const Peer& peer,const Entry& complete,const Entry& minimal,
         const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,std::size_t bytes,
         std::size_t steps,Budget& b) noexcept {
+    return publish_checked(t,peer,complete,minimal,mapping,limits,bytes,steps,b,nullptr);
+}
+
+detail::Status TypeLookupService::publish_component_sequence(AssemblyTicket t,const Peer& peer,
+        const TypeInformationAdvertisement& index,const CompleteToMinimalIds& mapping,
+        detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,Budget& b) noexcept {
+    return publish_checked(t,peer,index.complete.root,index.minimal.root,mapping,limits,bytes,steps,b,&index);
+}
+
+detail::Status TypeLookupService::publish_checked(AssemblyTicket t,const Peer& peer,const Entry& complete,
+        const Entry& minimal,const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,
+        std::size_t bytes,std::size_t steps,Budget& b,const TypeInformationAdvertisement* index) noexcept {
     return locked([&]()->Status{
         Assembly* a=nullptr;auto st=find(t,peer,a);if(st!=Status::Ok)return st;
         if(!a->pending.empty() || a->reply.records.size()!=a->expected.size())
@@ -378,10 +454,40 @@ detail::Status TypeLookupService::publish_snapshot(AssemblyTicket t,const Peer& 
         Key c,m;
         if(!key(complete.id,c) || !key(minimal.id,m) || !c.first || m.first || c.length!=m.length ||
            !contains(a->expected,c) || !contains(a->expected,m))return Status::InvalidArgument;
+        // Only the explicit sequence convention binds SCC sizes. Validate
+        // the completed pages once at publication, never during sample I/O.
+        using Identity=std::tuple<bool,EquivalenceHash,std::int32_t>;
+        std::map<Identity,std::uint32_t> sizes;
+        if(index){
+            if(!c.length)return Status::InvalidArgument;
+            const auto add=[&](const Entry& entry,bool domain)->Status{
+                Key id{};
+                if(!key(entry.id,id) || id.first!=domain || !entry.serialized_body_size)return Status::Malformed;
+                const auto debit=b.charge(detail::binary_lookup_steps(sizes.size())+1,1,sizeof(decltype(sizes)::value_type));
+                if(debit!=Status::Ok)return debit;
+                return sizes.emplace(Identity{id.first,id.second,id.length},entry.serialized_body_size).second?
+                    Status::Ok:Status::Malformed;
+            };
+            for(const auto* d:{&index->complete,&index->minimal}){
+                if(d->dependent_typeid_count< -1 || d->dependent_typeids.size()>a->expected.size())return Status::Malformed;
+                if(d->known_total() && !d->advertises_all())return Status::InsufficientInformation;
+                const bool domain=d==&index->complete;
+                st=add(d->root,domain);if(st!=Status::Ok)return st;
+                for(const auto& entry:d->dependent_typeids){
+                    st=add(entry,domain);if(st!=Status::Ok)return st;
+                }
+            }
+            if(sizes.size()!=a->expected.size())return Status::InsufficientInformation;
+        }
         for(const auto& item:a->reply.records){
             st=b.charge(1,1,sizeof(Record));if(st!=Status::Ok)return st;
             st=b.charge(item.body.size(),0,item.body.size());if(st!=Status::Ok)return st;
             Key id;if(!key(item.id,id))return Status::Malformed;
+            if(index){
+                st=b.charge(detail::binary_lookup_steps(sizes.size()),0,0);if(st!=Status::Ok)return st;
+                const auto found=sizes.find({id.first,id.second,id.length});
+                if(found==sizes.end() || found->second!=item.body.size())return Status::Malformed;
+            }
             if(!c.length && ((id==c && complete.serialized_body_size!=item.body.size()) ||
                              (id==m && minimal.serialized_body_size!=item.body.size())))return Status::Malformed;
         }

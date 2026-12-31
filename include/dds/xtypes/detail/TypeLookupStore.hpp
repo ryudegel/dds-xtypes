@@ -94,6 +94,13 @@ public:
     };
     Status pin_ordinary(const std::vector<TypeIdentifier>& ids,OperationBudget& budget,
                         RecordLease& out) noexcept {
+        return pin_records(ids,budget,out,false);
+    }
+    Status pin_mixed(const std::vector<TypeIdentifier>& ids,OperationBudget& budget,RecordLease& out) noexcept {
+        return pin_records(ids,budget,out,true);
+    }
+private:
+    Status pin_records(const std::vector<TypeIdentifier>& ids,OperationBudget& budget,RecordLease& out,bool mixed) noexcept {
         using Guards=std::vector<std::shared_ptr<const Pin>>;
         if(ids.empty())return Status::InvalidArgument;
         constexpr auto unit=sizeof(Guards::value_type)+sizeof(Pin);
@@ -107,7 +114,8 @@ public:
             guards->reserve(ids.size());
             const std::lock_guard<std::mutex> lock(mutex_);
             for(const auto& id:ids){
-                const auto key=ordinary_key(id);
+                auto key=ordinary_key(id);
+                if(!key && mixed)key=component_key(id);
                 if(!key)return Status::Unsupported;
                 const auto it=records_.find(*key);
                 if(it==records_.end())return Status::NotFound;
@@ -124,6 +132,7 @@ public:
          catch(...){return Status::Error;}
     }
 
+public:
     // Component records use the group identifier. Never erase a member by index.
     Status erase(const TypeIdentifier& id,OperationBudget& budget) noexcept {
         auto key=ordinary_key(id);

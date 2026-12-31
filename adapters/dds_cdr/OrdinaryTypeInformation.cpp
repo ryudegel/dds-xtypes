@@ -29,6 +29,17 @@ class NativeOrdinaryProjection final {
     std::map<Node,std::int32_t> component_index;
     CompleteHash component_hash{};
     bool allow_external=false;
+    // Allocated only for the explicit component path. No new ordinary
+    // projection tables or per-sample traversal.
+    struct Groups {
+        std::map<Node,CompleteComponentMemberId> members;
+        CompleteComponents complete;
+        MinimalComponents minimal;
+        std::map<EquivalenceHash,std::vector<std::uint8_t>> cb,mb;
+        std::vector<Node> labels;
+        std::vector<std::size_t> sizes;
+    };
+    Groups* groups=nullptr;
     CompleteDependencies complete;
     MinimalDependencies minimal;
     CompleteToMinimalIds ids;
@@ -115,6 +126,56 @@ class NativeOrdinaryProjection final {
         visiting.erase(node);
         return {std::move(id)};
     }
+    TypeIdentifier dependency_group(Node node){
+        const auto known=groups->members.find(node);
+        if(known!=groups->members.end())return {known->second};
+        detail::DepthGuard depth(budget);
+        check(depth.status());
+        const auto ref=root.related(node);
+        Groups nested;
+        NativeOrdinaryProjection sub(ref,budget,bytes,steps);
+        sub.groups=&nested;
+        sub.allow_external=true;
+        NativeClosedGroup result{};
+        check(sub.closed(result,true));
+        const auto merge_bodies=[&](auto& dst,auto& src){
+            dst.merge(src);
+            for(const auto& entry:src)require_same_body(dst.at(entry.first),entry.second);
+        };
+        merge_bodies(groups->cb,nested.cb);
+        merge_bodies(groups->mb,nested.mb);
+        groups->complete.merge(nested.complete);
+        groups->minimal.merge(nested.minimal);
+        groups->members.merge(nested.members);
+        ids.components.merge(sub.ids.components);
+        for(const auto& entry:sub.ids.components)
+            if(ids.components.at(entry.first).bytes!=entry.second.bytes)throw Status::Unsupported;
+        ids.objects.merge(sub.ids.objects);
+        for(const auto& entry:sub.ids.objects)
+            if(ids.objects.at(entry.first).bytes!=entry.second.bytes)throw Status::Unsupported;
+        complete.merge(sub.complete);
+        minimal.merge(sub.minimal);
+        for(const auto& entry:sub.complete){
+            reserve();reserve();
+            require_same_body(complete_bytes(complete.at(entry.first)),complete_bytes(entry.second));
+        }
+        for(const auto& entry:sub.minimal){
+            reserve();reserve();
+            require_same_body(minimal_bytes(minimal.at(entry.first)),minimal_bytes(entry.second));
+        }
+        done.merge(sub.done);
+        return {groups->members.at(node)};
+    }
+    std::vector<std::uint8_t> complete_bytes(const CompleteTypeObject& obj) const {
+        if(groups && !groups->complete.empty())
+            return CompleteXcdr2Wire::encode_object_with_components(obj,complete,groups->complete,bytes,steps);
+        return CompleteXcdr2Wire::encode_wire_object(obj,bytes,steps);
+    }
+    std::vector<std::uint8_t> minimal_bytes(const MinimalTypeObject& obj) const {
+        if(groups && !groups->minimal.empty())
+            return MinimalXcdr2Wire::encode_object_with_components(obj,minimal,groups->minimal,bytes,steps);
+        return MinimalXcdr2Wire::encode_object(obj,minimal,bytes,steps);
+    }
     TypeIdentifier child(Node node){
         site(node,Site::Type);
         const auto& spec=root.spec_at(node);
@@ -128,8 +189,7 @@ class NativeOrdinaryProjection final {
             if(member!=component_index.end())
                 return {CompleteComponentMemberId{component_hash,static_cast<std::int32_t>(component_index.size()),member->second}};
             if(!allow_external)throw Status::Unsupported;
-            // A node outside the root SCC cannot have a path back into it.
-            // Use the ordinary memoized projection for its dependency DAG.
+            if(groups && groups->sizes[groups->labels[node]]>1)return dependency_group(node);
         }
         if(generated_idl && detail::CollectionDeclarationIdentity::is_collection(spec)){
             const auto ref=root.related(node);
@@ -140,26 +200,32 @@ class NativeOrdinaryProjection final {
         if(visiting.size()>=64 || visiting.count(node))throw Status::Unsupported;
         auto pair=project(node);
         reserve();
-        const auto c=CompleteXcdr2Wire::canonical_hash(pair.complete,bytes,steps);
+        const auto digest=[&](const auto& data){
+            check(budget.charge(data.size(),0,0));
+            return equivalence_hash_bytes({reinterpret_cast<const char*>(data.data()),data.size()});
+        };
+        const auto c=groups && !groups->complete.empty()?CompleteHash{digest(complete_bytes(pair.complete))}:
+            CompleteXcdr2Wire::canonical_hash(pair.complete,bytes,steps);
         reserve();
-        const auto m=MinimalXcdr2Wire::canonical_hash(pair.minimal,minimal,bytes,steps);
+        const auto m=groups && !groups->minimal.empty()?MinimalHash{digest(minimal_bytes(pair.minimal))}:
+            MinimalXcdr2Wire::canonical_hash(pair.minimal,minimal,bytes,steps);
         // 별개 arena 노드도 같은 정규 본문을 가질 수 있다. 해시나 이름만으로 병합하지 않는다.
         const auto existing_complete=complete.find(c.bytes);
         if(existing_complete!=complete.end()){
             const auto mapping=ids.objects.find(c.bytes);
             if(mapping==ids.objects.end() || mapping->second.bytes!=m.bytes)throw Status::Unsupported;
             reserve();
-            const auto prior=CompleteXcdr2Wire::encode_wire_object(existing_complete->second,bytes,steps);
+            const auto prior=complete_bytes(existing_complete->second);
             reserve();
-            const auto candidate=CompleteXcdr2Wire::encode_wire_object(pair.complete,bytes,steps);
+            const auto candidate=complete_bytes(pair.complete);
             require_same_body(prior,candidate);
         }
         const auto existing=minimal.find(m.bytes);
         if(existing!=minimal.end()){
             reserve();
-            const auto prior=MinimalXcdr2Wire::encode_object(existing->second,minimal,bytes,steps);
+            const auto prior=minimal_bytes(existing->second);
             reserve();
-            const auto candidate=MinimalXcdr2Wire::encode_object(pair.minimal,minimal,bytes,steps);
+            const auto candidate=minimal_bytes(pair.minimal);
             require_same_body(prior,candidate);
         }else minimal.emplace(m.bytes,std::move(pair.minimal));
         if(existing_complete==complete.end()){
@@ -329,13 +395,19 @@ public:
     CompleteToMinimalIds take_mapping() noexcept {return std::move(ids);}
     Status component(NativeComponentPublication& out){
         allow_external=true;
+        Groups dependencies;
+        groups=&dependencies;
         NativeClosedGroup root_group{};
         auto st=closed(root_group);if(st!=Status::Ok)return st;
         NativeComponentPublication next{root_group.complete,root_group.minimal,std::move(ids),{}};
         auto& records=next.snapshot.records;
         if(records.max_size()<2 || complete.size()>records.max_size()-2 ||
            minimal.size()>records.max_size()-2-complete.size())return Status::LimitExceeded;
-        const auto count=complete.size()+minimal.size()+2;
+        auto count=complete.size()+minimal.size()+2;
+        for(auto n:{dependencies.cb.size(),dependencies.mb.size()}){
+            if(n>records.max_size()-count)return Status::LimitExceeded;
+            count+=n;
+        }
         check(budget.charge(count,count,count*sizeof(detail::ObjectRecord)));
         records.reserve(count);
         root_group.complete.index=root_group.minimal.index=0;
@@ -343,15 +415,21 @@ public:
         records.push_back({{root_group.minimal},std::move(root_group.minimal_body)});
         for(const auto& item:complete){
             reserve();
-            records.push_back({{CompleteHash{item.first}},CompleteXcdr2Wire::encode_wire_object(item.second,bytes,steps)});
+            records.push_back({{CompleteHash{item.first}},complete_bytes(item.second)});
         }
         for(const auto& item:minimal){
             reserve();
-            records.push_back({{MinimalHash{item.first}},MinimalXcdr2Wire::encode_object(item.second,minimal,bytes,steps)});
+            records.push_back({{MinimalHash{item.first}},minimal_bytes(item.second)});
         }
+        for(auto& entry:dependencies.cb)
+            records.push_back({{CompleteComponentMemberId{{entry.first},
+                static_cast<std::int32_t>(dependencies.complete.at(entry.first).size()),0}},std::move(entry.second)});
+        for(auto& entry:dependencies.mb)
+            records.push_back({{MinimalComponentMemberId{{entry.first},
+                static_cast<std::int32_t>(dependencies.minimal.at(entry.first).size()),0}},std::move(entry.second)});
         out=std::move(next);return Status::Ok;
     }
-    Status closed(NativeClosedGroup& out){
+    Status closed(NativeClosedGroup& out,bool nested_group=false){
         const auto& graph=root.arena()->graph();
         const auto count=graph.size();
         if(count>bytes/(8*sizeof(std::size_t)))return Status::LimitExceeded;
@@ -364,6 +442,12 @@ public:
         }
         const auto components=graph.components();
         const auto label=components.label.at(root.node());
+        if(groups){
+            check(budget.charge(count,count,count*(sizeof(Node)+sizeof(std::size_t))));
+            groups->labels=components.label;
+            groups->sizes.resize(components.count);
+            for(auto id:groups->labels)++groups->sizes.at(id);
+        }
         // A reachable owner of a member in the root component necessarily
         // has a path back to the root. Ignore unrelated arena declarations.
         for(std::size_t i=0;i<count;++i){
@@ -422,9 +506,14 @@ public:
         std::vector<CompleteTypeObject> objects;
         MinimalComponents catalog;
         const auto build=[&]{
-            objects.clear();catalog.clear();ids.components.clear();
+            objects.clear();
+            catalog.clear();
+            if(groups){
+                for(const auto& entry:groups->minimal){(void)entry;reserve();}
+                catalog=groups->minimal;
+            }
             component_hash=c.component;
-            ids.components.emplace(c.component.bytes,m.component);
+            if(!ids.components.emplace(c.component.bytes,m.component).second)throw Status::Unsupported;
             auto& minimal_objects=catalog[m.component.bytes];
             for(const auto& entry:ordered){
                 auto pair=project(entry.second);
@@ -436,19 +525,40 @@ public:
             check(budget.charge(data.size(),0,0));
             return equivalence_hash_bytes({reinterpret_cast<const char*>(data.data()),data.size()});
         };
+        // Discover external groups before freezing the Minimal catalog.
         build();
+        const auto complete_wire=[&](bool hashing){
+            if(groups && !groups->complete.empty())
+                return CompleteXcdr2Wire::encode_component_with_dependencies(c,objects,complete,groups->complete,hashing,bytes,steps);
+            return CompleteXcdr2Wire::encode_component_with_ordinary(c,objects,complete,hashing,bytes,steps);
+        };
+        if(groups)for(const auto& dep:groups->minimal){
+            reserve();
+            if(!catalog.emplace(dep).second)throw Status::Unsupported;
+        }
         reserve();
-        c.component.bytes=digest(CompleteXcdr2Wire::encode_component_with_ordinary(c,objects,complete,true,bytes,steps));
+        ids.components.erase(c.component.bytes);
+        c.component.bytes=digest(complete_wire(true));
         reserve();
         m.component.bytes=digest(MinimalXcdr2Wire::encode_ordered_component_for_hash(m,minimal,catalog,bytes,steps));
         build();
         reserve();
-        auto cb=CompleteXcdr2Wire::encode_component_with_ordinary(c,objects,complete,false,bytes,steps);
+        auto cb=complete_wire(false);
         reserve();
         auto mb=MinimalXcdr2Wire::encode_ordered_component_resolved(m,minimal,catalog,bytes,steps);
         reserve();
-        (void)CompleteXcdr2Wire::decode_component_with_ordinary(c,
-            {reinterpret_cast<const char*>(cb.data()),cb.size()},complete,bytes,steps);
+        const std::string_view body{reinterpret_cast<const char*>(cb.data()),cb.size()};
+        if(groups && !groups->complete.empty())
+            (void)CompleteXcdr2Wire::decode_component_with_dependencies(c,body,complete,groups->complete,bytes,steps);
+        else (void)CompleteXcdr2Wire::decode_component_with_ordinary(c,body,complete,bytes,steps);
+        if(groups && nested_group){
+            for(const auto& entry:component_index)
+                groups->members.emplace(entry.first,CompleteComponentMemberId{c.component,c.length,entry.second});
+            groups->complete.emplace(c.component.bytes,std::move(objects));
+            groups->minimal.emplace(m.component.bytes,std::move(catalog.at(m.component.bytes)));
+            groups->cb.emplace(c.component.bytes,std::move(cb));
+            groups->mb.emplace(m.component.bytes,std::move(mb));
+        }
         c.index=component_index.at(root.node());m.index=c.index;
         out=NativeClosedGroup{c,m,std::move(cb),std::move(mb)};
         return Status::Ok;

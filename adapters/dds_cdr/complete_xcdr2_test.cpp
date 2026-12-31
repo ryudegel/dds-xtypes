@@ -103,7 +103,93 @@ void id_fixture(const w::TypeIdentifier& id,std::string_view expected) {
     for (std::size_t i=0;i<bytes.size();++i) rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2::decode_identifier(range(bytes).substr(0,i));});
 }
 }
+static void component_dependencies(){
+    using namespace dds::xtypes::detail;
+    TypeArenaBuilder b({{6,12},10000});for(int i=0;i<6;++i)b.reserve_node();
+    b.define_node(0,StructSpec{"Parent",AggregateExt::Final,{},{{1,"parents",1},{2,"child",2},{3,"leaf",4}}});
+    b.define_node(1,SequenceSpec{0,4});
+    b.define_node(2,StructSpec{"Child",AggregateExt::Final,{},{{1,"children",3}}});
+    b.define_node(3,SequenceSpec{2,4});
+    b.define_node(4,StructSpec{"Leaf",AggregateExt::Final,{},{{1,"value",5}}});
+    b.define_node(5,PrimitiveSpec{Kind::Int32});
+    TypeRef type(b.freeze(),0);
+    OperationBudget budget({1000000000,10000000,128,1000000000});
+    w::NativeComponentPublication result{};
+    auto st=w::project_native_component(type,65536,65536,budget,result);
+    check(st==Status::Ok && result.snapshot.records.size()==6);
+    const auto clock=std::make_shared<int>(1);
+    for(auto endian:{dds::cdr::Endianness::LITTLE,dds::cdr::Endianness::BIG}){
+        auto cache=std::make_shared<TypeLookupStore>(8,65536,8,78,
+            LookupClock{clock,[](const void*) noexcept ->std::uint64_t{return 1;}});
+        w::TypeLookupService service(cache,{4,2,4,1,8,65536,5});
+        w::LookupAdvertisementLease lease;
+        const ArenaLimits limits{{64,256},100000};
+        check(service.pin_component_sequence(type,limits,endian,{0,0,true,false},65536,65536,budget,lease)==Status::Ok);
+        const auto adv=w::TypeInformationWire::decode(range(lease.get()->body),65536,65536,endian);
+        check(!adv.minimal.known_total() && adv.complete.known_total()==2 &&
+              adv.complete.dependent_typeids.empty() && adv.minimal.dependent_typeids.empty());
+        auto index=adv;
+        std::vector<w::TypeIdentifier> expected;
+        MixedLookupReply received;
+        for(auto* domain:{&index.complete,&index.minimal}){
+            const LookupPeer owner{{},11},other{{},12};
+            DependencyPage page;
+            DependencyQuery query{{domain->root.id},{}};
+            check(service.get_dependencies(owner,lease,query,budget,page)==Status::Ok && page.ids.size()==1 && page.continuation);
+            query.continuation=page.continuation;
+            const auto first=page.ids.front();
+            check(service.get_dependencies(other,lease,query,budget,page)==Status::Precondition);
+            check(service.get_dependencies(owner,lease,query,budget,page)==Status::Ok && page.ids.size()==1 && !page.continuation);
+            const auto second=page.ids.front();
+            check(first.id.value.index()!=second.id.value.index());
+            domain->dependent_typeids={first,second};
+            for(const auto& item:{domain->root,first,second}){
+                check(cache->erase(item.id,budget)==Status::Precondition);
+                MixedLookupReply reply;
+                LookupDeadline deadline{};
+                check(cache->deadline_after(5,deadline)==Status::Ok);
+                check(service.get_snapshot({{item.id}},deadline,budget,reply)==Status::Ok &&
+                      reply.records.size()==1 && reply.records.front().body.size()==item.serialized_body_size);
+                expected.push_back(item.id);
+                received.records.push_back(std::move(reply.records.front()));
+            }
+            check(service.get_dependencies(owner,lease,query,budget,page)==Status::Precondition);
+        }
+        auto destination=std::make_shared<TypeLookupStore>(8,65536,8,79,
+            LookupClock{clock,[](const void*) noexcept ->std::uint64_t{return 1;}});
+        w::TypeLookupService receiver(destination,{4,2,4,8,8,65536,5});
+        const LookupPeer peer{{},31};
+        w::AssemblyTicket ticket{};
+        const w::AssemblyRequest request{1,{expected}};
+        check(receiver.begin_assembly(peer,expected,request,budget,ticket)==Status::Ok);
+        check(receiver.stage_snapshot(ticket,peer,request,received,budget)==Status::Ok);
+        const auto publish=[&](const auto& input){
+            return receiver.publish_component_sequence(ticket,peer,input,lease.get()->mapping,limits,65536,65536,budget);
+        };
+        check(publish(adv)==Status::InsufficientInformation);
+        ++index.minimal.dependent_typeids.front().serialized_body_size;
+        check(publish(index)==Status::Malformed);
+        --index.minimal.dependent_typeids.front().serialized_body_size;
+        w::LookupUsage usage{};
+        check(receiver.usage(usage)==Status::Ok && usage.records==0 && usage.assemblies==1);
+        check(publish(index)==Status::Ok);
+        check(receiver.usage(usage)==Status::Ok && usage.records==6 && usage.assemblies==0);
+        auto missing=result.snapshot;
+        missing.records.pop_back();
+        std::optional<w::ClosedSccPairEvidence> proof;
+        check(w::verify_mixed_scc_snapshot(missing,adv.complete.root,adv.minimal.root,result.mapping,
+              limits,65536,65536,budget,proof)!=Status::Ok && !proof);
+        auto corrupt=result.snapshot;
+        corrupt.records.back().body.back()^=1;
+        check(w::verify_mixed_scc_snapshot(corrupt,adv.complete.root,adv.minimal.root,result.mapping,
+              limits,65536,65536,budget,proof)!=Status::Ok && !proof);
+        lease={};
+        check(cache->erase(adv.complete.root.id,budget)==Status::Ok);
+    }
+}
+
 int main() {
+    component_dependencies();
     {
         using namespace dds::xtypes::detail;
         // The third node refers to the sequence but is unreachable from Node.
@@ -130,6 +216,12 @@ int main() {
               actual.minimal.component.bytes==base.minimal.component.bytes);
         check(w::project_native_closed_group(tree(false,true),65536,65536,work,actual)==Status::Unsupported);
         check(actual.complete_body==base.complete_body && actual.minimal_body==base.minimal_body);
+        const auto shared=tree(false,true);
+        DeclarationMetadataParts parts{};
+        parts.collections=std::make_shared<CollectionDeclarationIdentity>(shared.arena(),
+            CollectionDeclarationIdentity::Names{{1,"NamedChildren"}},1,128);
+        const TypeRef declared(shared.arena(),0,std::make_shared<DeclarationMetadata>(shared.arena(),parts));
+        check(w::project_native_closed_group(declared,65536,65536,work,actual)==Status::Ok);
     }
     // 같은 standalone 도메인 검사와 1.3 PDF/20190301 machine IDL 판본 차이를 확인한다.
     {

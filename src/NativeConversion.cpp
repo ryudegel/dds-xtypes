@@ -62,6 +62,7 @@ struct Frame {
     const std::vector<Step>& children;
     const Frame* parent;
     std::size_t depth;
+    const Step* definition=nullptr;
 };
 
 // Only inspect values skipped by a recovery policy. No second pass over
@@ -316,6 +317,7 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
             stage.prepare_child(to,*step.target,dst,budget);
         if(st!=Status::Ok)return st;
     }
+    const Step* definition=&step;
     const auto* body=&step.children;
     if(step.ancestor_distance){
         const auto* ancestor=parent;
@@ -323,12 +325,16 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
             if(!ancestor)return Status::Error;
             ancestor=ancestor->parent;
         }
-        if(!ancestor || step.action!=Action::Structure)return Status::Error;
+        if(!ancestor)return Status::Error;
+        if(step.action==Action::Union){
+            definition=ancestor->definition;
+            if(!definition || definition->action!=Action::Union)return Status::Error;
+        }else if(step.action!=Action::Structure)return Status::Error;
         body=&ancestor->children;
     }
-    const Frame frame{*body,parent,parent?parent->depth+1:1};
+    const Frame frame{*body,parent,parent?parent->depth+1:1,definition};
     if(step.action==Action::Collection)return copy_collection(step,src,dst,count,read,stage,budget,frame);
-    if(step.action==Action::Union)return copy_union(step,src,dst,read,stage,budget,frame);
+    if(step.action==Action::Union)return copy_union(*definition,src,dst,read,stage,budget,frame);
     if(step.action==Action::Bitset){
         for(auto position:step.bit_positions){
             ValueInput value{};
@@ -374,13 +380,7 @@ Status NativeConversion::execute(const NativeConversionPlan& plan,NativeData& ta
         }
         // Keep the sparse journal for leaf-only edits. A graph replacement must
         // not copy old collection contents that the plan will immediately erase.
-        bool graph=false;
-        if(!replacement){
-            st=budget.charge(plan.steps()->size(),0,0);if(st!=Status::Ok)return st;
-            for(const auto& step:*plan.steps())if(compound_action(step.action)){
-                graph=true;break;
-            }
-        }
+        const bool graph=!replacement && plan.state_->graph;
         st=target.begin_stage(plan.target(),stage,budget,false,replacement,nullptr,false,graph);
         if(st!=Status::Ok)return st;
         try{

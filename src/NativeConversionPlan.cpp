@@ -76,6 +76,11 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
                 bool guarded=false;
                 st=mark(mark,next->steps,guarded);if(st!=Status::Ok)return st;
             }
+            // The top-level actions are immutable across sample conversions.
+            next->graph=std::any_of(next->steps.begin(),next->steps.end(),[](const Step& s){
+                return s.action==Action::Structure || s.action==Action::Collection ||
+                       s.action==Action::Union || s.action==Action::Bitset;
+            });
             out.state_=std::move(next);return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
@@ -85,7 +90,7 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
 Status NativeConversionPlan::compound_step(const ValueLayout& target,const ValueLayout& source,
         const WireSchema& to,const WireSchema& from,Step& item,std::size_t level,
         bool writer_receive,OperationBudget& budget,Path& path) {
-    if(level>=32)return Status::Unsupported;
+    if(level>=path.pairs.size())return Status::Unsupported;
     if(level>=budget.remaining().depth)return Status::BudgetExceeded;
     path.pairs[level]={item.target_node,item.source_node};
     const auto& r=(*to.nodes())[item.target_node];const auto& w=(*from.nodes())[item.source_node];
@@ -129,6 +134,14 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
     };
     if(r.kind==Kind::Union){
         if(r.discriminator_key!=w.discriminator_key || !r.discriminator || !w.discriminator)return Status::Unsupported;
+        const auto scan=budget.charge(level,0,0);if(scan!=Status::Ok)return scan;
+        for(std::size_t i=0;i<level;++i){
+            if(path.pairs[i]!=path.pairs[level])continue;
+            if(item.key || r.discriminator_key)return Status::Unsupported;
+            item.action=Action::Union;
+            item.ancestor_distance=level-i;
+            return Status::Ok;
+        }
         auto a=*r.discriminator,b=*w.discriminator;
         auto st=resolve(to,a,budget);if(st!=Status::Ok)return st;
         st=resolve(from,b,budget);if(st!=Status::Ok)return st;
@@ -229,7 +242,7 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
 Status NativeConversionPlan::structure_steps(const ValueLayout& target,const ValueLayout& source,
         const WireSchema& to,const WireSchema& from,std::uint32_t r,std::uint32_t w,
         std::size_t level,bool writer_receive,OperationBudget& budget,std::vector<Step>& out,Path& path,std::size_t& distance,bool key_context) {
-    if(level>=32)return Status::Unsupported;
+    if(level>=path.pairs.size())return Status::Unsupported;
     if(level>=budget.remaining().depth)return Status::BudgetExceeded;
     const bool nested=level!=0;
     const auto pair=std::make_pair(r,w);

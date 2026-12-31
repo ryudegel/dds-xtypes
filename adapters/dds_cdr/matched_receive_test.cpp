@@ -1,3 +1,4 @@
+#include <dds/xtypes/detail/NativeConversion.hpp>
 #include "DynamicTypeSupport.hpp"
 #include "../../tests/allocation_failure_fixture.hpp"
 using namespace dds::xtypes::detail;
@@ -140,7 +141,98 @@ static void skipped_wire_must_understand(){
         }
     }
 }
+static void deep_conversion(){
+    constexpr unsigned levels=40;
+    TypeArenaBuilder builder({{levels+1,levels},100000});
+    for(unsigned i=0;i<=levels;++i)builder.reserve_node();
+    ValueSelector path;
+    for(unsigned i=0;i<levels;++i){
+        builder.define_node(i,StructSpec{"Layer"+std::to_string(i),AggregateExt::Mutable,{},{{1,"child",i+1}}});
+        path.path.push_back(MemberSelector{1});
+    }
+    builder.define_node(levels,PrimitiveSpec{Kind::Int32});
+    auto work=enough();
+    const TypeRef type(builder.freeze(),0);
+    ValueLayout reader,writer;
+    check(ValueLayout::compile(type,work,writer)==Status::Ok);
+    check(ValueLayout::compile(type,work,reader)==Status::Ok);
+    NativeConversionPlan plan;
+    OperationBudget shallow({10000000,100000,8,10000000});
+    check(NativeConversionPlan::make(reader,writer,shallow,plan)!=Status::Ok && !plan);
+    check(NativeConversionPlan::make(reader,writer,work,plan)==Status::Ok);
+    NativeData source,target;
+    const DataAccessLimits limits{128,128,128,1024*1024};
+    check(NativeData::create(writer,{},limits,work,source)==Status::Ok);
+    check(NativeData::create(reader,{},limits,work,target)==Status::Ok);
+    check(source.write(path,{Kind::Int32,std::int64_t{73}},work)==Status::Ok);
+    check(NativeConversion::execute(plan,target,source,work)==Status::Ok);
+    ValueInput value{};
+    check(target.read(path,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==73);
+}
+
+static void recursive_union(){
+    auto work=enough();
+    const auto tree_type=[](Kind leaf){
+        TypeArenaBuilder b({{4,8},10000});
+        for(unsigned i=0;i<4;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,SequenceSpec{2,4});
+        b.define_node(3,PrimitiveSpec{leaf});
+        UnionSpec tree{"Tree",AggregateExt::Mutable,0,{
+            {7,"children",1,{{std::int64_t{1}}}},
+            {8,"value",3,{{std::int64_t{0},std::int64_t{2}}}}}};
+        tree.id_policy=UnionIdPolicy::ReserveZero;
+        b.define_node(2,std::move(tree));
+        return TypeRef(b.freeze(),2);
+    };
+    const auto type=tree_type(Kind::Int32);
+    // The recursive branch cannot hide an incompatible sibling.
+    ValueLayout good,bad;
+    check(ValueLayout::compile(type,work,good)==Status::Ok);
+    check(ValueLayout::compile(tree_type(Kind::Boolean),work,bad)==Status::Ok);
+    NativeConversionPlan rejected;
+    check(NativeConversionPlan::make(good,bad,work,rejected,RepresentationId::Xcdr2)==Status::Unsupported && !rejected);
+    for(auto encoding:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+      for(auto endian:{dds::cdr::Endianness::LITTLE,dds::cdr::Endianness::BIG}){
+        const BarePrimitiveProfile profile{endian,65536,100,encoding};
+        DynamicSupportOptions options{profile,profile,{100,100,64,1048576},true};
+        DynamicTypeSupport writer,reader;
+        check(DynamicTypeSupport::create(type,options,work,writer)==Status::Ok);
+        check(DynamicTypeSupport::create(type,options,work,reader)==Status::Ok);
+        DynamicTypeSupport::ReceivePlan plan;
+        check(DynamicTypeSupport::ReceivePlan::bind(writer.layout(),reader.layout(),options,work,plan)==Status::Ok);
+        NativeData source,target;
+        check(writer.create_sample(work,source)==Status::Ok);
+        check(reader.create_sample(work,target)==Status::Ok);
+        const auto transfer=[&](){
+            std::vector<std::uint8_t> bytes;
+            check(writer.serialize(source,work,bytes)==Status::Ok && !bytes.empty());
+            check(plan.decode_exact({bytes.data(),bytes.size()-1},target,work)!=Status::Ok);
+            return plan.decode_exact({bytes.data(),bytes.size()},target,work);
+        };
+        const auto number=[](std::int64_t n){return ValueInput{Kind::Int32,n};};
+        ValueSelector path;
+        for(unsigned i=0;i<3;++i){
+            check(source.select_union(path,number(1),work)==Status::Ok);
+            path.path.push_back(MemberSelector{7});
+            check(source.resize(path,1,work)==Status::Ok);
+            path.path.push_back(IndexSelector{0});
+        }
+        check(source.write_union_branch(path,8,number(2),number(77),work)==Status::Ok);
+        check(transfer()==Status::Ok);
+        path.path.push_back(MemberSelector{8});
+        ValueInput actual{};
+        check(target.read(path,actual,work)==Status::Ok && std::get<std::int64_t>(actual.scalar)==77);
+        check(source.write_union_branch({},8,number(0),number(31),work)==Status::Ok);
+        check(transfer()==Status::Ok);
+        check(target.read({{MemberSelector{8}}},actual,work)==Status::Ok && std::get<std::int64_t>(actual.scalar)==31);
+      }
+    }
+}
+
 int main(){
+    recursive_union();
+    deep_conversion();
     explicit_map_editions();
     skipped_wire_must_understand();
     profile_failures();
@@ -193,9 +285,13 @@ int main(){
             check(rx->deserialize_matched(match,writer,input,dst,work)==Status::Ok);
             check(rx->deserialize_matched(match,writer,{bytes.data(),bytes.size()-1},dst,work)!=Status::Ok);
             check(rx->deserialize_matched(match,writer,input,dst,denied)==Status::BudgetExceeded);
+            // No reference to the external writer value or the transport buffer may escape.
+            std::fill(bytes.begin(),bytes.end(),0);
+            check(source.write(path,{Kind::String8,std::string("new")},work)==Status::Ok);
             ValueInput actual{};
             check(rx->get(read,path,work,actual)==Status::Ok &&
                   std::get<std::string>(actual.scalar)==value.substr(0,3));
+            check(source.write(path,{Kind::String8,value},work)==Status::Ok);
         }
         std::vector<std::uint8_t> payload;
         check((framed?tx.serialize_framed(source,work,payload):tx.serialize(source,work,payload))==Status::Ok);

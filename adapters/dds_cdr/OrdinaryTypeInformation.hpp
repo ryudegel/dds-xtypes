@@ -204,10 +204,12 @@ private:
 // OrdinaryTypeInformation 또는 등록 권한으로 직접 변환할 수 없다.
 // A single projection supplies the full dependency index even when only a
 // prefix is advertised. The mapping excludes the two root identifiers.
+struct TypeInformationAdvertisement;
 struct NativePublication {
     std::optional<OrdinaryTypeInformation> information;
     CompleteToMinimalIds mapping;
     std::vector<std::uint8_t> body;
+    std::shared_ptr<const TypeInformationAdvertisement> component_index{};
 };
 struct AdvertisementLimits {
     std::size_t minimal=(std::numeric_limits<std::size_t>::max)();
@@ -250,6 +252,23 @@ class TypeInformationWire final {
     using Wire=MinimalXcdr2Wire;
     using Domain=TypeInformationAdvertisement::Domain;
     using Entry=detail::TypeIdentifierWithSize;
+    friend class TypeLookupService;
+    static std::vector<std::uint8_t> encode_component(const TypeInformationAdvertisement& index,
+            AdvertisementLimits policy,std::size_t bytes,std::size_t steps,cdr::Endianness endian) {
+        require_endian(endian);
+        Wire writer((std::min)(bytes,steps),nullptr,endian);
+        struct Root { TypeIdentifier id; std::uint32_t serialized_body_size; std::int32_t dependent_typeid_count; };
+        const auto root=[](const Domain& d){return Root{d.root.id,d.root.serialized_body_size,d.dependent_typeid_count};};
+        writer.delimited([&] {
+            write_domain(writer,0x1001,root(index.minimal),index.minimal.dependent_typeids,false,
+                         policy.minimal,policy.hide_minimal_total,steps);
+            write_domain(writer,0x1002,root(index.complete),index.complete.dependent_typeids,true,
+                         policy.complete,policy.hide_complete_total,steps);
+        });
+        auto result=writer.output();
+        Wire::debit_read(steps,result.size());
+        return result;
+    }
 public:
     static std::vector<std::uint8_t> encode(const OrdinaryTypeInformation& info,
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000,

@@ -50,10 +50,11 @@ public:
                        std::optional<RepresentationId> writer_encoding={}) noexcept;
 
 private:
-    struct State {ValueLayout target,source;std::vector<Step> steps;std::optional<RepresentationId> writer_encoding;};
+    friend class NativeConversion;
+    struct State {bool graph=false;ValueLayout target,source;std::vector<Step> steps;std::optional<RepresentationId> writer_encoding;};
 
     struct Path {
-        std::array<std::pair<std::uint32_t,std::uint32_t>,32> pairs{};
+        std::array<std::pair<std::uint32_t,std::uint32_t>,64> pairs{};
         std::optional<RepresentationId> encoding;
         bool has_guards=false;
     };

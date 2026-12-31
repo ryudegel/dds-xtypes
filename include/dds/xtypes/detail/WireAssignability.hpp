@@ -260,7 +260,14 @@ private:
         // 재귀 재방문은 MINIMAL equivalence의 증거가 아니다.
         st=budget_.charge(depth,0,0);if(st!=Status::Ok)return st;
         const Pair current{to,from};
-        if(active(current,RelatedView::Normal,depth))return Status::Ok;
+        if(active(current,RelatedView::Normal,depth)){
+            // Only close the back edge. The outer comparison still has to
+            // prove the discriminator and every intersecting partition.
+            if(native_pair_ && allow_nested_aggregate && reader.kind==Kind::Union &&
+               writer.kind==Kind::Union && !reader.discriminator_key && !writer.discriminator_key &&
+               delimited_aggregate(writer))out.verdict=Verdict::Assignable;
+            return Status::Ok;
+        }
         path_[depth]=ActivePair{current,RelatedView::Normal};
         const ActiveScope scope{path_[depth]};
         if(reader.kind==Kind::Structure || writer.kind==Kind::Structure){
@@ -857,7 +864,7 @@ private:
     std::optional<RepresentationId> encoding_;
     WireAssignmentOptions options_;
     bool native_pair_;
-    std::array<std::optional<ActivePair>,32> path_{};
+    std::array<std::optional<ActivePair>,64> path_{};
 };
 
 } // namespace dds::xtypes::detail

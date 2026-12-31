@@ -128,6 +128,9 @@ public:
     Status usage(LookupUsage& out) const noexcept;
     Status pin_paired_endpoint(const detail::TypeRegistry& registry,detail::RegistrationToken token,
             const LookupAdvertisementLease& advertisement,Budget& budget,PairedEndpointLease& out) const noexcept;
+    // Explicit local convention: group size is the resolved TypeObjectSeq extent.
+    Status pin_component_sequence(const detail::TypeRef&,detail::ArenaLimits,cdr::Endianness,
+            AdvertisementLimits,std::size_t,std::size_t,Budget&,LookupAdvertisementLease&) noexcept;
     Status pin_advertisement(const detail::TypeRef& type,cdr::Endianness endian,AdvertisementLimits policy,
             std::size_t bytes,std::size_t steps,Budget& budget,LookupAdvertisementLease& out) noexcept;
     Status get_types(const detail::TypeObjectQuery& query,Deadline deadline,Budget& budget,
@@ -162,10 +165,15 @@ public:
     Status publish_snapshot(AssemblyTicket t,const Peer& peer,const Entry& complete,const Entry& minimal,
             const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,std::size_t bytes,
             std::size_t steps,Budget& b) noexcept;
+    // Pass both roots and the completed dependency pages, including hidden totals.
+    Status publish_component_sequence(AssemblyTicket,const Peer&,const TypeInformationAdvertisement&,
+            const CompleteToMinimalIds&,detail::ArenaLimits,std::size_t,std::size_t,Budget&) noexcept;
     Status cancel(AssemblyTicket t) noexcept;
     Status cancel_peer(const Peer& peer,Budget& b) noexcept;
     Status expire(Budget& b) noexcept;
 private:
+    Status publish_checked(AssemblyTicket,const Peer&,const Entry&,const Entry&,const CompleteToMinimalIds&,
+            detail::ArenaLimits,std::size_t,std::size_t,Budget&,const TypeInformationAdvertisement*) noexcept;
     Status cleanup(const Peer* peer,Budget& b) noexcept;
 };
 
