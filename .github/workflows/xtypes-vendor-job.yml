@@ -41,7 +41,7 @@ jobs:
       PHASE: ${{ inputs.phase }}
       # Keep DCR-870 as the pre-grouped-write control for the expanded Record128 test.
       BASELINE_SHA: ${{ inputs.suite == 'umaa-vendors' && '59d0917606a41e37c04b4d3bf437aff4716edc83' || '500e9d84e65265d5781e5a5f94ca029187c57726' }}
-      CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
       FASTDDSGEN_SHA: cc0072b8849b35c67bd7e187990efad58e2871ae
       FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797
       FASTDDS_SHA: 22e61ddbf1877e213e5f5facb4fb0a9580b7ba91
@@ -65,6 +65,7 @@ jobs:
           awk -F '\t' '$1=="B27" {n++; if ($4=="IMPLEMENTED") ok++} END {exit !(n==1 && ok==1)}' DEVELOPMENT_BATCH_STATUS.tsv
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          echo "DDS_CDR_PORTABLE_ONLY=ON" >> "$GITHUB_STEP_SUMMARY"
           printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
       - name: Get the reviewed baseline on this runner
         if: inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors'
@@ -397,7 +398,7 @@ jobs:
           c++ --version >> revisions.txt
           if [[ "$BENCH_UMAA" == ON ]]; then sha256sum -c "$RUNNER_TEMP/profile.sha256"; fi
           cmake -S . -B build-static -DXTYPES_UMAA_PROFILE="$BENCH_UMAA" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
-            -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
+            -DXTYPES_BUILD_TESTS=ON -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
             -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON \
             -DXTYPES_STATIC_COMPARE=ON -DFASTDDSGEN_JAR="$PWD/_fastgen/share/fastddsgen/java/fastddsgen.jar"
           targets=(static_XTYPES static_TRADITIONAL)
@@ -407,7 +408,7 @@ jobs:
           cmake --build build-static --parallel 2 --target "${targets[@]}"
           if [[ -d paired ]]; then
             cmake -S "$RUNNER_TEMP/before" -B before-static -DXTYPES_UMAA_PROFILE="$BENCH_UMAA" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
-              -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR="$PWD/_core" \
+              -DXTYPES_BUILD_TESTS=ON -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR="$PWD/_core" \
               -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON \
               -DXTYPES_STATIC_COMPARE=ON -DFASTDDSGEN_JAR="$PWD/_fastgen/share/fastddsgen/java/fastddsgen.jar"
             cmake --build before-static --parallel 2 --target static_XTYPES static_TRADITIONAL
@@ -471,7 +472,7 @@ jobs:
           echo "BUILD_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
           if [[ "$BENCH_UMAA" == ON ]]; then sha256sum -c "$RUNNER_TEMP/profile.sha256"; fi
           cmake -S . -B build -DXTYPES_UMAA_PROFILE="$BENCH_UMAA" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
-            -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
+            -DXTYPES_BUILD_TESTS=ON -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
             -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON \
             -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
           cmake --build build --target vendor_access --parallel 2
@@ -481,7 +482,7 @@ jobs:
           c++ --version >> revisions.txt
           if [[ -d paired ]]; then
             cmake -S "$RUNNER_TEMP/before" -B before-dynamic -DXTYPES_UMAA_PROFILE="$BENCH_UMAA" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
-              -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR="$PWD/_core" \
+              -DXTYPES_BUILD_TESTS=ON -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR="$PWD/_core" \
               -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON \
               -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
             cmake --build before-dynamic --target vendor_access --parallel 2
@@ -580,7 +581,7 @@ jobs:
         if: inputs.suite != 'umaa-vendors' && inputs.suite != 'generated-bindings' && inputs.suite != 'bindings-then-vendors' && inputs.suite != 'static-vendors'
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
-            -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
+            -DXTYPES_BUILD_TESTS=ON -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core \
             -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_COMPARE_VENDORS=ON
           cmake --build build --target vendor_latency --parallel 2
       - name: Compare static codecs and runtime types

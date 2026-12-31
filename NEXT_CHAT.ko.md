@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-923 · 일반 시험과 양 OS 벤더 비교에 순수 C++17 CDR 사용
+
+Core b683fa333ba33c096bf668f4371b70cfc4f7d453를 고정한다. 일반 XTypes 시험 빌드는 DDS_CDR_PORTABLE_ONLY=ON이 기본이며 로컬 최적화 비교는 OFF를 명시한다. 제품 빌드의 자동 선택은 유지한다. both-vendors는 Linux와 Windows 모두 DCR-870 기준본과 현재 구현에 같은 순수 C++17 Core를 사용한다. Release 80쌍을 유지하고 기존 SDK 및 생성기 캐시는 검증 후 재사용한다. Core가 바뀌어 #92 실행 파일 재생은 이번 시험에 사용할 수 없다. 새 빌드가 저장되면 이후 동일 조건에서 재사용한다. 결과와 캐시 적중 여부는 Actions에서 확인한다.
+
 ## 2026-12-31 · DCR-920 · 빌드 ZIP으로 시험하고 타입별 호출 수 지정
 
 [한 번 빌드한 프로그램의 실행 방법](./design/r2_3/B32_VENDOR_RUNTIME_919.ko.md). `--bundle`로 저장된 빌드를 선택하고 `--repeat`, `--size`, `--type-calls`로 측정 조건을 지정한다. `--dry-run`은 실제 연산별 호출 계획을 표시한다. 네이티브 코드는 e2164a62와 동일하다. Actions 실행·확인은 별도다. B32 진행 중, B33 HOLD, 제품 출시 NO-GO.
@@ -430,7 +434,7 @@ DCR-788 실행 52462348714에서 Fast DDS-Gen이 선행 :: 한정자와 Position
 
 ## 2026-12-29 · DCR-778 선택 시험 통과 · 벤더 결과 사용자 확인
 
-[실행 52412860485](https://github.com/ryudegel/dds-xtypes/actions/runs/52412860485) 대상은 [XTypes 1143501c](https://github.com/ryudegel/dds-xtypes/commit/1143501cd2449832170e4ab084fa1394e52cbfe5)와 [Core 508825bf](https://github.com/ryudegel/dds-cdr/commit/508825bf92277186a66655f4fc8790d3aca422ed)다. [Ubuntu](https://github.com/ryudegel/dds-xtypes/actions/runs/52412860485/job/162129060222)와 [Windows](https://github.com/ryudegel/dds-xtypes/actions/runs/52412860485/job/162129060257)의 Release archive ON에서 각각 cdr_value, primitive_collection_decode_test, native_dynamic_codec_test, native_final_aggregate_codec_test 4/4 통과. [벤더 비교](https://github.com/ryudegel/dds-xtypes/actions/runs/52412860485/job/162133933408)는 양쪽 통과 후 시작했다. 사용자 요청으로 최종 결과 조회를 중단했다. 새 실행 없이 이 실행의 결과를 우선 반영한다. 전체 CI, 별도 application, Shapes 및 sanitizer 재실행 없음. 직전 전체 기준 52401255910 유지.
+[실행 52412860485](https://github.com/ryudegel/dds-xtypes/actions/runs/52412860485) 대상은 [XTypes 1143501c](https://github.com/ryudegel/dds-xtypes/commit/1143501cd2449832170e4ab084fa1394e52cbfe5)와 [Core 508825bf](https://github.com/ryudegel/dds-cdr/commit/b683fa333ba33c096bf668f4371b70cfc4f7d453)다. [Ubuntu](https://github.com/ryudegel/dds-xtypes/actions/runs/52412860485/job/162129060222)와 [Windows](https://github.com/ryudegel/dds-xtypes/actions/runs/52412860485/job/162129060257)의 Release archive ON에서 각각 cdr_value, primitive_collection_decode_test, native_dynamic_codec_test, native_final_aggregate_codec_test 4/4 통과. [벤더 비교](https://github.com/ryudegel/dds-xtypes/actions/runs/52412860485/job/162133933408)는 양쪽 통과 후 시작했다. 사용자 요청으로 최종 결과 조회를 중단했다. 새 실행 없이 이 실행의 결과를 우선 반영한다. 전체 CI, 별도 application, Shapes 및 sanitizer 재실행 없음. 직전 전체 기준 52401255910 유지.
 
 다음은 52411872564 대비 혼합형 3필드, Int32 1/8/9/32/128 및 GNSS·IMU·배터리의 같은 러너 내 시간 비율과 회귀 확인이다. B28 IN_PROGRESS, B18 유지, B32 HOLD, AR-008 PARTIAL, 009b HOLD, 제품 NO-GO. 아래 대기 표시는 이전 기록이다.
 

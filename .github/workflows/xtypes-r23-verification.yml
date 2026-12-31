@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-922: retry only the failed Linux job from #93.
+  # DCR-923: one paired Linux and Windows comparison with portable Core.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -47,7 +47,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 43 &&
+        github.event.workflow_run.run_attempt == 44 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -75,7 +75,7 @@ jobs:
       - name: Select verification scope
         id: scope
         env:
-          REQUESTED: ${{ github.event_name == 'workflow_run' && 'replay-92' || inputs.suite }}
+          REQUESTED: ${{ github.event_name == 'workflow_run' && 'both-vendors' || inputs.suite }}
         run: |
           set -euo pipefail
           suite="$REQUESTED"
@@ -200,7 +200,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
-      CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -234,7 +234,7 @@ jobs:
       - name: Verify pinned Core scalar access
         if: needs.gate.outputs.suite == 'codecs' || needs.gate.outputs.suite == 'codecs-then-vendors'
         run: |
-          cmake -S _core -B core-check -DCMAKE_BUILD_TYPE=Release -DDDS_CDR_BUILD_TESTS=ON
+          cmake -S _core -B core-check -DCMAKE_BUILD_TYPE=Release -DDDS_CDR_PORTABLE_ONLY=ON -DDDS_CDR_BUILD_TESTS=ON
           cmake --build core-check --config Release --parallel 2 --target test_value
           ctest --test-dir core-check -C Release --no-tests=error --output-on-failure -R "^cdr_value$" --output-junit results-core.xml
       - name: Verify host generation without a C++ compiler
@@ -249,7 +249,7 @@ jobs:
       - name: Configure C++17 with both PSMs and XML
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
-          -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
+          -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
           -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=${{ matrix.archive }}
           -DXTYPES_TEST_IDLGEN=${{ needs.gate.outputs.suite == 'full' && 'ON' || 'OFF' }}
           -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
@@ -340,7 +340,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -359,7 +359,7 @@ jobs:
           test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
           printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
           cmake -S . -B checked -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=17 \
-            -DXTYPES_BUILD_TESTS=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
+            -DXTYPES_BUILD_TESTS=ON -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
             '-DCMAKE_CXX_FLAGS_DEBUG=-O0 -g1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all'
           cmake --build checked --parallel 2 --target native_fixed_scalar_test native_octet_stress_test \
             native_loan_lease_test native_staged_write_test native_optional_compound_test matched_receive_test native_final_aggregate_codec_test
@@ -440,7 +440,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -476,7 +476,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
             -DXTYPES_BUILD_TESTS=ON -DXTYPES_TEST_IDLGEN=ON -DXTYPES_ENABLE_XML_FRONTEND=ON \
             -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON \
-            -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
+            -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
           cmake --build build --parallel 2 --target python_idl_traditional python_idl_modern
           ctest --test-dir build -C Release --no-tests=error --output-on-failure \
             -R '^python_idl_(traditional|modern)$' --output-junit python-idl.xml
@@ -535,7 +535,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -561,7 +561,7 @@ jobs:
       - name: Configure C++17 with both PSMs and XML
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
-          -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
+          -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
           -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
           -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
           -DXTYPES_ENABLE_PSM2012_PREVIEW=ON

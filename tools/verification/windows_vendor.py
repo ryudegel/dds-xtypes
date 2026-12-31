@@ -57,7 +57,7 @@ def build(phase):
     static = phase == "static"
     args = ["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_CXX_STANDARD=17",
             "-DXTYPES_UMAA_PROFILE=ON", "-DXTYPES_BUILD_TESTS=ON",
-            "-DXTYPES_DDS_CDR_SOURCE_DIR=" + (ROOT / "_core").as_posix(),
+            "-DDDS_CDR_PORTABLE_ONLY=ON", "-DXTYPES_DDS_CDR_SOURCE_DIR=" + (ROOT / "_core").as_posix(),
             "-DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON", "-DXTYPES_COMPARE_VENDORS=ON",
             "-DCMAKE_PREFIX_PATH=" + Path(os.environ["CMAKE_PREFIX_PATH"]).as_posix(),
             "-DCMAKE_TOOLCHAIN_FILE=" + Path(os.environ["CMAKE_TOOLCHAIN_FILE"]).as_posix(),

@@ -66,7 +66,7 @@ def main():
     subprocess.run(["cmake", "-G", "Ninja", "-S", "tools/verification/memory", "-B", build,
                     "-DCMAKE_BUILD_TYPE=Debug", "-DCMAKE_CXX_STANDARD=17",
                     "-DCMAKE_CXX_FLAGS_DEBUG=" + FLAGS, "-DXTYPES_BUILD_TESTS=ON",
-                    "-DXTYPES_DDS_CDR_SOURCE_DIR=" + str(Path("_core").resolve()),
+                    "-DDDS_CDR_PORTABLE_ONLY=ON", "-DXTYPES_DDS_CDR_SOURCE_DIR=" + str(Path("_core").resolve()),
                     "-DXTYPES_TEST_IDLGEN=ON", "-DXTYPES_ENABLE_XML_FRONTEND=ON",
                     "-DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON", "-DXTYPES_ENABLE_PSM2012_PREVIEW=ON",
                     "-DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON"], check=True)

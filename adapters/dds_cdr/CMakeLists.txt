@@ -1,6 +1,9 @@
 # Use the same source root for object files, public includes and installed
 # headers even when the parent project already owns the Core target.
 if(NOT TARGET dds_cdr)
+  if(XTYPES_BUILD_TESTS)
+    option(DDS_CDR_PORTABLE_ONLY "Use the standard C++17 CDR implementation for tests" ON)
+  endif()
   add_subdirectory("${XTYPES_DDS_CDR_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/core" EXCLUDE_FROM_ALL)
 endif()
 get_target_property(xtypes_core_kind dds_cdr TYPE)

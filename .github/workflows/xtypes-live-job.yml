@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
       FASTDDSGEN_SHA: cc0072b8849b35c67bd7e187990efad58e2871ae
       FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797
       FASTDDS_SHA: 22e61ddbf1877e213e5f5facb4fb0a9580b7ba91
@@ -135,7 +135,7 @@ jobs:
         run: |
           set -euo pipefail
           cmake -G Ninja -S interop/live -B build-live -DCMAKE_BUILD_TYPE=Release \
-            -DXTYPES_DDS_CDR_SOURCE_DIR="$PWD/_core" -DXTYPES_BUILD_TESTS=OFF \
+            -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR="$PWD/_core" -DXTYPES_BUILD_TESTS=OFF \
             -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
             -DFASTDDSGEN_JAR="$PWD/_fastgen/share/fastddsgen/java/fastddsgen.jar"
       - name: Cross-check concurrent provider ownership
