@@ -57,6 +57,25 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
                 st=structure_steps(target,source,to,from,r,w,0,writer_encoding.has_value(),budget,next->steps,path,root_distance);
                 if(st!=Status::Ok)return st;
             }
+            if(path.has_guards){
+                // Only plans with unknown optional MU members need this pass.
+                // An ancestor reference may lead to another guarded instance.
+                const auto mark=[&](auto&& self,std::vector<Step>& steps,bool& guarded)->Status{
+                    const auto debit=budget.charge(steps.size(),0,0);
+                    if(debit!=Status::Ok)return debit;
+                    for(auto& s:steps){
+                        s.guarded=s.action==Action::RejectIfPresent || s.ancestor_distance!=0;
+                        if(!s.children.empty()){
+                            const auto result=self(self,s.children,s.guarded);
+                            if(result!=Status::Ok)return result;
+                        }
+                        guarded|=s.guarded;
+                    }
+                    return Status::Ok;
+                };
+                bool guarded=false;
+                st=mark(mark,next->steps,guarded);if(st!=Status::Ok)return st;
+            }
             out.state_=std::move(next);return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
@@ -258,6 +277,7 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         out.reserve(capacity);
         auto guard=step((*from.nodes())[wm.child],wm.id,std::nullopt,address,TryConstruct::Discard,false);
         guard.action=Action::RejectIfPresent;
+        path.has_guards=true;
         out.push_back(std::move(guard));
     }
     bool implicit_keys=key_context;

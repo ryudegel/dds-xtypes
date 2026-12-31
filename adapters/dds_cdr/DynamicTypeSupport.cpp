@@ -109,7 +109,10 @@ Status DynamicTypeSupport::DecodePolicy::bind(const ValueLayout& writer,const Va
                     framed_map=profile.map;
                 }
                 for(const auto& entry:entries)
-                    if(entry.plan.rx_.version==profile.body.version && entry.plan.rx_.endian==profile.body.endian)
+                    // Bare XCDR2 has an explicit edition hint. Framed input
+                    // and XCDR1 have no such discriminator.
+                    if(entry.plan.rx_.same_representation(profile.body) &&
+                       (encapsulated || profile.body.version==cdr::CdrVersion::XCDR1 || entry.map==profile.map))
                         return Status::InvalidArgument;
                 DynamicSupportOptions options{profile.body,profile.body,limits,true};
                 options.rx_map=profile.map;
@@ -140,7 +143,7 @@ Status DynamicTypeSupport::DecodePolicy::validate_decode_policy(const ValidatedP
         if(plan.writer_.identity()!=layout.identity() || plan.context_!=context ||
            plan.encoding_!=candidate.encoding() || !plan.rx_.matches(candidate.body()))continue;
         if(candidate.body().version==cdr::CdrVersion::XCDR2 && candidate.map_profile()!=entry.map)
-            return Status::Unsupported;
+            continue;
         return Status::Ok;
     }
     return Status::Unsupported;

@@ -3,7 +3,147 @@
 using namespace dds::xtypes::detail;
 static OperationBudget enough(){return OperationBudget({100000000,100000000,64,1000000000});}
 constexpr DataAccessLimits cap{1,0,0,1024*1024};
+static void profile_failures(){
+    using V=dds::cdr::CdrVersion;
+    using E=dds::cdr::Endianness;
+    TypeArenaBuilder b({{2,2},1000});
+    b.reserve_node();b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    b.define_node(1,StructSpec{"Single",AggregateExt::Final,{},{{1,"value",0}}});
+    const auto arena=b.freeze();
+    // Primitive, FinalAggregate and WirePlan. Each header is produced by
+    // the corresponding writer rather than assumed to have a fixed wire ID.
+    for(unsigned mode:{0u,1u,2u})for(auto version:{V::XCDR1,V::XCDR2}){
+        auto work=enough();
+        const TypeRef type(arena,mode?1:0);
+        ValueSelector field;
+        if(mode)field.path.push_back(MemberSelector{1});
+        const BarePrimitiveProfile profile{E::LITTLE,1024,32,version};
+        DynamicSupportOptions options{profile,profile,cap,mode==2};
+        options.tx_frame=options.rx_frame=SampleFraming::CoreTable60;
+        DynamicTypeSupport rx;
+        check(DynamicTypeSupport::create(type,options,work,rx)==Status::Ok);
+        NativeData target;
+        check(rx.create_sample(work,target)==Status::Ok);
+        check(target.write(field,{Kind::Int32,std::int64_t{31}},work)==Status::Ok);
+        std::vector<std::uint8_t> valid;
+        for(unsigned variant:{0u,1u,2u}){
+            auto writer=options;
+            if(variant==1)writer.tx.endian=E::BIG;
+            if(variant==2)writer.tx.version=version==V::XCDR1?V::XCDR2:V::XCDR1;
+            DynamicTypeSupport tx;
+            NativeData sample;
+            check(DynamicTypeSupport::create(type,writer,work,tx)==Status::Ok);
+            check(tx.create_sample(work,sample)==Status::Ok);
+            check(sample.write(field,{Kind::Int32,std::int64_t{72}},work)==Status::Ok);
+            std::vector<std::uint8_t> bytes;
+            check(tx.serialize_framed(sample,work,bytes)==Status::Ok);
+            if(!variant)valid=bytes;
+            const ByteView input{bytes.data(),variant?bytes.size():3u};
+            std::size_t consumed=123;
+            check(rx.deserialize_framed_prefix(input,input.size,target,work,consumed)!=Status::Ok && consumed==123);
+            check(rx.deserialize_framed_exact(input,target,work)!=Status::Ok);
+        }
+        OperationBudget denied({0,0,0,0});
+        const ByteView packet{valid.data(),valid.size()};
+        check(rx.deserialize_framed_exact(packet,target,denied)==Status::BudgetExceeded);
+        std::vector<std::uint8_t> output{77};
+        check(rx.serialize_framed(target,denied,output)==Status::BudgetExceeded);
+        check(output.size()==1 && output.front()==77);
+        ValueInput actual{};
+        check(target.read(field,actual,work)==Status::Ok && std::get<std::int64_t>(actual.scalar)==31);
+        check(rx.deserialize_framed_exact(packet,target,work)==Status::Ok);
+        check(target.read(field,actual,work)==Status::Ok && std::get<std::int64_t>(actual.scalar)==72);
+    }
+}
+static void explicit_map_editions(){
+    using Edition=dds::cdr::Xcdr2MapProfile;
+    using Profile=DynamicTypeSupport::ReceiveProfile;
+    auto budget=enough();
+    TypeArenaBuilder b({{3,3},1000});
+    for(unsigned i=0;i<3;++i)b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    b.define_node(1,StringSpec{Kind::String8,8});
+    b.define_node(2,MapSpec{0,1,4});
+    const TypeRef type(b.freeze(),2);
+    const BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32};
+    const Profile printed{p},counted{p,Edition::COUNTED};
+    for(const auto& hint:{printed,counted}){
+        const DynamicSupportOptions options{p,p,{8,0,0,65536},true,hint.map,hint.map};
+        DynamicTypeSupport support;
+        check(DynamicTypeSupport::create(type,options,budget,support)==Status::Ok);
+        DynamicTypeSupport::DecodePolicy policy;
+        check(DynamicTypeSupport::DecodePolicy::bind(support.layout(),support.layout(),options.limits,
+              {printed,counted},{},SampleFraming::CoreTable60,budget,policy)==Status::Ok);
+        check(policy.validate_decode_policy(support.profile())==Status::Ok);
+        NativeData input,output;
+        check(support.create_sample(budget,input)==Status::Ok);
+        check(support.create_sample(budget,output)==Status::Ok);
+        const MapKey key{Kind::Int32,std::int64_t{1}};
+        check(input.insert_map({},key,{Kind::String8,std::string("abc")},budget)==Status::Ok);
+        std::vector<std::uint8_t> wire;
+        check(support.serialize(input,budget,wire)==Status::Ok);
+        check(wire.size()==(hint.map==Edition::COUNTED?20u:16u));
+        check(policy.decode_bare_exact({wire.data(),wire.size()},hint,output,budget)==Status::Ok);
+        ValueInput value{};
+        check(output.read({{key}},value,budget)==Status::Ok && std::get<std::string>(value.scalar)=="abc");
+    }
+}
+// Reader recovery must not hide an unknown must-understand member
+// in a discarded element. Absent optional fields remain admissible.
+static void skipped_wire_must_understand(){
+    for(auto policy:{TryConstruct::Trim,TryConstruct::UseDefault}){
+        auto budget=enough();
+        TypeArenaBuilder b({{7,12},10000});
+        for(int i=0;i<7;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,StructSpec{"Item",AggregateExt::Mutable,{},{
+            {1,"number",0},{2,"extra",0,false,true,true}}});
+        b.define_node(2,StructSpec{"Item",AggregateExt::Mutable,{},{{1,"number",0}}});
+        b.define_node(3,SequenceSpec{1,4});
+        b.define_node(4,SequenceSpec{2,1});
+        b.define_node(5,StructSpec{"Packet",AggregateExt::Final,{},{{1,"items",3}}});
+        b.define_node(6,StructSpec{"Packet",AggregateExt::Final,{},{
+            {1,"items",4,false,false,false,false,policy}}});
+        const auto arena=b.freeze();
+        for(auto encoding:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,65536,100,encoding};
+            DynamicSupportOptions options{profile,profile,{100,100,64,1048576},true};
+            DynamicTypeSupport writer,reader;
+            check(DynamicTypeSupport::create(TypeRef(arena,5),options,budget,writer)==Status::Ok);
+            check(DynamicTypeSupport::create(TypeRef(arena,6),options,budget,reader)==Status::Ok);
+            DynamicTypeSupport::ReceivePlan plan;
+            check(DynamicTypeSupport::ReceivePlan::bind(writer.layout(),reader.layout(),options,budget,plan)==Status::Ok);
+            NativeData from,to;
+            check(writer.create_sample(budget,from)==Status::Ok);
+            check(reader.create_sample(budget,to)==Status::Ok);
+            const auto transfer=[&](){
+                std::vector<std::uint8_t> bytes;
+                check(writer.serialize(from,budget,bytes)==Status::Ok);
+                return plan.decode_exact({bytes.data(),bytes.size()},to,budget);
+            };
+            const ValueSelector items{{MemberSelector{1}}};
+            const ValueSelector extra{{MemberSelector{1},IndexSelector{1},MemberSelector{2}}};
+            const ValueSelector number{{MemberSelector{1},IndexSelector{0},MemberSelector{1}}};
+            check(from.resize(items,2,budget)==Status::Ok);
+            check(transfer()==Status::Ok);
+            std::size_t count=0;
+            check(to.item_count(items,count,budget)==Status::Ok && count==(policy==TryConstruct::Trim?1u:0u));
+            check(to.resize(items,1,budget)==Status::Ok);
+            check(to.write(number,{Kind::Int32,std::int64_t{42}},budget)==Status::Ok);
+            check(from.write(extra,{Kind::Int32,std::int64_t{7}},budget)==Status::Ok);
+            check(transfer()==Status::Unsupported);
+            ValueInput value{};
+            check(to.read(number,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==42);
+            check(from.resize(items,1,budget)==Status::Ok);
+            check(transfer()==Status::Ok);
+        }
+    }
+}
 int main(){
+    explicit_map_editions();
+    skipped_wire_must_understand();
+    profile_failures();
     // A matched receive is scoped to one writer layout and one immutable
     // reader binding. Never borrow the reader TX profile or skip conversion.
     for(bool framed:{false,true}){

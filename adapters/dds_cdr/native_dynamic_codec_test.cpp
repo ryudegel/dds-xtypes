@@ -632,6 +632,19 @@ int main(){
                 check(mixed.decode_bare_exact({one,1},hint,received,budget)==Status::Ok);
                 hint=little;hint.map=counted.map;
                 check(mixed.decode_bare_exact({one,1},hint,received,budget)==Status::Unsupported);
+                check(Policy::bind(rx_layout,rx_layout,options.limits,{hint,little},{},
+                      SampleFraming::CoreTable60,budget,mixed)==Status::Ok);
+                ValidatedProfile bare_rx;
+                check(framed->get_receive_profile(bare_rx)==Status::Ok);
+                check(mixed.validate_decode_policy(bare_rx)==Status::Ok);
+                check(mixed.validate_decode_policy(bare->profile())==Status::Unsupported);
+                auto duplicate_v1=v1;duplicate_v1.map=little.map;
+                check(Policy::bind(rx_layout,rx_layout,options.limits,{v1,duplicate_v1},{},
+                      SampleFraming::CoreTable60,budget,mixed)==Status::InvalidArgument);
+                check(Policy::bind(rx_layout,rx_layout,options.limits,{},{little,hint},
+                      SampleFraming::CoreTable60,budget,mixed)==Status::InvalidArgument);
+                check(mixed.decode_bare_exact({one,1},hint,received,budget)==Status::Ok);
+                check(mixed.decode_bare_exact({one,1},little,received,budget)==Status::Ok);
                 check(Policy::bind(rx_layout,rx_layout,options.limits,{},{little,v1},
                       SampleFraming::CoreTable60,budget,mixed)==Status::Ok);
             }

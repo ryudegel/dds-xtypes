@@ -123,7 +123,45 @@ static void collection_conversion(){
     }
 }
 
+static void skipped_after_construction_failure(){
+    // A string conversion fails before the decoder reaches the next child.
+    // The enclosing default must not absorb that child's unknown MU value.
+    auto budget=enough();
+    TypeArenaBuilder b({{9,14},10000});
+    for(unsigned i=0;i<9;++i)b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    b.define_node(1,StringSpec{Kind::String8,16});
+    b.define_node(2,StringSpec{Kind::String8,2});
+    b.define_node(3,StructSpec{"Item",AggregateExt::Mutable,{},{
+        {1,"number",0},{2,"extra",0,false,true,true}}});
+    b.define_node(4,StructSpec{"Item",AggregateExt::Mutable,{},{{1,"number",0}}});
+    b.define_node(5,StructSpec{"Group",AggregateExt::Mutable,{},{{1,"text",1},{2,"item",3}}});
+    b.define_node(6,StructSpec{"Group",AggregateExt::Mutable,{},{{1,"text",2},{2,"item",4}}});
+    b.define_node(7,StructSpec{"Envelope",AggregateExt::Final,{},{{1,"group",5}}});
+    b.define_node(8,StructSpec{"Envelope",AggregateExt::Final,{},{
+        {1,"group",6,false,false,false,false,TryConstruct::UseDefault}}});
+    const auto arena=b.freeze();
+    ValueLayout w,r;
+    check(ValueLayout::compile(TypeRef(arena,7),budget,w)==Status::Ok);
+    check(ValueLayout::compile(TypeRef(arena,8),budget,r)==Status::Ok);
+    NativeConversionPlan plan;
+    check(NativeConversionPlan::make(r,w,budget,plan,RepresentationId::Xcdr2)==Status::Ok);
+    NativeData from,to;
+    const DataAccessLimits quota{100,100,64,1048576};
+    check(NativeData::create(w,{},quota,budget,from)==Status::Ok);
+    check(NativeData::create(r,{},quota,budget,to)==Status::Ok);
+    const ValueSelector text{{MemberSelector{1},MemberSelector{1}}};
+    const ValueSelector extra{{MemberSelector{1},MemberSelector{2},MemberSelector{2}}};
+    check(from.write(text,{Kind::String8,std::string("overflow")},budget)==Status::Ok);
+    check(NativeConversion::execute(plan,to,from,budget)==Status::Ok);
+    check(to.write(text,{Kind::String8,std::string("ok")},budget)==Status::Ok);
+    check(from.write(extra,{Kind::Int32,std::int64_t{7}},budget)==Status::Ok);
+    check(NativeConversion::execute(plan,to,from,budget)==Status::Unsupported);
+    ValueInput value{};
+    check(to.read(text,value,budget)==Status::Ok && std::get<std::string>(value.scalar)=="ok");
+}
 int main() {
+    skipped_after_construction_failure();
     collection_conversion();
     sequence_policy_conversion();
     enum_policy_conversion();

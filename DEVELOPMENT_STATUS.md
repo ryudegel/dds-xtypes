@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-940 · P0 수신 및 재귀 타입 검증
+
+[설계 변경과 검증 결과](design/r2_3/P0_RECEIVE_940.ko.md). XCDR2 bare Map 힌트와 복구 경로의 미지 MU 검사, SCC 외부 선언 간섭 수정. Linux 회귀 124개 및 UMAA 27,456건 통과. 그래프 실행 시간 증가 원인 확인 필요. AR-P0-01~03 PARTIAL, B32·B33 HOLD 유지.
+
 ## 2026-12-31 · DCR-939 · Traditional 대여와 기술자, annotation 선언 검색
 
 [설계와 검증](design/r2_3/DYNAMIC_DATA_939.ko.md). loan_value의 누락·중복 nil 반환, 동결 선언과 동등한 set_descriptor 재적용 및 IdlTypeIndex의 @annotation 검색을 확인했다. Linux 회귀시험 124개, UMAA URI 생성 858개, 교차 전송 27,456건 통과(397개 토픽 12,704건 포함). 표본별 선언 변경 미지원. AR-P1-06 PARTIAL, B06·B18 및 B32 HOLD 유지.

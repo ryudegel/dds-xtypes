@@ -361,10 +361,15 @@ public:
             const auto& edges=graph.dependencies(static_cast<Node>(i));
             if(edges.size()>bytes/sizeof(Node))return Status::LimitExceeded;
             check(budget.charge(4*edges.size(),edges.size(),edges.size()*sizeof(Node)));
-            for(const auto& edge:edges)++incoming[edge.target];
         }
         const auto components=graph.components();
         const auto label=components.label.at(root.node());
+        // A reachable owner of a member in the root component necessarily
+        // has a path back to the root. Ignore unrelated arena declarations.
+        for(std::size_t i=0;i<count;++i){
+            if(components.label[i]!=label)continue;
+            for(const auto& edge:graph.dependencies(static_cast<Node>(i)))++incoming[edge.target];
+        }
         std::map<Node,std::string> names;
         const auto infer=[&](Node current_owner,const auto& aggregate){
             for(const auto& member:aggregate){

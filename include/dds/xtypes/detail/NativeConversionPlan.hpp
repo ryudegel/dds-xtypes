@@ -22,6 +22,7 @@ public:
         TryConstruct on_failure;
         bool key;
         bool optional=false;
+        bool guarded=false; // subtree contains a writer-only optional MU check
         std::uint32_t target_node=0,source_node=0;
         std::vector<Step> children{};
         std::vector<std::uint32_t> bit_positions{};
@@ -54,6 +55,7 @@ private:
     struct Path {
         std::array<std::pair<std::uint32_t,std::uint32_t>,32> pairs{};
         std::optional<RepresentationId> encoding;
+        bool has_guards=false;
     };
     static Status structure_steps(const ValueLayout& target,const ValueLayout& source,
                                   const WireSchema& to,const WireSchema& from,

@@ -104,6 +104,33 @@ void id_fixture(const w::TypeIdentifier& id,std::string_view expected) {
 }
 }
 int main() {
+    {
+        using namespace dds::xtypes::detail;
+        // The third node refers to the sequence but is unreachable from Node.
+        // Two declarations inside Node are genuinely ambiguous.
+        const auto tree=[](bool unrelated,bool shared){
+            TypeArenaBuilder builder({{3,8},10000});
+            builder.reserve_node();builder.reserve_node();
+            StructSpec root{"Node",AggregateExt::Final,{},{{1,"children",1}}};
+            if(shared)root.members.push_back({2,"other",1});
+            builder.define_node(0,root);
+            builder.define_node(1,SequenceSpec{0,4});
+            if(unrelated){
+                builder.reserve_node();
+                builder.define_node(2,StructSpec{"Other",AggregateExt::Final,{},{{3,"more",1}}});
+            }
+            return TypeRef(builder.freeze(),0);
+        };
+        OperationBudget work({100000000,10000000,64,100000000});
+        w::NativeClosedGroup base,actual;
+        check(w::project_native_closed_group(tree(false,false),65536,65536,work,base)==Status::Ok);
+        check(w::project_native_closed_group(tree(true,false),65536,65536,work,actual)==Status::Ok);
+        check(actual.complete_body==base.complete_body && actual.minimal_body==base.minimal_body &&
+              actual.complete.component.bytes==base.complete.component.bytes &&
+              actual.minimal.component.bytes==base.minimal.component.bytes);
+        check(w::project_native_closed_group(tree(false,true),65536,65536,work,actual)==Status::Unsupported);
+        check(actual.complete_body==base.complete_body && actual.minimal_body==base.minimal_body);
+    }
     // 같은 standalone 도메인 검사와 1.3 PDF/20190301 machine IDL 판본 차이를 확인한다.
     {
         using E=w::TypeIdentifierEdition;

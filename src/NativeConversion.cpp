@@ -64,6 +64,64 @@ struct Frame {
     std::size_t depth;
 };
 
+// Only inspect values skipped by a recovery policy. No second pass over
+// ordinary samples, and no output allocation or changes to the staged reader.
+Status check_skipped(const Step& step,std::uint64_t from,const ConstBoundAccess& read,
+                     OperationBudget& budget,const Frame* parent,std::optional<std::size_t> suffix={}) {
+    if(!step.guarded)return Status::Ok;
+    if(parent && parent->depth>=64)return Status::BudgetExceeded;
+    if(step.action==Action::RejectIfPresent){
+        bool present=false;
+        const auto st=read.slot_present(from,*step.source,present,budget);
+        return st==Status::Ok && present?Status::Unsupported:st;
+    }
+    // Overflow recovery is already inside this collection's DepthGuard.
+    std::optional<DepthGuard> depth;
+    if(!suffix){
+        depth.emplace(budget);
+        if(depth->status()!=Status::Ok)return depth->status();
+    }
+    if(step.source){
+        std::optional<ConstBoundAccess::ChildLocation> location;
+        const auto st=read.resolve_child_location(from,*step.source,location,budget);
+        if(st!=Status::Ok)return st;
+        if(!location)return step.optional?Status::Ok:Status::Error;
+        from=location->instance;
+    }
+    const auto* body=&step.children;
+    if(step.ancestor_distance){
+        const auto* ancestor=parent;
+        for(std::size_t i=1;i<step.ancestor_distance && ancestor;++i)ancestor=ancestor->parent;
+        if(!ancestor)return Status::Error;
+        body=&ancestor->children;
+    }
+    const Frame frame{*body,parent,parent?parent->depth+1:1};
+    if(step.action==Action::Collection){
+        std::size_t count=0;
+        auto st=read.collection_count(from,count,budget);if(st!=Status::Ok)return st;
+        for(auto i=suffix.value_or(0);i<count;++i){
+            std::uint64_t child=0;
+            MapKey key{};
+            st=step.kind==Kind::Map?read.map_entry(from,i,key,child,budget):
+                read.collection_child(from,i,child,budget);
+            if(st!=Status::Ok)return st;
+            st=check_skipped(body->back(),child,read,budget,&frame);if(st!=Status::Ok)return st;
+        }
+        return Status::Ok;
+    }
+    std::optional<MemberId> active;
+    if(step.action==Action::Union){
+        const auto st=read.union_active_member(from,active,budget);if(st!=Status::Ok)return st;
+        if(!active)return Status::Ok;
+    }
+    const auto debit=budget.charge(body->size(),0,0);if(debit!=Status::Ok)return debit;
+    for(const auto& child:*body){
+        if(!child.guarded || (active && child.writer_member!=active))continue;
+        const auto st=check_skipped(child,from,read,budget,&frame);if(st!=Status::Ok)return st;
+    }
+    return Status::Ok;
+}
+
 Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
                     const ConstBoundAccess& read,StagedWrite& stage,OperationBudget& budget,
                     const Frame* parent,bool union_branch=false);
@@ -230,6 +288,11 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
         if(step.target_bound && *step.target_bound && count>*step.target_bound){
             if(step.key)return Status::LimitExceeded;
             if(step.on_failure==TryConstruct::Discard)throw ConstructionFailure{};
+            if(step.guarded){
+                const auto first=step.on_failure==TryConstruct::Trim?*step.target_bound:0u;
+                st=check_skipped(step,from,read,budget,parent,first);
+                if(st!=Status::Ok)return st;
+            }
             if(step.on_failure==TryConstruct::UseDefault)return restore();
             if((step.kind!=Kind::Sequence && step.kind!=Kind::Map) ||
                step.on_failure!=TryConstruct::Trim)return Status::Unsupported;
@@ -281,6 +344,10 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
     return Status::Ok;
     }catch(const ConstructionFailure&){
         if(step.key || step.on_failure!=TryConstruct::UseDefault)throw;
+        if(step.guarded){
+            const auto st=check_skipped(step,from,read,budget,parent);
+            if(st!=Status::Ok)return st;
+        }
         return restore();
     }
 }
