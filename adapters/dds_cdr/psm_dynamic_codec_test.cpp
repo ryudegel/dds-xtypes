@@ -3,6 +3,7 @@
 #include <dds/core/xtypes/PrimitiveTypes.hpp>
 #include <dds/core/xtypes/CollectionTypes.hpp>
 #include <dds/core/xtypes/StructType.hpp>
+#include <dds/core/xtypes/UnionType.hpp>
 #include <cstdlib>
 #include <type_traits>
 
@@ -12,7 +13,52 @@ namespace mo=dds::core::xtypes;
 static void check(bool v){if(!v) std::abort();}
 static_assert(std::is_same_v<n::DynamicTypeSupport,n::DynamicExecutionTypeSupport>);
 static_assert(std::is_base_of_v<n::TypeSupport,n::DynamicTypeSupport>);
+static void data_binding_parity(){
+    const auto factory=tr::DynamicTypeBuilderFactory::get_instance();
+    const auto i=factory->get_primitive_type(tr::TK_INT32);
+    const auto p=mo::PrimitiveType<std::int32_t>();
+    tr::DynamicDataRef data;
+    check(tr::DynamicData::create(factory->create_map_type(i,i,4)->build(),data)==tr::RETCODE_OK);
+    mo::DynamicData map(mo::MapType(p,p,4));
+    const n::MapKey key{n::Kind::Int32,std::int64_t{3}};
+    const n::ValueInput input{n::Kind::Int32,std::int64_t{42}};
+    check(data->insert_map_value(key,input)==tr::RETCODE_OK);
+    map.insert_map_value(key,input);
+    check(data->insert_map_value(key,input)==tr::RETCODE_BAD_PARAMETER);
+    const auto invalid=[](auto operation){
+        try{operation();}catch(const n::binding_candidate::modern::InvalidArgumentError&){return true;}
+        return false;
+    };
+    check(invalid([&]{map.insert_map_value(key,input);}));
+    const auto a=data->get_member_id_at_index(0),b=map.member_id_at_index(0);
+    check(data->clear_value(a)==tr::RETCODE_OK);
+    map.clear_value(b);
+    check(!map.item_count() && !data->get_item_count());
+    check(data->clear_value(a)==tr::RETCODE_NO_DATA);
+    check(invalid([&]{map.clear_value(b);}));
+
+    tr::TypeDescriptor u;u.kind=tr::TK_UNION;u.name="Choice";u.discriminator_type=i;
+    auto builder=factory->create_type(&u);
+    tr::MemberDescriptor branch;branch.name="one";branch.id=5;branch.type=i;branch.label={-4};
+    check(builder->add_member(&branch)==tr::RETCODE_OK);
+    check(tr::DynamicData::create(builder->build(),data)==tr::RETCODE_OK);
+    mo::DynamicData choice(mo::UnionType<std::int32_t>("Choice",p,{{-4,mo::MemberType("one",p,mo::annotation::Id(5))}}));
+    check(data->set_int32_value(5,17)==tr::RETCODE_OK);
+    choice.value<std::int32_t>(5,17);
+    std::int32_t disc=0;
+    check(data->get_int32_value(disc,data->get_member_id_by_name("discriminator"))==tr::RETCODE_OK && disc==-4);
+    check(choice.value<std::int32_t>("discriminator")==disc);
+
+    auto mask=factory->create_bitmask_type(8);
+    tr::MemberDescriptor flag;flag.name="flag";flag.type=factory->get_primitive_type(tr::TK_BOOLEAN);
+    check(mask->add_member(&flag)==tr::RETCODE_OK);
+    check(tr::DynamicData::create(mask->build(),data)==tr::RETCODE_OK);
+    const auto bit=data->get_member_id_by_name("flag");
+    check(data->set_boolean_value(bit,true)==tr::RETCODE_OK && data->get_item_count()==1);
+    check(data->clear_value(bit)==tr::RETCODE_OK && data->get_item_count()==0);
+}
 int main(){
+    data_binding_parity();
     n::OperationBudget budget({1000000,1000000,64,16*1024*1024});
     const n::BarePrimitiveProfile tx{dds::cdr::Endianness::BIG,65536,1024};
     const n::BarePrimitiveProfile rx{dds::cdr::Endianness::LITTLE,65536,1024};
@@ -236,11 +282,19 @@ int main(){
             {mo::MemberType("reading",mo::PrimitiveType<std::int32_t>())});
         const mo::StructType outer("Outer",mo::StructType{},{mo::MemberType("point",point)});
         mo::DynamicData owner(outer);
-        auto child=owner.loan_value(0);
+        const auto precondition=[](auto operation){
+            try{operation();}catch(const n::binding_candidate::modern::PreconditionNotMetError&){return true;}
+            return false;
+        };
+        auto child=owner.loan_value("point");
+        mo::DynamicData foreign(outer);
+        check(precondition([&]{(void)owner.loan_value(0);}));
+        check(precondition([&]{foreign.return_loaned_value(child);}));
         child.value<std::int32_t>(0,-31);
         child.value<std::int32_t>(0,97);
         auto alias=child;
         owner.return_loaned_value(child);
+        check(precondition([&]{owner.return_loaned_value(child);}));
         auto read_only=owner.loan_readonly_value(0);
         bool rejected=false;
         try{read_only.value<std::int32_t>(0,12);}catch(...){rejected=true;}

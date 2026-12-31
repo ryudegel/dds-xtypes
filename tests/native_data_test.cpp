@@ -307,6 +307,14 @@ int main() {
         check(sample.select_union(choice,integer(3),local_grow)==Status::Ok);
         auto switch_budget=enough();
         check(sample.write(child,integer(77),switch_budget)==Status::Ok);
+        auto tiny_clear=OperationBudget({1000,1000,64,1});
+        check(sample.clear(ClearMode::Value,child,tiny_clear)==Status::BudgetExceeded);
+        check(sample.read(child,value,switch_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==77);
+        auto local_clear=OperationBudget({1000,1000,64,512});
+        check(sample.clear(ClearMode::Value,child,local_clear)==Status::Ok);
+        check(sample.read(child,value,switch_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==0);
+        check(sample.read(last,value,switch_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==123);
+        check(sample.write(child,integer(77),switch_budget)==Status::Ok);
         DataStorageUsage old_usage{},new_usage{};
         check(sample.storage_usage(old_usage)==Status::Ok);
         auto no_reclaim=OperationBudget({1000,1000,64,512});

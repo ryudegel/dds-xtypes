@@ -204,7 +204,7 @@ public:
     }
     std::optional<std::size_t> declared_member_index_by_id(std::uint32_t id,
             std::size_t steps=1000000) const {
-        return find_local_member_id(*descriptor(),id,steps);
+        return find_local_member_id(graph_->inspect(root_),id,steps);
     }
     std::optional<std::size_t> member_edit_index_by_id(std::uint32_t id,
             std::size_t steps=1000000) const {
@@ -303,8 +303,8 @@ public:
     }
     TypeRef descriptor_link(NodeId node) const {return graph_->build_descriptor_link(root_,node);}
     std::shared_ptr<const TypeSpec> descriptor() const {return graph_->descriptor(root_);}
-    Kind get_kind() const {return binding_kind(*descriptor());}
-    std::string get_name() const {return std::string(binding_name(*descriptor()));}
+    Kind get_kind() const {return binding_kind(graph_->inspect(root_));}
+    std::string get_name() const {return std::string(binding_name(graph_->inspect(root_)));}
     // Local declaration order only, independent of inherited effective view.
     std::size_t declared_member_count() const {
         return std::visit([](const auto& s)->std::size_t {
@@ -316,7 +316,7 @@ public:
             else if constexpr (std::is_same_v<T,BitsetSpec>) return s.fields.size();
             else if constexpr (std::is_same_v<T,AnnotationSpec>) return s.parameters.size();
             else return 0;
-        },*descriptor());
+        },graph_->inspect(root_));
     }
 private:
     friend class binding_candidate::DynamicTypeBuilder;
@@ -419,7 +419,7 @@ private:
         :graph_(std::move(graph)),epoch_(std::move(epoch)),root_(std::move(root)) {}
     template<class F> auto with_declared_members(F f) const
         -> decltype(f(std::declval<const std::vector<StructMember>&>())) {
-        return with_members(*descriptor(),std::move(f));
+        return with_members(graph_->inspect(root_),std::move(f));
     }
     template<class F> static auto with_members(const TypeSpec& spec,F f)
         -> decltype(f(std::declval<const std::vector<StructMember>&>())) {
@@ -439,8 +439,7 @@ private:
         const auto owners=graph_->member_owners(root_,steps);
         std::size_t index=0;
         for (const auto& owner:owners) {
-            const auto spec=graph_->descriptor(owner);
-            const bool stopped=with_members(*spec,[&](const auto& members){
+            const bool stopped=with_members(graph_->inspect(owner),[&](const auto& members){
                 for (std::size_t local=0;local<members.size();++local) {
                     if (!steps) throw std::length_error("effective draft member budget");
                     --steps;

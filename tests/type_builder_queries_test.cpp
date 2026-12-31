@@ -51,6 +51,27 @@ int main() {
     b.remove_last_member();
     rejects<std::invalid_argument>([&]{b.add_member(EnumLiteral{"Wrong",0});});
     auto p=TypeBuilderFactoryCore::get_primitive_type(Kind::Int32,limits);
+    {
+        TypeBuilderCore draft({{4,3},100000,3,7});
+        auto primitive=draft.import_type(p);
+        draft.define_type(StructSpec{"Root",AggregateExt::Final,{},{}});
+        const auto append=[&](unsigned i,const char* name){
+            draft.add_member(StructMember{i,name,draft.local_id(primitive)},primitive);
+        };
+        check(fail_at(0,[&]{append(1,"a");}));
+        check(draft.declared_member_count()==0);
+        append(1,"a");
+        auto snapshot=draft.descriptor();
+        check(fail_at(0,[&]{append(2,"b");}));
+        check(draft.descriptor()==snapshot);
+        append(2,"b");
+        check(std::get<StructSpec>(*snapshot).members.size()==1);
+        check(draft.declared_member_index_by_id(2)==1);
+        rejects<std::length_error>([&]{append(3,"cc");});
+        append(3,"c");
+        rejects<std::length_error>([&]{append(4,"d");});
+        check(draft.build().get_member_count()==3);
+    }
     TypeBuilderCore s(limits);auto t=s.import_type(p);
     s.define_type(StructSpec{"Sample",AggregateExt::Final,{}, {}});
     s.add_member(StructMember{7,"x",s.local_id(t)},t);

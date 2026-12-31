@@ -6,21 +6,51 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 import tempfile
+import shutil
 
 from idl_model import Parser, sources
 from cpp_emitter import Cpp
 
 
-def replace(path, content):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8", newline="\n") as f:
-        temp = Path(f.name)
-        try:
-            f.write(content)
-            f.close()
-            os.replace(temp, path)
-        finally:
-            temp.unlink(missing_ok=True)
+def publish(outputs):
+    """Stage the entire generation before publishing, with the main file last."""
+    staged = []
+    installed = []
+    retained = set()
+    try:
+        for path, content in outputs:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            directory = Path(tempfile.mkdtemp(dir=path.parent))
+            staged.append((path, directory))
+            with (directory / "new").open("w", encoding="utf-8", newline="\n") as stream:
+                stream.write(content)
+            if path.is_symlink():
+                (directory / "old").symlink_to(os.readlink(path))
+            elif path.exists():
+                if not path.is_file():
+                    raise ValueError(f"not an output file: {path}")
+                shutil.copy2(path, directory / "old")
+        for path, directory in staged:
+            os.replace(directory / "new", path)
+            installed.append((path, directory))
+    except BaseException as failure:
+        # Restore all earlier outputs even if one recovery operation fails.
+        for path, directory in reversed(installed):
+            old = directory / "old"
+            try:
+                if old.exists() or old.is_symlink():
+                    os.replace(old, path)
+                else:
+                    path.unlink(missing_ok=True)
+            except OSError:
+                retained.add(directory)
+        if retained:
+            raise OSError("incomplete rollback, inspect " + ", ".join(map(str, retained))) from failure
+        raise
+    finally:
+        for _, directory in staged:
+            if directory not in retained:
+                shutil.rmtree(directory, ignore_errors=True)
 
 
 def schema_json(model):
@@ -264,17 +294,17 @@ def main():
         for path, content in extra.items():
             if not path.resolve().is_relative_to(args.output.parent.resolve()):
                 raise ValueError("XML output escapes destination")
-        for path, content in extra.items():
-            replace(path,content)
+        outputs = list(extra.items())
         for name in headers:
-            replace(args.output.parent/name, (base/name).read_text(encoding="utf-8"))
+            outputs.append((args.output.parent/name, (base/name).read_text(encoding="utf-8")))
         if args.depfile:
             def escape(path):
                 return path.as_posix().replace("$","$$").replace(" ","\\ ").replace("#","\\#")
-            replace(args.depfile, " ".join(escape(p) for p in [args.output,*extra])+": "+" ".join(map(escape,deps))+"\n")
+            outputs.append((args.depfile, " ".join(escape(p) for p in [args.output,*extra])+": "+" ".join(map(escape,deps))+"\n"))
         if args.manifest:
-            replace(args.manifest, manifest)
-        replace(args.output,output)
+            outputs.append((args.manifest, manifest))
+        outputs.append((args.output, output))
+        publish(outputs)
     except (ValueError, OSError, RecursionError) as error:
         cli.error(str(error))
 

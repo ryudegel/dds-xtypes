@@ -3,6 +3,7 @@
 #include "TypeEquality.hpp"
 #include "BuiltinResolver.hpp"
 #include <map>
+#include <atomic>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -37,7 +38,11 @@ public:
     // inside it remain local to this graph; it is not a published TypeRef.
     std::shared_ptr<const TypeSpec> descriptor(const Id& id) const {
         const auto slot=local_id(id); (void)defined(state_,slot);
-        return state_.slots[slot].spec;
+        const auto& stored=state_.slots[slot].spec;
+        // An escaped weak descriptor can be locked after its last external
+        // owner has gone. Never modify an exposed snapshot in place.
+        stored->exposed.store(true,std::memory_order_relaxed);
+        return {stored,&stored->value};
     }
     // Resolve only the constant-bearing dependency, not the containing draft.
     // The source site is a local declaration index, never an effective index.
@@ -399,6 +404,40 @@ public:
     }
 private:
     friend class TypeBuilderCore;
+    const TypeSpec& inspect(const Id& id) const {
+        return defined(state_,local_id(id));
+    }
+    // Native append only. Metadata remains attached to the same declaration
+    // indices. A transaction sharing the slot still takes the staged path.
+    template<class Spec,class Member>
+    void append_field(const Id& id,Member member,const Id& type,std::vector<Member> Spec::*fields) {
+        const auto slot=local_id(id);
+        const auto& spec=defined(state_,slot);
+        if(!std::holds_alternative<Spec>(spec) || member.type!=local_id(type))
+            throw std::invalid_argument("draft aggregate member");
+        auto& old=state_.slots[slot];
+        if(old.spec.use_count()!=1 || old.spec->exposed.load(std::memory_order_relaxed)){
+            auto next=copy_spec(spec);
+            (std::get<Spec>(next).*fields).push_back(std::move(member));
+            replace(slot,std::move(next));
+            return;
+        }
+        auto items=limits_.metadata_items-state_.items;
+        auto bytes=limits_.name_bytes-state_.bytes;
+        auto edges=limits_.graph.edges-state_.edges;
+        debit(items,1);
+        if constexpr(std::is_same_v<Member,UnionBranch>)debit(items,member.cases.labels.size());
+        debit(bytes,member.name.size());
+        debit(edges,1);
+        static_assert(std::is_nothrow_move_constructible_v<Member>);
+        (std::get<Spec>(old.spec->value).*fields).push_back(std::move(member));
+        old.items+=limits_.metadata_items-items-state_.items;
+        old.bytes+=limits_.name_bytes-bytes-state_.bytes;
+        ++old.edges;
+        state_.items=limits_.metadata_items-items;
+        state_.bytes=limits_.name_bytes-bytes;
+        state_.edges=limits_.graph.edges-edges;
+    }
     // Inherited annotation lowering reuses the declaring node's native
     // operations. Commit only if the original most-derived root is valid.
     // Callback is private to the builder and may not publish external effects.
@@ -832,20 +871,10 @@ public:
     // Imported declaration indices remain stable in the native append path. Existing
     // defaults/ranges/annotations therefore retain their declaring sites.
     void add_member(const Id& id,StructMember member,const Id& type) {
-        const auto slot=local_id(id);
-        auto spec=copy_spec(defined(state_,slot));
-        auto* st=std::get_if<StructSpec>(&spec);
-        if (!st || member.type!=local_id(type)) throw std::invalid_argument("draft struct member");
-        st->members.push_back(std::move(member));
-        replace(slot,std::move(spec));
+        append_field(id,std::move(member),type,&StructSpec::members);
     }
     void add_member(const Id& id,UnionBranch member,const Id& type) {
-        const auto slot=local_id(id);
-        auto spec=copy_spec(defined(state_,slot));
-        auto* u=std::get_if<UnionSpec>(&spec);
-        if (!u || member.type!=local_id(type)) throw std::invalid_argument("draft union member");
-        u->branches.push_back(std::move(member));
-        replace(slot,std::move(spec));
+        append_field(id,std::move(member),type,&UnionSpec::branches);
     }
     Id import_type(const TypeRef& source);
     // Selected legacy validation work shares the caller counter; local storage
@@ -924,8 +953,13 @@ private:
     // Legacy input is not a published type. Keep a draft-local mapping from
     // its declaration identity and metadata context to a real schema node.
     using LegacyKey=std::pair<DeclarationMetadata::Ref,std::shared_ptr<const AnnotationDeclaration>>;
+    struct StoredSpec {
+        explicit StoredSpec(TypeSpec&& input):value(std::move(input)){}
+        TypeSpec value;
+        std::atomic<bool> exposed{false};
+    };
     struct Slot {
-        std::shared_ptr<const TypeSpec> spec;
+        std::shared_ptr<StoredSpec> spec;
         TypeRef source;
         std::vector<NodeId> annotation_deps;
         std::size_t items=0,bytes=0,edges=0;
@@ -1145,7 +1179,7 @@ private:
     static const TypeSpec& defined(const State& state,NodeId id) {
         const auto& slot=state.slots.at(id);
         if (!slot.spec) throw std::logic_error("unresolved draft type");
-        return *slot.spec;
+        return slot.spec->value;
     }
     static TypeSpec copy_spec(const TypeSpec& spec) {
         return std::visit([](const auto& s)->TypeSpec {
@@ -1187,7 +1221,7 @@ private:
         TypeArenaBuilder::charge_descriptor(spec,items,bytes);
         refs(spec,[&](NodeId& dep){(void)state.slots.at(dep);debit(edges,1);});
         debit(edges,extra.size());
-        Slot next{std::make_shared<const TypeSpec>(std::move(spec)),std::move(source),std::move(extra),i0-items,b0-bytes,e0-edges};
+        Slot next{std::make_shared<StoredSpec>(std::move(spec)),std::move(source),std::move(extra),i0-items,b0-bytes,e0-edges};
         // No throwing work after retaining the displaced slot and counters.
         static_assert(std::is_nothrow_move_assignable_v<Slot>,"draft slot commit must not throw");
         if (displaced) *displaced=std::move(previous);

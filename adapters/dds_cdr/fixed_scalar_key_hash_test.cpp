@@ -1,11 +1,11 @@
 #include "StaticKeyProjection.hpp"
 #include "StaticUnionCodec.hpp"
 #include "CanonicalKeyProjection.hpp"
-#include <cstdlib>
+#include "../../tests/test_check.hpp"
 
 using namespace dds::xtypes::detail;
 namespace {
-void check(bool ok) { if (!ok) std::abort(); }
+
 NodeId add(TypeArenaBuilder& b,TypeSpec spec) {
     const auto id=b.reserve_node();b.define_node(id,std::move(spec));return id;
 }
@@ -30,7 +30,40 @@ struct Rows {std::vector<Row> rows;};
 struct Text {std::string name;};
 constexpr DataAccessLimits cap{4,0,1,65536};
 }
+struct BaseKey {std::array<std::uint32_t,4> words;};
+struct DerivedKey : BaseKey {
+    using XTypesDirectBase=BaseKey;
+    std::uint32_t ignored;
+};
+static void inherited_array(){
+    using Codec=StaticFinalStructCodec<DerivedKey,StaticKeyArrayField<7,&BaseKey::words>,
+                                                 StaticField<1,&DerivedKey::ignored>>;
+    auto work=enough();
+    const DerivedKey data{{{0x01020304,0x05060708,0x090a0b0c,0x0d0e0f10}},99};
+    KeyHash expected{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16},actual{};
+    check(Codec::calculate_key_hash(data,16,work,actual)==Status::Ok && actual==expected);
+    TypeArenaBuilder types({{8,12},10000});
+    const auto u=add(types,PrimitiveSpec{Kind::UInt32});
+    const auto words=add(types,ArraySpec{u,{4}});
+    const auto base=add(types,StructSpec{"BaseKey",AggregateExt::Final,{},{{7,"words",words,true,false,true}}});
+    const auto derived=add(types,StructSpec{"DerivedKey",AggregateExt::Final,base,{{1,"ignored",u}}});
+    ValueLayout layout;
+    check(ValueLayout::compile(TypeRef(types.freeze(),derived),work,layout)==Status::Ok);
+    NativeData sample;
+    check(NativeData::create(layout,{},cap,work,sample)==Status::Ok);
+    for(unsigned i=0;i<4;++i)
+        check(sample.write({{MemberSelector{7},IndexSelector{i}}},{Kind::UInt32,std::uint64_t{data.words[i]}},work)==Status::Ok);
+    CanonicalKeyProjection keys;
+    check(CanonicalKeyProjection::lower(layout,16,work,keys)==Status::Ok && keys.maximum_size()==16);
+    BoundKeyHash bound;
+    check(BoundKeyHash::bind(keys,layout,work,bound)==Status::Ok && !bound.uses_md5());
+    actual={};
+    check(bound.calculate(sample,work,actual)==Status::Ok && actual==expected);
+    check(sample.write(member(1),{Kind::UInt32,std::uint64_t{123}},work)==Status::Ok);
+    check(bound.calculate(sample,work,actual)==Status::Ok && actual==expected);
+}
 int main(){
+    inherited_array();
     {
         auto work=enough();
         TypeArenaBuilder types({{16,64},10000});

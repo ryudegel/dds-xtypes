@@ -9,6 +9,9 @@
 namespace {
 using namespace dds::xtypes::detail;
 using Loading=ExternalTypeLoading;
+struct Scope final : Loading::ScopedSource {
+    explicit Scope(std::shared_ptr<const ExternalTypeSource> provider):ScopedSource(std::move(provider)){}
+};
 using Types=std::vector<TypeRef>;
 using Paths=std::vector<std::string>;
 using namespace std::chrono_literals;
@@ -18,6 +21,10 @@ struct Source final : ExternalTypeSource {
     std::promise<void>* entered{};
     std::shared_future<void> release;
 
+    bool reenter=false;
+    ~Source() override {
+        if(reenter)check(Loading::load_uri("from-destructor").size()==1);
+    }
     explicit Source(const char* name){
         TypeArenaBuilder builder({{4,8},10000});
         builder.reserve_node();
@@ -64,4 +71,27 @@ void exercise(){
 }
 int main(){
     for(int i=0;i<64;++i)exercise();
+    auto global=std::make_shared<Source>("Global");
+    auto prior=Loading::exchange_source(global);
+    const auto local=[](const char* name){
+        auto provider=std::make_shared<Source>(name);
+        Scope scope(provider);
+        for(unsigned i=0;i<256;++i){
+            {
+                Scope inner(std::make_shared<Source>("Inner"));
+                check(bool(Loading::load_named_document("document","Inner")));
+            }
+            check(Loading::load_named_uri("same.idl",name).same_snapshot(provider->types.front()));
+        }
+    };
+    auto a=std::async(std::launch::async,local,"Left");
+    auto b=std::async(std::launch::async,local,"Right");
+    for(unsigned i=0;i<256;++i){
+        auto temporary=std::make_shared<Source>("Transient");
+        temporary->reenter=true;
+        check(Loading::exchange_source(std::move(temporary))==global);
+        Loading::exchange_source(global).reset();
+    }
+    a.get();b.get();
+    check(Loading::exchange_source(std::move(prior))==global);
 }

@@ -168,6 +168,18 @@ static void component_dependencies(){
             return receiver.publish_component_sequence(ticket,peer,input,lease.get()->mapping,limits,65536,65536,budget);
         };
         check(publish(adv)==Status::InsufficientInformation);
+        auto wrong=index;
+        std::swap(wrong.complete.root,wrong.minimal.root);
+        check(publish(wrong)!=Status::Ok);
+        wrong=index;
+        wrong.minimal.dependent_typeids[1]=wrong.minimal.dependent_typeids[0];
+        check(publish(wrong)==Status::Malformed);
+        auto broken=lease.get()->mapping;
+        check(!broken.components.empty());
+        broken.components.begin()->second.bytes.front()^=1;
+        check(receiver.publish_component_sequence(ticket,peer,index,broken,limits,65536,65536,budget)!=Status::Ok);
+        w::LookupUsage before_retry{};
+        check(receiver.usage(before_retry)==Status::Ok && !before_retry.records && before_retry.assemblies==1);
         ++index.minimal.dependent_typeids.front().serialized_body_size;
         check(publish(index)==Status::Malformed);
         --index.minimal.dependent_typeids.front().serialized_body_size;

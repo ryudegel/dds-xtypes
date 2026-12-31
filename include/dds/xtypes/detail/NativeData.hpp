@@ -1084,7 +1084,8 @@ private:
     // 한 번의 candidate에서 ClearMode를 해소한다. 단일 map key clear는 erase.
     static Status clear_candidate(PayloadState& payload,std::uint64_t base,ClearMode mode,const ValueSelector& selector,
                                   std::size_t limit,const SampleStorageAllocator<std::byte>& account,
-                                  OperationBudget& budget) noexcept;
+                                  OperationBudget& budget,
+                                  const std::pair<std::uint64_t,std::size_t>* resolved_member=nullptr) noexcept;
     static Status clear_instance(StorageState& control,std::uint64_t base,ClearMode mode,const ValueSelector& selector,
                                  OperationBudget& budget) noexcept;
 

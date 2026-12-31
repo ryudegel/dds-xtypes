@@ -2863,7 +2863,8 @@ Status NativeData::clear_tree(PayloadState& payload,std::uint64_t first,bool roo
 
 Status NativeData::clear_candidate(PayloadState& payload,std::uint64_t base,ClearMode mode,const ValueSelector& selector,
                                   std::size_t limit,const SampleStorageAllocator<std::byte>& account,
-                                  OperationBudget& budget) noexcept {
+                                  OperationBudget& budget,
+                                  const std::pair<std::uint64_t,std::size_t>* resolved_member) noexcept {
         try {
             if(mode!=ClearMode::Value && mode!=ClearMode::All && mode!=ClearMode::NonKey) return Status::InvalidArgument;
             if(mode!=ClearMode::Value && !selector.path.empty()) return Status::InvalidArgument;
@@ -2873,9 +2874,13 @@ Status NativeData::clear_candidate(PayloadState& payload,std::uint64_t base,Clea
                 return clear_tree(payload,base,mode==ClearMode::NonKey,limit,account,budget);
             }
             if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
-            std::uint64_t id=0;std::uint32_t declared=0;
-            const auto found=locate_instance(payload,selector,id,declared,budget,selector.path.size()-1,base);
-            if(found!=Status::Ok) return found;
+            std::uint64_t id=0;
+            if(resolved_member)id=resolved_member->first;
+            else {
+                std::uint32_t declared=0;
+                const auto found=locate_instance(payload,selector,id,declared,budget,selector.path.size()-1,base);
+                if(found!=Status::Ok) return found;
+            }
             auto* record=record_at(payload,id);
             const auto& last=selector.path.back();
             if(std::holds_alternative<DiscriminatorSelector>(last))
@@ -2917,8 +2922,11 @@ Status NativeData::clear_candidate(PayloadState& payload,std::uint64_t base,Clea
             if(!member || !record || record->map || record->bits || record->elements || record->block || record->text)
                 return Status::Unsupported;
             std::size_t slot=0;
-            const auto status=find_slot(payload,*record,member->id,slot,budget);
-            if(status!=Status::Ok) return status;
+            if(resolved_member)slot=resolved_member->second;
+            else {
+                const auto status=find_slot(payload,*record,member->id,slot,budget);
+                if(status!=Status::Ok) return status;
+            }
             if(record->choice && record->choice->active!=slot) return Status::NotFound;
             if(record_slots(payload,*record)[slot].optional) return erase_optional_field(payload,id,slot,budget);
             auto& field=record->aggregate.fields[slot];
@@ -2949,18 +2957,24 @@ Status NativeData::clear_instance(StorageState& control,std::uint64_t base,Clear
               catch(const std::bad_alloc&) {return Status::NoMemory;}
               catch(...) {return Status::Error;}
         }
-        // 구조체 leaf 하나의 clear는 해당 슬롯의 후보만 준비한다.
-        if(mode==ClearMode::Value && selector.path.size()==1 &&
-           std::holds_alternative<MemberSelector>(selector.path.front())){
-            if(!budget.remaining().depth)return Status::BudgetExceeded;
-            auto* record=record_at(payload,base);
-            if(record && payload.layout.state_->nodes[record->node].kind==Kind::Structure){
-                std::size_t slot=0;
-                const auto found=find_slot(payload,*record,std::get<MemberSelector>(selector.path.front()).id,slot,budget);
+        // 복제 후보에도 instance ID와 슬롯 순서가 보존된다. 경로 비용은 한 번만 차감한다.
+        std::pair<std::uint64_t,std::size_t> resolved{base,0};
+        const decltype(resolved)* cached=nullptr;
+        if(mode==ClearMode::Value && !selector.path.empty() &&
+           std::holds_alternative<MemberSelector>(selector.path.back())){
+            if(selector.path.size()>budget.remaining().depth)return Status::BudgetExceeded;
+            std::uint32_t declared=0;
+            const auto located=locate_instance(payload,selector,resolved.first,declared,budget,selector.path.size()-1,base);
+            if(located!=Status::Ok)return located;
+            auto* record=record_at(payload,resolved.first);
+            if(record && !record->map && !record->bits && !record->elements && !record->block && !record->text){
+                auto& slot=resolved.second;
+                const auto found=find_slot(payload,*record,std::get<MemberSelector>(selector.path.back()).id,slot,budget);
                 if(found!=Status::Ok)return found;
+                cached=&resolved;
                 auto& field=record->aggregate.fields[slot];
                 const auto& spec=field_spec(payload,field);
-                if(scalar_spec(spec)){
+                if(payload.layout.state_->nodes[record->node].kind==Kind::Structure && scalar_spec(spec)){
                     try {
                         AggregateValueSlots::Field next{field.resolved_node,std::nullopt};
                         auto st=budget.charge(1,1,sizeof(next));if(st!=Status::Ok)return st;
@@ -2985,7 +2999,7 @@ Status NativeData::clear_instance(StorageState& control,std::uint64_t base,Clear
         }
         std::shared_ptr<PayloadState> candidate;
         auto status=prepare_payload_candidate(control,budget,candidate);if(status!=Status::Ok) return status;
-        status=clear_candidate(*candidate,base,mode,selector,control.limits.max_live_instances,control.account,budget);
+        status=clear_candidate(*candidate,base,mode,selector,control.limits.max_live_instances,control.account,budget,cached);
         if(status!=Status::Ok) return status;
         control.payload.swap(candidate);++control.revision;return Status::Ok;
     }

@@ -299,7 +299,49 @@ static void leased_graph_policy(){
     }
 }
 
+static void execution_parity(){
+    using E=dds::cdr::Endianness;
+    using V=dds::cdr::CdrVersion;
+    TypeArenaBuilder b({{2,2},1000});
+    b.reserve_node();b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    b.define_node(1,StructSpec{"One",AggregateExt::Final,{},{{1,"value",0}}});
+    auto arena=b.freeze();
+    for(auto version:{V::XCDR1,V::XCDR2})for(auto order:{E::LITTLE,E::BIG}){
+        const BarePrimitiveProfile profile{order,64,32,version};
+        const std::vector<std::uint8_t> expected=order==E::BIG?std::vector<std::uint8_t>{1,2,3,4}:
+                                                               std::vector<std::uint8_t>{4,3,2,1};
+        for(unsigned mode=0;mode<4;++mode){
+            auto work=enough();
+            DynamicTypeSupport codec;
+            const TypeRef type(arena,mode%2);
+            ValueSelector field;
+            if(mode%2)field.path.emplace_back(MemberSelector{1});
+            check(DynamicTypeSupport::create(type,{profile,profile,cap,mode>=2},work,codec)==Status::Ok);
+            NativeData sample;
+            check(codec.create_sample(work,sample)==Status::Ok);
+            check(sample.write(field,{Kind::Int32,std::int64_t{0x01020304}},work)==Status::Ok);
+            std::vector<std::uint8_t> bytes{9};
+            OperationBudget zero({0,0,0,0});
+            check(codec.serialize(sample,zero,bytes)==Status::BudgetExceeded && bytes==std::vector<std::uint8_t>{9});
+            check(codec.serialize(sample,work,bytes)==Status::Ok && bytes==expected);
+            check(sample.write(field,{Kind::Int32,std::int64_t{17}},work)==Status::Ok);
+            bytes.insert(bytes.begin(),0xaa);
+            bytes.push_back(0xbb);
+            const ByteView input{bytes.data()+1,4};
+            check(codec.deserialize_bare_exact(input,profile,sample,zero)==Status::BudgetExceeded);
+            for(std::size_t n:{0u,1u,2u,3u,5u})
+                check(codec.deserialize_bare_exact({input.data,n},profile,sample,work)!=Status::Ok);
+            ValueInput actual{};
+            check(sample.read(field,actual,work)==Status::Ok && std::get<std::int64_t>(actual.scalar)==17);
+            check(codec.deserialize_bare_exact(input,profile,sample,work)==Status::Ok);
+            check(sample.read(field,actual,work)==Status::Ok && std::get<std::int64_t>(actual.scalar)==0x01020304);
+        }
+    }
+}
+
 int main(){
+    execution_parity();
     leased_graph_policy();
     recursive_union(false);
     recursive_union(true);
