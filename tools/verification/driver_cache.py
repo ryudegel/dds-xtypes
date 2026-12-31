@@ -21,6 +21,8 @@ INDEX = CACHE / "index.json"
 FIRST_RUNTIME_SHA = "e2164a628e8859da940b355cb3cc5a57d475e7b9"
 FIRST_RUNTIME_INPUTS = "506fd61fa110c6dd8119d1a0ddc3f377ebb0fd0de21956e62437343e09db07ed"
 RUNTIME_ONLY = {
+    # Standalone A09 imports do not build or link the vendor drivers.
+    b".github/workflows/xtypes-umaa-perf.yml", b"tests/umaa/perf.cpp", b"tests/umaa/perf.py",
     # This request only schedules verification and never configures a build.
     b".github/workflows/xtypes-standard-request.yml",
     # Offline packaging consumes existing drivers and has no native build steps.

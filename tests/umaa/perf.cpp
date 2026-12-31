@@ -50,9 +50,9 @@ struct Source final:n::TypeSourceResolver {
         try{
             using K=n::SourceRequestKind;
             if(fs::path(std::string(r.reference)).extension()==".xml"){
-                // RTI flat inventory permits only direct local filenames.
+                // RTI flat inventory permits local filenames for roots and includes.
                 fs::path p{std::string(r.reference)};
-                if(r.kind!=K::RootUri || p.has_root_path() || p.has_parent_path() ||
+                if((r.kind!=K::RootUri && r.kind!=K::XmlInclude) || p.has_root_path() || p.has_parent_path() ||
                    fs::is_symlink(root/p))return S::InvalidArgument;
                 auto len=fs::file_size(root/p);
                 if(r.reference.size()>r.max_bytes || len>r.max_bytes-r.reference.size())return S::LimitExceeded;
@@ -70,7 +70,7 @@ struct Source final:n::TypeSourceResolver {
                 stats->bytes+=out.text.size();
                 stats->files.insert(out.uri);
                 ++stats->frequency[out.uri];
-                if(r.kind!=K::RootUri){
+                if(r.kind!=K::RootUri && r.referring_uri!="__a09.idl" && r.referring_uri!="__a09.xml"){
                     ++stats->includes;
                     stats->dependencies.insert(out.uri);
                 }
@@ -97,8 +97,13 @@ int main(int argc,char** argv) try {
             list.push_back(name);
             topics.emplace(name,path);
         }
+        if(!idl && batch){
+            if(path.find_first_of("\"<&")!=std::string::npos)return 3;
+            umbrella+="<include file=\""+path+"\"/>";
+        }
         if(idl && batch)umbrella+="#include \""+path+"\"\n";
     }
+    if(!idl && batch)umbrella="<types>"+umbrella+"</types>";
     if(topics.size()!=397)return 3;
     Stats stats;
     std::map<std::string,n::TypeRef> registry;
@@ -117,7 +122,7 @@ int main(int argc,char** argv) try {
         n::ParsedTypeDocument doc;
         n::ParseFailure error{};
         auto t=Clock::now();
-        auto st=path.empty()?parser.load_document({"all.idl",umbrella},opt,work,doc,&error):
+        auto st=path.empty()?parser.load_document({idl?"__a09.idl":"__a09.xml",umbrella},opt,work,doc,&error):
                              parser.load_uri(path,opt,work,doc,&error);
         parse+=std::chrono::duration<double,std::milli>(Clock::now()-t).count();
         if(st!=S::Ok){
@@ -129,18 +134,17 @@ int main(int argc,char** argv) try {
             ++stats.types;
         }
         for(const auto& name:names){
-            auto pos=n::ExternalTypeLoading::find_named(doc.roots,name);
-            if(!registry.emplace(name,doc.roots.at(pos)).second)throw std::runtime_error(name);
+            auto type=n::ExternalTypeLoading::named(doc.roots,name);
+            if(!registry.emplace(name,std::move(type)).second)throw std::runtime_error(name);
         }
     };
     if(!batch){
         for(auto& item:topics)load(item.second,{item.first});
-    }else if(idl){
+    }else{
         Names all;
         for(auto& item:topics)all.push_back(item.first);
         load("",all);
-    }else{
-        for(auto& item:files)load(item.first,item.second);
+
     }
     auto elapsed=std::chrono::duration<double,std::milli>(Clock::now()-begin).count();
     auto peak=rss(true);
