@@ -48,7 +48,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 49 &&
+        github.event.workflow_run.run_attempt == 50 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
