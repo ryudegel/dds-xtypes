@@ -107,6 +107,11 @@ jobs:
           BENCH_ARGS: ${{ inputs.bench_args }}
         run: python3 -B tools/verification/vendor_bench.py --ci-plan
 
+      - name: Test precheck and vendor cache contracts
+        run: |
+          python3 -B tools/verification/test_precheck_cache.py
+          python3 -B tools/verification/test_driver_cache.py
+
       - name: Verify vendor precision reporting before the full comparison
         if: steps.scope.outputs.suite == 'umaa-vendors' || steps.scope.outputs.suite == 'windows-vendors' || steps.scope.outputs.suite == 'b32'
         run: python3 -B tools/verification/test_vendor_precision.py
@@ -420,9 +425,37 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
           -DXTYPES_BUILD_TESTS=ON -DXTYPES_ENABLE_XML_FRONTEND=ON
           -DXTYPES_OMG_SHAPES_DIR="$GITHUB_WORKSPACE/_shapes"
+      - name: Identify shapes build inputs
+        id: precheck_key
+        run: python3 -B tools/verification/precheck_cache.py key shapes
+      - name: Restore exact shapes outputs
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        id: precheck_restore
+        with:
+          path: .precheck-cache
+          key: ${{ steps.precheck_key.outputs.key }}
+      - name: Verify shapes files before reuse
+        id: reuse
+        env:
+          CACHE_KEY: ${{ steps.precheck_key.outputs.key }}
+        run: python3 -B tools/verification/precheck_cache.py restore shapes
       - run: ctest --test-dir build -R '^omg_shapes_prepare$' --no-tests=error --output-on-failure
-      - run: cmake --build build --target omg_shapes_test --parallel 4 -- -k
+      - name: Build Shapes regression
+        if: steps.reuse.outputs.hit != 'true'
+        run: cmake --build build --target omg_shapes_test --parallel 4 -- -k
       - run: ctest --test-dir build -R '^omg_shapes_625$' -FS omg_shapes_input --no-tests=error --output-on-failure --output-junit shapes.xml
+      - name: Collect successful shapes outputs
+        if: steps.reuse.outputs.hit != 'true' && steps.precheck_restore.outputs.cache-hit != 'true'
+        id: collect
+        env:
+          CACHE_KEY: ${{ steps.precheck_key.outputs.key }}
+        run: python3 -B tools/verification/precheck_cache.py stage shapes
+      - name: Save shapes outputs for subsequent runs
+        if: steps.collect.outcome == 'success'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .precheck-cache
+          key: ${{ steps.precheck_key.outputs.key }}
       - name: Retain matrix and diagnostics
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -460,38 +493,73 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
           printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
-      - name: Verify Python and generate headers without a host compiler
+      - name: Check Python generator contracts
         run: |
           set -euo pipefail
           python3 --version | tee -a revisions.txt
           python3 -S -B tests/idlgen/check_python.py
           python3 -S -B tests/idlgen/check_support.py
-          python3 -S -B tests/idlgen/generate_fixture.py "$RUNNER_TEMP/fixture"
-          python3 -S -B benchmarks/generate_bindings.py "$RUNNER_TEMP/bench" Record1 Record128 Imu6
       - name: Install XML type reader dependency
         run: sudo apt-get update && sudo apt-get install -y libxml2-dev
-      - name: Build Traditional and Modern consumers of Python-generated headers
+      - name: Configure current tests and consumers
         run: |
           set -euo pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
             -DXTYPES_BUILD_TESTS=ON -DXTYPES_TEST_IDLGEN=ON -DXTYPES_ENABLE_XML_FRONTEND=ON \
             -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON \
             -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
-          cmake --build build --parallel 2 --target python_idl_traditional python_idl_modern
+      - name: Identify idlgen build inputs
+        id: precheck_key
+        run: python3 -B tools/verification/precheck_cache.py key idlgen
+      - name: Restore exact idlgen outputs
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        id: precheck_restore
+        with:
+          path: .precheck-cache
+          key: ${{ steps.precheck_key.outputs.key }}
+      - name: Verify idlgen files before reuse
+        id: reuse
+        env:
+          CACHE_KEY: ${{ steps.precheck_key.outputs.key }}
+        run: python3 -B tools/verification/precheck_cache.py restore idlgen
+      - name: Generate standalone fixtures and benchmark bindings
+        if: steps.reuse.outputs.hit != 'true'
+        run: |
+          python3 -S -B tests/idlgen/generate_fixture.py build/fixture
+          python3 -S -B benchmarks/generate_bindings.py build/bench Record1 Record128 Imu6
+      - name: Build Traditional and Modern consumers
+        if: steps.reuse.outputs.hit != 'true'
+        run: cmake --build build --parallel 2 --target python_idl_traditional python_idl_modern
+      - name: Test both C++ consumers of Python-generated headers
+        run: |
           ctest --test-dir build -C Release --no-tests=error --output-on-failure \
             -R '^python_idl_(traditional|modern)$' --output-junit python-idl.xml
       - name: Build static-only consumers of Python compatibility headers
+        if: steps.reuse.outputs.hit != 'true'
         run: cmake --build build --parallel 2 --target idlgen_traditional idlgen_modern generated_static_consumer
       - name: Check generated types and existing static bindings
         run: |
           ctest --test-dir build -C Release --no-tests=error --output-on-failure \
             -R '^(idlgen_traditional|idlgen_modern|idlgen_unknown_root|generated_static_consumer)$' --output-junit idlgen.xml
+      - name: Build native contract tests
+        if: steps.reuse.outputs.hit != 'true'
+        run: cmake --build build --parallel 2 --target native_dynamic_codec_test native_dynamic_codec_extended_test complete_xcdr2_test native_binding_data_reference_test psm_dynamic_codec_test
       - name: Verify native contracts after retiring host generation
         run: |
-          set -euo pipefail
-          cmake --build build --parallel 2 --target native_dynamic_codec_test native_dynamic_codec_extended_test complete_xcdr2_test native_binding_data_reference_test psm_dynamic_codec_test
           ctest --test-dir build -C Release --no-tests=error --output-on-failure \
             -R '^(native_dynamic_codec_test|native_dynamic_codec_extended_test|complete_xcdr2_test|native_binding_data_reference_test|psm_dynamic_codec_test)$' --output-junit generator-native.xml
+      - name: Collect successful idlgen outputs
+        if: steps.reuse.outputs.hit != 'true' && steps.precheck_restore.outputs.cache-hit != 'true'
+        id: collect
+        env:
+          CACHE_KEY: ${{ steps.precheck_key.outputs.key }}
+        run: python3 -B tools/verification/precheck_cache.py stage idlgen
+      - name: Save idlgen outputs for subsequent runs
+        if: steps.collect.outcome == 'success'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .precheck-cache
+          key: ${{ steps.precheck_key.outputs.key }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: python-idlgen

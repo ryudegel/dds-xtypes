@@ -53,6 +53,16 @@ class DriverCacheTest(unittest.TestCase):
             self.assertNotEqual(cache.native_inputs(entries + b"100644 blob newer\t" + name), fixed)
         self.assertNotEqual(cache.native_inputs(entries.replace(b"base", b"new")), fixed)
 
+    def test_dispatch_edits_keep_dcr924_driver_key(self):
+        caller = b"\t.github/workflows/xtypes-r23-verification.yml\0"
+        old = b"100644 blob 20b321afd822db556aa6a95915ef7d5fcf57f1e2" + caller
+        windows = b"100644 blob windows\t.github/workflows/xtypes-windows-vendor.yml\0"
+        import hashlib
+        expected = hashlib.sha256((old + windows).rstrip(b"\0")).hexdigest()
+        changed = b"100644 blob new" + caller + windows
+        self.assertEqual(cache.native_inputs(changed), expected)
+        self.assertNotEqual(cache.native_inputs(changed.replace(b"blob windows", b"blob flags")), expected)
+
     def test_legacy_build_is_exactly_matched(self):
         head = "c"*40
         tree = b"100644 blob a\tsrc/sample.cpp\0"

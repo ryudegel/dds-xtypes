@@ -23,6 +23,7 @@ FIRST_RUNTIME_INPUTS = "506fd61fa110c6dd8119d1a0ddc3f377ebb0fd0de21956e62437343e
 RUNTIME_ONLY = {
     b"DEVELOPMENT_BATCH_STATUS.tsv", b"design/r2_3/DESIGN_CHANGE_REGISTER_R23.tsv",
     *(b"tools/verification/" + name for name in (
+        b"precheck_cache.py", b"test_precheck_cache.py",
         b"driver_cache.py", b"test_driver_cache.py", b"vendor_bench.py", b"vendor_plan.py",
         b"vendor_runtime.py", b"vendor_subset.py", b"windows_vendor_trials.py",
         b"test_vendor_plan.py", b"test_vendor_runtime.py", b"test_vendor_launcher.py",
@@ -32,6 +33,11 @@ RUNTIME_ONLY = {
 
 
 def native_inputs(entries):
+    # R2.3 only schedules the reusable jobs. Keep the #96 caller entry as
+    # a stable cache namespace so its existing binaries remain addressable.
+    # The actual OS build workflows and their inputs remain content-keyed.
+    caller = b".github/workflows/xtypes-r23-verification.yml"
+    caller_namespace = b"100644 blob 20b321afd822db556aa6a95915ef7d5fcf57f1e2"
     # NUL-terminated, mode/type/blob id plus path. New unknown files invalidate
     # reuse. Keep generators, CMake, C++ headers, flags and workflows in scope.
     rows = []
@@ -39,7 +45,9 @@ def native_inputs(entries):
         if not entry:
             continue
         _, path = entry.split(b"\t", 1)
-        if path not in RUNTIME_ONLY and not path.endswith(b".md"):
+        if path == caller:
+            rows.append(caller_namespace + b"\t" + caller)
+        elif path not in RUNTIME_ONLY and not path.endswith(b".md"):
             rows.append(entry)
     if not rows:
         raise ValueError("empty native input inventory")
