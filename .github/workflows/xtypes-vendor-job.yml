@@ -554,7 +554,15 @@ jobs:
           DRIVER_KEY: ${{ steps.driver_key.outputs.driver_key }}
           ARCHIVE_ID: ${{ steps.published.outputs.artifact-id }}
           ARCHIVE_DIGEST: ${{ steps.published.outputs.artifact-digest }}
-        run: python3 -B tools/verification/vendor_artifact.py validate
+        run: |
+          set -euo pipefail
+          # A just-finalized upload can return 404 until the download endpoint is ready.
+          for delay in 2 5 10 20; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARCHIVE_ID" --silent; then break; fi
+            sleep "$delay"
+          done
+          sleep 3
+          python3 -B tools/verification/vendor_artifact.py validate
       - name: Run selected paired Linux benchmarks and validate results
         if: inputs.suite == 'umaa-vendors' && inputs.build_only == false
         env:
