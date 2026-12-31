@@ -76,6 +76,7 @@ for name in emitted:
     if [(m.id,m.name,m.annotations) for m in parsed.declarations[name].members]!=[
             (m.id,m.name,m.annotations) for m in model.declarations[name].members]:
         raise ValueError(name)
-source.write_text(combined)
+# Match the embedded C++ raw string and the byte-exact binary-file read on Windows.
+source.write_bytes(combined.encode("utf-8"))
 print("UMAA roots",*topics,sep="\n")
 print("Combined IDL",hashlib.sha256(source.read_bytes()).hexdigest())

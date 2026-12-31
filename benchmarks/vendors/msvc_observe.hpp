@@ -1,0 +1,13 @@
+#pragma once
+#include <intrin.h>
+
+// x64 MSVC has no GNU inline-assembly memory operand. Escape the addresses
+// before timing, then use only a compiler barrier in each measured iteration.
+// The sink is never dereferenced and takes no ownership.
+namespace bench_msvc {
+__declspec(noinline) inline void expose(const void* address) {
+    static const void* volatile sink;
+    sink = address;
+    (void)sink;
+}
+}

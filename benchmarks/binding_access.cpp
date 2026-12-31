@@ -98,7 +98,10 @@ void check_report(const std::string& name,unsigned version,const std::uint8_t* b
     const bool track=name.rfind("TrackData",0)==0;
     const bool extra=name.rfind("Shape",0)==0 || name=="SparseReadings" || name=="OffsetReadings";
     if(!track && !extra && name.rfind("Block",0)!=0 && !umaa_bench::report(name))return;
-    const auto label=track?"TrackData-"+name.substr(9):name;
+    auto label=track?"TrackData-"+name.substr(9):name;
+#ifdef _WIN32
+    std::replace(label.begin(),label.end(),':','_');
+#endif
     require_ok(length>=4);
     std::vector<unsigned char> body(bytes+4,bytes+length);
     std::ifstream stream("XTypes-"+label+"-"+std::to_string(version)+".bin",std::ios::binary);
@@ -158,7 +161,11 @@ struct BindingWire {
                 fresh.reserve(payload.size());
                 ok(Bridge::serialize_framed(support,input,w,fresh));
                 require_ok(fresh.size()==payload.size());
+#ifdef _MSC_VER
+                _ReadWriteBarrier();
+#else
                 asm volatile("" : : "m"(fresh) : "memory");
+#endif
             });
 #endif
             if(payload.size()<4 || payload[0]!=0 || payload[1]!=id || payload[2]!=0 || payload[3]!=0)
@@ -276,7 +283,11 @@ struct FastWire {
             wire_probe(name,api,v,"serialize","fresh",[&](auto&){
                 comparison::Payload fresh(static_cast<std::uint32_t>(expected.size()));
                 require_ok(fast.codec.serialize(&fast.input,fresh,repr) && fresh.length==expected.size());
+#ifdef _MSC_VER
+                _ReadWriteBarrier();
+#else
                 asm volatile("" : : "m"(fresh) : "memory");
+#endif
             });
 #endif
             wire_time(name,api,batch,v,"deserialize",[&](auto&){

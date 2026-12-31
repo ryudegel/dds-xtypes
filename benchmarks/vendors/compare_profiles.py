@@ -38,18 +38,18 @@ a, ta, ua, before = load(Path("paired"))
 b, tb, ub, after = load(Path("."))
 if a.keys()!=b.keys() or ta.keys()!=tb.keys() or ua!=ub:
     raise ValueError("baseline and current profile coverage differ")
-with open("comparison-times.csv","w") as stream:
+with open("comparison-times.csv","w",newline="") as stream:
     out=csv.writer(stream)
     out.writerow("mode name xcdr phase api before_ns after_ns reduction_pct".split())
     for k in sorted(a):
         out.writerow([*k,a[k],b[k],100*(1-b[k]/a[k])])
-with open("comparison-trials.csv","w") as stream:
+with open("comparison-trials.csv","w",newline="") as stream:
     out=csv.writer(stream)
     out.writerow("mode name xcdr phase api trial before_ns after_ns reduction_pct".split())
     for k in sorted(a):
         for i,(old,new) in enumerate(zip(before[k],after[k]),1):
             out.writerow([*k,i,old,new,100*(1-new/old)])
-with open("comparison-tails.csv","w") as stream:
+with open("comparison-tails.csv","w",newline="") as stream:
     out=csv.writer(stream)
     out.writerow("mode name api xcdr phase policy before_p50 before_p99 before_calls after_p50 after_p99 after_calls".split())
     for k in sorted(ta):
@@ -66,7 +66,10 @@ if Path("revisions.txt").is_file():
     for line in Path("revisions.txt").read_text().splitlines():
         parts = line.split()
         if len(parts)==2 and len(parts[0])==64:
-            hashes[parts[1]]=parts[0]
+            binary = parts[1]
+            if os.name == "nt" and binary.endswith(".exe"):
+                binary = binary[:-4]
+            hashes[binary]=parts[0]
 
 def identical(old, new):
     return old in hashes and hashes[old]==hashes.get(new)
@@ -181,5 +184,5 @@ for name,phase in sorted({(k[1],k[4]) for k in ta if k[0]=="dynamic" and k[3] in
     cells=[]
     for api in ("xtypes_dynamic","xtypes_modern","fastdds_dynamic","cyclone_dynamic"):
         k=("dynamic",name,api,"0" if phase=="set_fields" else "2",phase,"reuse")
-        cells.append(f"{ta[k][2]} → {tb[k][2]}" if k in ta else "측정 없음")
+        cells.append(f"{ta[k][2]} → {tb[k][2]}" if k in ta and ta[k][2] and tb[k][2] else "측정 없음")
     print(f"|{name.split('::')[-1]}|{phase}|"+ "|".join(cells)+"|")

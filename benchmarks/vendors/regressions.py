@@ -41,5 +41,5 @@ def review(trials, output):
 
 
 if __name__ == "__main__":
-    with Path("comparison-trials.csv").open() as source, Path("comparison-regressions.csv").open("w") as dest:
+    with Path("comparison-trials.csv").open() as source, Path("comparison-regressions.csv").open("w", newline="") as dest:
         review(source, dest)

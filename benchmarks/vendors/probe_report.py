@@ -45,20 +45,26 @@ def read(path, width, runs):
 
 runs = int(os.getenv("XTYPES_TRIALS", "5"))
 times = read("probes.csv", 2, runs)
-counts = read("allocations.csv", 1, 1)
+# Preserve all timing checks. Never substitute a zero count for the unavailable
+# Linux-only allocation audit.
+counts = None if os.name == "nt" else read("allocations.csv", 1, 1)
 groups = defaultdict(dict)
-with open("tails.csv", "w") as f:
+with open("tails.csv", "w", newline="") as f:
     out = csv.writer(f)
     out.writerow("kind sample api xcdr phase buffer p50_ns p99_ns alloc_calls".split())
     for key in sorted(expected):
         p50, p99 = map(median, zip(*times[key]))
-        calls = counts[key][0][0]
+        calls = None if counts is None else counts[key][0][0]
         out.writerow([*key, p50, p99, calls])
         kind, name, api, version, phase, policy = key
-        groups[kind, name, version, phase, policy][api] = f"{p50:g} / {p99:g} / {calls:g}"
+        count_text = "미측정" if calls is None else f"{calls:g}"
+        groups[kind, name, version, phase, policy][api] = f"{p50:g} / {p99:g} / {count_text}"
 
 print(f"단일 호출 P50 ns / P99 ns / 할당 함수 호출 수. 시간은 201회씩 {runs}개 프로세스의 분위수 중앙값입니다.")
-print("할당은 별도 실행에서 측정한 스레드의 malloc, calloc, realloc 8회 표본 평균입니다. — 는 비교 경로 없음입니다.")
+if counts is None:
+    print("Windows에서는 Linux 전용 glibc 할당 계측을 실행하지 않아 할당 호출 수를 비워 둡니다.")
+else:
+    print("할당은 별도 실행에서 측정한 스레드의 malloc, calloc, realloc 8회 표본 평균입니다. — 는 비교 경로 없음입니다.")
 for section, title, apis in [
     ("static","정적",["Traditional","XTypes","FastDDS","Cyclone"]),
     ("dynamic","동적",["xtypes_dynamic","xtypes_modern","fastdds_dynamic",None]),

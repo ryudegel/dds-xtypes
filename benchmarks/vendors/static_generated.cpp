@@ -1,5 +1,8 @@
 // Each executable owns its generator's namespace. Compare bare LE bodies only.
 #include <algorithm>
+#ifdef _MSC_VER
+#include "msvc_observe.hpp"
+#endif
 #ifdef BENCH_UMAA
 #include "umaa_values.hpp"
 #include "probe.hpp"
@@ -226,7 +229,11 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
         }else{
             std::memcpy(&FIELD(x,payload)[0],payload.data(),size);
         }
+#ifdef _MSC_VER
+        _ReadWriteBarrier();
+#else
         asm volatile("" : : "m"(x) : "memory");
+#endif
     };
     Bytes wire;
     const unsigned char* body=nullptr;
@@ -242,6 +249,11 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
 #ifdef BENCH_XTYPES
     xtypes_gen::Buffer scratch(ver,xtypes_gen::Endian::LITTLE,xtypes_gen::byte_limit);
 #endif
+#endif
+#ifdef _MSC_VER
+    bench_msvc::expose(input.get());
+    bench_msvc::expose(output.get());
+    bench_msvc::expose(&body);
 #endif
     auto encode=[&](const T& value){
 #ifdef BENCH_XTYPES
@@ -280,7 +292,11 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
             body=bench_write(desc,version,&value,size);
         require(body!=nullptr);
 #endif
+#ifdef _MSC_VER
+        _ReadWriteBarrier();
+#else
         asm volatile("" : : "r"(body) : "memory");
+#endif
     };
     auto decode=[&]{
 #ifdef BENCH_XTYPES
@@ -294,7 +310,11 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
 #else
         require(bench_read(desc,version,output.get()));
 #endif
+#ifdef _MSC_VER
+        _ReadWriteBarrier();
+#else
         asm volatile("" : : "m"(*output) : "memory");
+#endif
     };
     if(track)name+="-"+std::to_string(count);
     auto label=name+"-"+std::to_string(version);
@@ -337,6 +357,10 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     decode();
     encode(*output);
     require(snapshot()==expected);
+#ifdef _WIN32
+    // Colons in scoped IDL names are not legal in Windows filenames.
+    std::replace(label.begin(),label.end(),':','_');
+#endif
     std::ofstream file(std::string(vendor)+"-"+label+".bin",std::ios::binary);
     file.write(reinterpret_cast<const char*>(expected.data()),size);
     file.close();

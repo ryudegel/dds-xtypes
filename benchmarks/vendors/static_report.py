@@ -38,7 +38,8 @@ for version in (1,2):
             if vendor=="Cyclone" and version==1 and name.startswith("UMAA::"):
                 cells.append("지원 안 됨 (XCDR2만 지원)")
                 continue
-            body = Path(f"{vendor}-{name}-{version}.bin").read_bytes()
+            label = name.replace(":", "_") if os.name == "nt" else name
+            body = Path(f"{vendor}-{label}-{version}.bin").read_bytes()
             if reference is None:
                 reference = body
             if body!=reference:

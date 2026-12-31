@@ -1,4 +1,11 @@
 option(XTYPES_STATIC_COMPARE "Compare only generated IDL codecs" OFF)
+if(MSVC)
+  # Generated C descriptors require C11. Large generated record templates
+  # may exceed the section count of a standard COFF object.
+  set(CMAKE_C_STANDARD 11)
+  add_compile_options(/bigobj /utf-8)
+  add_compile_definitions(NOMINMAX)
+endif()
 if(XTYPES_STATIC_COMPARE)
   find_package(fastcdr 2 CONFIG REQUIRED)
   find_package(CycloneDDS CONFIG REQUIRED)

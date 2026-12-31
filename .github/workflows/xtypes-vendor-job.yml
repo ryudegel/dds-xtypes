@@ -386,6 +386,9 @@ jobs:
           if grep -q ',1$' <(tr -d '\r' < comparison-regressions.csv); then
             echo "::warning::Repeated XTypes slowdowns require review. See comparison-regressions.csv"
           fi
+      - name: Report Linux results by vendor
+        if: inputs.suite == 'umaa-vendors' && inputs.phase == 'normal'
+        run: python3 -B tools/verification/vendor_platform_report.py Linux >> "$GITHUB_STEP_SUMMARY"
       - name: Report paired TrackData timings
         if: inputs.suite == 'generated-bindings'
         run: |
@@ -465,6 +468,7 @@ jobs:
             tails.csv
             tails.md
             vendor-*.csv
+            vendor-Linux.md
             matrix-*.csv
             matrix.md
             revisions.txt

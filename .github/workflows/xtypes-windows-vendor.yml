@@ -1,0 +1,116 @@
+name: XTypes Windows vendor benchmark
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: windows-2022
+    timeout-minutes: 150
+    env:
+      CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
+      BASELINE_SHA: 59d0917606a41e37c04b4d3bf437aff4716edc83
+      FASTDDSGEN_SHA: cc0072b8849b35c67bd7e187990efad58e2871ae
+      FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797
+      FASTDDS_SHA: 22e61ddbf1877e213e5f5facb4fb0a9580b7ba91
+      CYCLONE_SHA: e54e991f75a3e67f8e628da3171122e36ea5b872
+      SHAPES_SHA: 46581e53a72374cbe0eb6061eb478a403c32f9b1
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      BENCH_UMAA: 'ON'
+      XTYPES_TRIALS: '16'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.BASELINE_SHA }}
+          path: _baseline
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: omg-dds/dds-xtypes
+          path: _shapes
+          ref: ${{ env.SHAPES_SHA }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /ShapeType.idl
+          persist-credentials: false
+      - name: Verify sources and prepare the shared IDL
+        run: |
+          python -B tools/verification/windows_vendor.py prepare
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $model = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          "BENCH_MODEL=$model" >> $env:GITHUB_ENV
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: eProsima/Fast-CDR
+          ref: ${{ env.FASTCDR_SHA }}
+          path: _fastcdr
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: eProsima/Fast-DDS
+          ref: ${{ env.FASTDDS_SHA }}
+          path: _fastdds
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: eclipse-cyclonedds/cyclonedds
+          ref: ${{ env.CYCLONE_SHA }}
+          path: _cyclone
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: eProsima/Fast-DDS-Gen
+          ref: ${{ env.FASTDDSGEN_SHA }}
+          path: _fastgen
+          submodules: true
+          persist-credentials: false
+      - name: Build pinned Fast CDR, Fast DDS, Cyclone DDS, idlc and Fast DDS-Gen
+        run: |
+          . ./tools/verification/windows_msvc.ps1
+          "MSVC $env:VCToolsVersion" >> revisions.txt
+          cmake --version >> revisions.txt
+          ./tools/verification/windows_vendor_sdk.ps1
+      - name: Build static codecs, validate bytes and measure 16 paired trials
+        run: |
+          . ./tools/verification/windows_msvc.ps1
+          python -B tools/verification/windows_vendor.py static
+      - name: Build DynamicData and typed access paths and measure 16 paired trials
+        run: |
+          . ./tools/verification/windows_msvc.ps1
+          python -B tools/verification/windows_vendor.py dynamic
+      - name: Check coverage, compare vendors and report Windows results
+        run: |
+          . ./tools/verification/windows_msvc.ps1
+          python -B tools/verification/windows_vendor_trials.py report
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tools/verification/vendor_platform_report.py Windows >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: vendor-comparison-windows
+          path: |
+            revisions.txt
+            static-*.csv
+            static.md
+            access-*.csv
+            access.md
+            probes.csv
+            tails.csv
+            tails.md
+            comparison-*.csv
+            paired.md
+            paired/*.csv
+            paired/*.md
+            vendor-Windows.csv
+            vendor-Windows.md
+          retention-days: 14

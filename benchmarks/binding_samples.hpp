@@ -8,6 +8,9 @@
 #include <string>
 #include <vector>
 #include <type_traits>
+#ifdef _MSC_VER
+#include "vendors/msvc_observe.hpp"
+#endif
 
 #ifdef BENCH_UMAA
 #include "vendors/probe.hpp"
@@ -34,6 +37,10 @@ void access(const std::string& name,const char* api,Sample& sample,Data first,Da
             unsigned batch,Set set,Get get,Wire wire={}){
     std::cerr<<api<<" "<<name<<'\n';
     Data result=first;
+#ifdef _MSC_VER
+    bench_msvc::expose(&sample);
+    bench_msvc::expose(&result);
+#endif
     for(const auto* row:{&first,&second}){
         set(sample,*row);
         get(sample,result);
@@ -46,7 +53,9 @@ void access(const std::string& name,const char* api,Sample& sample,Data first,Da
             const auto start=Clock::now();
             for(unsigned i=0;i<batch;++i){
                 operation(i);
-#if defined(__GNUC__)
+#if defined(_MSC_VER)
+                _ReadWriteBarrier();
+#elif defined(__GNUC__)
                 __asm__ __volatile__("" : : "m"(sample),"m"(result) : "memory");
 #endif
             }
@@ -62,7 +71,11 @@ void access(const std::string& name,const char* api,Sample& sample,Data first,Da
     if constexpr(!std::is_same_v<Wire,TypedAccess>){
         bench_probe::record("dynamic",name,api,0,"set_fields","reuse",[&]{
             set(sample,first);
+#ifdef _MSC_VER
+            _ReadWriteBarrier();
+#else
             asm volatile("" : : "m"(sample) : "memory");
+#endif
         });
     }
 #endif
