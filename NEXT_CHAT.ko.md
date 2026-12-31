@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-918~919 · B32 실행 인자 및 빌드 전용 저장
+
+[벤더 시험 명령과 결과 해석](./design/r2_3/B32_VENDOR_RUNTIME_919.ko.md). GitHub Actions의 vendor-builds로 Linux와 Windows 프로그램을 준비하고 검증한 캐시와 아티팩트를 저장한다. 성능 측정은 별도로 실행한다. 같은 빌드에서 타입, 경로, 크기·연산별 호출 수와 반복 쌍을 선택한다. 기본 Release 80쌍 및 404건 판정 유지. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. 아래는 이전 기록이다.
+
 ## 2026-12-31 · DCR-916~917 · B32 벤더 빌드 재사용
 
 [외부 SDK와 독립 실행 파일의 저장·복원 조건](design/r2_3/B32_VENDOR_CACHE_917.ko.md). Linux와 Windows의 다음 벤더 비교부터 새 키를 채운다. Linux [#90](https://github.com/ryudegel/dds-xtypes/actions/runs/52879431836)과 Windows [#91](https://github.com/ryudegel/dds-xtypes/actions/runs/52882676321)은 기존 SHA로 별도 확인한다. 80쌍과 필수 검증 유지. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. 아래는 이전 기록이다.

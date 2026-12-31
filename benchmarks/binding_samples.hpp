@@ -29,12 +29,13 @@ struct Batches {
         return k<0?width:std::min(width,calls-static_cast<unsigned>(k)*width);
     }
 };
-inline Batches plan(const std::string& name,unsigned batch,unsigned version=0){
+inline Batches plan(const std::string& name,unsigned batch,const char* phase,unsigned version=0){
     require_ok(batch>0 && batch<=32);
 #ifdef BENCH_UMAA
-    return {bench_count::target(name,version),batch};
+    return {bench_count::target(name,phase,version),batch};
 #else
     (void)name;
+    (void)phase;
     (void)version;
     return {101u*batch,batch};
 #endif
@@ -66,8 +67,8 @@ void access(const std::string& name,const char* api,Sample& sample,Data first,Da
         get(sample,result);
         require_ok(result==*row);
     }
-    const auto batches=plan(name,batch);
     const auto measure=[&](const char* phase,auto operation){
+        const auto batches=plan(name,batch,phase);
         using Clock=std::chrono::steady_clock;
         double total=0;
         for(int k=-4;k<batches.rounds();++k){
@@ -85,8 +86,9 @@ void access(const std::string& name,const char* api,Sample& sample,Data first,Da
             if(k>=0)total+=elapsed.count();
         }
         std::cout<<name<<','<<api<<','<<phase<<','<<batches.calls<<','<<total/batches.calls<<'\n';
+        return batches;
     };
-    measure("set_fields",[&](unsigned i){set(sample,i%2?second:first);});
+    const auto batches=measure("set_fields",[&](unsigned i){set(sample,i%2?second:first);});
     get(sample,result);
     require_ok(result==(batches.size(batches.rounds()-1)%2?first:second));
 #ifdef BENCH_UMAA
@@ -115,6 +117,10 @@ void access(const std::string& name,const char* api,Sample& sample,Data first,Da
 }
 template<class Sample,class Set,class Get,class Wire=TypedAccess>
 void record(const std::string& name,const char* api,Sample& sample,unsigned width,Set set,Get get,Wire wire={}){
+#ifdef BENCH_UMAA
+    if constexpr(std::is_same_v<Wire,TypedAccess>)
+        if(!bench_count::plan().selected(name))return;
+#endif
     Row a=readings(name,width);
     require_ok(a.size()==width);
     auto b=a;

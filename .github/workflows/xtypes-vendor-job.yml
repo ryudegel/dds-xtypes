@@ -2,6 +2,18 @@ name: XTypes vendor benchmark job
 on:
   workflow_call:
     inputs:
+      build_only:
+        type: boolean
+        default: false
+      bench_profile:
+        type: string
+        default: release
+      bench_trials:
+        type: string
+        default: ''
+      bench_args:
+        type: string
+        default: ''
       suite:
         type: string
         required: true
@@ -24,7 +36,8 @@ jobs:
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 500M
       BENCH_UMAA: ${{ inputs.suite == 'umaa-vendors' && 'ON' || 'OFF' }}
-      XTYPES_TRIALS: ${{ inputs.suite == 'umaa-vendors' && '80' || '5' }}
+      # The legacy (non-UMAA) suites keep their existing five rounds.
+      XTYPES_TRIALS: '5'
       PHASE: ${{ inputs.phase }}
       # Keep DCR-870 as the pre-grouped-write control for the expanded Record128 test.
       BASELINE_SHA: ${{ inputs.suite == 'umaa-vendors' && '59d0917606a41e37c04b4d3bf437aff4716edc83' || '500e9d84e65265d5781e5a5f94ca029187c57726' }}
@@ -100,6 +113,14 @@ jobs:
           cp benchmarks/vendors/Telemetry.idl "$RUNNER_TEMP/before/benchmarks/vendors/Telemetry.idl"
           cmp benchmarks/vendors/Telemetry.idl "$RUNNER_TEMP/before/benchmarks/vendors/Telemetry.idl"
           sha256sum benchmarks/vendors/Telemetry.idl > "$RUNNER_TEMP/profile.sha256"
+      - name: Resolve runtime benchmark arguments
+        id: plan
+        if: inputs.build_only == false && inputs.suite == 'umaa-vendors'
+        env:
+          BENCH_PRESET: ${{ inputs.bench_profile }}
+          BENCH_TRIALS: ${{ inputs.bench_trials }}
+          BENCH_ARGS: ${{ inputs.bench_args }}
+        run: python3 -B tools/verification/vendor_bench.py --ci-plan
       - name: Identify vendor ABI and build inputs
         id: abi
         env:
@@ -163,7 +184,7 @@ jobs:
               echo "$ImageVersion $RUNNER_ARCH $CORE_SHA $CYCLONE_SHA $FASTDDS_SHA $FASTCDR_SHA $FASTDDSGEN_SHA"
               c++ -dumpfullversion
               sha256sum benchmarks/vendors/Telemetry.idl benchmarks/vendors/static_generated.cpp benchmarks/binding_access.cpp benchmarks/binding_samples.hpp benchmarks/vendors/measurement_count.hpp benchmarks/vendors/static_cases.py
-              echo "trials=$XTYPES_TRIALS"
+              echo "trials=${{ steps.plan.outputs.trials || 'build-only' }}"
             } > "$RUNNER_TEMP/measurement-host"
             host=$(sha256sum "$RUNNER_TEMP/measurement-host" | cut -d' ' -f1)
             cat "$RUNNER_TEMP/measurement-host" >> revisions.txt
@@ -331,6 +352,25 @@ jobs:
             rm -rf -- "${files[@]}" .vendor-cache/linux-static.json
             echo "cache-hit=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Identify the paired drivers independently of runtime arguments
+        id: driver_key
+        if: inputs.suite == 'umaa-vendors'
+        run: python3 -B tools/verification/driver_cache.py key
+      - name: Restore exact SMART binaries and mixed vendor drivers
+        id: driver_restore
+        if: inputs.suite == 'umaa-vendors' && steps.binaries.outputs.cache-hit == 'true'
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .vendor-cache/drivers
+          key: ${{ steps.driver_key.outputs.driver_key }}
+      - name: Verify the driver manifest and install all files or rebuild
+        id: drivers
+        if: inputs.suite == 'umaa-vendors'
+        env:
+          DRIVER_KEY: ${{ steps.driver_key.outputs.driver_key }}
+          DRIVER_HIT: ${{ steps.driver_restore.outputs.cache-hit }}
+        run: python3 -B tools/verification/driver_cache.py restore
       - name: Restore C and C++ compiler cache
         id: objects
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
@@ -349,7 +389,7 @@ jobs:
           echo "Cache hits (true = reused): ccache=${{ steps.objects.outputs.cache-hit || 'no exact match' }} SDK=${{ steps.reuse.outputs.sdk || 'miss' }} generator=${{ steps.reuse.outputs.generator || 'miss/n.a.' }} static=${{ steps.binaries.outputs.cache-hit || 'miss/n.a.' }}" | tee -a revisions.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Build generated static application codecs
         id: build_static
-        if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors'
+        if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || (inputs.suite == 'umaa-vendors' && steps.drivers.outputs.reused != 'true')
         run: |
           echo "Fast-DDS-Gen $FASTDDSGEN_SHA" >> revisions.txt
           sha256sum benchmarks/vendors/Telemetry.idl >> revisions.txt
@@ -389,20 +429,16 @@ jobs:
             .vendor-cache/linux-static.json
           key: ${{ steps.static_key.outputs.key }}
       - name: Compare generated bodies and measure static operations
-        if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors'
+        if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings'
         run: |
           set -euo pipefail
           vendors=(XTYPES TRADITIONAL FAST CYCLONE)
-          if [[ "$BENCH_UMAA" == ON ]]; then
-            sha256sum build-static/benchmarks/vendors/static_{TRADITIONAL,XTYPES,FAST,CYCLONE} \
-              before-static/benchmarks/vendors/static_{TRADITIONAL,XTYPES} >> revisions.txt
-          fi
           for ((i=0; i<XTYPES_TRIALS; ++i)); do
             echo "Linux static trial $((i+1))/$XTYPES_TRIALS"
             for j in 0 1 2 3; do
               v=${vendors[$(((i+j)%4))]}
               order=(build-static)
-              if [[ -d paired && ( "$BENCH_UMAA" == ON || "$v" == XTYPES || "$v" == TRADITIONAL ) ]]; then
+              if [[ -d paired && ( "$v" == XTYPES || "$v" == TRADITIONAL ) ]]; then
                 # Reverse the order on alternate four-round rotations.
                 if (( (i % 2) ^ (XTYPES_TRIALS % 8 == 0 && (i % 8) >= 4) )); then order+=(before-static); else order=(before-static build-static); fi
               fi
@@ -419,26 +455,17 @@ jobs:
             for f in XTypes-*.bin; do
               cmp "$f" "Traditional-${f#XTypes-}"
               cmp "$f" "FastDDS-${f#XTypes-}"
-              if [[ "$BENCH_UMAA" != ON || "$f" != XTypes-UMAA::*-1.bin ]]; then
-                cmp "$f" "Cyclone-${f#XTypes-}"
-              fi
+              cmp "$f" "Cyclone-${f#XTypes-}"
               if [[ -d paired ]]; then
                 cmp "$f" "paired/$f"
                 cmp "$f" "paired/Traditional-${f#XTypes-}"
-                if [[ "$BENCH_UMAA" == ON ]]; then
-                  cmp "$f" "paired/FastDDS-${f#XTypes-}"
-                  if [[ "$f" != XTypes-UMAA::*-1.bin ]]; then cmp "$f" "paired/Cyclone-${f#XTypes-}"; fi
-                fi
               fi
             done
           done
-          if [[ "$BENCH_UMAA" == ON ]]; then
-            (cd paired && python3 ../benchmarks/vendors/static_report.py > static.md)
-          fi
           python3 benchmarks/vendors/static_report.py | tee static.md
           cat static.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Measure generated and DynamicData application paths
-        if: inputs.suite == 'bindings-then-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors'
+      - name: Build generated and DynamicData application paths
+        if: inputs.suite == 'bindings-then-vendors' || inputs.suite == 'generated-bindings' || (inputs.suite == 'umaa-vendors' && steps.drivers.outputs.reused != 'true')
         run: |
           set -euo pipefail
           echo "BUILD_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
@@ -460,8 +487,53 @@ jobs:
             cmake --build before-dynamic --target vendor_access --parallel 2
           fi
           if [[ "$BENCH_UMAA" == ON ]]; then
-            sha256sum {build,before-dynamic}/benchmarks/vendors/vendor_access >> revisions.txt
+            cc -std=c11 -shared -fPIC -O2 benchmarks/vendors/alloc_probe.c -o build/alloc.so
           fi
+      - name: Verify all eight Linux executables and the allocation probe
+        if: inputs.suite == 'umaa-vendors'
+        run: python3 -B tools/verification/vendor_bench.py --verify-build
+      - name: Stage complete driver cache with verified dependency keys
+        id: stage_drivers
+        if: inputs.suite == 'umaa-vendors' && steps.drivers.outputs.reused != 'true'
+        continue-on-error: true
+        env:
+          DRIVER_KEY: ${{ steps.driver_key.outputs.driver_key }}
+        run: python3 -B tools/verification/driver_cache.py save
+      - name: Save reusable benchmark drivers before measuring
+        if: steps.stage_drivers.outcome == 'success' && steps.driver_restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .vendor-cache/drivers
+          key: ${{ steps.driver_key.outputs.driver_key }}
+      - name: Archive the verified SDK, generators and benchmark programs
+        if: inputs.build_only
+        run: python3 -B tools/verification/vendor_bundle.py
+      - name: Store downloadable Linux vendor build
+        if: inputs.build_only
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: vendor-build-Linux
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            vendor-build-Linux.tar.gz
+            vendor-build-Linux.tar.gz.sha256
+            revisions.txt
+          retention-days: 90
+      - name: Run selected paired Linux benchmarks and validate results
+        if: inputs.suite == 'umaa-vendors' && inputs.build_only == false
+        env:
+          BENCH_PRESET: ${{ inputs.bench_profile }}
+          BENCH_TRIALS: ${{ inputs.bench_trials }}
+          BENCH_ARGS: ${{ inputs.bench_args }}
+        run: |
+          sha256sum -c "$RUNNER_TEMP/profile.sha256"
+          python3 -B tools/verification/vendor_bench.py --ci-run
+      - name: Measure legacy generated and DynamicData application paths
+        if: inputs.suite == 'bindings-then-vendors' || inputs.suite == 'generated-bindings'
+        run: |
+          set -euo pipefail
           for ((i=1; i<=XTYPES_TRIALS; ++i)); do
             echo "Linux dynamic trial $i/$XTYPES_TRIALS"
             order=(build)
@@ -476,45 +548,8 @@ jobs:
               (cd "$dest" && taskset -c "$BENCH_CPU" "$base/$dir/benchmarks/vendors/vendor_access" "$base/benchmarks/vendors/Telemetry.idl" "$i" > "access-$i.csv")
             done
           done
-          if [[ "$BENCH_UMAA" == ON ]]; then
-            (cd paired && python3 ../benchmarks/access_report.py vendors > access.md)
-          fi
           python3 benchmarks/access_report.py vendors | tee access.md
           cat access.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Audit allocation calls separately from timing and summarize tails
-        if: inputs.suite == 'umaa-vendors'
-        run: |
-          set -euo pipefail
-          cc -std=c11 -shared -fPIC -O2 benchmarks/vendors/alloc_probe.c -o "$RUNNER_TEMP/alloc.so"
-          for v in XTYPES TRADITIONAL FAST CYCLONE; do
-            taskset -c "$BENCH_CPU" env LD_PRELOAD="$RUNNER_TEMP/alloc.so" \
-              "./build-static/benchmarks/vendors/static_$v" >/dev/null
-          done
-          taskset -c "$BENCH_CPU" env LD_PRELOAD="$RUNNER_TEMP/alloc.so" \
-            ./build/benchmarks/vendors/vendor_access benchmarks/vendors/Telemetry.idl 1 >/dev/null
-          base="$PWD"
-          (
-            cd paired
-            for v in XTYPES TRADITIONAL FAST CYCLONE; do
-              dir=before-static
-              if [[ "$v" == FAST || "$v" == CYCLONE ]]; then dir=build-static; fi
-              taskset -c "$BENCH_CPU" env LD_PRELOAD="$RUNNER_TEMP/alloc.so" \
-                "$base/$dir/benchmarks/vendors/static_$v" >/dev/null
-            done
-            taskset -c "$BENCH_CPU" env LD_PRELOAD="$RUNNER_TEMP/alloc.so" \
-              "$base/before-dynamic/benchmarks/vendors/vendor_access" "$base/benchmarks/vendors/Telemetry.idl" 1 >/dev/null
-            python3 ../benchmarks/vendors/probe_report.py > tails.md
-          )
-          python3 benchmarks/vendors/probe_report.py | tee tails.md >> "$GITHUB_STEP_SUMMARY"
-          python3 benchmarks/vendors/compare_profiles.py | tee paired.md >> "$GITHUB_STEP_SUMMARY"
-          python3 benchmarks/vendors/regressions.py | tee -a paired.md >> "$GITHUB_STEP_SUMMARY"
-          python3 benchmarks/vendors/vendor_score.py | tee -a paired.md >> "$GITHUB_STEP_SUMMARY"
-          if grep -q ',1$' <(tr -d '\r' < comparison-regressions.csv); then
-            echo "::warning::Repeated XTypes slowdowns require review. See comparison-regressions.csv"
-          fi
-      - name: Report Linux results by vendor
-        if: inputs.suite == 'umaa-vendors' && inputs.phase == 'normal'
-        run: python3 -B tools/verification/vendor_platform_report.py Linux >> "$GITHUB_STEP_SUMMARY"
       - name: Report paired TrackData timings
         if: inputs.suite == 'generated-bindings'
         run: |
@@ -522,7 +557,7 @@ jobs:
           (cd paired && python3 ../benchmarks/access_report.py vendors > access.md)
           python3 benchmarks/vendors/paired_report.py | tee paired.md >> "$GITHUB_STEP_SUMMARY"
       - name: Trace actual Block64 loads and stores outside the benchmark
-        if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || inputs.suite == 'umaa-vendors'
+        if: inputs.suite == 'static-vendors' || inputs.suite == 'generated-bindings' || (inputs.suite == 'umaa-vendors' && inputs.build_only == false && steps.plan.outputs.trace == 'true')
         run: |
           set -euo pipefail
           sudo apt-get install -y --no-install-recommends valgrind
@@ -591,10 +626,12 @@ jobs:
             .vendor-cache/linux-sdk.json
           key: ${{ steps.abi.outputs.sdk_key }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
+        if: always() && inputs.build_only == false
         with:
           name: ${{ inputs.phase == 'normal' && 'vendor-comparison-linux' || format('vendor-comparison-linux-{0}', inputs.phase) }}
           path: |
+            vendor-plan.txt
+            vendor-fixture.txt
             access-*.csv
             access.md
             static-*.csv

@@ -95,6 +95,12 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     ,const dds_topic_descriptor_t* desc
 #endif
 ){
+    if(name=="TrackData")name+="-"+std::to_string(count);
+#ifdef BENCH_UMAA
+    const auto& plan=bench_count::plan();
+    if(!plan.selected(name))return;
+    const auto calls=plan.resolve(name,version,size);
+#endif
     auto input=std::make_unique<T>(),output=std::make_unique<T>();
     auto& x=*input;
 #ifdef BENCH_CYCLONE
@@ -317,7 +323,6 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
         asm volatile("" : : "m"(*output) : "memory");
 #endif
     };
-    if(track)name+="-"+std::to_string(count);
     auto label=name+"-"+std::to_string(version);
     auto snapshot=[&]{
         Bytes data(body,body+size);
@@ -367,17 +372,24 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     file.close();
     require(file.good());
 #ifdef BENCH_UMAA
-    const int loops=static_cast<int>(bench_count::by_size(size));
-#else
-    const int loops=std::clamp(64000000u/size,64u,100000u);
+    if(plan.fixture){
+#ifdef BENCH_CYCLONE
+        if constexpr(track)bench_track_fini(output.get());
 #endif
-    double set=timing(loops,fill);
-    double tx=timing(loops,[&]{encode(x);});
+        return;
+    }
+    const int set_loops=calls.set_fields,tx_loops=calls.serialize,rx_loops=calls.deserialize;
+#else
+    const int set_loops=std::clamp(64000000u/size,64u,100000u);
+    const int tx_loops=set_loops,rx_loops=set_loops;
+#endif
+    double set=timing(set_loops,fill);
+    double tx=timing(tx_loops,[&]{encode(x);});
     // These two stores bracket (and are outside) the clocked loop. Lackey
     // observes the same optimized executable during a separate untimed audit.
     [[maybe_unused]] static volatile unsigned char markers[2];
     markers[0]=1;
-    double rx=timing(loops,decode);
+    double rx=timing(rx_loops,decode);
     markers[1]=1;
 #ifdef BENCH_XTYPES
     if constexpr(!track && !report && !shape && !readings && !width && !telemetry && !position){
@@ -387,7 +399,7 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
                      <<reinterpret_cast<std::uintptr_t>(&markers[1])<<' '
                      <<reinterpret_cast<std::uintptr_t>(wire.data())<<' '
                      <<reinterpret_cast<std::uintptr_t>(&FIELD(*output,payload)[0])<<' '
-                     <<loops+8<<'\n';
+                     <<rx_loops+8<<'\n';
         }
     }
 #endif
@@ -417,7 +429,8 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
 #endif
     std::cout<<vendor<<','<<name<<','<<version<<','<<size<<','<<set<<','<<tx<<','<<rx;
 #ifdef BENCH_UMAA
-    std::cout<<','<<loops;
+    std::cout<<','<<set_loops;
+    if(!plan.rows.empty())std::cout<<','<<tx_loops<<','<<rx_loops;
 #endif
     std::cout<<'\n';
 }

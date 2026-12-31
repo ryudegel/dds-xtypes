@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-915: verify the Telemetry reader in the Windows 80-pair comparison.
+  # DCR-919: one build-only run, no timing or release scoring.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -12,7 +12,20 @@ on:
         type: choice
         required: true
         default: application
-        options: [umaa-vendors, generated-bindings, static-vendors, idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full, live, live-diagnose, b32, release-memory, windows-vendors, both-vendors, release-vendors]
+        options: [vendor-builds, umaa-vendors, generated-bindings, static-vendors, idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full, live, live-diagnose, b32, release-memory, windows-vendors, both-vendors, release-vendors]
+      bench_profile:
+        description: Paired UMAA trials (Quick 8, Standard 16, Extended 40, Release 80)
+        type: choice
+        options: [release, quick, standard, extended]
+        default: release
+      bench_trials:
+        description: Optional number of paired repetitions (1..1000)
+        type: string
+        required: false
+      bench_args:
+        description: 'Example --mode both --type Record128,Block64 --input 2000 --create 300 --serialize 4000 --deserialize 5000 --size 512:serialize=2500'
+        type: string
+        required: false
       source_sha:
         description: Optional full SHA to require the selected branch HEAD
         required: false
@@ -29,7 +42,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 40 &&
+        github.event.workflow_run.run_attempt == 41 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -57,7 +70,7 @@ jobs:
       - name: Select verification scope
         id: scope
         env:
-          REQUESTED: ${{ github.event_name == 'workflow_run' && 'windows-vendors' || inputs.suite }}
+          REQUESTED: ${{ github.event_name == 'workflow_run' && 'vendor-builds' || inputs.suite }}
         run: |
           set -euo pipefail
           suite="$REQUESTED"
@@ -65,7 +78,7 @@ jobs:
             both-vendors|release-vendors) suite=umaa-vendors ;;
           esac
           echo "requested=$REQUESTED" >> "$GITHUB_OUTPUT"
-          if [[ "$suite" == b32 || "$REQUESTED" == release-vendors || "$REQUESTED" == windows-vendors || "$REQUESTED" == both-vendors ]]; then
+          if [[ "$suite" == vendor-builds || "$suite" == b32 || "$REQUESTED" == release-vendors || "$REQUESTED" == windows-vendors || "$REQUESTED" == both-vendors ]]; then
             awk -F '\t' '$1=="B31" {n++; if ($4=="IMPLEMENTED") done_count++}
               END {exit !(n==1 && done_count==1)}' DEVELOPMENT_BATCH_STATUS.tsv
           fi
@@ -73,12 +86,21 @@ jobs:
             windows-array) matrix='{"os":["windows-2022"],"archive":["ON"]}' ;;
             codecs|codecs-then-vendors) matrix='{"os":["ubuntu-24.04","windows-2022"],"archive":["ON"]}' ;;
             full) matrix='{"os":["ubuntu-24.04","windows-2022"],"archive":["ON","OFF"]}' ;;
-            umaa-vendors|generated-bindings|static-vendors|idlgen|application|bindings-then-vendors|vendors|live|live-diagnose|b32|release-memory|windows-vendors) matrix='{}' ;;
+            vendor-builds|umaa-vendors|generated-bindings|static-vendors|idlgen|application|bindings-then-vendors|vendors|live|live-diagnose|b32|release-memory|windows-vendors) matrix='{}' ;;
             *) exit 1 ;;
           esac
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "suite=$suite" >> "$GITHUB_OUTPUT"
           echo "Verification scope — $REQUESTED" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate benchmark arguments before reserving build runners
+        if: inputs.bench_args || inputs.bench_trials || (inputs.bench_profile && inputs.bench_profile != 'release')
+        env:
+          BENCH_SUITE: ${{ steps.scope.outputs.requested }}
+          BENCH_PRESET: ${{ inputs.bench_profile }}
+          BENCH_TRIALS: ${{ inputs.bench_trials }}
+          BENCH_ARGS: ${{ inputs.bench_args }}
+        run: python3 -B tools/verification/vendor_bench.py --ci-plan
 
       - name: Verify vendor precision reporting before the full comparison
         if: steps.scope.outputs.suite == 'umaa-vendors' || steps.scope.outputs.suite == 'windows-vendors' || steps.scope.outputs.suite == 'b32'
@@ -535,7 +557,8 @@ jobs:
     needs: [gate, build, application-performance, idlgen, shapes]
     if: >-
       !cancelled() && needs.gate.result == 'success' &&
-      (((needs.gate.outputs.suite == 'bindings-then-vendors' || needs.gate.outputs.suite == 'generated-bindings') && needs.build.result == 'skipped' &&
+      (needs.gate.outputs.suite == 'vendor-builds' ||
+       ((needs.gate.outputs.suite == 'bindings-then-vendors' || needs.gate.outputs.suite == 'generated-bindings') && needs.build.result == 'skipped' &&
         needs.application-performance.result == 'success') ||
        (needs.gate.outputs.suite == 'b32' && needs.idlgen.result == 'success' &&
         needs.shapes.result == 'success' && needs.application-performance.result == 'success' &&
@@ -545,7 +568,11 @@ jobs:
        (needs.gate.outputs.suite == 'codecs-then-vendors' && needs.build.result == 'success'))
     uses: ./.github/workflows/xtypes-vendor-job.yml
     with:
-      suite: ${{ needs.gate.outputs.suite == 'b32' && 'umaa-vendors' || needs.gate.outputs.suite }}
+      suite: ${{ (needs.gate.outputs.suite == 'b32' || needs.gate.outputs.suite == 'vendor-builds') && 'umaa-vendors' || needs.gate.outputs.suite }}
+      build_only: ${{ needs.gate.outputs.requested == 'vendor-builds' }}
+      bench_profile: ${{ inputs.bench_profile || 'release' }}
+      bench_trials: ${{ inputs.bench_trials || '' }}
+      bench_args: ${{ inputs.bench_args || '' }}
 
   live-interop:
     needs: gate
@@ -561,5 +588,10 @@ jobs:
 
   windows-vendors:
     needs: gate
-    if: needs.gate.outputs.requested == 'windows-vendors' || needs.gate.outputs.requested == 'both-vendors' || needs.gate.outputs.requested == 'release-vendors'
+    if: needs.gate.outputs.requested == 'vendor-builds' || needs.gate.outputs.requested == 'windows-vendors' || needs.gate.outputs.requested == 'both-vendors' || needs.gate.outputs.requested == 'release-vendors'
     uses: ./.github/workflows/xtypes-windows-vendor.yml
+    with:
+      build_only: ${{ needs.gate.outputs.requested == 'vendor-builds' }}
+      bench_profile: ${{ inputs.bench_profile || 'release' }}
+      bench_trials: ${{ inputs.bench_trials || '' }}
+      bench_args: ${{ inputs.bench_args || '' }}

@@ -80,7 +80,7 @@ void wire_time(const std::string& name,const char* api,unsigned batch,unsigned v
                const char* phase,Operation operation){
     struct Sample {n::OperationBudget budget{work};};
     double total=0;
-    const auto batches=plan(name,batch,version);
+    const auto batches=plan(name,batch,phase,version);
     for(int k=-4;k<batches.rounds();++k){
         const unsigned width=batches.size(k);
         Sample samples[32];
@@ -582,7 +582,7 @@ void umaa(const std::string& name,const char* api,Ref& data,Check check,Wire& wi
 template<class Make>
 void object_time(const std::string& name,const char* api,Make make){
     double total=0;
-    const int calls=static_cast<int>(bench_count::target(name));
+    const int calls=static_cast<int>(bench_count::target(name,"create_data"));
     for(int i=-4;i<calls;++i){
         const auto start=Clock::now();
         auto value=make();
@@ -608,6 +608,9 @@ void run(const char* file,unsigned trial){
                 ,umaa_bench::power,umaa_bench::date,umaa_bench::pulse,umaa_bench::clock_report
 #endif
                                 }){
+#ifdef BENCH_UMAA
+        if(!bench_count::plan().root_selected(name))continue;
+#endif
         std::cerr<<"Loading "<<name<<'\n';
         const auto traditional_type=[&]{
             return load_type(file,name,"xtypes_dynamic",[](auto& parser,auto& source,auto& root,auto& opts,auto& budget){
@@ -698,6 +701,9 @@ void run(const char* file,unsigned trial){
                             ,1u,37u
 #endif
                             }){
+#ifdef BENCH_UMAA
+            if(name=="TrackData" && !bench_count::plan().selected("TrackData-"+std::to_string(count)))continue;
+#endif
             auto local=tr::DynamicDataFactory::get_instance()->create_data(type,{work,storage});
             require_ok(bool(local));
             LocalWire wire{local,{}};
