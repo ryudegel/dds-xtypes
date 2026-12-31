@@ -71,7 +71,9 @@ def build(phase):
         verify_profile()
         directory = ("build-static" if static else "build") if source == ROOT else "before-" + phase
         targets = ["static_XTYPES", "static_TRADITIONAL"] if static else ["vendor_access"]
-        if static and source == ROOT:
+        # Independent external codecs alone are eligible for reuse. Both
+        # SMART revisions and their mixed DynamicData drivers are always built.
+        if static and source == ROOT and os.getenv("WIN_STATIC_REUSED") != "true":
             targets += ["static_FAST", "static_CYCLONE"]
         subprocess.run(["cmake", "-S", source, "-B", directory, *args], check=True)
         subprocess.run(["cmake", "--build", directory, "--parallel", "2", "--target", *targets], check=True)

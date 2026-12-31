@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-916~917 · B32 벤더 빌드 재사용
+
+[외부 SDK와 독립 실행 파일의 저장·복원 조건](../design/r2_3/B32_VENDOR_CACHE_917.ko.md). Linux와 Windows의 다음 벤더 비교부터 새 키를 채운다. Linux [#90](https://github.com/ryudegel/dds-xtypes/actions/runs/52879431836)과 Windows [#91](https://github.com/ryudegel/dds-xtypes/actions/runs/52882676321)은 기존 SHA로 별도 확인한다. 80쌍과 필수 검증 유지. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. 아래는 이전 기록이다.
+
 ## 2026-12-31 · DCR-913~914 · UMAA 정적·동적 벤더 시험
 
 [표본별 호출 수와 OS별 측정 정밀도](../design/r2_3/B32_VENDOR_REPETITIONS_914.ko.md). 전체 비교는 GitHub Actions의 both-vendors에서 80쌍씩 실행한다. 정적 원시 CSV 마지막 열은 호출 수다. 이전 16쌍 프로필과 구분한다. 아래는 이전 기록이다.

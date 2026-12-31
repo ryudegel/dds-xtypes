@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-916~917 · B32 벤더 빌드 재사용
+
+[외부 SDK와 독립 실행 파일의 저장·복원 조건](design/r2_3/B32_VENDOR_CACHE_917.ko.md). Linux와 Windows의 다음 벤더 비교부터 새 키를 채운다. Linux [#90](https://github.com/ryudegel/dds-xtypes/actions/runs/52879431836)과 Windows [#91](https://github.com/ryudegel/dds-xtypes/actions/runs/52882676321)은 기존 SHA로 별도 확인한다. 80쌍과 필수 검증 유지. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. 아래는 이전 기록이다.
+
 ## 2026-12-31 · DCR-915 · B32 Windows 동적 시험 도구 재검증
 
 [#89](https://github.com/ryudegel/dds-xtypes/actions/runs/52876582019/job/163694847345)는 정적 16쌍·바이트 검증을 통과했다. 원시 정적 174건의 단순 승리는 기준본 79건, 후보 96건이다. 후보는 우위 58건, 유사 76건, 열세 40건으로 집계했다. 동적 시험 도구 빌드 중 MSVC 19.44가 Telemetry 읽기 람다의 check를 찾지 못해 C3861 세 건으로 중단됐다. 동적 측정과 전체 404건 점수는 없다.

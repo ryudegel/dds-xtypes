@@ -49,47 +49,151 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $model = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
           "BENCH_MODEL=$model" >> $env:GITHUB_ENV
+      - name: Identify Windows toolchain and dependency inputs
+        run: |
+          . ./tools/verification/windows_msvc.ps1
+          python -B tools/verification/test_vendor_cache.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tools/verification/windows_cache.py identify
+      - name: Restore Windows vcpkg package archives
+        id: deps_restore
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          key: ${{ env.WIN_DEPS_KEY }}
+          path: |
+            ${{ runner.temp }}/vendor-packages
+            .vendor-cache/windows-deps.json
+      - name: Install vcpkg dependencies with ABI matching
+        id: dependencies
+        env:
+          DEPS_HIT: ${{ steps.deps_restore.outputs.cache-hit }}
+        run: |
+          . ./tools/verification/windows_msvc.ps1
+          python -B tools/verification/windows_cache.py dependencies
+      - name: Save Windows vcpkg package archives
+        if: steps.deps_restore.outputs.cache-hit != 'true' && steps.dependencies.outputs.archives == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          key: ${{ env.WIN_DEPS_KEY }}
+          path: |
+            ${{ runner.temp }}/vendor-packages
+            .vendor-cache/windows-deps.json
+      - name: Restore Windows Fast CDR, Fast DDS, Cyclone and idlc
+        id: sdk_restore
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          key: ${{ env.WIN_SDK_KEY }}
+          path: |
+            ${{ runner.temp }}/vendor-install
+            .vendor-cache/windows-sdk.json
+      - name: Restore Windows Fast DDS-Gen JAR
+        id: generator_restore
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          key: ${{ env.WIN_GENERATOR_KEY }}
+          path: |
+            _fastgen/share/fastddsgen/java/fastddsgen.jar
+            .vendor-cache/windows-generator.json
+      - name: Verify downloaded SDK and generator before reuse
+        env:
+          SDK_HIT: ${{ steps.sdk_restore.outputs.cache-hit }}
+          GENERATOR_HIT: ${{ steps.generator_restore.outputs.cache-hit }}
+        run: python -B tools/verification/windows_cache.py restore
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: env.WIN_SDK_REUSED != 'true'
         with:
           repository: eProsima/Fast-CDR
           ref: ${{ env.FASTCDR_SHA }}
           path: _fastcdr
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: env.WIN_SDK_REUSED != 'true'
         with:
           repository: eProsima/Fast-DDS
           ref: ${{ env.FASTDDS_SHA }}
           path: _fastdds
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: env.WIN_SDK_REUSED != 'true'
         with:
           repository: eclipse-cyclonedds/cyclonedds
           ref: ${{ env.CYCLONE_SHA }}
           path: _cyclone
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: env.WIN_GENERATOR_REUSED != 'true'
         with:
           repository: eProsima/Fast-DDS-Gen
           ref: ${{ env.FASTDDSGEN_SHA }}
           path: _fastgen
           submodules: true
           persist-credentials: false
-      - name: Build pinned Fast CDR, Fast DDS, Cyclone DDS, idlc and Fast DDS-Gen
+      - name: Build missing SDK and generator components
         run: |
           . ./tools/verification/windows_msvc.ps1
           "MSVC $env:VCToolsVersion" >> revisions.txt
           cmake --version >> revisions.txt
           ./tools/verification/windows_vendor_sdk.ps1
+      - name: Record dependency hashes and identify static codec inputs
+        run: python -B tools/verification/windows_cache.py ready
+      - name: Save Windows Fast CDR, Fast DDS, Cyclone and idlc
+        if: steps.sdk_restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          key: ${{ env.WIN_SDK_KEY }}
+          path: |
+            ${{ runner.temp }}/vendor-install
+            .vendor-cache/windows-sdk.json
+      - name: Save Windows Fast DDS-Gen JAR
+        if: steps.generator_restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          key: ${{ env.WIN_GENERATOR_KEY }}
+          path: |
+            _fastgen/share/fastddsgen/java/fastddsgen.jar
+            .vendor-cache/windows-generator.json
       - name: Build and link DynamicData and typed access for both revisions
         run: |
           . ./tools/verification/windows_msvc.ps1
           python -B tools/verification/windows_vendor.py dynamic
+      - name: Restore Windows external static executables
+        id: static_restore
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          key: ${{ env.WIN_STATIC_KEY }}
+          path: |
+            build-static/benchmarks/vendors/static_FAST.exe
+            build-static/benchmarks/vendors/static_CYCLONE.exe
+            .vendor-cache/windows-static.json
+      - name: Verify both independent vendor executables
+        env:
+          STATIC_HIT: ${{ steps.static_restore.outputs.cache-hit }}
+        run: python -B tools/verification/windows_cache.py static
       - name: Build and link static codecs for both revisions and the external vendors
         run: |
           . ./tools/verification/windows_msvc.ps1
           python -B tools/verification/windows_vendor.py static
       - name: Verify all eight Windows x64 executables before timing
         run: python -B tools/verification/windows_vendor_trials.py verify
+      - name: Record verified external executable hashes
+        run: python -B tools/verification/windows_cache.py finish
+      - name: Save Windows external static executables
+        if: steps.static_restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          key: ${{ env.WIN_STATIC_KEY }}
+          path: |
+            build-static/benchmarks/vendors/static_FAST.exe
+            build-static/benchmarks/vendors/static_CYCLONE.exe
+            .vendor-cache/windows-static.json
       - name: Validate static bytes and measure 80 paired trials
         run: |
           . ./tools/verification/windows_msvc.ps1
