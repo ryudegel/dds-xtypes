@@ -1,0 +1,17 @@
+name,exit,seconds
+native_octet_stress_test,0,0.9338
+static_evolution_test,0,0.0036
+matched_receive_test,0,0.0075
+type_object_import_test,0,0.0073
+minimal_type_object_test,0,0.0052
+type_object_metadata_copy_test,0,0.0102
+type_object_scalar_sample_test,0,0.0027
+xtypes_type_information_isolated,0,0.0057
+minimal_xcdr2_test,0,0.0092
+complete_xcdr2_test,0,0.0236
+complete_binding_consumer,0,0.0051
+type_lookup_boundary_test,0,0.0028
+model_allocation_failure_test,0,0.0047
+scoped_annotation_allocation_test,0,0.0039
+type_graph_draft_allocation_test,0,0.011
+loan_clone_allocation_test,0,0.0032
