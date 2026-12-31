@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-912: retry the Windows vendor comparison on main.
+  # DCR-914: paired 80-trial comparisons on Linux and Windows.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -12,7 +12,7 @@ on:
         type: choice
         required: true
         default: application
-        options: [umaa-vendors, generated-bindings, static-vendors, idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full, live, live-diagnose, b32, release-memory, windows-vendors, release-vendors]
+        options: [umaa-vendors, generated-bindings, static-vendors, idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full, live, live-diagnose, b32, release-memory, windows-vendors, both-vendors, release-vendors]
       source_sha:
         description: Optional full SHA to require the selected branch HEAD
         required: false
@@ -29,7 +29,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 38 &&
+        github.event.workflow_run.run_attempt == 39 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -57,15 +57,15 @@ jobs:
       - name: Select verification scope
         id: scope
         env:
-          REQUESTED: ${{ github.event_name == 'workflow_run' && 'windows-vendors' || inputs.suite }}
+          REQUESTED: ${{ github.event_name == 'workflow_run' && 'both-vendors' || inputs.suite }}
         run: |
           set -euo pipefail
           suite="$REQUESTED"
           case "$suite" in
-            release-vendors) suite=umaa-vendors ;;
+            both-vendors|release-vendors) suite=umaa-vendors ;;
           esac
           echo "requested=$REQUESTED" >> "$GITHUB_OUTPUT"
-          if [[ "$suite" == b32 || "$REQUESTED" == release-vendors || "$REQUESTED" == windows-vendors ]]; then
+          if [[ "$suite" == b32 || "$REQUESTED" == release-vendors || "$REQUESTED" == windows-vendors || "$REQUESTED" == both-vendors ]]; then
             awk -F '\t' '$1=="B31" {n++; if ($4=="IMPLEMENTED") done_count++}
               END {exit !(n==1 && done_count==1)}' DEVELOPMENT_BATCH_STATUS.tsv
           fi
@@ -79,6 +79,10 @@ jobs:
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "suite=$suite" >> "$GITHUB_OUTPUT"
           echo "Verification scope — $REQUESTED" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify vendor precision reporting before the full comparison
+        if: steps.scope.outputs.suite == 'umaa-vendors' || steps.scope.outputs.suite == 'windows-vendors' || steps.scope.outputs.suite == 'b32'
+        run: python3 -B tools/verification/test_vendor_precision.py
 
   build:
     needs: gate
@@ -557,5 +561,5 @@ jobs:
 
   windows-vendors:
     needs: gate
-    if: needs.gate.outputs.requested == 'windows-vendors' || needs.gate.outputs.requested == 'release-vendors'
+    if: needs.gate.outputs.requested == 'windows-vendors' || needs.gate.outputs.requested == 'both-vendors' || needs.gate.outputs.requested == 'release-vendors'
     uses: ./.github/workflows/xtypes-windows-vendor.yml

@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-913~914 · UMAA 정적·동적 벤더 시험
+
+[표본별 호출 수와 OS별 측정 정밀도](../design/r2_3/B32_VENDOR_REPETITIONS_914.ko.md). 전체 비교는 GitHub Actions의 both-vendors에서 80쌍씩 실행한다. 정적 원시 CSV 마지막 열은 호출 수다. 이전 16쌍 프로필과 구분한다. 아래는 이전 기록이다.
+
 ## 2026-12-30 · DCR-877~882 · 측정 편차와 정적 비교 범위
 
 기반 bb69b5c1. #75에서 동일 바이너리로 214 → 217/344였다. UMAA 비교는 16쌍, 정적 29종으로 확장한다. 기존 344건과 추가 60건의 점수를 분리한다. Record128 묶음 쓰기 전인 59d09176과 같은 측정 코드로 비교한다. comparison-stability.csv의 same_binary와 전후반 변화율을 먼저 확인한다. design/r2_3/VENDOR_882.ko.md 참조. 제품 코드, Core 508825bf, B06·B18 결정 유지. B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.

@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-913~914 · B32 정적·동적 호출 수 및 80쌍 비교
+
+[운영체제별 실행 범위와 검토 방법](design/r2_3/B32_VENDOR_REPETITIONS_914.ko.md). 같은 표본·버전의 정적/동적 호출 수를 맞추고, Linux와 Windows에서 각각 80쌍을 실행한다. vendor-precision.csv와 vendor-precision-review.csv를 기존 404건 점수 및 회귀 대조와 함께 검토한다. #89는 이전 16쌍 설정이다. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. Core 508825bf, B06·B18 결정과 RTI 실행 보류 유지. 아래는 이전 기록이다.
+
 ## 2026-12-31 · DCR-912 · B32 Windows 비교 재검증
 
 [#88](https://github.com/ryudegel/dds-xtypes/actions/runs/52870784750)에서 Linux 메모리 검사 48건 통과, 벤더 비교 239/404. Windows는 정적 시험 도구의 MSVC C2131과 후속 C2039로 측정 전에 중단됐다. 타입 판별 상수의 람다 캡처를 피하고 보고 시 정적·동적 CPU 기록을 대조한다. GitHub Actions의 windows-vendors로 16쌍을 재검증한다. 공식 시험과 유사 기준 유지. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. 아래는 이전 기록이다.

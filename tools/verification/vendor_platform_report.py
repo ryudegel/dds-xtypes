@@ -128,7 +128,8 @@ def main():
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    report = markdown(rows, system)
+    from vendor_precision import write_precision
+    report = markdown(rows, system) + "\n" + write_precision(Path.cwd())
     Path(f"vendor-{system}.md").write_text(report, encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
     print(report, end="")

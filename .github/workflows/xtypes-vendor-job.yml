@@ -18,13 +18,13 @@ jobs:
     outputs:
       metrics: ${{ steps.stats.outputs.metrics }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: ${{ inputs.suite == 'umaa-vendors' && 360 || 100 }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 500M
       BENCH_UMAA: ${{ inputs.suite == 'umaa-vendors' && 'ON' || 'OFF' }}
-      XTYPES_TRIALS: ${{ inputs.suite == 'umaa-vendors' && '16' || '5' }}
+      XTYPES_TRIALS: ${{ inputs.suite == 'umaa-vendors' && '80' || '5' }}
       PHASE: ${{ inputs.phase }}
       # Keep DCR-870 as the pre-grouped-write control for the expanded Record128 test.
       BASELINE_SHA: ${{ inputs.suite == 'umaa-vendors' && '59d0917606a41e37c04b4d3bf437aff4716edc83' || '500e9d84e65265d5781e5a5f94ca029187c57726' }}
@@ -275,12 +275,13 @@ jobs:
               before-static/benchmarks/vendors/static_{TRADITIONAL,XTYPES} >> revisions.txt
           fi
           for ((i=0; i<XTYPES_TRIALS; ++i)); do
+            echo "Linux static trial $((i+1))/$XTYPES_TRIALS"
             for j in 0 1 2 3; do
               v=${vendors[$(((i+j)%4))]}
               order=(build-static)
               if [[ -d paired && ( "$BENCH_UMAA" == ON || "$v" == XTYPES || "$v" == TRADITIONAL ) ]]; then
                 # Reverse the order on alternate four-round rotations.
-                if (( (i % 2) ^ (XTYPES_TRIALS == 16 && (i % 8) >= 4) )); then order+=(before-static); else order=(before-static build-static); fi
+                if (( (i % 2) ^ (XTYPES_TRIALS % 8 == 0 && (i % 8) >= 4) )); then order+=(before-static); else order=(before-static build-static); fi
               fi
               for dir in "${order[@]}"; do
                 exe="$PWD/$dir/benchmarks/vendors/static_$v"
@@ -339,10 +340,11 @@ jobs:
             sha256sum {build,before-dynamic}/benchmarks/vendors/vendor_access >> revisions.txt
           fi
           for ((i=1; i<=XTYPES_TRIALS; ++i)); do
+            echo "Linux dynamic trial $i/$XTYPES_TRIALS"
             order=(build)
             if [[ -d paired ]]; then
               # ABBA balances both parities of the mapping rotation.
-              if (( XTYPES_TRIALS == 16 ? ((i-1)%4 == 0 || (i-1)%4 == 3) : i%2 )); then order=(before-dynamic build); else order+=(before-dynamic); fi
+              if (( XTYPES_TRIALS % 8 == 0 ? ((i-1)%4 == 0 || (i-1)%4 == 3) : i%2 )); then order=(before-dynamic build); else order+=(before-dynamic); fi
             fi
             for dir in "${order[@]}"; do
               dest=.

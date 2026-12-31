@@ -6,7 +6,7 @@ permissions:
 jobs:
   benchmark:
     runs-on: windows-2022
-    timeout-minutes: 150
+    timeout-minutes: 360
     env:
       CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
       BASELINE_SHA: 59d0917606a41e37c04b4d3bf437aff4716edc83
@@ -18,7 +18,7 @@ jobs:
       PYTHONUTF8: '1'
       PYTHONIOENCODING: utf-8
       BENCH_UMAA: 'ON'
-      XTYPES_TRIALS: '16'
+      XTYPES_TRIALS: '80'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -80,11 +80,11 @@ jobs:
           "MSVC $env:VCToolsVersion" >> revisions.txt
           cmake --version >> revisions.txt
           ./tools/verification/windows_vendor_sdk.ps1
-      - name: Build static codecs, validate bytes and measure 16 paired trials
+      - name: Build static codecs, validate bytes and measure 80 paired trials
         run: |
           . ./tools/verification/windows_msvc.ps1
           python -B tools/verification/windows_vendor.py static
-      - name: Build DynamicData and typed access paths and measure 16 paired trials
+      - name: Build DynamicData and typed access paths and measure 80 paired trials
         run: |
           . ./tools/verification/windows_msvc.ps1
           python -B tools/verification/windows_vendor.py dynamic
@@ -111,6 +111,7 @@ jobs:
             paired.md
             paired/*.csv
             paired/*.md
+            vendor-precision*.csv
             vendor-Windows.csv
             vendor-Windows.md
           retention-days: 14

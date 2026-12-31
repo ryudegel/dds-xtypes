@@ -1,4 +1,4 @@
-"""Windows launcher for the 16 paired UMAA trials in xtypes-vendor-job.yml.
+"""Windows launcher for the 80 paired UMAA trials in xtypes-vendor-job.yml.
 
 Run static, dynamic and report in order from the checkout root. Time only in
 the existing executables. Use the same Python validators and scorers as Linux.
@@ -18,7 +18,7 @@ import sys
 ROOT = Path.cwd()
 BEFORE = ROOT / "paired"
 VENDORS = ("XTYPES", "TRADITIONAL", "FAST", "CYCLONE")
-TRIALS = 16
+TRIALS = int(os.getenv("XTYPES_TRIALS", "80"))
 IDL = ROOT / "benchmarks/vendors/Telemetry.idl"
 
 
@@ -181,6 +181,8 @@ def main():
     phase = parser.parse_args().phase
     if sys.platform != "win32":
         raise SystemExit("Windows runner required")
+    if TRIALS != 80:
+        raise ValueError("Windows UMAA comparison requires 80 complete pairs")
     sys.stdout.reconfigure(encoding="utf-8")
     os.environ.update(PYTHONUTF8="1", PYTHONIOENCODING="utf-8",
                       XTYPES_TRIALS=str(TRIALS), BENCH_UMAA="ON")
