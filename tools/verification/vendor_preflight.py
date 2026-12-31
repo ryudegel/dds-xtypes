@@ -20,12 +20,14 @@ def linux(files, env):
 
 def windows(files, env):
     # Use the MSVC dependency reader without starting any benchmark process.
-    finder = Path(env["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    # Windows os.environ is case-insensitive. Its plain dict copy is not.
+    env = {name.upper(): value for name, value in env.items()}
+    finder = Path(env["PROGRAMFILES(X86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
     vs = subprocess.check_output([finder, "-latest", "-products", "*", "-requires",
         "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
         text=True).strip()
     dump = max(Path(vs).glob("VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe"))
-    system = Path(env["SystemRoot"]) / "System32"
+    system = Path(env["SYSTEMROOT"]) / "System32"
     dirs = [Path(d) for d in env["PATH"].split(os.pathsep) if d]
     pending = list(files)
     checked = set()

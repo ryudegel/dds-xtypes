@@ -51,7 +51,12 @@ def source_key(job, entries, workflow):
         body.append(line)
     if not body:
         raise ValueError("missing build recipe")
-    h = hashlib.sha256("\n".join(body).encode())
+    # Skipping apt when the package is installed produces the same build
+    # recipe. The actual libxml2 package versions remain in the environment key.
+    recipe = "\n".join(body).replace(
+        "dpkg -s libxml2-dev | grep -qx 'Status[:] install ok installed' || (sudo apt-get update && sudo apt-get install -y libxml2-dev)",
+        "sudo apt-get update && sudo apt-get install -y libxml2-dev")
+    h = hashlib.sha256(recipe.encode())
     for row in entries.split(b"\0"):
         if not row:
             continue

@@ -53,3 +53,14 @@ class PreflightTest(unittest.TestCase):
                     tmp, "  first.dll\n", "  missing.dll\n"]):
                 with self.assertRaisesRegex(ValueError, "missing.dll"):
                     vendor_preflight.windows([root / "driver.exe"], env)
+
+    def test_windows_copied_environment_is_uppercase(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dump = root / "VC/Tools/MSVC/1/bin/Hostx64/x64/dumpbin.exe"
+            dump.parent.mkdir(parents=True)
+            dump.touch()
+            env = {"SYSTEMROOT": tmp, "PROGRAMFILES(X86)": tmp, "PATH": tmp}
+            with patch.object(subprocess, "check_output", side_effect=[tmp, ""]) as run:
+                vendor_preflight.windows([root / "driver.exe"], env)
+                self.assertEqual(run.call_args.args[0][0], dump)

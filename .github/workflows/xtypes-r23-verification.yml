@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-927: verify bounded Quick replay with one (8 pairs) run for Linux and Windows comparison with portable Core.
+  # DCR-928: verify Windows DLL checks and bounded Quick replay with one (8 pairs) run for Linux and Windows comparison with portable Core.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -48,7 +48,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 47 &&
+        github.event.workflow_run.run_attempt == 48 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -115,6 +115,7 @@ jobs:
           python3 -B tools/verification/test_ci_artifact.py
           python3 -B tools/verification/test_vendor_plan.py
           python3 -B tools/verification/test_quick_replay.py
+          python3 -B -m unittest discover -s tools/verification -p test_vendor_preflight.py
 
       - name: Verify vendor precision reporting before the full comparison
         if: steps.scope.outputs.suite == 'umaa-vendors' || steps.scope.outputs.suite == 'windows-vendors' || steps.scope.outputs.suite == 'b32'
@@ -427,7 +428,7 @@ jobs:
             /ShapeType.idl
             /ShapeType.xml
             /compatibility_matrix.xlsx
-      - run: sudo apt-get update && sudo apt-get install -y libxml2-dev
+      - run: dpkg -s libxml2-dev | grep -qx 'Status[:] install ok installed' || (sudo apt-get update && sudo apt-get install -y libxml2-dev)
       - name: Identify shapes build inputs
         id: precheck_key
         run: python3 -B tools/verification/precheck_cache.py key shapes
@@ -520,7 +521,7 @@ jobs:
           python3 -S -B tests/idlgen/check_python.py
           python3 -S -B tests/idlgen/check_support.py
       - name: Install XML type reader dependency
-        run: sudo apt-get update && sudo apt-get install -y libxml2-dev
+        run: dpkg -s libxml2-dev | grep -qx 'Status[:] install ok installed' || (sudo apt-get update && sudo apt-get install -y libxml2-dev)
       - name: Identify idlgen build inputs
         id: precheck_key
         run: python3 -B tools/verification/precheck_cache.py key idlgen
