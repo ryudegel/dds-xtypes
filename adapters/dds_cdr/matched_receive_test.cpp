@@ -170,9 +170,9 @@ static void deep_conversion(){
     check(target.read(path,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==73);
 }
 
-static void recursive_union(){
+static void recursive_union(bool keyed){
     auto work=enough();
-    const auto tree_type=[](Kind leaf){
+    const auto tree_type=[](Kind leaf,bool key){
         TypeArenaBuilder b({{4,8},10000});
         for(unsigned i=0;i<4;++i)b.reserve_node();
         b.define_node(0,PrimitiveSpec{Kind::Int32});
@@ -182,15 +182,18 @@ static void recursive_union(){
             {7,"children",1,{{std::int64_t{1}}}},
             {8,"value",3,{{std::int64_t{0},std::int64_t{2}}}}}};
         tree.id_policy=UnionIdPolicy::ReserveZero;
+        tree.discriminator_key=key;
         b.define_node(2,std::move(tree));
         return TypeRef(b.freeze(),2);
     };
-    const auto type=tree_type(Kind::Int32);
+    const auto type=tree_type(Kind::Int32,keyed);
     // The recursive branch cannot hide an incompatible sibling.
     ValueLayout good,bad;
     check(ValueLayout::compile(type,work,good)==Status::Ok);
-    check(ValueLayout::compile(tree_type(Kind::Boolean),work,bad)==Status::Ok);
+    check(ValueLayout::compile(tree_type(Kind::Boolean,keyed),work,bad)==Status::Ok);
     NativeConversionPlan rejected;
+    check(NativeConversionPlan::make(good,bad,work,rejected,RepresentationId::Xcdr2)==Status::Unsupported && !rejected);
+    check(ValueLayout::compile(tree_type(Kind::Int32,!keyed),work,bad)==Status::Ok);
     check(NativeConversionPlan::make(good,bad,work,rejected,RepresentationId::Xcdr2)==Status::Unsupported && !rejected);
     for(auto encoding:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
       for(auto endian:{dds::cdr::Endianness::LITTLE,dds::cdr::Endianness::BIG}){
@@ -220,6 +223,10 @@ static void recursive_union(){
         }
         check(source.write_union_branch(path,8,number(2),number(77),work)==Status::Ok);
         check(transfer()==Status::Ok);
+        auto disc=path;
+        disc.path.push_back(DiscriminatorSelector{});
+        ValueInput tag{};
+        check(target.read(disc,tag,work)==Status::Ok && std::get<std::int64_t>(tag.scalar)==2);
         path.path.push_back(MemberSelector{8});
         ValueInput actual{};
         check(target.read(path,actual,work)==Status::Ok && std::get<std::int64_t>(actual.scalar)==77);
@@ -230,8 +237,72 @@ static void recursive_union(){
     }
 }
 
+static void leased_graph_policy(){
+    using E=dds::cdr::Endianness;
+    using V=dds::cdr::CdrVersion;
+    using Policy=DynamicTypeSupport::DecodePolicy;
+    auto work=enough();
+    TypeArenaBuilder b({{2,2},1000});
+    b.reserve_node();b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    b.define_node(1,StructSpec{"Record",AggregateExt::Final,{},{{1,"n",0}}});
+    const TypeRef type(b.freeze(),1);
+    const BarePrimitiveProfile p{E::LITTLE,1024,32,V::XCDR2},q{E::BIG,1024,32,V::XCDR1};
+    ValueLayout layout;
+    check(ValueLayout::compile(type,work,layout)==Status::Ok);
+    Policy policy;
+    const auto context=SampleFraming::CoreTable60;
+    check(Policy::bind(layout,layout,cap,{},{{p},{q}},context,work,policy)==Status::Ok);
+    const ValueSelector field{{MemberSelector{1}}};
+    NativeData target;
+    check(NativeData::create(layout,{},cap,work,target)==Status::Ok);
+    for(auto profile:{p,q}){
+        CdrBufferLease held;
+        {
+            DynamicSupportOptions options{profile,profile,cap,true};
+            options.tx_frame=options.rx_frame=context;
+            DynamicTypeSupport tx;
+            check(DynamicTypeSupport::create(layout,options,work,tx)==Status::Ok);
+            NativeData source;
+            check(tx.create_sample(work,source)==Status::Ok);
+            check(source.write(field,{Kind::Int32,std::int64_t{78}},work)==Status::Ok);
+            std::vector<std::uint8_t> wire;
+            check(tx.serialize_framed(source,work,wire)==Status::Ok);
+            CdrSampleAttachment holder;
+            check(CdrSampleAttachment::create({2048,2},work,holder)==Status::Ok);
+            const ByteView body{wire.data(),wire.size()};
+            check(holder.set_cdr_buffer(body,tx.profile(),work)==Status::Ok);
+            check(holder.get_cdr_buffer(held)==Status::Ok);
+            OperationBudget header_only({1,0,1,4});
+            check(holder.set_cdr_buffer(body,tx.profile(),header_only)==Status::BudgetExceeded);
+            CdrBufferLease same;
+            check(holder.get_cdr_buffer(same)==Status::Ok && same.view().data==held.view().data);
+            holder.clear();
+            check(holder.get_cdr_buffer(same)==Status::NotFound && same.view().data==held.view().data);
+            std::fill(wire.begin(),wire.end(),0);
+        }
+        ValidatedProfile bound;
+        check(held.get_profile(bound)==Status::Ok && policy.validate_decode_policy(bound)==Status::Ok);
+        check(target.write(field,{Kind::Int32,std::int64_t{19}},work)==Status::Ok);
+        check(Policy::bind(layout,layout,cap,{},{{p},{p}},context,work,policy)==Status::InvalidArgument);
+        OperationBudget short_budget({3,0,3,4});
+        check(policy.decode_framed_exact(held.view(),target,short_budget)==Status::BudgetExceeded);
+        check(short_budget.remaining().steps==0 && short_budget.remaining().bytes==0 && short_budget.remaining().depth==3);
+        auto invalid=std::vector<std::uint8_t>(held.view().data,held.view().data+held.view().size);
+        invalid[1]^=1;
+        check(policy.decode_framed_exact({invalid.data(),invalid.size()},target,work)!=Status::Ok);
+        check(policy.decode_framed_exact({invalid.data(),3},target,work)==Status::Malformed);
+        ValueInput value{};
+        check(target.read(field,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==19);
+        check(policy.decode_framed_exact(held.view(),target,work)==Status::Ok);
+        check(target.read(field,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==78);
+    }
+}
+
 int main(){
-    recursive_union();
+    leased_graph_policy();
+    recursive_union(false);
+    recursive_union(true);
     deep_conversion();
     explicit_map_editions();
     skipped_wire_must_understand();

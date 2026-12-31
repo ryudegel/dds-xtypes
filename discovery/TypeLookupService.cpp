@@ -138,10 +138,10 @@ detail::Status TypeLookupService::pin_component_sequence(const detail::TypeRef& 
         if(pins_.size()>=limits_.pinned_snapshots || pins_.size()==pins_.max_size())return Status::LimitExceeded;
         pins_.reserve(pins_.size()+1);
         auto next=std::make_shared<NativePublication>();
-        NativeComponentPublication component{};
-        st=project_native_component(type,bytes,steps,budget,component);
+        detail::MixedLookupReply snapshot;
+        st=project_native_sequence_snapshot(type,bytes,steps,budget,snapshot,next->mapping);
         if(st!=Status::Ok)return st;
-        const auto count=component.snapshot.records.size();
+        const auto count=snapshot.records.size();
         if(count<2)return Status::Error;
         constexpr auto unit=sizeof(TypeIdentifier)+2*sizeof(Entry);
         if(count>INT32_MAX || count>(SIZE_MAX-sizeof(TypeInformationAdvertisement))/unit)return Status::LimitExceeded;
@@ -150,13 +150,13 @@ detail::Status TypeLookupService::pin_component_sequence(const detail::TypeRef& 
         auto index=std::make_shared<TypeInformationAdvertisement>();
         std::vector<TypeIdentifier> ids;
         ids.reserve(count);
-        for(const auto& record:component.snapshot.records){
+        for(const auto& record:snapshot.records){
             Key k{};
             if(!key(record.id,k))return Status::Malformed;
             if(record.body.size()>UINT32_MAX)return Status::LimitExceeded;
             auto& domain=k.first?index->complete:index->minimal;
             const Entry entry{record.id,static_cast<std::uint32_t>(record.body.size())};
-            // Projection emits the two root groups first.
+            // Projection emits the two roots first.
             if(ids.size()<2)domain.root=entry;
             else domain.dependent_typeids.push_back(entry);
             ids.push_back(record.id);
@@ -165,11 +165,15 @@ detail::Status TypeLookupService::pin_component_sequence(const detail::TypeRef& 
             d->dependent_typeid_count=static_cast<std::int32_t>(d->dependent_typeids.size());
         next->body=TypeInformationWire::encode_component(*index,policy,bytes,steps,endian);
         st=budget.charge(next->body.size(),1,next->body.size());if(st!=Status::Ok)return st;
-        st=MixedSccLookupAdmission::insert(*store_,std::move(component.snapshot),index->complete.root,
-                index->minimal.root,component.mapping,arena,bytes,steps,budget);
+        if(const auto* c=std::get_if<CompleteHash>(&index->complete.root.id.value)){
+            const auto* m=std::get_if<MinimalHash>(&index->minimal.root.id.value);
+            if(!m)return Status::Malformed;
+            st=MixedSccLookupAdmission::insert_ordinary(*store_,std::move(snapshot),*c,*m,
+                    next->mapping,arena,bytes,steps,budget);
+        }else st=MixedSccLookupAdmission::insert(*store_,std::move(snapshot),index->complete.root,
+                index->minimal.root,next->mapping,arena,bytes,steps,budget);
         if(st!=Status::Ok)return st;
         next->component_index=std::move(index);
-        next->mapping=std::move(component.mapping);
         detail::TypeLookupStore::RecordLease records;
         st=store_->pin_mixed(ids,budget,records);if(st!=Status::Ok)return st;
         pins_.push_back(next);
@@ -252,7 +256,7 @@ detail::Status TypeLookupService::page(const Peer& peer,const LookupAdvertisemen
         fresh.leases.reserve(size);
         for(std::size_t i=0;i<size;++i){
             if(!leases[i] || leases[i].store_!=store_)return Status::Precondition;
-            if(bool(roots[i].length)!=bool(leases[i].get()->component_index))return Status::Unsupported;
+            if(roots[i].length && !leases[i].get()->component_index)return Status::Unsupported;
             if(roots[i].first!=roots.front().first)return Status::InvalidArgument;
             fresh.leases.emplace_back(leases[i].publication_);
         }
@@ -459,7 +463,6 @@ detail::Status TypeLookupService::publish_checked(AssemblyTicket t,const Peer& p
         using Identity=std::tuple<bool,EquivalenceHash,std::int32_t>;
         std::map<Identity,std::uint32_t> sizes;
         if(index){
-            if(!c.length)return Status::InvalidArgument;
             const auto add=[&](const Entry& entry,bool domain)->Status{
                 Key id{};
                 if(!key(entry.id,id) || id.first!=domain || !entry.serialized_body_size)return Status::Malformed;

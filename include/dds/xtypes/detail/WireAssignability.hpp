@@ -264,7 +264,8 @@ private:
             // Only close the back edge. The outer comparison still has to
             // prove the discriminator and every intersecting partition.
             if(native_pair_ && allow_nested_aggregate && reader.kind==Kind::Union &&
-               writer.kind==Kind::Union && !reader.discriminator_key && !writer.discriminator_key &&
+               writer.kind==Kind::Union && reader.discriminator_key==writer.discriminator_key &&
+               // union_partitions proves equal enum domains for keyed discriminators.
                delimited_aggregate(writer))out.verdict=Verdict::Assignable;
             return Status::Ok;
         }

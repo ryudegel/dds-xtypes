@@ -137,7 +137,9 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
         const auto scan=budget.charge(level,0,0);if(scan!=Status::Ok)return scan;
         for(std::size_t i=0;i<level;++i){
             if(path.pairs[i]!=path.pairs[level])continue;
-            if(item.key || r.discriminator_key)return Status::Unsupported;
+            // A discriminator key terminates the key projection at the
+            // discriminator. Its domain is checked in the ancestor plan.
+            if(item.key && !r.discriminator_key)return Status::Unsupported;
             item.action=Action::Union;
             item.ancestor_distance=level-i;
             return Status::Ok;

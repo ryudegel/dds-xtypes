@@ -49,6 +49,11 @@ struct NativeComponentPublication {
     CompleteToMinimalIds mapping;
     detail::MixedLookupReply snapshot;
 };
+// Explicit sequence convention, including ordinary roots referencing SCCs.
+// The first two records identify the Complete and Minimal roots.
+detail::Status project_native_sequence_snapshot(const detail::TypeRef&,std::size_t,std::size_t,
+        detail::OperationBudget&,detail::MixedLookupReply&,CompleteToMinimalIds&) noexcept;
+
 detail::Status project_native_component(const detail::TypeRef&,std::size_t,std::size_t,
         detail::OperationBudget&,NativeComponentPublication&) noexcept;
 

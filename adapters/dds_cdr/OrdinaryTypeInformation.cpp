@@ -189,8 +189,8 @@ class NativeOrdinaryProjection final {
             if(member!=component_index.end())
                 return {CompleteComponentMemberId{component_hash,static_cast<std::int32_t>(component_index.size()),member->second}};
             if(!allow_external)throw Status::Unsupported;
-            if(groups && groups->sizes[groups->labels[node]]>1)return dependency_group(node);
         }
+        if(groups && groups->sizes[groups->labels[node]]>1)return dependency_group(node);
         if(generated_idl && detail::CollectionDeclarationIdentity::is_collection(spec)){
             const auto ref=root.related(node);
             if(!ref.collection_identity_record())return inline_collection(node,spec);
@@ -393,12 +393,14 @@ public:
                              std::size_t limit,std::size_t work)
         :root(source),budget(account),bytes(limit),steps(work){}
     CompleteToMinimalIds take_mapping() noexcept {return std::move(ids);}
-    Status component(NativeComponentPublication& out){
+    Status component(NativeComponentPublication& out,bool allow_wrapper=false){
         allow_external=true;
         Groups dependencies;
         groups=&dependencies;
         NativeClosedGroup root_group{};
-        auto st=closed(root_group);if(st!=Status::Ok)return st;
+        std::optional<std::pair<CompleteHash,MinimalHash>> wrapper;
+        auto st=closed(root_group,false,allow_wrapper?&wrapper:nullptr);
+        if(st!=Status::Ok)return st;
         NativeComponentPublication next{root_group.complete,root_group.minimal,std::move(ids),{}};
         auto& records=next.snapshot.records;
         if(records.max_size()<2 || complete.size()>records.max_size()-2 ||
@@ -410,9 +412,14 @@ public:
         }
         check(budget.charge(count,count,count*sizeof(detail::ObjectRecord)));
         records.reserve(count);
-        root_group.complete.index=root_group.minimal.index=0;
-        records.push_back({{root_group.complete},std::move(root_group.complete_body)});
-        records.push_back({{root_group.minimal},std::move(root_group.minimal_body)});
+        if(wrapper){
+            records.push_back({{wrapper->first},std::move(root_group.complete_body)});
+            records.push_back({{wrapper->second},std::move(root_group.minimal_body)});
+        }else{
+            root_group.complete.index=root_group.minimal.index=0;
+            records.push_back({{root_group.complete},std::move(root_group.complete_body)});
+            records.push_back({{root_group.minimal},std::move(root_group.minimal_body)});
+        }
         for(const auto& item:complete){
             reserve();
             records.push_back({{CompleteHash{item.first}},complete_bytes(item.second)});
@@ -429,7 +436,8 @@ public:
                 static_cast<std::int32_t>(dependencies.minimal.at(entry.first).size()),0}},std::move(entry.second)});
         out=std::move(next);return Status::Ok;
     }
-    Status closed(NativeClosedGroup& out,bool nested_group=false){
+    Status closed(NativeClosedGroup& out,bool nested_group=false,
+                  std::optional<std::pair<CompleteHash,MinimalHash>>* wrapper=nullptr){
         const auto& graph=root.arena()->graph();
         const auto count=graph.size();
         if(count>bytes/(8*sizeof(std::size_t)))return Status::LimitExceeded;
@@ -447,6 +455,24 @@ public:
             groups->labels=components.label;
             groups->sizes.resize(components.count);
             for(auto id:groups->labels)++groups->sizes.at(id);
+            if(wrapper && groups->sizes.at(label)==1){
+                // An ordinary wrapper keeps its hash identity. A direct self
+                // edge has no unambiguous ordinary hash construction.
+                for(const auto& e:graph.dependencies(root.node()))
+                    if(e.target==root.node())return Status::Unsupported;
+                auto pair=project(root.node());
+                if(groups->complete.empty())return Status::Unsupported;
+                reserve();
+                out.complete_body=complete_bytes(pair.complete);
+                reserve();
+                out.minimal_body=minimal_bytes(pair.minimal);
+                const auto hash=[&](const auto& data){
+                    check(budget.charge(data.size(),0,0));
+                    return equivalence_hash_bytes({reinterpret_cast<const char*>(data.data()),data.size()});
+                };
+                wrapper->emplace(CompleteHash{hash(out.complete_body)},MinimalHash{hash(out.minimal_body)});
+                return Status::Ok;
+            }
         }
         // A reachable owner of a member in the root component necessarily
         // has a path back to the root. Ignore unrelated arena declarations.
@@ -602,6 +628,26 @@ public:
         return Status::Ok;
     }
 };
+
+detail::Status project_native_sequence_snapshot(const detail::TypeRef& type,std::size_t bytes,
+        std::size_t steps,detail::OperationBudget& budget,detail::MixedLookupReply& snapshot,
+        CompleteToMinimalIds& mapping) noexcept {
+    using detail::Status;
+    if(!type || !bytes || !steps)return Status::InvalidArgument;
+    try{
+        NativeOrdinaryProjection session(type,budget,bytes,steps);
+        NativeComponentPublication projected{};
+        const auto st=session.component(projected,true);
+        if(st!=Status::Ok)return st;
+        snapshot=std::move(projected.snapshot);
+        mapping=std::move(projected.mapping);
+        return Status::Ok;
+    }catch(Status failure){return failure;}
+     catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(const std::invalid_argument&){return Status::Unsupported;}
+     catch(...){return Status::Error;}
+}
 
 detail::Status project_native_component(const detail::TypeRef& type,std::size_t suboperation_bytes,
         std::size_t suboperation_steps,detail::OperationBudget& budget,NativeComponentPublication& out) noexcept {

@@ -105,13 +105,14 @@ void id_fixture(const w::TypeIdentifier& id,std::string_view expected) {
 }
 static void component_dependencies(){
     using namespace dds::xtypes::detail;
-    TypeArenaBuilder b({{6,12},10000});for(int i=0;i<6;++i)b.reserve_node();
+    TypeArenaBuilder b({{7,14},10000});for(int i=0;i<7;++i)b.reserve_node();
     b.define_node(0,StructSpec{"Parent",AggregateExt::Final,{},{{1,"parents",1},{2,"child",2},{3,"leaf",4}}});
     b.define_node(1,SequenceSpec{0,4});
     b.define_node(2,StructSpec{"Child",AggregateExt::Final,{},{{1,"children",3}}});
     b.define_node(3,SequenceSpec{2,4});
     b.define_node(4,StructSpec{"Leaf",AggregateExt::Final,{},{{1,"value",5}}});
     b.define_node(5,PrimitiveSpec{Kind::Int32});
+    b.define_node(6,StructSpec{"Envelope",AggregateExt::Final,{},{{1,"payload",0}}});
     TypeRef type(b.freeze(),0);
     OperationBudget budget({1000000000,10000000,128,1000000000});
     w::NativeComponentPublication result{};
@@ -174,6 +175,73 @@ static void component_dependencies(){
         check(receiver.usage(usage)==Status::Ok && usage.records==0 && usage.assemblies==1);
         check(publish(index)==Status::Ok);
         check(receiver.usage(usage)==Status::Ok && usage.records==6 && usage.assemblies==0);
+        // A nonrecursive envelope uses ordinary root hashes and the
+        // exact same component bodies as the direct member projection.
+        const auto envelope=type.related(6);
+        w::LookupAdvertisementLease outer;
+        check(service.pin_component_sequence(envelope,limits,endian,{},65536,65536,budget,outer)==Status::Ok);
+        const auto full=w::TypeInformationWire::decode(range(outer.get()->body),65536,65536,endian);
+        check(std::holds_alternative<w::CompleteHash>(full.complete.root.id.value) &&
+              std::holds_alternative<w::MinimalHash>(full.minimal.root.id.value));
+        expected.clear();
+        for(const auto* d:{&full.complete,&full.minimal}){
+            check(d->advertises_all() && d->dependent_typeids.size()==3);
+            expected.push_back(d->root.id);
+            DependencyQuery q{{d->root.id},{}};
+            for(std::size_t i=0;i<3;++i){
+                DependencyPage page;
+                check(service.get_dependencies(peer,outer,q,budget,page)==Status::Ok && page.ids.size()==1);
+                expected.push_back(page.ids.front().id);
+                q.continuation=page.continuation;
+                check(bool(q.continuation)==(i<2));
+            }
+        }
+        const w::AssemblyRequest wrapped{2,{expected}};
+        LookupDeadline deadline{};
+        check(cache->deadline_after(5,deadline)==Status::Ok);
+        MixedLookupReply snapshot;
+        check(cache->get_mixed_before(wrapped.query,deadline,budget,snapshot)==Status::Ok && snapshot.records.size()==8);
+        // Independent Annex B reference, design/r2_3/P0_SCC_REFERENCE_942.py.
+        // Check resolved extents separately from the canonical group hashes.
+        const auto reference=[&](const char* digest,std::size_t size){
+            const auto expected_hash=wire(digest);
+            return std::any_of(snapshot.records.begin(),snapshot.records.end(),[&](const auto& record){
+                if(record.body.size()!=size)return false;
+                const auto matches=[&](const auto& hash){
+                    return std::string_view(reinterpret_cast<const char*>(hash.data()),hash.size())==expected_hash;
+                };
+                if(const auto* h=std::get_if<w::CompleteHash>(&record.id.value))return matches(h->bytes);
+                if(const auto* h=std::get_if<w::MinimalHash>(&record.id.value))return matches(h->bytes);
+                if(const auto* g=std::get_if<w::CompleteComponentMemberId>(&record.id.value))
+                    return g->index==0 && g->length==2 && matches(g->component.bytes);
+                if(const auto* g=std::get_if<w::MinimalComponentMemberId>(&record.id.value))
+                    return g->index==0 && g->length==2 && matches(g->component.bytes);
+                return false;
+            });
+        };
+        check(reference("27748010794fc81396ac31038aef",250));
+        check(reference("af10511a266387fc083803f541c9",60));
+        check(reference("3028df51d7e13e571ede710d3123",158));
+        check(reference("27747b805e41d43b092bbdadc509",94));
+        check(reference("21146c5c1a1db5a3e85613bad76b",204));
+        check(reference("b39d73b5877a28f91370f3b0627a",39));
+        check(reference("a730c7083f0e840d24ff21664681",128));
+        check(reference("e691820c539b149f316ca5063f37",68));
+        for(const auto& record:result.snapshot.records)
+            check(std::any_of(snapshot.records.begin(),snapshot.records.end(),
+                [&](const auto& r){return r.body==record.body;}));
+        check(receiver.begin_assembly(peer,expected,wrapped,budget,ticket)==Status::Ok);
+        check(receiver.stage_snapshot(ticket,peer,wrapped,snapshot,budget)==Status::Ok);
+        check(receiver.publish_component_sequence(ticket,peer,full,outer.get()->mapping,limits,65536,65536,budget)==Status::Ok);
+        check(receiver.usage(usage)==Status::Ok && usage.records==8);
+        // No singleton identifier is synthesized and the old lease survives.
+        TypeArenaBuilder cycle({{1,1},1000});
+        cycle.reserve_node();
+        cycle.define_node(0,StructSpec{"Self",AggregateExt::Mutable,{},{{1,"next",0,false,true}}});
+        const auto* saved=outer.get();
+        check(service.pin_component_sequence(TypeRef(cycle.freeze(),0),limits,endian,{},65536,65536,budget,outer)
+              ==Status::Unsupported && outer.get()==saved);
+        outer={};
         auto missing=result.snapshot;
         missing.records.pop_back();
         std::optional<w::ClosedSccPairEvidence> proof;

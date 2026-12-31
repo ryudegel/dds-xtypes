@@ -1,5 +1,6 @@
 #include <dds/xtypes/wire/StaticTypeSupport.hpp>
 #include <cstdlib>
+#include "../../tests/test_check.hpp"
 
 enum class Mode : std::int32_t { Off=0, On=7 };
 namespace dds::xtypes::detail {
@@ -7,7 +8,7 @@ template<> struct StaticEnumTraits<Mode> : StaticEnumValues<Mode,8,Mode::Off,Mod
 }
 using namespace dds::xtypes::detail;
 namespace {
-void check(bool ok){if(!ok)std::abort();}
+
 struct Choice { std::int32_t tag; std::uint16_t a; Mode b; };
 struct Select {
     static constexpr bool discriminator_key=true;
@@ -23,7 +24,58 @@ using Long=StaticFinalStructCodec<Writer,StaticField<3,&Writer::mode>,StaticFiel
 using Short=StaticFinalStructCodec<Reader,StaticField<3,&Reader::mode>>;
 using Required=StaticFinalStructCodec<Writer,StaticField<3,&Writer::mode>,StaticMustUnderstandField<8,&Writer::number>>;
 }
+static void static_failures(){
+    using namespace dds::cdr;
+    using Support=StaticTypeSupport<std::int32_t>;
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        OperationBudget work({100000,100000,64,1024*1024});
+        std::shared_ptr<const Support> support,other;
+        const StaticScalarProfile profile{version,endian,64};
+        check(Support::create("Counter",profile,work,support)==Status::Ok);
+        check(Support::create("Counter",profile,work,other)==Status::Ok);
+        ValidatedProfile bound;
+        check(support->get_profile(bound)==Status::Ok);
+        std::int32_t value=17;
+        std::size_t consumed=91;
+        const auto make_frame=[](CdrVersion v,Endianness e){
+            CdrBuffer buf(v,e,4);
+            check(write_encapsulation(buf,Encoding::PLAIN,*sample_frame_context(SampleFraming::CoreTable60)));
+            std::vector<std::uint8_t> bytes;
+            check(buf.exchange_output(bytes));
+            bytes.resize(8);
+            bytes[e==Endianness::LITTLE?4:7]=42;
+            return bytes;
+        };
+        const auto frame=make_frame(version,endian);
+        const auto read=[&](const auto& bytes,std::size_t n,OperationBudget& budget){
+            return support->deserialize_framed_prefix({bytes.data(),bytes.size()},n,SampleFraming::CoreTable60,
+                                                       value,budget,consumed);
+        };
+        for(const auto& invalid:{make_frame(version,endian==Endianness::LITTLE?Endianness::BIG:Endianness::LITTLE),
+            make_frame(version==CdrVersion::XCDR1?CdrVersion::XCDR2:CdrVersion::XCDR1,endian)}){
+            const auto before=work.remaining();
+            check(read(invalid,8,work)!=Status::Ok && value==17 && consumed==91);
+            const auto after=work.remaining();
+            check(after.depth==before.depth && after.items==before.items &&
+                  after.bytes+4==before.bytes && after.steps+1==before.steps);
+        }
+        const auto before=work.remaining();
+        check(read(frame,3,work)==Status::Malformed && value==17 && consumed==91);
+        check(other->deserialize_bare({frame.data()+4,4},bound,value,work)==Status::Unsupported && value==17);
+        check(before.bytes==work.remaining().bytes && before.steps==work.remaining().steps);
+        OperationBudget header_only({1,0,1,4});
+        check(read(frame,8,header_only)==Status::BudgetExceeded && value==17 && consumed==91);
+        check(!header_only.remaining().steps && !header_only.remaining().bytes);
+        check(read(frame,8,work)==Status::Ok && value==42 && consumed==8);
+        auto owner=std::make_shared<std::int32_t>(17);
+        SampleRef ref;
+        check(support->borrow_sample(owner,ref)==Status::Ok);
+        owner.reset();
+        check(support->deserialize({frame.data()+4,4},ref,work)==Status::Precondition);
+    }
+}
 int main(){
+    static_failures();
     using namespace dds::cdr;
     OperationBudget work({100000,100000,64,1024*1024});
     std::vector<std::uint8_t> bytes;
