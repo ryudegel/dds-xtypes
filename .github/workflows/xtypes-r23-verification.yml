@@ -48,7 +48,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 50 &&
+        github.event.workflow_run.run_attempt == 51 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -103,7 +103,7 @@ jobs:
         if: github.event_name == 'workflow_run' || inputs.bench_args || inputs.bench_trials || (inputs.bench_profile && inputs.bench_profile != 'release')
         env:
           BENCH_SUITE: ${{ steps.scope.outputs.requested }}
-          BENCH_PRESET: ${{ github.event_name == 'workflow_run' && 'quick' || inputs.bench_profile }}
+          BENCH_PRESET: ${{ github.event_name == 'workflow_run' && 'standard' || inputs.bench_profile }}
           BENCH_TRIALS: ${{ inputs.bench_trials }}
           BENCH_ARGS: ${{ inputs.bench_args }}
         run: python3 -B tools/verification/vendor_bench.py --ci-plan
@@ -804,10 +804,11 @@ jobs:
   quick_linux:
     needs: gate
     if: >-
-      (github.event_name == 'workflow_run' || inputs.bench_profile == 'quick') &&
+      (github.event_name == 'workflow_run' || inputs.bench_profile == 'quick' || inputs.bench_profile == 'standard') &&
       (needs.gate.outputs.requested == 'both-vendors' || needs.gate.outputs.requested == 'umaa-vendors')
     uses: ./.github/workflows/xtypes-quick.yml
     with:
+      profile: ${{ github.event_name == 'workflow_run' && 'standard' || inputs.bench_profile }}
       runner: ubuntu-24.04
       trials: ${{ inputs.bench_trials || '' }}
       args: ${{ inputs.bench_args || '' }}
@@ -815,10 +816,11 @@ jobs:
   quick_windows:
     needs: gate
     if: >-
-      (github.event_name == 'workflow_run' || inputs.bench_profile == 'quick') &&
+      (github.event_name == 'workflow_run' || inputs.bench_profile == 'quick' || inputs.bench_profile == 'standard') &&
       (needs.gate.outputs.requested == 'both-vendors' || needs.gate.outputs.requested == 'windows-vendors')
     uses: ./.github/workflows/xtypes-quick.yml
     with:
+      profile: ${{ github.event_name == 'workflow_run' && 'standard' || inputs.bench_profile }}
       runner: windows-2022
       trials: ${{ inputs.bench_trials || '' }}
       args: ${{ inputs.bench_args || '' }}
@@ -841,7 +843,7 @@ jobs:
     with:
       suite: ${{ (needs.gate.outputs.suite == 'b32' || needs.gate.outputs.suite == 'vendor-builds') && 'umaa-vendors' || needs.gate.outputs.suite }}
       build_only: ${{ needs.gate.outputs.requested == 'vendor-builds' }}
-      bench_profile: ${{ github.event_name == 'workflow_run' && 'quick' || inputs.bench_profile || 'release' }}
+      bench_profile: ${{ github.event_name == 'workflow_run' && 'standard' || inputs.bench_profile || 'release' }}
       bench_trials: ${{ inputs.bench_trials || '' }}
       bench_args: ${{ inputs.bench_args || '' }}
 
@@ -866,6 +868,6 @@ jobs:
     uses: ./.github/workflows/xtypes-windows-vendor.yml
     with:
       build_only: ${{ needs.gate.outputs.requested == 'vendor-builds' }}
-      bench_profile: ${{ github.event_name == 'workflow_run' && 'quick' || inputs.bench_profile || 'release' }}
+      bench_profile: ${{ github.event_name == 'workflow_run' && 'standard' || inputs.bench_profile || 'release' }}
       bench_trials: ${{ inputs.bench_trials || '' }}
       bench_args: ${{ inputs.bench_args || '' }}

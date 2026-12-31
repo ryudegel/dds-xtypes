@@ -47,18 +47,18 @@ def select():
                 source = validate(root)
             shutil.copyfile(path, ARCHIVE)
             ci.output("hit", "true")
-            ci.note(f"{SYSTEM} Quick · #{number} · verified 8 programs compiled at {source}. No build required.")
+            ci.note(f"{SYSTEM} {os.environ.get('BENCH_PRESET', 'quick')} · #{number} · verified 8 programs compiled at {source}. No build required.")
             return
         except ERRORS as exc:
             print(f"Cannot replay #{number}: {exc}", flush=True)
     ci.output("hit", "false")
-    ci.note(f"{SYSTEM} Quick · no exact build. Proceeding to component-level restore.")
+    ci.note(f"{SYSTEM} {os.environ.get('BENCH_PRESET', 'quick')} · no exact build. Proceeding to component-level restore.")
 
 
 def run():
     args, plan = vendor_bench.vendor_plan.parse([], ci=True)
-    if args.profile != "quick" or args.official:
-        raise ValueError("Quick only")
+    if args.profile not in ("quick", "standard") or args.official:
+        raise ValueError("Quick or Standard only")
     args.bundle = ARCHIVE
     print(vendor_bench.vendor_plan.preview(args, plan).splitlines()[0], flush=True)
     with vendor_bench.session(args) as root:

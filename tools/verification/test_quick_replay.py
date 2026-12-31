@@ -21,6 +21,21 @@ class QuickTest(unittest.TestCase):
         self.assertLess(sum(after.values()) * 70, sum(before.values()))
         self.assertEqual(sum(after.values()) * 16, 16799136)
 
+    def test_standard_replay(self):
+        with patch.dict(replay.os.environ, BENCH_PRESET="standard", BENCH_SUITE="quick-replay",
+                        BENCH_ARGS="", BENCH_TRIALS="", BENCH_UMAA="ON"), patch.object(
+                replay.vendor_bench, "session"), patch.object(replay.vendor_bench, "run") as measure:
+            replay.run()
+            args, plan = measure.call_args.args[:2]
+            self.assertEqual(args.trials, 16)
+            self.assertFalse(args.official)
+            self.assertEqual(plan, vendor_plan.parse(["--profile", "release"])[1])
+            self.assertEqual(len({k[:4] for k in expected_calls(plan, "both")}), 404)
+            replay.os.environ["BENCH_PRESET"] = "release"
+            with self.assertRaises(ValueError):
+                replay.run()
+            measure.assert_called_once()
+
     def test_explicit_counts_still_win(self):
         _, plan = vendor_plan.parse(["--profile", "quick", "--calls", "945", "--set", "708",
                                      "--size", "64=152", "--type-calls", "Block64:deserialize=371"])

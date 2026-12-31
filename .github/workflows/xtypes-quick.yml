@@ -1,10 +1,13 @@
-name: Verified Quick artifact
+name: Verified diagnostic artifact
 on:
   workflow_call:
     inputs:
       runner:
         type: string
         required: true
+      profile:
+        type: string
+        default: quick
       trials:
         type: string
         default: ''
@@ -20,13 +23,13 @@ permissions:
 jobs:
   replay:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ inputs.profile == 'standard' && 180 || 60 }}
     outputs:
       hit: ${{ steps.select.outputs.hit }}
     env:
       BENCH_UMAA: 'ON'
       BENCH_SUITE: quick-replay
-      BENCH_PRESET: quick
+      BENCH_PRESET: ${{ inputs.profile }}
       BENCH_TRIALS: ${{ inputs.trials }}
       BENCH_ARGS: ${{ inputs.args }}
       PYTHONUTF8: '1'
@@ -52,7 +55,7 @@ jobs:
       - name: Measure fresh pairs using verified binaries
         if: steps.select.outputs.hit == 'true'
         run: python -B tools/verification/quick_replay.py run
-      - name: Publish the Quick measurements
+      - name: Publish diagnostic measurements
         if: always() && steps.select.outputs.hit == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
