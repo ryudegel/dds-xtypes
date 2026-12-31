@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   gate:
-    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == 'f0c4b139561c438dfd4355e22a4c838de297c3b6'
+    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == '72d2fdce308d5813752c1b9592c6ceaa00f95bcd'
     outputs:
       suite: ${{ steps.scope.outputs.suite }}
       requested: ${{ steps.scope.outputs.requested }}
@@ -35,7 +35,7 @@ jobs:
           awk -F '\t' '$1=="B31" {n++; if ($4=="IMPLEMENTED") ok++} END {exit !(n==1 && ok==1)}' DEVELOPMENT_BATCH_STATUS.tsv
       - id: scope
         run: |
-          echo 'requested=full' >> "$GITHUB_OUTPUT"
+          echo 'requested=release-memory' >> "$GITHUB_OUTPUT"
           echo 'suite=full' >> "$GITHUB_OUTPUT"
           echo 'matrix={"os":["ubuntu-24.04","windows-2022"],"archive":["ON","OFF"]}' >> "$GITHUB_OUTPUT"
       - name: Test precheck and vendor cache contracts
@@ -198,7 +198,7 @@ jobs:
           retention-days: 14
 
   sanitizers:
-    needs: [gate, build]
+    needs: gate
     if: needs.gate.outputs.suite == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -398,197 +398,8 @@ jobs:
             build/generator-native.xml
             revisions.txt
 
-  shapes:
-    outputs:
-      archive: ${{ steps.publish.outputs.artifact-id }}
-      checksum: ${{ steps.publish.outputs.artifact-digest }}
-      identity: ${{ steps.precheck_key.outputs.key }}
-    needs: [gate, idlgen]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Fetch only the historical interoperability inputs
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          repository: omg-dds/dds-xtypes
-          ref: 46581e53a72374cbe0eb6061eb478a403c32f9b1
-          path: _shapes
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /ShapeType.idl
-            /ShapeType.xml
-            /compatibility_matrix.xlsx
-      - run: dpkg -s libxml2-dev | grep -qx 'Status[:] install ok installed' || (sudo apt-get update && sudo apt-get install -y libxml2-dev)
-      - name: Identify shapes build inputs
-        id: precheck_key
-        run: python3 -B tools/verification/precheck_cache.py key shapes
-      - name: Restore verified shapes artifact before cache lookup
-        id: archive
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CACHE_KEY: ${{ steps.precheck_key.outputs.key }}
-        run: python3 -B tools/verification/precheck_artifact.py restore shapes
-      - name: Configure independent Shapes regression
-        run: >-
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
-          -DXTYPES_BUILD_TESTS=ON -DXTYPES_ENABLE_XML_FRONTEND=ON
-          -DXTYPES_OMG_SHAPES_DIR="$GITHUB_WORKSPACE/_shapes"
-      - name: Restore exact shapes outputs
-        if: steps.archive.outputs.hit != 'true'
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
-        id: precheck_restore
-        with:
-          path: .precheck-cache
-          key: ${{ steps.precheck_key.outputs.key }}
-      - name: Verify shapes files before reuse
-        id: reuse
-        env:
-          CACHE_KEY: ${{ steps.precheck_key.outputs.key }}
-        run: python3 -B tools/verification/precheck_cache.py restore shapes
-      - run: ctest --test-dir build -R '^omg_shapes_prepare$' --no-tests=error --output-on-failure
-      - name: Build Shapes regression
-        if: steps.reuse.outputs.hit != 'true'
-        run: cmake --build build --target omg_shapes_test --parallel 4 -- -k
-      - run: ctest --test-dir build -R '^omg_shapes_625$' -FS omg_shapes_input --no-tests=error --output-on-failure --output-junit shapes.xml
-      - name: Collect successful shapes outputs
-        env:
-          CACHE_KEY: ${{ steps.precheck_key.outputs.key }}
-        run: python3 -B tools/verification/precheck_cache.py stage shapes
-      - name: Publish reusable shapes executables and data
-        id: publish
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: ${{ steps.precheck_key.outputs.key }}
-          path: .precheck-cache/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 90
-      - name: Retain matrix and diagnostics
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: shapes-${{ github.sha }}
-          path: |
-            build/omg_shapes/results.tsv
-            build/shapes.xml
-            build/Testing/Temporary/LastTest.log
-          retention-days: 14
+  release-memory:
+    needs: gate
+    if: needs.gate.outputs.requested == 'release-memory' || needs.gate.outputs.requested == 'release-vendors'
+    uses: ./.github/workflows/xtypes-release-memory.yml
 
-  application-performance:
-    needs: [gate, shapes, idlgen]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Fetch pinned Core with read-only repository access
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          repository: ryudegel/dds-cdr
-          ref: ${{ env.CORE_SHA }}
-          path: _core
-          persist-credentials: false
-      - name: Verify source revisions
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
-          printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
-      - name: Linux XML dependency
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libxml2-dev
-      - name: Configure C++17 with both PSMs and XML
-        run: >-
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
-          -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
-          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
-          -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
-          -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
-      - name: B32 candidate stress, evolution, TypeObject and allocation failures
-        if: needs.gate.outputs.suite == 'full'
-        run: |
-          set -euo pipefail
-          python3 -I -B tools/verification/b32.py
-          {
-            echo '### B32 candidate — 16 CTests, 24 octet configurations'
-            echo 'Storage charges are in bytes. Peak process RSS is a separate Linux run.'
-            echo '```csv'
-            cat b32/storage.csv b32/rss.csv
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Retain B32 evidence even on a failed test
-        if: always() && needs.gate.outputs.suite == 'full'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: b32-stress-${{ github.sha }}
-          path: |
-            b32/
-            revisions.txt
-            build/Testing/Temporary/LastTest.log
-          retention-days: 14
-      - name: Check generated static and both dynamic C++ bindings
-        if: needs.gate.outputs.suite == 'application' || needs.gate.outputs.suite == 'bindings-then-vendors' || needs.gate.outputs.suite == 'generated-bindings'
-        run: |
-          set -euo pipefail
-          cmake --build build --parallel 2 --target generated_static_consumer psm_dynamic_codec_test native_binding_data_reference_test
-          for target in generated_static_consumer psm_dynamic_codec_test native_binding_data_reference_test; do
-            ctest --test-dir build -C Release --no-tests=error --output-on-failure \
-              -R "^${target}$" --output-junit "$target.xml"
-          done
-      - name: Check IDL application paths
-        if: needs.gate.outputs.suite == 'bindings-then-vendors' || needs.gate.outputs.suite == 'generated-bindings'
-        run: |
-          set -euo pipefail
-          cmake --build build --target application_access --parallel 2
-          sha256sum benchmarks/vendors/Telemetry.idl >> revisions.txt
-          lscpu >> revisions.txt
-          ./build/adapters/dds_cdr/application_access benchmarks/vendors/Telemetry.idl | tee access-1.csv
-          python3 benchmarks/access_report.py local | tee access.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Measure application operations
-        if: needs.gate.outputs.suite != 'generated-bindings' && needs.gate.outputs.suite != 'bindings-then-vendors'
-        run: |
-          set -euo pipefail
-          cmake --build build --target xtypes_application_latency --parallel 2
-          lscpu >> revisions.txt
-          c++ --version >> revisions.txt
-          ./build/adapters/dds_cdr/xtypes_application_latency | tee application-latency.csv
-          ./build/adapters/dds_cdr/xtypes_application_latency --matrix | tee application-matrix.csv
-          {
-            echo '### Telemetry FINAL, 3 fields, little endian, Release'
-            echo 'Percentiles use 101 batch means of 256 samples. No transport.'
-            echo '```csv'
-            cat application-latency.csv
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: application-latency-linux
-          path: |
-            access-*.csv
-            access.md
-            application-latency.csv
-            application-matrix.csv
-            build/generated_static_consumer.xml
-            build/psm_dynamic_codec_test.xml
-            build/native_binding_data_reference_test.xml
-            revisions.txt
-
-  vendor-comparison:
-    needs: [gate, idlgen, shapes]
-    uses: ./.github/workflows/xtypes-vendor-job.yml
-    with:
-      suite: umaa-vendors
-      build_only: false
-      bench_profile: release
-      bench_trials: ''
-      bench_args: ''
