@@ -1,0 +1,57 @@
+name: XTypes release memory retry 301be646
+on:
+  push:
+    branches: [ci/full-release-301be646]
+    paths: ['.github/workflows/xtypes-memory-301be646.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gate:
+    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == '2b3bcaf6b190077c3a8152bba0d576c9bd07dc2e'
+    outputs:
+      suite: ${{ steps.scope.outputs.suite }}
+      requested: ${{ steps.scope.outputs.requested }}
+      matrix: ${{ steps.scope.outputs.matrix }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Require reviewed HEAD and B27 implementation decision
+        env:
+          REVIEWED_SHA: ${{ inputs.source_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          active=$(git ls-remote --exit-code https://github.com/ryudegel/dds-xtypes.git "$GITHUB_REF" | cut -f1)
+          test "$active" = "$GITHUB_SHA"
+          test "$GITHUB_SHA" = "$REVIEWED_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          awk -F '\t' '$1=="B27" {total++; if ($4=="IMPLEMENTED") approved++}
+            END {exit !(total==1 && approved==1)}' DEVELOPMENT_BATCH_STATUS.tsv
+
+          test "$(git ls-remote --exit-code https://github.com/ryudegel/dds-xtypes.git refs/heads/main | cut -f1)" = "301be646b87db2f889743b78989736123ed2e344"
+          awk -F '\t' '$1=="B31" {n++; if ($4=="IMPLEMENTED") ok++} END {exit !(n==1 && ok==1)}' DEVELOPMENT_BATCH_STATUS.tsv
+      - id: scope
+        run: |
+          echo 'requested=release-memory' >> "$GITHUB_OUTPUT"
+          echo 'suite=release-memory' >> "$GITHUB_OUTPUT"
+          echo 'matrix={"os":["ubuntu-24.04","windows-2022"],"archive":["ON","OFF"]}' >> "$GITHUB_OUTPUT"
+      - name: Test precheck and vendor cache contracts
+        run: |
+          python3 -B tools/verification/test_precheck_cache.py
+          python3 -B tools/verification/test_driver_cache.py
+          python3 -B tools/verification/test_ci_artifact.py
+          python3 -B tools/verification/test_vendor_plan.py
+          python3 -B tools/verification/test_quick_replay.py
+          python3 -B -m unittest discover -s tools/verification -p test_vendor_preflight.py
+
+      - name: Verify vendor precision reporting before the full comparison
+        run: python3 -B tools/verification/test_vendor_precision.py
+
+  release-memory:
+    needs: gate
+    if: needs.gate.outputs.requested == 'release-memory' || needs.gate.outputs.requested == 'release-vendors'
+    uses: ./.github/workflows/xtypes-release-memory.yml
+
