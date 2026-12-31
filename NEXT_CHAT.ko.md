@@ -1,3 +1,11 @@
+## 2026-12-31 · DCR-929 검증 완료 · Quick [#100](https://github.com/ryudegel/dds-xtypes/actions/runs/52925995565)
+
+검증 소스 006cd19e205218393cc1945d1c2a1f6d1e8bf779. #98 Windows 환경 키 대소문자 문제와 #99 필드 쓰기 0ns 문제를 수정했다. #100에서 Windows GnssFix set_fields 32건 모두 4096회 측정으로 양수였다. 0ns 거부 유지.
+
+- [Windows](https://github.com/ryudegel/dds-xtypes/actions/runs/52925995565/job/163857205308) 측정·검증 78초, [Linux](https://github.com/ryudegel/dds-xtypes/actions/runs/52925995565/job/163857205327) 39초. OS별 #97 실행 파일 8개씩 검증·복원 후 404항목 각 8쌍 새로 측정했다. Linux Block64 메모리 검사는 동일 바이너리와 검사기 확인 후 #99 증거를 재사용했다.
+- #99 IDLGen 프로그램 10개와 Shapes 1개를 복원해 생성·빌드 없이 각각 11건과 625건 통과.
+- 전체 CI는 #96 45분 24초에서 #100 1분 55초로 단축됐다. 산출물 재사용과 Quick 호출 수 조정이 함께 반영된 진단 결과다. Release 80쌍 기준과 B06·B18 보류 상태 유지.
+
 ## 2026-12-31 · DCR-929 · Quick 필드 접근 표본 수 보정
 
 #99 양 OS에서 빌드 ZIP을 재사용했다. Windows DLL 검증은 통과했으나 짧은 필드 쓰기 3건이 0ns라 기각했다. 읽기·쓰기에만 min(4096, max(8, 131072 // bytes))를 적용한다. 크기별 공통 규칙이며 명시한 횟수 우선, 나머지 연산은 DCR-927 유지. Quick 8쌍 404건의 최대 계획은 OS당 16,799,136회이다. 기존 Release와 0ns 거부 유지. #100 양 OS 재시험.
