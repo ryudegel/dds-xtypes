@@ -53,6 +53,11 @@ def publish(outputs):
                 shutil.rmtree(directory, ignore_errors=True)
 
 
+def replace(path, content):
+    """Keep the single-output API for existing generator clients."""
+    publish([(path, content)])
+
+
 def schema_json(model):
     document = {"format": "dds-xtypes/idl-model-v1",
                 "types": [asdict(d) for d in model.declarations.values()],

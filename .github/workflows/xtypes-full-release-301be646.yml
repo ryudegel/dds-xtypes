@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   gate:
-    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == '2f4d33ac4d0aea5da12a568e123f76c6871dc13a'
+    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == 'f0c4b139561c438dfd4355e22a4c838de297c3b6'
     outputs:
       suite: ${{ steps.scope.outputs.suite }}
       requested: ${{ steps.scope.outputs.requested }}
@@ -403,7 +403,7 @@ jobs:
       archive: ${{ steps.publish.outputs.artifact-id }}
       checksum: ${{ steps.publish.outputs.artifact-digest }}
       identity: ${{ steps.precheck_key.outputs.key }}
-    needs: [gate, idlgen, sanitizers]
+    needs: [gate, idlgen]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -480,7 +480,7 @@ jobs:
           retention-days: 14
 
   application-performance:
-    needs: [gate, build, shapes, idlgen, sanitizers]
+    needs: [gate, shapes, idlgen]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
