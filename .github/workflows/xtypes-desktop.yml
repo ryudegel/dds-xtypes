@@ -1,0 +1,82 @@
+name: XTypes offline benchmark kit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/xtypes-desktop.yml', 'tools/verification/desktop.py', 'tools/verification/desktop_pack.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  kit:
+    if: github.repository == 'ryudegel/dds-xtypes' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            artifact: '18313212503'
+            python: python
+          - runner: ubuntu-24.04
+            artifact: '18313112131'
+            python: /usr/bin/python3
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Retrieve pinned run 97 binaries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/${{ matrix.artifact }}/zip" > source.zip
+      - name: Verify Ubuntu runtime packages
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 -B tools/verification/vendor_debs.py
+      - name: Prepare isolated Windows interpreter
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          curl.exe -fsSL --retry 3 https://www.python.org/ftp/python/3.13.9/python-3.13.9-embed-amd64.zip -o embedded.zip
+          if ($LASTEXITCODE) { throw "Python download failed" }
+          Expand-Archive embedded.zip embedded
+          foreach ($file in 'python.exe','python313.dll') {
+            $sig = Get-AuthenticodeSignature "embedded/$file"
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Python Software Foundation') { throw "Unexpected Python signature for $file" }
+          }
+      - name: Verify dependencies and package without rebuilding
+        run: ${{ matrix.python }} -B tools/verification/desktop_pack.py
+      - name: Windows offline Quick
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          ren DDS-Windows staged-win
+          tar -xf kit.zip
+          if errorlevel 1 exit /b 1
+          call DDS-Windows\Run.cmd
+      - name: Linux offline Quick
+        if: runner.os == 'Linux'
+        run: |
+          mv DDS-Linux staged-linux
+          unzip -oq kit.zip
+          sh DDS-Linux/Run.sh
+      - name: Validate 404 cases and eight paired repetitions
+        shell: python
+        run: |
+          import csv, os, pathlib
+          root = pathlib.Path("DDS-" + os.environ["RUNNER_OS"])
+          path, = root.glob("results/*/vendor-*.csv")
+          with path.open(newline="") as fp:
+              rows = list(csv.DictReader(fp))
+          if len(rows) != 404 or len({(r["mode"],r["name"],r["xcdr"],r["phase"]) for r in rows}) != 404 or any(r["trials"] != "8" for r in rows):
+              raise ValueError("Incomplete desktop validation")
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: desktop-${{ runner.os }}
+          path: kit.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

@@ -23,6 +23,9 @@ FIRST_RUNTIME_INPUTS = "506fd61fa110c6dd8119d1a0ddc3f377ebb0fd0de21956e62437343e
 RUNTIME_ONLY = {
     # This request only schedules verification and never configures a build.
     b".github/workflows/xtypes-standard-request.yml",
+    # Offline packaging consumes existing drivers and has no native build steps.
+    b".github/workflows/xtypes-desktop.yml", b"tools/verification/desktop.py",
+    b"tools/verification/desktop_pack.py",
     b".github/workflows/xtypes-quick.yml", b"tools/verification/quick_replay.py",
     b"tools/verification/test_quick_replay.py",
     b"DEVELOPMENT_BATCH_STATUS.tsv", b"design/r2_3/DESIGN_CHANGE_REGISTER_R23.tsv",

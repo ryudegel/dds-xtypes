@@ -46,6 +46,8 @@ class DriverCacheTest(unittest.TestCase):
         entries = b"100644 blob base\tbenchmarks/binding_access.cpp\0"
         fixed = cache.native_inputs(entries)
         for name in (b".github/workflows/xtypes-standard-request.yml",
+                     b".github/workflows/xtypes-desktop.yml", b"tools/verification/desktop.py",
+                     b"tools/verification/desktop_pack.py",
                      b"tools/verification/vendor_plan.py", b"tools/verification/vendor_runtime.py",
                      b"NEXT_CHAT.ko.md", b"tools/verification/windows_vendor_trials.py"):
             self.assertEqual(cache.native_inputs(entries + b"100644 blob newer\t" + name), fixed)
