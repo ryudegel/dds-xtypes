@@ -1,0 +1,254 @@
+name: XTypes Linux full and sanitizer verification 301be646
+on:
+  push:
+    branches: [ci/full-release-301be646]
+    paths: ['.github/workflows/xtypes-linux-301be646.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gate:
+    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == '144445f2b8bb91925be5afcb166f339e70e5ff51'
+    outputs:
+      suite: ${{ steps.scope.outputs.suite }}
+      requested: ${{ steps.scope.outputs.requested }}
+      matrix: ${{ steps.scope.outputs.matrix }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Require reviewed HEAD and B27 implementation decision
+        env:
+          REVIEWED_SHA: ${{ inputs.source_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          active=$(git ls-remote --exit-code https://github.com/ryudegel/dds-xtypes.git "$GITHUB_REF" | cut -f1)
+          test "$active" = "$GITHUB_SHA"
+          test "$GITHUB_SHA" = "$REVIEWED_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          awk -F '\t' '$1=="B27" {total++; if ($4=="IMPLEMENTED") approved++}
+            END {exit !(total==1 && approved==1)}' DEVELOPMENT_BATCH_STATUS.tsv
+
+          test "$(git ls-remote --exit-code https://github.com/ryudegel/dds-xtypes.git refs/heads/main | cut -f1)" = "301be646b87db2f889743b78989736123ed2e344"
+          awk -F '\t' '$1=="B31" {n++; if ($4=="IMPLEMENTED") ok++} END {exit !(n==1 && ok==1)}' DEVELOPMENT_BATCH_STATUS.tsv
+      - id: scope
+        run: |
+          echo 'requested=full' >> "$GITHUB_OUTPUT"
+          echo 'suite=full' >> "$GITHUB_OUTPUT"
+          echo 'matrix={"os":["ubuntu-24.04"],"archive":["ON","OFF"]}' >> "$GITHUB_OUTPUT"
+      - name: Test precheck and vendor cache contracts
+        run: |
+          python3 -B tools/verification/test_precheck_cache.py
+          python3 -B tools/verification/test_driver_cache.py
+          python3 -B tools/verification/test_ci_artifact.py
+          python3 -B tools/verification/test_vendor_plan.py
+          python3 -B tools/verification/test_quick_replay.py
+          python3 -B -m unittest discover -s tools/verification -p test_vendor_preflight.py
+
+      - name: Verify vendor precision reporting before the full comparison
+        run: python3 -B tools/verification/test_vendor_precision.py
+
+  build:
+    needs: gate
+    if: >-
+      needs.gate.outputs.suite == 'full' ||
+      needs.gate.outputs.suite == 'windows-array' ||
+      needs.gate.outputs.suite == 'codecs' ||
+      needs.gate.outputs.suite == 'codecs-then-vendors'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gate.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Verify source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
+      - name: Linux XML dependency
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxml2-dev
+      - name: Windows XML dependency
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install libxml2:x64-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin" >> $env:GITHUB_PATH
+          "CMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" >> $env:GITHUB_ENV
+      - name: Verify pinned Core scalar access
+        if: needs.gate.outputs.suite == 'codecs' || needs.gate.outputs.suite == 'codecs-then-vendors'
+        run: |
+          cmake -S _core -B core-check -DCMAKE_BUILD_TYPE=Release -DDDS_CDR_PORTABLE_ONLY=ON -DDDS_CDR_BUILD_TESTS=ON
+          cmake --build core-check --config Release --parallel 2 --target test_value
+          ctest --test-dir core-check -C Release --no-tests=error --output-on-failure -R "^cdr_value$" --output-junit results-core.xml
+      - name: Verify host generation without a C++ compiler
+        if: needs.gate.outputs.suite == 'full' && runner.os == 'Linux' && matrix.archive == 'ON'
+        run: |
+          set -euo pipefail
+          python3 --version | tee -a revisions.txt
+          python3 -S -B tests/idlgen/check_python.py
+          python3 -S -B tests/idlgen/check_support.py
+          python3 -S -B tests/idlgen/generate_fixture.py "$RUNNER_TEMP/fixture"
+          python3 -S -B benchmarks/generate_bindings.py "$RUNNER_TEMP/bench" Record1 Record128 Imu6
+      - name: Configure C++17 with both PSMs and XML
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
+          -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
+          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=${{ matrix.archive }}
+          -DXTYPES_TEST_IDLGEN=${{ needs.gate.outputs.suite == 'full' && 'ON' || 'OFF' }}
+          -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
+          -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - name: Build and run selected tests only
+        if: needs.gate.outputs.suite != 'full'
+        shell: bash
+        env:
+          SCOPE: ${{ needs.gate.outputs.suite }}
+        run: |
+          set -euo pipefail
+          targets=(primitive_collection_decode_test)
+          if [[ "$SCOPE" != windows-array ]]; then
+            targets+=(native_dynamic_codec_test native_final_aggregate_codec_test)
+          fi
+          cmake --build build --config Release --parallel 2 --target "${targets[@]}"
+          for target in "${targets[@]}"; do
+            ctest --test-dir build -C Release --output-on-failure --no-tests=error \
+              -R "^${target}$" --output-junit "results-$target.xml"
+          done
+      - name: Build Linux and collect independent compiler diagnostics
+        if: needs.gate.outputs.suite == 'full' && runner.os == 'Linux'
+        run: cmake --build build --config Release --parallel 4 -- -k
+      - name: Build Windows
+        if: needs.gate.outputs.suite == 'full' && runner.os == 'Windows'
+        run: cmake --build build --config Release --parallel 2
+      - if: needs.gate.outputs.suite == 'full'
+        run: cmake --install build --config Release --prefix stage
+      - name: Check product header packaging
+        if: needs.gate.outputs.suite == 'full' && matrix.archive == 'ON'
+        shell: bash
+        run: test -f stage/include/dds/xtypes/wire/TypeLookupService.hpp
+      - name: CTest
+        if: needs.gate.outputs.suite == 'full'
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit results.xml
+      - name: Verify relocated C++17 installation with both PSMs and XML
+        if: needs.gate.outputs.suite == 'full'
+        shell: pwsh
+        run: |
+          Move-Item -LiteralPath stage -Destination 'relocated SDK'
+          $prefix = (Resolve-Path -LiteralPath 'relocated SDK').Path
+          "OS ${{ matrix.os }} archive ${{ matrix.archive }}" >> revisions.txt
+          Get-ChildItem -File -Recurse -LiteralPath $prefix | Sort-Object FullName | ForEach-Object {
+            $relative = [IO.Path]::GetRelativePath($prefix, $_.FullName).Replace('\', '/')
+            "$((Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash)  $relative"
+          } | Set-Content -Encoding utf8 installed.sha256
+          cmake -S tests/installed_codegen -B check-installed -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 "-DXTYPES_INSTALL_PREFIX=$prefix" "-DXTYPES_EXPECT_PRODUCT=${{ matrix.archive }}" -DXTYPES_CHECK_XML=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build check-installed --config Release --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir check-installed -C Release --no-tests=error --output-on-failure --output-junit results-installed.xml
+      - name: B29 - Consume each split PSM installation in isolation
+        if: needs.gate.outputs.suite == 'full' && matrix.archive == 'OFF'
+        shell: pwsh
+        run: |
+          foreach ($component in 'traditional_preview','psm2012_preview') {
+            $prefix = Join-Path $PWD.Path "isolated $component"
+            $out = "check-$component"
+            cmake --install build --config Release --prefix "$prefix" --component $component
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cmake -S tests/installed_psm -B "$out" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 "-DXTYPES_INSTALL_PREFIX=$prefix" "-DXTYPES_COMPONENT=$component"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cmake --build "$out" --config Release --parallel 2
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            ctest --test-dir "$out" -C Release --no-tests=error --output-on-failure --output-junit results-psm.xml
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Retain revision and test evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: xtypes-${{ matrix.os }}-archive-${{ matrix.archive }}-${{ github.sha }}
+          path: |
+            revisions.txt
+            installed.sha256
+            check-*_preview/results-psm.xml
+            check-*_preview/Testing/Temporary/LastTest.log
+            check-installed/results-installed.xml
+            check-installed/Testing/Temporary/LastTest.log
+            build/results*.xml
+            core-check/results-core.xml
+            build/Testing/Temporary/LastTest.log
+          retention-days: 14
+
+  sanitizers:
+    needs: gate
+    if: needs.gate.outputs.suite == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Build independent memory diagnostics
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
+          cmake -S . -B checked -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=17 \
+            -DXTYPES_BUILD_TESTS=ON -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
+            '-DCMAKE_CXX_FLAGS_DEBUG=-O0 -g1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all'
+          cmake --build checked --parallel 2 --target native_fixed_scalar_test native_octet_stress_test \
+            native_loan_lease_test native_staged_write_test native_optional_compound_test matched_receive_test native_final_aggregate_codec_test
+      - name: Check bounds, lifetime, undefined behavior and leaks
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          set -euo pipefail
+          ctest --test-dir checked -C Debug --output-on-failure --no-tests=error \
+            -R '^(native_fixed_scalar|native_octet_stress|native_loan_lease|native_staged_write|native_optional_compound|matched_receive|native_final_aggregate_codec)_test$' \
+            --output-junit results-memory.xml
+          python3 - <<'PYTEST'
+          import xml.etree.ElementTree as ET
+          suite = ET.parse('checked/results-memory.xml')
+          cases = suite.findall('.//testcase')
+          if len(cases) != 7 or any(c.find('skipped') is not None for c in cases):
+              raise SystemExit('Seven executed memory tests required')
+          PYTEST
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: memory-linux-${{ github.sha }}
+          path: |
+            revisions.txt
+            checked/results-memory.xml
+            checked/Testing/Temporary/LastTest.log
+          retention-days: 14
+
