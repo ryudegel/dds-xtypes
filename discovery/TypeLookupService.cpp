@@ -461,12 +461,13 @@ detail::Status TypeLookupService::publish_checked(AssemblyTicket t,const Peer& p
         // Only the explicit sequence convention binds SCC sizes. Validate
         // the completed pages once at publication, never during sample I/O.
         using Identity=std::tuple<bool,EquivalenceHash,std::int32_t>;
-        std::map<Identity,std::uint32_t> sizes;
+        using SizeMap=std::map<Identity,std::uint32_t>;
+        SizeMap sizes;
         if(index){
             const auto add=[&](const Entry& entry,bool domain)->Status{
                 Key id{};
                 if(!key(entry.id,id) || id.first!=domain || !entry.serialized_body_size)return Status::Malformed;
-                const auto debit=b.charge(detail::binary_lookup_steps(sizes.size())+1,1,sizeof(decltype(sizes)::value_type));
+                const auto debit=b.charge(detail::binary_lookup_steps(sizes.size())+1,1,sizeof(SizeMap::value_type));
                 if(debit!=Status::Ok)return debit;
                 return sizes.emplace(Identity{id.first,id.second,id.length},entry.serialized_body_size).second?
                     Status::Ok:Status::Malformed;
