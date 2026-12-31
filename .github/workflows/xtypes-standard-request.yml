@@ -3,11 +3,21 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/xtypes-standard-request.yml']
-permissions: {}
+permissions:
+  contents: read
 jobs:
   request:
-    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == '59fe3e1b5aba62abd365e796f4a2fc6e2d24a244'
+    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == '66a0d90a2427b2deafa1e6e1eff7e3edae9fc9de'
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 6
     steps:
-      - run: echo "DCR-930 Standard 16 pairs on Linux and Windows"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Inventory dynamic test sources for run 102 and DCR-936
+        run: |
+          set -euo pipefail
+          python3 -B tools/verification/audit_dynamic_sources.py 0f646127bfc4eaf988f01e2cc5d220945f766593 66a0d90a2427b2deafa1e6e1eff7e3edae9fc9de | tee "$RUNNER_TEMP/inventory.tsv"
+          grep '^TOTAL ' "$RUNNER_TEMP/inventory.tsv" >> "$GITHUB_STEP_SUMMARY"
+      - run: echo "DCR-937 Standard 16 pairs on Linux and Windows with DCR-936 drivers"

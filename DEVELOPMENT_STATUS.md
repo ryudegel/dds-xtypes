@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-937 · 동적 타입 입력 조사 및 Standard 요청
+
+[조사 기록](design/r2_3/DYNAMIC_INPUTS_937.ko.md) 참조. 66a0d90a의 UMAA #48과 설치본 #2 성공. #102는 결합 IDL을 사용했다. DCR-936 기반 양 OS 신규 드라이버 비교를 요청하며 결과는 미확정이다. 다음 확인은 compiled SHA와 OS별 비교 결과다. B06·B18, B32 HOLD 및 Core 고정 유지.
+
 ## 2026-12-31 · DCR-909~911 · B32 릴리스 전 운영체제별 검증
 
 [#87](https://github.com/ryudegel/dds-xtypes/actions/runs/52864782968)은 작업 성공. [확대 검증 범위](design/r2_3/B32_RELEASE_VENDOR_911.ko.md)에 따라 GitHub Actions에서 같은 후보의 Linux 메모리 검사와 Windows·Linux 벤더 비교를 실행한다. OS별 점수와 개별 실측값을 구분하고 미측정은 별도 기록한다. B31 완료와 외부 연동 제약 유지. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. Core 508825bf, RTI 실행 보류, B06·B18 결정 유지. 아래는 이전 기록이다.
