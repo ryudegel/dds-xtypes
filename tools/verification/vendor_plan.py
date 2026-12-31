@@ -11,6 +11,7 @@ from static_cases import EXTRA, WIDTHS, expected_body
 from vendor_subset import expected_calls
 
 PROFILES = {"quick": 8, "standard": 16, "extended": 40, "release": 80}
+TRIAL_CAPS = {"standard": 10_000, "extended": 30_000}
 OPERATIONS = ("set", "get", "serialize", "deserialize", "create")
 
 
@@ -126,8 +127,10 @@ def row(size, args, rules, by_type):
 
     def calls(op):
         fallback = args.calls or (fields if op in ("set", "get") else default)
-        return (by_type.get(op) or by_type.get(None) or by_size.get(op) or
-                by_size.get(None) or getattr(args, op) or fallback)
+        requested = (by_type.get(op) or by_type.get(None) or by_size.get(op) or
+                     by_size.get(None) or getattr(args, op) or fallback)
+        # Apply the profile maximum even to per-type and per-operation overrides.
+        return min(requested, TRIAL_CAPS.get(args.profile, requested))
 
     return (size, *map(calls, OPERATIONS))
 
@@ -189,7 +192,7 @@ class Once(argparse.Action):
 
 def parse(argv, ci=False):
     p = argparse.ArgumentParser(allow_abbrev=False, add_help=not ci,
-        description="Run the already built paired UMAA benchmarks. Only the unchanged release plan is official.")
+        description="Run the already built paired UMAA benchmarks. Standard and Extended cap calls per operation at 10000 and 30000, including overrides. Only the unchanged release plan is official.")
     if not ci:
         p.add_argument("--profile", choices=PROFILES, type=str.lower, action=Once)
         p.add_argument("--list-types", action="store_true")

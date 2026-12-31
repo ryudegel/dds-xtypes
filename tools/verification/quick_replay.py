@@ -57,8 +57,8 @@ def select():
 
 def run():
     args, plan = vendor_bench.vendor_plan.parse([], ci=True)
-    if args.profile not in ("quick", "standard") or args.official:
-        raise ValueError("Quick or Standard only")
+    if args.profile not in ("quick", "standard", "extended") or args.official:
+        raise ValueError("Quick, Standard or Extended only")
     args.bundle = ARCHIVE
     print(vendor_bench.vendor_plan.preview(args, plan).splitlines()[0], flush=True)
     with vendor_bench.session(args) as root:

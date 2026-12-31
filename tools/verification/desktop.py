@@ -14,7 +14,7 @@ import vendor_preflight
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("profile", nargs="?", default="quick", choices=("quick", "standard"))
+    parser.add_argument("profile", nargs="?", default="quick", choices=("quick", "standard", "extended"))
     parser.add_argument("mode", nargs="?", default="both", choices=("static", "dynamic", "both"))
     options = parser.parse_args()
     build = ROOT / "runtime"

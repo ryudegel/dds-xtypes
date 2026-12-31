@@ -19,7 +19,7 @@ on:
         options: [both, linux, windows]
         default: both
       bench_profile:
-        description: Paired UMAA trials (Quick 8 with reduced calls, Standard 16, Extended 40, Release 80)
+        description: Paired UMAA trials (Quick 8 with reduced calls, Standard 16 max 10000, Extended 40 max 30000, Release 80)
         type: choice
         options: [release, quick, standard, extended]
         default: release
@@ -804,7 +804,7 @@ jobs:
   quick_linux:
     needs: gate
     if: >-
-      (github.event_name == 'workflow_run' || inputs.bench_profile == 'quick' || inputs.bench_profile == 'standard') &&
+      (github.event_name == 'workflow_run' || inputs.bench_profile == 'quick' || inputs.bench_profile == 'standard' || inputs.bench_profile == 'extended') &&
       (needs.gate.outputs.requested == 'both-vendors' || needs.gate.outputs.requested == 'umaa-vendors')
     uses: ./.github/workflows/xtypes-quick.yml
     with:
@@ -816,7 +816,7 @@ jobs:
   quick_windows:
     needs: gate
     if: >-
-      (github.event_name == 'workflow_run' || inputs.bench_profile == 'quick' || inputs.bench_profile == 'standard') &&
+      (github.event_name == 'workflow_run' || inputs.bench_profile == 'quick' || inputs.bench_profile == 'standard' || inputs.bench_profile == 'extended') &&
       (needs.gate.outputs.requested == 'both-vendors' || needs.gate.outputs.requested == 'windows-vendors')
     uses: ./.github/workflows/xtypes-quick.yml
     with:

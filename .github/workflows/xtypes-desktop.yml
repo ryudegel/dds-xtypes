@@ -26,6 +26,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Check diagnostic plans and paired coverage
+        run: ${{ matrix.python }} -B tools/verification/test_vendor_plan.py
       - name: Retrieve pinned run 97 binaries
         shell: bash
         env:

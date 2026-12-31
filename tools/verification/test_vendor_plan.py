@@ -28,7 +28,9 @@ class PlanTest(unittest.TestCase):
             args, plan = parse(["--profile", preset])
             self.assertEqual((args.trials, args.official, len(plan)), (n, n == 80, 58))
             for size, *calls in plan.values():
-                n_calls = min(256, max(8, 65536 // size)) if preset == "quick" else min(100000, max(101, 64000000 // size))
+                cap = {"standard": 10000, "extended": 30000}.get(preset, 100000)
+                n_calls = (min(256, max(8, 65536 // size)) if preset == "quick"
+                           else min(cap, max(101, 64000000 // size)))
                 fields = min(4096, max(8, 131072 // size)) if preset == "quick" else n_calls
                 self.assertEqual(calls, [fields, fields, n_calls, n_calls, n_calls])
             keys = {key[:4] for key in expected_calls(plan, "both")}
@@ -36,6 +38,22 @@ class PlanTest(unittest.TestCase):
         self.assertTrue(parse([])[0].official)
         for args in ("--type Record128", "--mode dynamic", "--trials 81", "--create 1"):
             self.assertFalse(parse(shlex.split(args))[0].official)
+
+    def test_diagnostic_limits(self):
+        for profile, cap in (("standard", 10000), ("extended", 30000)):
+            argv = ["--profile", profile]
+            args, plan = parse(argv)
+            self.assertEqual(plan["Block64", 1][1:], (cap,) * 5)
+            self.assertEqual(plan["Block65536", 1][1:], (976,) * 5)
+            self.assertEqual(plan["Block1048576", 2][1:], (101,) * 5)
+            for mode in ("static", "dynamic", "both"):
+                self.assertEqual(max(expected_calls(plan, mode).values()), cap)
+            _, custom = parse(argv + ["--calls", "80000", "--set", "70000", "--get", "17",
+                                      "--size", "4:serialize=90000",
+                                      "--type-calls", "Record1:deserialize=60000"])
+            self.assertEqual(custom["Record1", 2], (4, cap, 17, cap, cap, cap))
+            with patch.dict(os.environ, {"BENCH_PRESET": profile, "BENCH_SUITE": "both-vendors"}, clear=True):
+                self.assertEqual(parse([], ci=True)[1], plan)
 
     def test_independent_counts_and_wire_sizes(self):
         args, plan = parse(shlex.split("--type Record128,Telemetry --set 31 --get 9 --serialize 27 "

@@ -23,7 +23,7 @@ permissions:
 jobs:
   replay:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: ${{ inputs.profile == 'standard' && 180 || 60 }}
+    timeout-minutes: ${{ inputs.profile == 'extended' && 360 || inputs.profile == 'standard' && 180 || 60 }}
     outputs:
       hit: ${{ steps.select.outputs.hit }}
     env:

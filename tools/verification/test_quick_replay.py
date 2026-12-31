@@ -29,8 +29,16 @@ class QuickTest(unittest.TestCase):
             args, plan = measure.call_args.args[:2]
             self.assertEqual(args.trials, 16)
             self.assertFalse(args.official)
-            self.assertEqual(plan, vendor_plan.parse(["--profile", "release"])[1])
+            self.assertEqual(plan, vendor_plan.parse(["--profile", "standard"])[1])
+            self.assertEqual(max(expected_calls(plan, "both").values()), 10000)
             self.assertEqual(len({k[:4] for k in expected_calls(plan, "both")}), 404)
+            measure.assert_called_once()
+            measure.reset_mock()
+            replay.os.environ["BENCH_PRESET"] = "extended"
+            replay.run()
+            extended, plan = measure.call_args.args[:2]
+            self.assertEqual(extended.trials, 40)
+            self.assertEqual(max(expected_calls(plan, "both").values()), 30000)
             replay.os.environ["BENCH_PRESET"] = "release"
             with self.assertRaises(ValueError):
                 replay.run()
