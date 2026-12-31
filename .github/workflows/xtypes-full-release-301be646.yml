@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   gate:
-    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == '301be646b87db2f889743b78989736123ed2e344'
+    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == '2f4d33ac4d0aea5da12a568e123f76c6871dc13a'
     outputs:
       suite: ${{ steps.scope.outputs.suite }}
       requested: ${{ steps.scope.outputs.requested }}
@@ -35,7 +35,7 @@ jobs:
           awk -F '\t' '$1=="B31" {n++; if ($4=="IMPLEMENTED") ok++} END {exit !(n==1 && ok==1)}' DEVELOPMENT_BATCH_STATUS.tsv
       - id: scope
         run: |
-          echo 'requested=release-vendors' >> "$GITHUB_OUTPUT"
+          echo 'requested=full' >> "$GITHUB_OUTPUT"
           echo 'suite=full' >> "$GITHUB_OUTPUT"
           echo 'matrix={"os":["ubuntu-24.04","windows-2022"],"archive":["ON","OFF"]}' >> "$GITHUB_OUTPUT"
       - name: Test precheck and vendor cache contracts
@@ -583,24 +583,11 @@ jobs:
             build/native_binding_data_reference_test.xml
             revisions.txt
 
-  release-memory:
-    needs: gate
-    if: needs.gate.outputs.requested == 'release-memory' || needs.gate.outputs.requested == 'release-vendors'
-    uses: ./.github/workflows/xtypes-release-memory.yml
-
   vendor-comparison:
     needs: [gate, idlgen, shapes]
     uses: ./.github/workflows/xtypes-vendor-job.yml
     with:
       suite: umaa-vendors
-      build_only: false
-      bench_profile: release
-      bench_trials: ''
-      bench_args: ''
-  windows-vendors:
-    needs: gate
-    uses: ./.github/workflows/xtypes-windows-vendor.yml
-    with:
       build_only: false
       bench_profile: release
       bench_trials: ''

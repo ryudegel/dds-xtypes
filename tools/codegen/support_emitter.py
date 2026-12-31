@@ -215,6 +215,5 @@ class GenerationPlan:
         return cls(tuple(outputs))
 
     def emit(self, directory):
-        from xtypes_idlgen import replace
-        for name, body in self.files:
-            replace(directory/name,body)
+        from xtypes_idlgen import publish
+        publish([(directory / name, body) for name, body in self.files])
