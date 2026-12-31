@@ -1,0 +1,48 @@
+name: XTypes A09 UMAA import
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/xtypes-umaa-perf.yml
+      - tests/umaa/perf.*
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: rticommunity/rticonnextdds-usecases-umaa
+          ref: ecb923646e7f3fe569b773c3946444e793d8a8be
+          path: _rti
+          sparse-checkout: datamodel/umaa/xml_flat
+          persist-credentials: false
+      - run: python tests/umaa/perf.py prepare
+      - if: runner.os == 'Windows'
+        run: |
+          vcpkg install libxml2:x64-windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake -S . -B build -A x64 -DXTYPES_ENABLE_XML_FRONTEND=ON "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+      - if: runner.os == 'Linux'
+        run: |
+          pkg-config --exists libxml-2.0 || (sudo apt-get update && sudo apt-get install -y libxml2-dev)
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DXTYPES_ENABLE_XML_FRONTEND=ON
+      - run: cmake --build build --config Release --target a09 --parallel 4
+      - run: python -u tests/umaa/perf.py run
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: A09-${{ matrix.os }}
+          path: _a09/*.csv
