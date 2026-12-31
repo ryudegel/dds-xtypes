@@ -1,0 +1,50 @@
+name: XTypes installed public import
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/xtypes-public-import.yml
+      - tests/public_import/**
+      - tests/umaa/dynamic.cpp
+      - tests/umaa/matrix.hpp
+      - include/dds/xtypes/frontend/**
+      - include/dds/xtypes/traditional/**
+      - include/dds/core/xtypes/**
+      - include/dds/xtypes/detail/ExternalTypeSource.hpp
+      - src/IdlTypeParser.cpp
+      - src/TypeParser.cpp
+      - frontend/xml/XmlTypeSource.cpp
+permissions:
+  contents: read
+jobs:
+  public-import:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: rticommunity/rticonnextdds-usecases-umaa
+          ref: ecb923646e7f3fe569b773c3946444e793d8a8be
+          path: _rti
+          sparse-checkout: datamodel/umaa/xml_flat
+          persist-credentials: false
+      - if: runner.os == 'Windows'
+        run: vcpkg install libxml2:x64-windows
+      - if: runner.os == 'Linux'
+        run: pkg-config --exists libxml-2.0 || (sudo apt-get update && sudo apt-get install -y libxml2-dev)
+      - run: python -B tests/public_import/run.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: public-import-${{ matrix.os }}
+          path: _a09/public.csv

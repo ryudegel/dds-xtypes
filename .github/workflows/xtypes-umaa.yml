@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 240
     env:
       SCHEMA_ONLY: ${{ github.event_name == 'workflow_run' || inputs.schema_only }}
-      CORE_SHA: 508825bf92277186a66655f4fc8790d3aca422ed
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
       UMAA_SHA256: 15e71e24df4663e8b4891c461f0e37823bce5087f0b5d5a52667f3c25cb56d08
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -86,7 +86,7 @@ jobs:
             sudo apt-get install -y libxml2-dev
           fi
           cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
-            -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
+            -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
             -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON \
             -DXTYPES_ENABLE_PSM2012_PREVIEW=ON -DXTYPES_TEST_UMAA=ON -DXTYPES_BUILD_TESTS=ON
           cmake --build build --target umaa_dynamic xml_type_source_test scoped_integer_constants_test integer_expression_test --parallel 2

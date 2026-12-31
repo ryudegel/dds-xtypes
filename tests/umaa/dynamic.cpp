@@ -1,6 +1,5 @@
 #include "TraditionalDynamicCodec.hpp"
-#include <dds/xtypes/detail/IdlTypeParser.hpp>
-#include "../../frontend/idl/IdlFileSource.hpp"
+#include <dds/xtypes/frontend/LocalTypeImport.hpp>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -21,27 +20,18 @@ static void check(n::Status s,const char* what){
     if(s!=n::Status::Ok)throw std::runtime_error(std::string(what)+" status "+std::to_string(int(s)));
 }
 static Type load(const std::string& root,const std::string& path,const std::string& name){
-    auto files=std::make_shared<dds::xtypes::frontend::IdlFileSource>(root);
-    n::TypeParser parser(files,std::make_shared<n::IdlTypeParser>(),{});
-    n::TypeParseOptions opts{n::TypeSyntax::Idl,{root},
-                             {8u<<20,512,4096,16384,64,256u<<20,128,1000000}};
-    opts.idl_input=n::IdlInputForm::RestrictedIncludes;
-    opts.memory=n::ParserMemoryPolicy::SourceBoundedDom;
-    n::OperationBudget budget(work);
-    n::ParseFailure f{};
-    auto builder=t::DynamicTypeBuilderFactory::create_type_w_uri_from(parser,path,name,opts,budget,&f);
-    if(!builder){
-        auto rc=f.status;
-        throw std::runtime_error("builder failed, parser status "+std::to_string(int(rc))+
-                                 " file "+f.uri.data()+" line "+std::to_string(f.line)+" column "+std::to_string(f.column));
-    }
+    namespace f=dds::xtypes::frontend;
+    f::ScopedIdlImport source(root);
+    auto builder=t::DynamicTypeBuilderFactory::create_type_w_uri(
+        f::file_url(std::filesystem::path(root)/path),name,{f::file_url(root)});
+    require(bool(builder),"public IDL import "+path+" "+name);
     auto result=builder->build();
     require(result && result->get_name()==name,"type name");
     return result;
 }
 static Data create(const Type& type){
-    Data d;
-    require(t::DynamicDataFactory::create_data_into(type,d)==t::RETCODE_OK && d,"create_data");
+    auto d=t::DynamicDataFactory::create_data(type);
+    require(bool(d),"create_data");
     return d;
 }
 struct Coverage { unsigned keys=0,present=0,absent=0,unions=0,branches=0; };

@@ -1,35 +1,10 @@
 #pragma once
-#include <dds/xtypes/frontend/XmlTypeSource.hpp>
+#include <dds/xtypes/frontend/LocalXmlImport.hpp>
 #include "OrdinaryTypeInformation.hpp"
 #include <dds/xtypes/detail/TypeLookupStore.hpp>
 
 #include <filesystem>
 namespace fs=std::filesystem;
-struct XmlFiles final:n::TypeSourceResolver {
-    fs::path root;
-    explicit XmlFiles(const fs::path& base):root(fs::canonical(base)){}
-    n::Status resolve(const n::ParserSourceRequest& req,n::OperationBudget& budget,
-                      n::ParserSourceText& out) noexcept override {
-        try{
-            const fs::path ref(req.reference);
-            if(req.kind!=n::SourceRequestKind::XmlInclude || ref.is_absolute() ||
-               ref.extension()!=".xml")return n::Status::Unsupported;
-            const auto file=fs::canonical(fs::path(req.referring_uri).parent_path()/ref);
-            const auto rel=file.lexically_relative(root);
-            if(rel.empty() || *rel.begin()==".." || !fs::is_regular_file(file))return n::Status::Malformed;
-            const auto size=fs::file_size(file);
-            if(size>req.max_bytes)return n::Status::LimitExceeded;
-            const auto status=budget.charge(size,1,size);
-            if(status!=n::Status::Ok)return status;
-            std::ifstream input(file,std::ios::binary);
-            out.uri=file.string();
-            out.text.resize(size);
-            if(!input.read(out.text.data(),size) || input.peek()!=std::char_traits<char>::eof())
-                return n::Status::Malformed;
-            return n::Status::Ok;
-        }catch(...){return n::Status::Error;}
-    }
-};
 static Type load_xml(const fs::path& file,const std::string& name,bool tree,bool rti){
     using namespace dds::xtypes::frontend;
     const auto path=fs::canonical(file);
@@ -38,16 +13,9 @@ static Type load_xml(const fs::path& file,const std::string& name,bool tree,bool
     require(in.good(),"open XML");
     std::string xml{std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>()};
     require(!in.bad() && !xml.empty(),"read XML");
-    n::TypeParser parser(std::make_shared<XmlFiles>(path.parent_path()),{},
-                         std::make_shared<XmlParserBackend>(rti?XmlProfile::Rti:XmlProfile::Omg));
-    n::TypeParseOptions opts{n::TypeSyntax::Xml,{}, {8u<<20,1024,tree?4096u:0u,16384,tree?64u:0u,256u<<20,128,1000000}};
-    opts.memory=n::ParserMemoryPolicy::SourceBoundedDom;
-    n::OperationBudget budget(work);
-    n::ParseFailure failure{};
-    auto builder=t::DynamicTypeBuilderFactory::create_type_w_document_from(
-        parser,{path.string(),xml},name,opts,budget,&failure);
-    require(bool(builder),"XML status "+std::to_string(int(failure.status))+
-                          " file "+fs::path(failure.uri.data()).filename().string()+" line "+std::to_string(failure.line));
+    ScopedXmlImport source(path.parent_path(),rti?XmlProfile::Rti:XmlProfile::Omg,tree);
+    auto builder=t::DynamicTypeBuilderFactory::create_type_w_document(xml,name,{file_url(path.parent_path())});
+    require(bool(builder),"public XML import "+path.string()+" "+name);
     auto result=builder->build();
     require(result && result->get_name()==name,"XML type name");
     return result;

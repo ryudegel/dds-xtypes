@@ -48,7 +48,12 @@ class ExternalTypeLoading final {
         static CompatibilitySource source;
         return source;
     }
+    static std::shared_ptr<const ExternalTypeSource>& local_source() {
+        static thread_local std::shared_ptr<const ExternalTypeSource> source;
+        return source;
+    }
     static std::shared_ptr<const ExternalTypeSource> acquire_source() {
+        if(local_source())return local_source();
         auto& source=compatibility();
         std::lock_guard<std::mutex> guard(source.lock);
         return source.provider;
@@ -83,6 +88,19 @@ class ExternalTypeLoading final {
         return result;
     }
 public:
+    // Stack-bound overrides never exchange the process-wide compatibility provider.
+    class ScopedSource {
+        std::shared_ptr<const ExternalTypeSource> previous_;
+    protected:
+        explicit ScopedSource(std::shared_ptr<const ExternalTypeSource> source) {
+            if(!source)throw std::invalid_argument("empty type source");
+            previous_=std::move(local_source());
+            local_source()=std::move(source);
+        }
+        ~ScopedSource(){local_source()=std::move(previous_);}
+        ScopedSource(const ScopedSource&)=delete;
+        ScopedSource& operator=(const ScopedSource&)=delete;
+    };
     // Configuration-only operation for the integrating frontend. The loader
     // is retained during calls; user code runs outside synchronization.
     // Compatibility slot remains local to the linked C++ image, not a
