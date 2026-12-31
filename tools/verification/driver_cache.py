@@ -21,6 +21,8 @@ INDEX = CACHE / "index.json"
 FIRST_RUNTIME_SHA = "e2164a628e8859da940b355cb3cc5a57d475e7b9"
 FIRST_RUNTIME_INPUTS = "506fd61fa110c6dd8119d1a0ddc3f377ebb0fd0de21956e62437343e09db07ed"
 RUNTIME_ONLY = {
+    # This request only schedules verification and never configures a build.
+    b".github/workflows/xtypes-standard-request.yml",
     b".github/workflows/xtypes-quick.yml", b"tools/verification/quick_replay.py",
     b"tools/verification/test_quick_replay.py",
     b"DEVELOPMENT_BATCH_STATUS.tsv", b"design/r2_3/DESIGN_CHANGE_REGISTER_R23.tsv",

@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-930 · [Standard #102](https://github.com/ryudegel/dds-xtypes/actions/runs/52927729536) 진행 중
+
+기존 연계 실행은 attempt 50에서 startup_failure로 종료되어 main의 단일 요청으로 전환했다. Standard는 404항목 16쌍, 회차당 Release 호출 수 유지. Quick과 같은 ZIP 검증을 거치고 일치하지 않으면 구성요소별 복원을 사용한다. #102에서 새 요청 YAML이 드라이버 빌드 키에 포함돼 양 OS 모두 구성요소별 복원으로 전환됐다. 다음 실행부터 빌드에 관여하지 않는 요청 파일 하나만 제외한다. #97 입력 목록에 해당 파일을 추가해도 동일한 키를 확인했고 로컬 58건 통과. #102에는 키 수정이 소급되지 않는다. B06·B18 보류 유지.
+
 ## 2026-12-31 · DCR-929 검증 완료 · Quick [#100](https://github.com/ryudegel/dds-xtypes/actions/runs/52925995565)
 
 검증 소스 006cd19e205218393cc1945d1c2a1f6d1e8bf779. #98 Windows 환경 키 대소문자 문제와 #99 필드 쓰기 0ns 문제를 수정했다. #100에서 Windows GnssFix set_fields 32건 모두 4096회 측정으로 양수였다. 0ns 거부 유지.
