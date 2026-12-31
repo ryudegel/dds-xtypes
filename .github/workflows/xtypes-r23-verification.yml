@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-923: one paired Linux and Windows comparison with portable Core.
+  # DCR-924: one Quick (8 pairs) run for Linux and Windows comparison with portable Core.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -47,7 +47,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 44 &&
+        github.event.workflow_run.run_attempt == 45 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -99,10 +99,10 @@ jobs:
           echo "Verification scope — $REQUESTED" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Validate benchmark arguments before reserving build runners
-        if: inputs.bench_args || inputs.bench_trials || (inputs.bench_profile && inputs.bench_profile != 'release')
+        if: github.event_name == 'workflow_run' || inputs.bench_args || inputs.bench_trials || (inputs.bench_profile && inputs.bench_profile != 'release')
         env:
           BENCH_SUITE: ${{ steps.scope.outputs.requested }}
-          BENCH_PRESET: ${{ inputs.bench_profile }}
+          BENCH_PRESET: ${{ github.event_name == 'workflow_run' && 'quick' || inputs.bench_profile }}
           BENCH_TRIALS: ${{ inputs.bench_trials }}
           BENCH_ARGS: ${{ inputs.bench_args }}
         run: python3 -B tools/verification/vendor_bench.py --ci-plan
@@ -651,7 +651,7 @@ jobs:
     with:
       suite: ${{ (needs.gate.outputs.suite == 'b32' || needs.gate.outputs.suite == 'vendor-builds') && 'umaa-vendors' || needs.gate.outputs.suite }}
       build_only: ${{ needs.gate.outputs.requested == 'vendor-builds' }}
-      bench_profile: ${{ inputs.bench_profile || 'release' }}
+      bench_profile: ${{ github.event_name == 'workflow_run' && 'quick' || inputs.bench_profile || 'release' }}
       bench_trials: ${{ inputs.bench_trials || '' }}
       bench_args: ${{ inputs.bench_args || '' }}
 
@@ -673,6 +673,6 @@ jobs:
     uses: ./.github/workflows/xtypes-windows-vendor.yml
     with:
       build_only: ${{ needs.gate.outputs.requested == 'vendor-builds' }}
-      bench_profile: ${{ inputs.bench_profile || 'release' }}
+      bench_profile: ${{ github.event_name == 'workflow_run' && 'quick' || inputs.bench_profile || 'release' }}
       bench_trials: ${{ inputs.bench_trials || '' }}
       bench_args: ${{ inputs.bench_args || '' }}
