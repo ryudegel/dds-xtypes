@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-912 · B32 Windows 비교 재검증
+
+[#88](https://github.com/ryudegel/dds-xtypes/actions/runs/52870784750)에서 Linux 메모리 검사 48건 통과, 벤더 비교 239/404. Windows는 정적 시험 도구의 MSVC C2131과 후속 C2039로 측정 전에 중단됐다. 타입 판별 상수의 람다 캡처를 피하고 보고 시 정적·동적 CPU 기록을 대조한다. GitHub Actions의 windows-vendors로 16쌍을 재검증한다. 공식 시험과 유사 기준 유지. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. 아래는 이전 기록이다.
+
 ## 2026-12-31 · DCR-909~911 · B32 릴리스 전 운영체제별 검증
 
 [#87](https://github.com/ryudegel/dds-xtypes/actions/runs/52864782968)은 작업 성공. [확대 검증 범위](design/r2_3/B32_RELEASE_VENDOR_911.ko.md)에 따라 GitHub Actions에서 같은 후보의 Linux 메모리 검사와 Windows·Linux 벤더 비교를 실행한다. OS별 점수와 개별 실측값을 구분하고 미측정은 별도 기록한다. B31 완료와 외부 연동 제약 유지. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. Core 508825bf, RTI 실행 보류, B06·B18 결정 유지. 아래는 이전 기록이다.

@@ -97,35 +97,35 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     auto input=std::make_unique<T>(),output=std::make_unique<T>();
     auto& x=*input;
 #ifdef BENCH_CYCLONE
-    constexpr bool track=std::is_same_v<T,Bench_TrackData>;
+    static constexpr bool track=std::is_same_v<T,Bench_TrackData>;
     Bench_PositionData points[100]{};
     if constexpr(track){
         x.history._buffer=points;
         x.history._maximum=100;
     }
 #else
-    constexpr bool track=std::is_same_v<T,Bench::TrackData>;
+    static constexpr bool track=std::is_same_v<T,Bench::TrackData>;
 #endif
 #ifdef BENCH_UMAA
-    constexpr bool report=std::is_same_v<T,PowerReport> || std::is_same_v<T,DateReport> || std::is_same_v<T,PulseReport> || std::is_same_v<T,ClockReport>;
+    static constexpr bool report=std::is_same_v<T,PowerReport> || std::is_same_v<T,DateReport> || std::is_same_v<T,PulseReport> || std::is_same_v<T,ClockReport>;
     const auto row=umaa_bench::values(0);
 #ifdef BENCH_CYCLONE
 #define BENCH_IS(t) std::is_same_v<T,Bench_##t>
 #else
 #define BENCH_IS(t) std::is_same_v<T,Bench::t>
 #endif
-    constexpr bool shape=BENCH_IS(Shape1Final) || BENCH_IS(Shape2Final) ||
+    static constexpr bool shape=BENCH_IS(Shape1Final) || BENCH_IS(Shape2Final) ||
                          BENCH_IS(Shape3Final) || BENCH_IS(Shape4Final);
-    constexpr bool readings=BENCH_IS(SparseReadings) || BENCH_IS(OffsetReadings);
-    constexpr bool telemetry=BENCH_IS(Telemetry), position=BENCH_IS(PositionData);
-    constexpr unsigned width=BENCH_IS(Record1)?1:BENCH_IS(GnssFix)?4:BENCH_IS(Imu6)?6:
+    static constexpr bool readings=BENCH_IS(SparseReadings) || BENCH_IS(OffsetReadings);
+    static constexpr bool telemetry=BENCH_IS(Telemetry), position=BENCH_IS(PositionData);
+    static constexpr unsigned width=BENCH_IS(Record1)?1:BENCH_IS(GnssFix)?4:BENCH_IS(Imu6)?6:
         BENCH_IS(Record8)?8:BENCH_IS(Record9)?9:BENCH_IS(Battery12)?12:
         BENCH_IS(Record32)?32:BENCH_IS(Record128)?128:0;
-    constexpr bool angle=BENCH_IS(Shape2Final), spatial=BENCH_IS(Shape3Final);
+    static constexpr bool angle=BENCH_IS(Shape2Final), spatial=BENCH_IS(Shape3Final);
 #undef BENCH_IS
 #else
-    constexpr bool report=false,shape=false,readings=false,telemetry=false,position=false;
-    constexpr unsigned width=0;
+    static constexpr bool report=false,shape=false,readings=false,telemetry=false,position=false;
+    static constexpr unsigned width=0;
 #endif
     if(!std::getenv("XTYPES_TRACE_BLOCK64"))
         std::cerr<<vendor<<" "<<name<<" count="<<count<<" XCDR"<<version<<" bytes="<<size<<'\n';

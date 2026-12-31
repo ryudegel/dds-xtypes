@@ -147,7 +147,17 @@ def report(script, output, *args, folder=ROOT, append=False):
         publish(result.stdout)
 
 
+def recorded_cpu(revisions):
+    # Each phase runs in its own process. Report the CPU used by both.
+    entries = [line.split() for line in revisions.splitlines() if line.startswith("Measurement CPU ")]
+    if (len(entries) != 2 or any(len(e) != 4 or not e[2].isdecimal() for e in entries)
+            or {e[3] for e in entries} != {"(static)", "(dynamic)"} or entries[0][2] != entries[1][2]):
+        raise ValueError("missing or inconsistent Windows measurement CPU records")
+    return entries[0][2]
+
+
 def finish():
+    os.environ["BENCH_CPU"] = recorded_cpu((ROOT / "revisions.txt").read_text(encoding="utf-8"))
     publish("### Windows x64 · UMAA\n\nWindows의 할당 호출 수와 Valgrind Lackey 검사는 "
             "미측정입니다. 해당 진단은 Linux 결과에서 확인합니다.\n")
     for folder in (BEFORE, ROOT):
