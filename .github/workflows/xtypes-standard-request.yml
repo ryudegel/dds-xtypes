@@ -1,0 +1,13 @@
+name: XTypes Standard request
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/xtypes-standard-request.yml']
+permissions: {}
+jobs:
+  request:
+    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == '59fe3e1b5aba62abd365e796f4a2fc6e2d24a244'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo "DCR-930 Standard 16 pairs on Linux and Windows"
