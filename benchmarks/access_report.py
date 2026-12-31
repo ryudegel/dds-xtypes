@@ -38,6 +38,29 @@ if vendors:
                      for phase in ("serialize_xcdr2", "deserialize_xcdr2")})
 if vendors and os.getenv("BENCH_UMAA")=="ON":
     expected.update({(name,api,"create_data"):101 for name in roots for api in dynamic})
+    # static_report.py already checked all vendors, lengths and trial counts.
+    # Independently match each dynamic CSV count against the recorded static one.
+    reference = {}
+    with open("static-0.csv", newline="") as source:
+        for api, sample, version, length, _, _, _, calls in csv.reader(source):
+            if api != "XTypes":
+                continue
+            name = sample.replace("TrackData-", "TrackData")
+            key = name, int(version)
+            if (key in reference or int(length) <= 0 or
+                    int(calls) != max(101, min(100000, 64000000 // int(length)))):
+                raise ValueError(("invalid repetition reference", key))
+            reference[key] = int(calls)
+    for key in expected:
+        name, api, phase = key
+        if phase in ("idl_to_type", "register_descriptor"):
+            continue
+        if name == "TrackData":
+            name = "TrackData0"
+        if "_xcdr" in phase:
+            expected[key] = reference[name, int(phase[-1])]
+        else:
+            expected[key] = max(reference[name, 1], reference[name, 2])
 values = {key: [] for key in expected}
 unsupported = set()
 for i in range(1, runs + 1):

@@ -14,10 +14,30 @@
 
 #ifdef BENCH_UMAA
 #include "vendors/probe.hpp"
+#include "vendors/measurement_count.hpp"
 #endif
 namespace access_bench {
 inline void require_ok(bool b){
     if(!b)throw std::runtime_error("IDL application data access failed");
+}
+// Keep the original clock boundaries and warm-up batches. Only the last
+// measured batch can be shorter. Budget storage is bounded by the batch width.
+struct Batches {
+    unsigned calls,width;
+    int rounds() const{return static_cast<int>((calls+width-1)/width);}
+    unsigned size(int k) const{
+        return k<0?width:std::min(width,calls-static_cast<unsigned>(k)*width);
+    }
+};
+inline Batches plan(const std::string& name,unsigned batch,unsigned version=0){
+    require_ok(batch>0 && batch<=32);
+#ifdef BENCH_UMAA
+    return {bench_count::target(name,version),batch};
+#else
+    (void)name;
+    (void)version;
+    return {101u*batch,batch};
+#endif
 }
 using Row=std::vector<std::int32_t>;
 inline Row readings(const std::string& name,unsigned width){
@@ -46,12 +66,14 @@ void access(const std::string& name,const char* api,Sample& sample,Data first,Da
         get(sample,result);
         require_ok(result==*row);
     }
+    const auto batches=plan(name,batch);
     const auto measure=[&](const char* phase,auto operation){
         using Clock=std::chrono::steady_clock;
         double total=0;
-        for(int k=-4;k<101;++k){
+        for(int k=-4;k<batches.rounds();++k){
+            const unsigned width=batches.size(k);
             const auto start=Clock::now();
-            for(unsigned i=0;i<batch;++i){
+            for(unsigned i=0;i<width;++i){
                 operation(i);
 #if defined(_MSC_VER)
                 _ReadWriteBarrier();
@@ -62,11 +84,11 @@ void access(const std::string& name,const char* api,Sample& sample,Data first,Da
             const auto elapsed=std::chrono::duration<double,std::nano>(Clock::now()-start);
             if(k>=0)total+=elapsed.count();
         }
-        std::cout<<name<<','<<api<<','<<phase<<','<<batch*101<<','<<total/(batch*101)<<'\n';
+        std::cout<<name<<','<<api<<','<<phase<<','<<batches.calls<<','<<total/batches.calls<<'\n';
     };
     measure("set_fields",[&](unsigned i){set(sample,i%2?second:first);});
     get(sample,result);
-    require_ok(result==(batch%2?first:second));
+    require_ok(result==(batches.size(batches.rounds()-1)%2?first:second));
 #ifdef BENCH_UMAA
     if constexpr(!std::is_same_v<Wire,TypedAccess>){
         bench_probe::record("dynamic",name,api,0,"set_fields","reuse",[&]{

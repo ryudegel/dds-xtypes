@@ -71,7 +71,8 @@ jobs:
           if [[ "$SUITE" == generated-bindings || "$BENCH_UMAA" == ON ]]; then
             test "$(git -C _baseline rev-parse HEAD)" = "$BASELINE_SHA"
             cmp benchmarks/vendors/Telemetry.idl _baseline/benchmarks/vendors/Telemetry.idl
-            cp benchmarks/binding_access.cpp _baseline/benchmarks/binding_access.cpp
+            cp benchmarks/binding_access.cpp benchmarks/binding_samples.hpp _baseline/benchmarks/
+            cp benchmarks/vendors/measurement_count.hpp _baseline/benchmarks/vendors/
             cp benchmarks/vendors/static_generated.cpp _baseline/benchmarks/vendors/
             mv _baseline "$RUNNER_TEMP/before"
             mkdir -p paired
@@ -132,7 +133,7 @@ jobs:
               lscpu | grep -E '^(Architecture|Vendor ID|CPU family|Model name|Model|Stepping|Thread.s. per core|L[123][di]? cache|CPU.s.):'
               echo "$ImageVersion $RUNNER_ARCH $CORE_SHA $CYCLONE_SHA $FASTDDS_SHA $FASTCDR_SHA $FASTDDSGEN_SHA"
               c++ -dumpfullversion
-              sha256sum benchmarks/vendors/Telemetry.idl benchmarks/vendors/static_generated.cpp benchmarks/binding_access.cpp benchmarks/binding_samples.hpp benchmarks/vendors/static_cases.py
+              sha256sum benchmarks/vendors/Telemetry.idl benchmarks/vendors/static_generated.cpp benchmarks/binding_access.cpp benchmarks/binding_samples.hpp benchmarks/vendors/measurement_count.hpp benchmarks/vendors/static_cases.py
               echo "trials=$XTYPES_TRIALS"
             } > "$RUNNER_TEMP/measurement-host"
             host=$(sha256sum "$RUNNER_TEMP/measurement-host" | cut -d' ' -f1)

@@ -77,7 +77,8 @@ def metadata(phase):
     facts += [f"Windows CPU {model}", f"trials={TRIALS}", digest(IDL)]
     facts += [digest(ROOT / "benchmarks" / path) for path in (
         "vendors/static_generated.cpp", "binding_access.cpp", "binding_samples.hpp",
-        "vendors/static_cases.py", "vendors/probe.hpp", "vendors/msvc_observe.hpp")]
+        "vendors/static_cases.py", "vendors/probe.hpp", "vendors/msvc_observe.hpp",
+        "vendors/measurement_count.hpp")]
     profile = hashlib.sha256("\n".join(facts).encode()).hexdigest()
     os.environ.update(BENCH_MODEL=model, BENCH_PROFILE=profile)
     revisions = ROOT / "revisions.txt"

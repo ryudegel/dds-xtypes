@@ -21,6 +21,11 @@ for run in range(runs):
     with open(f"static-{run}.csv") as f:
         for vendor, name, version, length, *values in csv.reader(f):
             key = (run,vendor,name,int(version))
+            if os.getenv("BENCH_UMAA")=="ON":
+                # Validate actual repetitions from every vendor and every trial.
+                if (len(values)!=4 or int(length)<=0 or
+                        int(values.pop())!=max(101,min(100000,64000000//int(length)))):
+                    raise ValueError(("static iteration count",key))
             data = list(map(float,values))
             if key in rows or len(data)!=3 or not all(math.isfinite(x) and x>0 for x in data):
                 raise ValueError(key)

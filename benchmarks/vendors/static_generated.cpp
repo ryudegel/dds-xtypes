@@ -6,6 +6,7 @@
 #ifdef BENCH_UMAA
 #include "umaa_values.hpp"
 #include "probe.hpp"
+#include "measurement_count.hpp"
 #ifdef BENCH_CYCLONE
 #include "Telemetry.h"
 using PowerReport=UMAA_CO_CommsChannelPowerReport_CommsChannelPowerReportType;
@@ -365,7 +366,11 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
     file.write(reinterpret_cast<const char*>(expected.data()),size);
     file.close();
     require(file.good());
+#ifdef BENCH_UMAA
+    const int loops=static_cast<int>(bench_count::by_size(size));
+#else
     const int loops=std::clamp(64000000u/size,64u,100000u);
+#endif
     double set=timing(loops,fill);
     double tx=timing(loops,[&]{encode(x);});
     // These two stores bracket (and are outside) the clocked loop. Lackey
@@ -410,7 +415,11 @@ void measure(std::string name,unsigned count,unsigned version,unsigned size
 #ifdef BENCH_CYCLONE
     if constexpr(track)bench_track_fini(output.get());
 #endif
-    std::cout<<vendor<<','<<name<<','<<version<<','<<size<<','<<set<<','<<tx<<','<<rx<<'\n';
+    std::cout<<vendor<<','<<name<<','<<version<<','<<size<<','<<set<<','<<tx<<','<<rx;
+#ifdef BENCH_UMAA
+    std::cout<<','<<loops;
+#endif
+    std::cout<<'\n';
 }
 
 int main(){

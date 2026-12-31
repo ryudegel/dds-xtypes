@@ -80,17 +80,19 @@ void wire_time(const std::string& name,const char* api,unsigned batch,unsigned v
                const char* phase,Operation operation){
     struct Sample {n::OperationBudget budget{work};};
     double total=0;
-    for(int k=-4;k<101;++k){
+    const auto batches=plan(name,batch,version);
+    for(int k=-4;k<batches.rounds();++k){
+        const unsigned width=batches.size(k);
         Sample samples[32];
         const auto start=Clock::now();
-        for(unsigned i=0;i<batch;++i)operation(samples[i].budget);
+        for(unsigned i=0;i<width;++i)operation(samples[i].budget);
         const auto stop=Clock::now();
         if(k>=0)total+=std::chrono::duration<double,std::nano>(stop-start).count();
     }
 #ifdef BENCH_UMAA
     wire_probe(name,api,version,phase,"reuse",operation);
 #endif
-    std::cout<<name<<','<<api<<','<<phase<<"_xcdr"<<version<<','<<batch*101<<','<<total/(batch*101)<<'\n';
+    std::cout<<name<<','<<api<<','<<phase<<"_xcdr"<<version<<','<<batches.calls<<','<<total/batches.calls<<'\n';
 }
 #ifdef BENCH_UMAA
 // Compare dynamic bodies to the same verified static reference.
@@ -98,10 +100,7 @@ void check_report(const std::string& name,unsigned version,const std::uint8_t* b
     const bool track=name.rfind("TrackData",0)==0;
     const bool extra=name.rfind("Shape",0)==0 || name=="SparseReadings" || name=="OffsetReadings";
     if(!track && !extra && name.rfind("Block",0)!=0 && !umaa_bench::report(name))return;
-    auto label=track?"TrackData-"+name.substr(9):name;
-#ifdef _WIN32
-    std::replace(label.begin(),label.end(),':','_');
-#endif
+    const auto label=bench_count::body_label(name);
     require_ok(length>=4);
     std::vector<unsigned char> body(bytes+4,bytes+length);
     std::ifstream stream("XTypes-"+label+"-"+std::to_string(version)+".bin",std::ios::binary);
@@ -581,7 +580,8 @@ void umaa(const std::string& name,const char* api,Ref& data,Check check,Wire& wi
 template<class Make>
 void object_time(const std::string& name,const char* api,Make make){
     double total=0;
-    for(int i=-4;i<101;++i){
+    const int calls=static_cast<int>(bench_count::target(name));
+    for(int i=-4;i<calls;++i){
         const auto start=Clock::now();
         auto value=make();
         const auto stop=Clock::now();
@@ -589,7 +589,7 @@ void object_time(const std::string& name,const char* api,Make make){
         else require_ok(bool(value));
         if(i>=0)total+=std::chrono::duration<double,std::nano>(stop-start).count();
     }
-    std::cout<<name<<','<<api<<",create_data,101,"<<total/101<<'\n';
+    std::cout<<name<<','<<api<<",create_data,"<<calls<<','<<total/calls<<'\n';
 }
 #endif
 void run(const char* file,unsigned trial){

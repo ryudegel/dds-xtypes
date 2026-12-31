@@ -14,6 +14,11 @@ def load(folder):
     for i in range(runs):
         with (folder / f"static-{i}.csv").open() as stream:
             for api, name, version, _, *times in csv.reader(stream):
+                # Expanded rows append the verified call count after the three timings.
+                if len(times) == 4:
+                    times.pop()
+                if len(times) != 3:
+                    raise ValueError(("invalid static timing row", api, name, version))
                 for op, ns in zip(("set_fields", "serialize", "deserialize"), times):
                     values["static", name, version, op, api].append(float(ns))
         with (folder / f"access-{i+1}.csv").open() as stream:
