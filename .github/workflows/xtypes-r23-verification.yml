@@ -1,6 +1,6 @@
 name: XTypes R2.3 verification
 on:
-  # DCR-919: one build-only run, no timing or release scoring.
+  # DCR-921: one Quick replay of #92 on both systems.
   workflow_run:
     workflows: ["XTypes dynamic cache comparison"]
     branches: [main]
@@ -12,7 +12,7 @@ on:
         type: choice
         required: true
         default: application
-        options: [vendor-builds, umaa-vendors, generated-bindings, static-vendors, idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full, live, live-diagnose, b32, release-memory, windows-vendors, both-vendors, release-vendors]
+        options: [replay-92, vendor-builds, umaa-vendors, generated-bindings, static-vendors, idlgen, windows-array, codecs, codecs-then-vendors, application, bindings-then-vendors, vendors, full, live, live-diagnose, b32, release-memory, windows-vendors, both-vendors, release-vendors]
       bench_profile:
         description: Paired UMAA trials (Quick 8, Standard 16, Extended 40, Release 80)
         type: choice
@@ -42,7 +42,7 @@ jobs:
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.id == 52498597060 &&
-        github.event.workflow_run.run_attempt == 41 &&
+        github.event.workflow_run.run_attempt == 42 &&
         github.event.workflow_run.head_sha == 'f1e68d56210bd9813f0e6a91ea3e5dedbcae6424' &&
         github.event.workflow_run.conclusion == 'success'))
     outputs:
@@ -70,7 +70,7 @@ jobs:
       - name: Select verification scope
         id: scope
         env:
-          REQUESTED: ${{ github.event_name == 'workflow_run' && 'vendor-builds' || inputs.suite }}
+          REQUESTED: ${{ github.event_name == 'workflow_run' && 'replay-92' || inputs.suite }}
         run: |
           set -euo pipefail
           suite="$REQUESTED"
@@ -78,7 +78,7 @@ jobs:
             both-vendors|release-vendors) suite=umaa-vendors ;;
           esac
           echo "requested=$REQUESTED" >> "$GITHUB_OUTPUT"
-          if [[ "$suite" == vendor-builds || "$suite" == b32 || "$REQUESTED" == release-vendors || "$REQUESTED" == windows-vendors || "$REQUESTED" == both-vendors ]]; then
+          if [[ "$suite" == replay-92 || "$suite" == vendor-builds || "$suite" == b32 || "$REQUESTED" == release-vendors || "$REQUESTED" == windows-vendors || "$REQUESTED" == both-vendors ]]; then
             awk -F '\t' '$1=="B31" {n++; if ($4=="IMPLEMENTED") done_count++}
               END {exit !(n==1 && done_count==1)}' DEVELOPMENT_BATCH_STATUS.tsv
           fi
@@ -86,7 +86,7 @@ jobs:
             windows-array) matrix='{"os":["windows-2022"],"archive":["ON"]}' ;;
             codecs|codecs-then-vendors) matrix='{"os":["ubuntu-24.04","windows-2022"],"archive":["ON"]}' ;;
             full) matrix='{"os":["ubuntu-24.04","windows-2022"],"archive":["ON","OFF"]}' ;;
-            vendor-builds|umaa-vendors|generated-bindings|static-vendors|idlgen|application|bindings-then-vendors|vendors|live|live-diagnose|b32|release-memory|windows-vendors) matrix='{}' ;;
+            replay-92|vendor-builds|umaa-vendors|generated-bindings|static-vendors|idlgen|application|bindings-then-vendors|vendors|live|live-diagnose|b32|release-memory|windows-vendors) matrix='{}' ;;
             *) exit 1 ;;
           esac
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
@@ -105,6 +105,73 @@ jobs:
       - name: Verify vendor precision reporting before the full comparison
         if: steps.scope.outputs.suite == 'umaa-vendors' || steps.scope.outputs.suite == 'windows-vendors' || steps.scope.outputs.suite == 'b32'
         run: python3 -B tools/verification/test_vendor_precision.py
+
+  replay-92:
+    needs: gate
+    if: needs.gate.outputs.suite == 'replay-92'
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            artifact: '18301014192'
+            digest: 6c8003f42b5c9ea2d1a171390782972d695c42a0256ce195adfb299acba6a82f
+          - os: windows-2022
+            artifact: '18303567388'
+            digest: 8abd0be964d15f4777d20a12c39216110505e2d8eb5ad5a72b42478163a3ba3e
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    env:
+      PYTHONUTF8: '1'
+      BENCH_SUITE: replay-92
+      BENCH_PRESET: ${{ inputs.bench_profile || 'quick' }}
+      BENCH_TRIALS: ${{ inputs.bench_trials }}
+      BENCH_ARGS: ${{ inputs.bench_args }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Validate paired plan
+        run: python -B tools/verification/vendor_bench.py --ci-plan
+      - name: Download pinned build from run 52897118273 and verify ZIP
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ matrix.artifact }}
+          EXPECTED: ${{ matrix.digest }}
+        run: |
+          import hashlib, os, pathlib, subprocess
+          archive = pathlib.Path("vendor-92.zip")
+          url = "repos/ryudegel/dds-xtypes/actions/artifacts/" + os.environ["ARTIFACT_ID"] + "/zip"
+          with archive.open("xb") as out:
+              subprocess.run(["gh", "api", url], stdout=out, check=True)
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          if digest != os.environ["EXPECTED"]:
+              raise SystemExit("Build #92 ZIP checksum mismatch")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              print("### Build #92 · e2164a62 vs 59d09176 · " + os.environ["RUNNER_OS"], file=out)
+              print("Artifact", os.environ["ARTIFACT_ID"], "SHA256", digest, file=out)
+      - name: Run verified binaries without compilation
+        run: python -B tools/verification/vendor_bench.py --ci-run
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: replay-92-${{ runner.os }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: |
+            *.csv
+            paired/*.csv
+            paired/*.md
+            vendor-*.md
+            vendor-*.txt
+            revisions.txt
+            paired.md
+            static.md
+            access.md
+            tails.md
 
   build:
     needs: gate

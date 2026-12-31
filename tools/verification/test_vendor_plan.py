@@ -14,6 +14,15 @@ from vendor_subset import expected_calls
 
 
 class PlanTest(unittest.TestCase):
+    def test_pinned_replay_uses_same_quick_plan(self):
+        with patch.dict(os.environ, {"BENCH_SUITE": "replay-92", "BENCH_PRESET": "quick"}, clear=True):
+            args, plan = parse([], ci=True)
+            self.assertEqual(args.bundle, Path("vendor-92.zip"))
+            self.assertEqual((args.mode, args.trials, args.official), ("both", 8, False))
+            self.assertEqual(plan, parse(["--profile", "quick"])[1])
+            os.environ["BENCH_SUITE"] = "both-vendors"
+            self.assertIsNone(parse([], ci=True)[0].bundle)
+
     def test_presets_and_default_contract(self):
         for preset, n in (("quick", 8), ("standard", 16), ("extended", 40), ("release", 80)):
             args, plan = parse(["--profile", preset])

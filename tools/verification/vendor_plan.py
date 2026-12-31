@@ -207,7 +207,7 @@ def parse(argv, ci=False):
             argv += ["--trials", os.environ["BENCH_TRIALS"]]
     args = p.parse_args(argv)
     if ci:
-        args.bundle = None
+        args.bundle = Path("vendor-92.zip") if os.getenv("BENCH_SUITE") == "replay-92" else None
         args.profile = os.getenv("BENCH_PRESET") or "release"
         if args.profile not in PROFILES:
             p.error("unknown benchmark profile")
@@ -220,6 +220,6 @@ def parse(argv, ci=False):
         p.error(str(exc))
     if ci:
         suite = os.environ.get("BENCH_SUITE")
-        if suite and suite not in ("umaa-vendors", "both-vendors", "windows-vendors") and not args.official:
-            p.error("custom measurements require umaa-vendors, both-vendors or windows-vendors")
+        if suite and suite not in ("replay-92", "umaa-vendors", "both-vendors", "windows-vendors") and not args.official:
+            p.error("custom measurements require replay-92, umaa-vendors, both-vendors or windows-vendors")
     return args, plan
