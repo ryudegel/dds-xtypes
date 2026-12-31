@@ -52,6 +52,7 @@ struct Source final:n::TypeSourceResolver {
             if(fs::path(std::string(r.reference)).extension()==".xml"){
                 // RTI flat inventory permits local filenames for roots and includes.
                 fs::path p{std::string(r.reference)};
+                if(p.parent_path()==".")p=p.filename();
                 if((r.kind!=K::RootUri && r.kind!=K::XmlInclude) || p.has_root_path() || p.has_parent_path() ||
                    fs::is_symlink(root/p))return S::InvalidArgument;
                 auto len=fs::file_size(root/p);
@@ -59,7 +60,7 @@ struct Source final:n::TypeSourceResolver {
                 auto st=b.charge(1,1,r.reference.size()+len);
                 if(st!=S::Ok)return st;
                 std::ifstream in(root/p,std::ios::binary);
-                out={std::string(r.reference),std::string(len,'\0')};
+                out={p.generic_string(),std::string(len,'\0')};
                 if(!in.read(out.text.data(),static_cast<std::streamsize>(len)))return S::Error;
             }else{
                 auto st=file.resolve(r,b,out);
@@ -147,9 +148,10 @@ int main(int argc,char** argv) try {
 
     }
     auto elapsed=std::chrono::duration<double,std::milli>(Clock::now()-begin).count();
+    auto resident=rss(false);
     auto peak=rss(true);
     if(registry.size()!=topics.size() || (trace && batch && stats.files.size()!=files.size()))return 4;
-    std::cout<<registry.size()<<" "<<elapsed<<" "<<parse<<" "<<peak<<" "<<start;
+    std::cout<<registry.size()<<" "<<elapsed<<" "<<parse<<" "<<peak<<" "<<start<<" "<<resident;
     if(trace){
         std::cout<<" "<<stats.reads<<" "<<stats.files.size()<<" "<<stats.bytes<<" "<<stats.includes
                  <<" "<<stats.dependencies.size()<<" "<<stats.includes-stats.dependencies.size()

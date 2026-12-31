@@ -32,6 +32,13 @@ def prepare():
     for fmt, base in [('idl', IDL), ('xml', XML)]:
         topics = {}
         files = sorted(base.rglob('*.idl') if fmt == 'idl' else base.glob('*.xml'))
+        if fmt == 'xml':
+            # The upstream index includes itself. Keep cycle checks intact.
+            index = XML/'include_all.xml'
+            refs = [e.attrib['file'].removeprefix('./') for e in ET.parse(index).iter('include')]
+            if sorted(refs) != sorted(f.name for f in files) or len(files) != 595:
+                raise ValueError('unexpected RTI index')
+            files.remove(index)
         with (OUT/(fmt+'.txt')).open('w', encoding='utf8', newline='\n') as stream:
             for file in files:
                 if fmt == 'idl':
@@ -72,7 +79,7 @@ def run():
     failed = set()
     with (OUT/'results.csv').open('w', newline='') as stream:
         w = csv.writer(stream)
-        w.writerow('trial format mode topics ms parse_ms peak_KiB start_KiB reads unique bytes includes distinct_includes duplicate_includes declarations distinct_names'.split())
+        w.writerow('trial format mode topics ms parse_ms peak_KiB start_KiB retained_KiB reads unique bytes includes distinct_includes duplicate_includes declarations distinct_names'.split())
         for i in range(7):
             for fmt, mode in (modes if i % 2 else reversed(modes)):
                 if (fmt, mode) in failed:
@@ -83,7 +90,10 @@ def run():
                 if p.returncode:
                     failed.add((fmt, mode))
                     continue
-                w.writerow([i, fmt, mode, *p.stdout.strip().split()])
+                values = p.stdout.strip().split()
+                if len(values) != (14 if i == 0 else 6) or values[0] != '397':
+                    raise ValueError(values)
+                w.writerow([i, fmt, mode, *values, *([''] * (14-len(values)))])
                 stream.flush()
     if failed:
         raise RuntimeError(failed)
