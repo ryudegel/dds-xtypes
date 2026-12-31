@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-939 · Traditional 대여와 기술자, annotation 선언 검색
+
+[설계와 검증](design/r2_3/DYNAMIC_DATA_939.ko.md). loan_value의 누락·중복 nil 반환, 동결 선언과 동등한 set_descriptor 재적용 및 IdlTypeIndex의 @annotation 검색을 확인했다. Linux 회귀시험 124개, UMAA URI 생성 858개, 교차 전송 27,456건 통과(397개 토픽 12,704건 포함). 표본별 선언 변경 미지원. AR-P1-06 PARTIAL, B06·B18 및 B32 HOLD 유지.
+
 ## 2026-12-31 · DCR-938 · IDL 타입 경로 검색
 
 [구현 및 로컬 실측](design/r2_3/IDL_INDEX_938.ko.md). ebda5b8f 기반 IdlTypeIndex 추가. UMAA 594개 IDL의 858개 선언 경로와 기존 공개 API 생성 결과 모두 일치. 다음 확인은 설치본 헤더와 CMake 대상 빌드다. B06·B18, B32 HOLD 및 기존 Core 설정 유지.

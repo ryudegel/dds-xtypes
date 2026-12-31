@@ -174,6 +174,24 @@ public:
             return preview_detail::project_member_descriptor(bc::DynamicTypeMember(*view),out);
         });
     }
+    // Annex C, 7.5.2.11.2. A sample uses its frozen declaration or element
+    // descriptor. Never change the shared type, manufacture an absent value,
+    // or accept an override that would disagree with the codec.
+    ReturnCode_t set_descriptor(MemberId id,const MemberDescriptor& value) noexcept {
+        if(!ref_.writable())return RETCODE_PRECONDITION_NOT_MET;
+        MemberDescriptor current;
+        const auto rc=get_descriptor(current,id);
+        if(rc!=RETCODE_OK)return rc;
+        // A local discriminator selector need not be the declaration ID.
+        if(!value.type || value.id!=current.id)return RETCODE_BAD_PARAMETER;
+        bool equal=false;
+        const auto compared=current.compare(&value,equal);
+        if(compared!=RETCODE_OK)return compared;
+        return equal?RETCODE_OK:RETCODE_PRECONDITION_NOT_MET;
+    }
+    ReturnCode_t set_descriptor(MemberId id,const MemberDescriptor* value) noexcept {
+        return value?set_descriptor(id,*value):RETCODE_BAD_PARAMETER;
+    }
     // 명시 preview: map의 새 key를 조회 API와 분리한다.
     ReturnCode_t insert_map_value(const native::MapKey& key,const native::ValueInput& value) noexcept {
         native::OperationBudget budget(options_.work);return code(ref_.insert_map(key,value,budget));
@@ -237,7 +255,12 @@ public:
     DynamicDataRef loan_value(MemberId id) {
         native::OperationBudget budget(options_.work);
         auto next=make_loan(options_,budget);
-        require(ref_.loan(id,native::LoanMode::ReadWrite,next->ref_,budget));return next;
+        const auto status=ref_.loan(id,native::LoanMode::ReadWrite,next->ref_,budget);
+        // 7.5.2.11.7: missing value or outstanding loan. Keep resource errors visible.
+        if(status==native::Status::NotFound || status==native::Status::Precondition ||
+           status==native::Status::InvalidArgument)return {};
+        require(status);
+        return next;
     }
     // Preview extension. Nested leases retain the parent's access restrictions.
     DynamicDataRef loan_readonly_value(MemberId id) {

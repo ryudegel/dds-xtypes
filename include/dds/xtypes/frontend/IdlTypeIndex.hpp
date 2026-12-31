@@ -41,6 +41,7 @@ class IdlTypeIndex final {
         // At module scope keep just the declaration head and current typedef declarator.
         std::string_view keyword, name;
         std::size_t braces = 0, angle = 0, parens = 0, brackets = 0, directive = 0;
+        bool after_at = false;
         Token token;
         for (;;) {
             if (lexer.next(budget, token) != detail::Status::Ok) return false;
@@ -49,6 +50,10 @@ class IdlTypeIndex final {
             const auto s = token.lexeme;
             if (directive == token.line) continue;
             if (token.first_on_line && s == "#") { directive = token.line; continue; }
+            // Match the parser's two-token declaration head, including
+            // whitespace/comments between tokens. Applications are not types.
+            const bool annotation = after_at && s == "annotation";
+            after_at = s == "@";
             if (braces) {
                 if (s == "{") ++braces;
                 if (s == "}") --braces;
@@ -90,7 +95,7 @@ class IdlTypeIndex final {
                 }
                 keyword = name = {};
             } else if (keyword.empty()) {
-                if (s == "module" || s == "struct" || s == "union" || s == "enum" ||
+                if (annotation || s == "module" || s == "struct" || s == "union" || s == "enum" ||
                     s == "bitset" || s == "bitmask" || s == "typedef") keyword = s;
             } else if (name.empty() && token.kind == Kind::Identifier) name = s;
         }
