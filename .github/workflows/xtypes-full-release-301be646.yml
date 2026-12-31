@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   gate:
-    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == '72d2fdce308d5813752c1b9592c6ceaa00f95bcd'
+    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == 'f39b6116d4be05e615a4bebef3807c836981b93f'
     outputs:
       suite: ${{ steps.scope.outputs.suite }}
       requested: ${{ steps.scope.outputs.requested }}

@@ -124,8 +124,8 @@ static void component_dependencies(){
             LookupClock{clock,[](const void*) noexcept ->std::uint64_t{return 1;}});
         w::TypeLookupService service(cache,{4,2,4,1,8,65536,5});
         w::LookupAdvertisementLease lease;
-        const ArenaLimits limits{{64,256},100000};
-        check(service.pin_component_sequence(type,limits,endian,{0,0,true,false},65536,65536,budget,lease)==Status::Ok);
+        const ArenaLimits component_limits{{64,256},100000};
+        check(service.pin_component_sequence(type,component_limits,endian,{0,0,true,false},65536,65536,budget,lease)==Status::Ok);
         const auto adv=w::TypeInformationWire::decode(range(lease.get()->body),65536,65536,endian);
         check(!adv.minimal.known_total() && adv.complete.known_total()==2 &&
               adv.complete.dependent_typeids.empty() && adv.minimal.dependent_typeids.empty());
@@ -165,7 +165,7 @@ static void component_dependencies(){
         check(receiver.begin_assembly(peer,expected,request,budget,ticket)==Status::Ok);
         check(receiver.stage_snapshot(ticket,peer,request,received,budget)==Status::Ok);
         const auto publish=[&](const auto& input){
-            return receiver.publish_component_sequence(ticket,peer,input,lease.get()->mapping,limits,65536,65536,budget);
+            return receiver.publish_component_sequence(ticket,peer,input,lease.get()->mapping,component_limits,65536,65536,budget);
         };
         check(publish(adv)==Status::InsufficientInformation);
         auto wrong=index;
@@ -177,7 +177,7 @@ static void component_dependencies(){
         auto broken=lease.get()->mapping;
         check(!broken.components.empty());
         broken.components.begin()->second.bytes.front()^=1;
-        check(receiver.publish_component_sequence(ticket,peer,index,broken,limits,65536,65536,budget)!=Status::Ok);
+        check(receiver.publish_component_sequence(ticket,peer,index,broken,component_limits,65536,65536,budget)!=Status::Ok);
         w::LookupUsage before_retry{};
         check(receiver.usage(before_retry)==Status::Ok && !before_retry.records && before_retry.assemblies==1);
         ++index.minimal.dependent_typeids.front().serialized_body_size;
@@ -191,7 +191,7 @@ static void component_dependencies(){
         // exact same component bodies as the direct member projection.
         const auto envelope=type.related(6);
         w::LookupAdvertisementLease outer;
-        check(service.pin_component_sequence(envelope,limits,endian,{},65536,65536,budget,outer)==Status::Ok);
+        check(service.pin_component_sequence(envelope,component_limits,endian,{},65536,65536,budget,outer)==Status::Ok);
         const auto full=w::TypeInformationWire::decode(range(outer.get()->body),65536,65536,endian);
         check(std::holds_alternative<w::CompleteHash>(full.complete.root.id.value) &&
               std::holds_alternative<w::MinimalHash>(full.minimal.root.id.value));
@@ -244,25 +244,25 @@ static void component_dependencies(){
                 [&](const auto& r){return r.body==record.body;}));
         check(receiver.begin_assembly(peer,expected,wrapped,budget,ticket)==Status::Ok);
         check(receiver.stage_snapshot(ticket,peer,wrapped,snapshot,budget)==Status::Ok);
-        check(receiver.publish_component_sequence(ticket,peer,full,outer.get()->mapping,limits,65536,65536,budget)==Status::Ok);
+        check(receiver.publish_component_sequence(ticket,peer,full,outer.get()->mapping,component_limits,65536,65536,budget)==Status::Ok);
         check(receiver.usage(usage)==Status::Ok && usage.records==8);
         // No singleton identifier is synthesized and the old lease survives.
         TypeArenaBuilder cycle({{1,1},1000});
         cycle.reserve_node();
         cycle.define_node(0,StructSpec{"Self",AggregateExt::Mutable,{},{{1,"next",0,false,true}}});
         const auto* saved=outer.get();
-        check(service.pin_component_sequence(TypeRef(cycle.freeze(),0),limits,endian,{},65536,65536,budget,outer)
+        check(service.pin_component_sequence(TypeRef(cycle.freeze(),0),component_limits,endian,{},65536,65536,budget,outer)
               ==Status::Unsupported && outer.get()==saved);
         outer={};
         auto missing=result.snapshot;
         missing.records.pop_back();
         std::optional<w::ClosedSccPairEvidence> proof;
         check(w::verify_mixed_scc_snapshot(missing,adv.complete.root,adv.minimal.root,result.mapping,
-              limits,65536,65536,budget,proof)!=Status::Ok && !proof);
+              component_limits,65536,65536,budget,proof)!=Status::Ok && !proof);
         auto corrupt=result.snapshot;
         corrupt.records.back().body.back()^=1;
         check(w::verify_mixed_scc_snapshot(corrupt,adv.complete.root,adv.minimal.root,result.mapping,
-              limits,65536,65536,budget,proof)!=Status::Ok && !proof);
+              component_limits,65536,65536,budget,proof)!=Status::Ok && !proof);
         lease={};
         check(cache->erase(adv.complete.root.id,budget)==Status::Ok);
     }

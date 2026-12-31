@@ -17,13 +17,15 @@ Status scalar_token_view(T value,char (&chars)[32],std::string_view& token) noex
     static_assert((std::is_integral_v<T> && sizeof(T)<=sizeof(std::uint64_t)) ||
                   std::is_same_v<T,float> || std::is_same_v<T,double> || std::is_enum_v<T>);
     if constexpr(std::is_enum_v<T>)return scalar_token_view(static_cast<std::underlying_type_t<T>>(value),chars,token);
-    else if constexpr(std::is_same_v<T,bool>)token=value?"true":"false";
     else{
-        const auto result=std::to_chars(chars,chars+sizeof(chars),value);
-        if(result.ec!=std::errc{})return Status::Error;
-        token={chars,static_cast<std::size_t>(result.ptr-chars)};
+        if constexpr(std::is_same_v<T,bool>)token=value?"true":"false";
+        else{
+            const auto result=std::to_chars(chars,chars+sizeof(chars),value);
+            if(result.ec!=std::errc{})return Status::Error;
+            token={chars,static_cast<std::size_t>(result.ptr-chars)};
+        }
+        return Status::Ok;
     }
-    return Status::Ok;
 }
 // 후보에만 토큰을 붙인다. 전체 출력 한도와 논리 작업량을 먼저 확인한다.
 inline Status append_diagnostic_text(std::string& candidate,std::string_view token,std::size_t max_chars,

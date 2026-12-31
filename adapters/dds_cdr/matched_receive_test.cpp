@@ -279,7 +279,7 @@ static void leased_graph_policy(){
             check(holder.get_cdr_buffer(same)==Status::Ok && same.view().data==held.view().data);
             holder.clear();
             check(holder.get_cdr_buffer(same)==Status::NotFound && same.view().data==held.view().data);
-            std::fill(wire.begin(),wire.end(),0);
+            std::fill(wire.begin(),wire.end(),std::uint8_t{0});
         }
         ValidatedProfile bound;
         check(held.get_profile(bound)==Status::Ok && policy.validate_decode_policy(bound)==Status::Ok);
@@ -399,7 +399,7 @@ int main(){
             check(rx->deserialize_matched(match,writer,{bytes.data(),bytes.size()-1},dst,work)!=Status::Ok);
             check(rx->deserialize_matched(match,writer,input,dst,denied)==Status::BudgetExceeded);
             // No reference to the external writer value or the transport buffer may escape.
-            std::fill(bytes.begin(),bytes.end(),0);
+            std::fill(bytes.begin(),bytes.end(),std::uint8_t{0});
             check(source.write(path,{Kind::String8,std::string("new")},work)==Status::Ok);
             ValueInput actual{};
             check(rx->get(read,path,work,actual)==Status::Ok &&
