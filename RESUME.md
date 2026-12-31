@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-938 · IDL 타입 경로 검색
+
+[구현 및 로컬 실측](design/r2_3/IDL_INDEX_938.ko.md). ebda5b8f 기반 IdlTypeIndex 추가. UMAA 594개 IDL의 858개 선언 경로와 기존 공개 API 생성 결과 모두 일치. 다음 확인은 설치본 헤더와 CMake 대상 빌드다. B06·B18, B32 HOLD 및 기존 Core 설정 유지.
+
 ## 2026-12-31 · DCR-937 · 동적 타입 입력 조사 및 Standard 요청
 
 [조사 기록](design/r2_3/DYNAMIC_INPUTS_937.ko.md) 참조. 66a0d90a의 UMAA #48과 설치본 #2 성공. #102는 결합 IDL을 사용했다. DCR-936 기반 양 OS 신규 드라이버 비교를 요청하며 결과는 미확정이다. 다음 확인은 compiled SHA와 OS별 비교 결과다. B06·B18, B32 HOLD 및 Core 고정 유지.
