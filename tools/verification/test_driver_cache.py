@@ -42,6 +42,28 @@ class DriverCacheTest(unittest.TestCase):
             self.assertNotEqual(cache.cache_key(), self.key)
             path.write_bytes(b"input")
 
+    def test_script_changes_preserve_native_inputs(self):
+        entries = b"100644 blob base\tbenchmarks/binding_access.cpp\0"
+        fixed = cache.native_inputs(entries)
+        for name in (b"tools/verification/vendor_plan.py", b"tools/verification/vendor_runtime.py",
+                     b"NEXT_CHAT.ko.md", b"tools/verification/windows_vendor_trials.py"):
+            self.assertEqual(cache.native_inputs(entries + b"100644 blob newer\t" + name), fixed)
+        for name in (b".github/workflows/xtypes-vendor-job.yml", b"tools/verification/windows_vendor.py",
+                     b"benchmarks/vendors/measurement_count.hpp", b"tools/idlgen.py", b"new.cpp"):
+            self.assertNotEqual(cache.native_inputs(entries + b"100644 blob newer\t" + name), fixed)
+        self.assertNotEqual(cache.native_inputs(entries.replace(b"base", b"new")), fixed)
+
+    def test_legacy_build_is_exactly_matched(self):
+        head = "c"*40
+        tree = b"100644 blob a\tsrc/sample.cpp\0"
+        with patch.object(cache, "FIRST_RUNTIME_INPUTS", cache.native_inputs(tree)), \
+                patch.object(Path, "exists", return_value=True), \
+                patch.object(cache.subprocess, "check_output", side_effect=[head, tree, head, tree + b"100644 blob a\tx.h", "wrong"]):
+            self.assertEqual(cache.build_source(head), cache.FIRST_RUNTIME_SHA)
+            self.assertNotEqual(cache.build_source(head), cache.FIRST_RUNTIME_SHA)
+            with self.assertRaises(ValueError):
+                cache.build_source(head)
+
     def stage(self, windows):
         paths = list(cache.programs(windows))
         self.assertEqual(len(paths), 6)

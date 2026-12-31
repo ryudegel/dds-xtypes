@@ -162,7 +162,7 @@ def summarize(root, plan, mode, trials, platform):
         raise ValueError("no diagnostic cases or trials")
     folders = (root / "paired", root)
     allocations = any((folder / "allocations.csv").exists() for folder in folders)
-    if platform == "Linux" and os.getenv("GITHUB_ACTIONS") == "true":
+    if platform == "Linux":
         allocations = True
     measurements = []
     for folder in folders:

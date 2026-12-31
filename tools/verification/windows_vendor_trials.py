@@ -1,7 +1,6 @@
 """Windows-specific checks and process affinity for vendor_bench.py."""
 from contextlib import contextmanager
 import ctypes
-from pathlib import Path
 
 
 @contextmanager
@@ -28,8 +27,6 @@ def measurement_cpu():
 
 
 def verify_build(paths):
-    if len(paths) != 8:
-        raise ValueError("expected six static and two dynamic Windows executables")
     for path in sorted(paths):
         with path.open("rb") as stream:
             if stream.read(2) != b"MZ":

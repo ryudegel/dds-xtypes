@@ -3,12 +3,13 @@ from collections import Counter
 from contextlib import redirect_stderr
 import io
 import os
+from pathlib import Path
 import shlex
 import unittest
 from unittest.mock import patch
 
 from vendor_bench import BEFORE, CURRENT, dynamic_order, static_order
-from vendor_plan import parse, encode
+from vendor_plan import parse, encode, preview
 from vendor_subset import expected_calls
 
 
@@ -35,6 +36,41 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(plan["Telemetry", 2], (13, 42, 42, 42, 7, 42))
         self.assertEqual(len(encode(plan).splitlines()), 4)
 
+    def test_equal_size_types_and_specificity(self):
+        args, plan = parse(shlex.split(
+            "--type GnssFix,SparseReadings,OffsetReadings --calls 123 --serialize 456 "
+            "--type-calls GnssFix:serialize=17 --type-calls GnssFix=18 "
+            "--type-calls SparseReadings:set=19 --size 16=22 --size 16:serialize=23"))
+        self.assertFalse(args.official)
+        for version in (1, 2):
+            self.assertEqual(plan["GnssFix", version], (16, 18, 18, 17, 18, 18))
+            self.assertEqual(plan["SparseReadings", version], (16, 19, 22, 23, 22, 22))
+            self.assertEqual(plan["OffsetReadings", version], (16, 22, 22, 23, 22, 22))
+        self.assertFalse(parse(["--type-calls", "Record128=100000"])[0].official)
+
+    def test_namespaced_type_and_local_bundle(self):
+        name = "UMAA::SA::DateTimeStatus::DateTimeReportType"
+        args, plan = parse(["--type", name, "--type-calls", name + "=123",
+                            "--type-calls", name + ":serialize=52", "--repeat", "5",
+                            "--bundle", "build files/vendor-build-Windows.zip"])
+        self.assertEqual((args.trials, args.bundle), (5, Path("build files/vendor-build-Windows.zip")))
+        self.assertEqual(plan[name, 1], (44, 123, 123, 52, 123, 123))
+        self.assertEqual(plan[name, 2], (56, 123, 123, 52, 123, 123))
+
+    def test_effective_preview(self):
+        args, plan = parse(shlex.split(
+            "--type Telemetry,TrackData37 --mode dynamic --repeat 2 --calls 30 "
+            "--size 13:set=40 --size 17:set=300 --size 13:create=50 --size 17:create=600 "
+            "--type-calls TrackData:create=44 --type-calls TrackData37:deserialize=111"))
+        rows = preview(args, plan).splitlines()[2:]
+        self.assertIn("dynamic Telemetry - 17/13 set_fields 300 600 1200", rows)
+        self.assertIn("dynamic Telemetry - 17/13 create_data 600 1200 2400", rows)
+        self.assertIn("dynamic TrackData - 84 create_data 44 88 176", rows)
+        self.assertIn("dynamic TrackData37 2 824 deserialize 111 222 444", rows)
+        self.assertFalse(any("get_fields" in row or "TrackData37 - 972/824 create_data" in row
+                             or "TrackData0" in row or "static" in row for row in rows))
+        self.assertEqual(len(preview(*parse([])).splitlines()[2:]), 404)
+
     def test_dynamic_history_only(self):
         args, plan = parse(shlex.split("--mode dynamic --type TrackData37 --size 84:create=3 "
                                        "--size 824:serialize=13 --calls 19 --size 972:set=28"))
@@ -50,6 +86,12 @@ class PlanTest(unittest.TestCase):
                      "--calls -1", "--serialize 0", "--create 100000001", "--input 3 --set 4",
                      "--size 512-1=5", "--size 1-512=3 --size 512=4", "--size 1-512:foo=4",
                      "--type Block64 --size 512=2", "--type Block64 --get 10",
+                     "--trials 2 --repeat 3", "--type-calls Record128:serialize=0",
+                     "--type-calls Block64:other=50", "--type-calls Block64:get=10",
+                     "--type Record8 --type-calls Record9=3", "--type-calls PositionData:create=4",
+                     "--type-calls TrackData37:create=3", "--mode static --type-calls GnssFix:get=3",
+                     "--type-calls TrackData37=5 --type-calls TrackData-37=4",
+                     "--type-calls TrackData:set=9 --type-calls TrackData-37:set=10",
                      "--mode dynamic --type PositionData", "--mode static --create 1"):
             with self.subTest(text=text), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 parse(shlex.split(text))
@@ -59,6 +101,7 @@ class PlanTest(unittest.TestCase):
                         BENCH_SUITE="both-vendors", BENCH_ARGS="--mode static --type Block64"):
             self.assertEqual(parse([], True)[0].trials, 11)
             for text in ("--output /tmp/forbidden", "--dry-run", "--help", "--trials 3",
+                         "--repeat 5", "--bundle foo.tar.gz",
                          "--type Record1;echo", "--ci-run"):
                 with patch.dict(os.environ, BENCH_ARGS=text), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                     parse([], True)

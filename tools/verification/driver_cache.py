@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 
 from vendor_cache import describe, digest, manifest
@@ -15,15 +16,55 @@ PAYLOAD = CACHE / "bin"
 INDEX = CACHE / "index.json"
 
 
+# DCR-919 originally keyed these programs by the entire checkout. Preserve
+# that exact lookup only for its native inputs, including both build workflows.
+FIRST_RUNTIME_SHA = "e2164a628e8859da940b355cb3cc5a57d475e7b9"
+FIRST_RUNTIME_INPUTS = "506fd61fa110c6dd8119d1a0ddc3f377ebb0fd0de21956e62437343e09db07ed"
+RUNTIME_ONLY = {
+    b"DEVELOPMENT_BATCH_STATUS.tsv", b"design/r2_3/DESIGN_CHANGE_REGISTER_R23.tsv",
+    *(b"tools/verification/" + name for name in (
+        b"driver_cache.py", b"test_driver_cache.py", b"vendor_bench.py", b"vendor_plan.py",
+        b"vendor_runtime.py", b"vendor_subset.py", b"windows_vendor_trials.py",
+        b"test_vendor_plan.py", b"test_vendor_runtime.py", b"test_vendor_launcher.py",
+        b"test_vendor_subset.py")),
+}
+
+
+def native_inputs(entries):
+    # NUL-terminated, mode/type/blob id plus path. New unknown files invalidate
+    # reuse. Keep generators, CMake, C++ headers, flags and workflows in scope.
+    rows = []
+    for entry in entries.split(b"\0"):
+        if not entry:
+            continue
+        _, path = entry.split(b"\t", 1)
+        if path not in RUNTIME_ONLY and not path.endswith(b".md"):
+            rows.append(entry)
+    if not rows:
+        raise ValueError("empty native input inventory")
+    return hashlib.sha256(b"\0".join(sorted(rows))).hexdigest()
+
+
+def build_source(revision):
+    if not (Path(".git").exists() and len(revision) == 40):
+        return revision
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    if head != revision:
+        raise ValueError("checked out source changed during benchmark build")
+    tree = subprocess.check_output(["git", "ls-tree", "--full-tree", "-r", "-z", head])
+    signature = native_inputs(tree)
+    return FIRST_RUNTIME_SHA if signature == FIRST_RUNTIME_INPUTS else "inputs-" + signature
+
+
 def cache_key():
-    # Both SDK manifests already bind the toolchain, flags, vendor revisions
-    # and installed files. The two product revisions bind build recipes too.
+    # SDK and generator manifests bind toolchains, flags, versions and files.
     facts = {name: os.environ[name] for name in (
         "RUNNER_OS", "RUNNER_ARCH", "ImageVersion", "GITHUB_SHA", "BASELINE_SHA",
         "CORE_SHA", "BENCH_UMAA", "CMAKE_PREFIX_PATH")}
     system = facts["RUNNER_OS"].lower()
     if system not in ("windows", "linux") or facts["BENCH_UMAA"] != "ON" or not all(facts.values()):
         raise ValueError("expected complete UMAA benchmark build environment")
+    facts["GITHUB_SHA"] = build_source(facts["GITHUB_SHA"])
     facts.update(workspace=str(Path.cwd()), idl=digest(Path("benchmarks/vendors/Telemetry.idl")),
                  sdk=digest(manifest(system + "-sdk")),
                  generator=digest(manifest(system + "-generator")))
@@ -70,7 +111,9 @@ def save(key, windows):
         target = PAYLOAD / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(relative, target)
-    INDEX.write_text(json.dumps(describe(key, [PAYLOAD]), sort_keys=True), encoding="utf-8")
+    index = describe(key, [PAYLOAD])
+    index["compiled_sha"] = os.environ["GITHUB_SHA"]
+    INDEX.write_text(json.dumps(index, sort_keys=True), encoding="utf-8")
 
 
 def restore(key, windows):
@@ -79,6 +122,10 @@ def restore(key, windows):
     try:
         check_path(INDEX)
         saved = json.loads(INDEX.read_bytes())
+        if not isinstance(saved, dict):
+            raise ValueError("invalid driver manifest")
+        # The first build predates the explicit compiled_sha field.
+        saved.pop("compiled_sha", None)
         paths = files(PAYLOAD, windows)
         actual = describe(key, [PAYLOAD])
         if (saved != actual or set(actual["files"][PAYLOAD.as_posix()]) != {p.as_posix() for p in paths}):
@@ -119,7 +166,10 @@ def main(action):
     reused = hit and restore(key, windows)
     emit("GITHUB_OUTPUT", "reused=" + str(reused).lower())
     status = "verified hit" if reused else "invalid, rebuilding" if hit else "miss"
-    message = f"Paired benchmark drivers {key} — {status}"
+    source = os.environ["GITHUB_SHA"]
+    if reused:
+        source = json.loads(INDEX.read_bytes()).get("compiled_sha", FIRST_RUNTIME_SHA)
+    message = f"Paired benchmark drivers {key} — {status} (compiled {source})"
     print(message)
     with Path("revisions.txt").open("a", encoding="utf-8") as log:
         print(message, file=log)

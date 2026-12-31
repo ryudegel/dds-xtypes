@@ -1,3 +1,7 @@
+## 2026-12-31 · DCR-920 · 빌드 ZIP으로 시험하고 타입별 호출 수 지정
+
+[한 번 빌드한 프로그램의 실행 방법](../design/r2_3/B32_VENDOR_RUNTIME_919.ko.md). `--bundle`로 저장된 빌드를 선택하고 `--repeat`, `--size`, `--type-calls`로 측정 조건을 지정한다. `--dry-run`은 실제 연산별 호출 계획을 표시한다. 네이티브 코드는 e2164a62와 동일하다. Actions 실행·확인은 별도다. B32 진행 중, B33 HOLD, 제품 출시 NO-GO.
+
 ## 2026-12-31 · DCR-918~919 · B32 실행 인자 및 빌드 전용 저장
 
 [벤더 시험 명령과 결과 해석](../design/r2_3/B32_VENDOR_RUNTIME_919.ko.md). GitHub Actions의 vendor-builds로 Linux와 Windows 프로그램을 준비하고 검증한 캐시와 아티팩트를 저장한다. 성능 측정은 별도로 실행한다. 같은 빌드에서 타입, 경로, 크기·연산별 호출 수와 반복 쌍을 선택한다. 기본 Release 80쌍 및 404건 판정 유지. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. 아래는 이전 기록이다.

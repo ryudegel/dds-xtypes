@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks/vendors"))
 from static_cases import EXTRA, WIDTHS, expected_body
+from vendor_subset import expected_calls
 
 PROFILES = {"quick": 8, "standard": 16, "extended": 40, "release": 80}
 OPERATIONS = ("set", "get", "serialize", "deserialize", "create")
@@ -38,6 +39,10 @@ def number(s, limit=100_000_000):
     return int(s)
 
 
+def canonical(label):
+    return re.sub(r"^TrackData([0-9]+)$", r"TrackData-\1", label.strip())
+
+
 def select(types, mode):
     labels = set()
     if types == ["all"]:
@@ -47,7 +52,7 @@ def select(types, mode):
         return labels
     for value in types:
         for item in value.split(","):
-            label = re.sub(r"^TrackData([0-9]+)$", r"TrackData-\1", item.strip())
+            label = canonical(item)
             if label == "TrackData":
                 tracks = {k for k in SIZES if k.startswith("TrackData-")}
                 if tracks & labels:
@@ -76,47 +81,92 @@ def rules_for(items):
     return rules
 
 
-def row(size, args, rules):
+def supports(name, op, mode):
+    if op == "get":
+        return mode != "static" and name in WIDTHS
+    if op == "create":
+        return (mode != "static" and name != "PositionData" and
+                (not name.startswith("TrackData-") or name == "TrackData-0"))
+    # The auxiliary TrackData row only supplies a creation count.
+    return name != "TrackData" or op is None
+
+
+def type_rules(items, labels, mode):
+    rules = {name: {} for name in labels}
+    for item in items:
+        target, _, count = item.partition("=")
+        # A scoped IDL name may already contain several "::" separators.
+        name, _, op = target.rpartition(":")
+        if op not in OPERATIONS:
+            name, op = target, None
+        name = canonical(name)
+        if name == "TrackData":
+            matches = {k for k in labels if k == "TrackData" or k.startswith("TrackData-")}
+        else:
+            matches = labels & {name}
+        matches = {k for k in matches if supports(k, op, mode)}
+        if not matches:
+            raise ValueError(f"unselected type or unsupported operation: {target!r}")
+        for k in matches:
+            if op in rules[k]:
+                raise ValueError(f"duplicate type rule: {item!r}")
+            rules[k][op] = number(count)
+    return rules
+
+
+def row(size, args, rules, by_type):
     fallback = args.calls or min(100000, max(101, 64000000 // size))
     by_size = {op: n for low, high, op, n in rules if low <= size <= high}
-    # A phase-specific size rule always overrides the whole-band setting.
-    return (size, *(by_size.get(op, by_size.get(None, getattr(args, op) or fallback))
-                    for op in OPERATIONS))
+
+    def calls(op):
+        return (by_type.get(op) or by_type.get(None) or by_size.get(op) or
+                by_size.get(None) or getattr(args, op) or fallback)
+
+    return (size, *map(calls, OPERATIONS))
 
 
 def expand(args):
     args.trials = args.trials or PROFILES[args.profile]
     labels = select(args.types or ["all"], args.mode)
-    if args.mode == "static" and (args.create or args.get):
-        raise ValueError("--create and --get require a dynamic driver")
     rules = rules_for(args.size)
-    if args.mode == "static" and any(op in ("create", "get") for _, _, op, _ in rules):
-        raise ValueError("create/get size rules require a dynamic driver")
-    plan = {(name, v): row(size, args, rules) for name in sorted(labels)
-            for v, size in enumerate(SIZES[name], 1)}
+    sizes = {name: SIZES[name] for name in sorted(labels)}
     # DynamicData creation precedes filling history. A TrackData subset still
     # needs the root's empty-history reference without timing the extra variant.
     if args.mode != "static" and "TrackData-0" not in labels and any(
             name.startswith("TrackData-") for name in labels):
-        for v in (1, 2):
-            plan["TrackData", v] = row(84, args, rules)
-    if args.get and not labels.intersection(WIDTHS):
-        raise ValueError("--get requires a generated field sample (e.g. Record128)")
-    if args.create and labels == {"PositionData"}:
-        raise ValueError("PositionData has no DynamicData creation benchmark")
+        sizes["TrackData"] = SIZES["TrackData-0"]
+    by_type = type_rules(args.type_calls, sizes.keys(), args.mode)
+    for op in OPERATIONS:
+        if getattr(args, op) and not any(supports(k, op, args.mode) for k in sizes):
+            raise ValueError(f"--{op} does not apply to the selected benchmark")
     for low, high, op, _ in rules:
-        def applicable(name):
-            if op == "get":
-                return name in WIDTHS
-            if op == "create":
-                return name != "PositionData" and (not name.startswith("TrackData-") or name == "TrackData-0")
-            return name != "TrackData" or op is None
-        if not any(applicable(k[0]) and low <= v[0] <= high for k, v in plan.items()):
+        if not any(supports(name, op, args.mode) and any(low <= n <= high for n in pair)
+                   for name, pair in sizes.items()):
             raise ValueError(f"size rule does not match selected operations: {low}-{high} {op or 'all'}")
     args.official = (args.profile == "release" and args.trials == 80 and
                      args.mode == "both" and labels == SIZES.keys() and not rules
-                     and not args.calls and not any(getattr(args, op) for op in OPERATIONS))
-    return plan
+                     and not args.type_calls and not args.calls and not any(getattr(args, op) for op in OPERATIONS))
+    return {(name, v): row(size, args, rules, by_type[name])
+            for name, pair in sizes.items() for v, size in enumerate(pair, 1)}
+
+
+def preview(args, plan):
+    """Show the same effective operations and call counts the CSV validator expects."""
+    phases = {}
+    for key, calls in expected_calls(plan, args.mode).items():
+        phases.setdefault(key[:4], set()).add(calls)
+    lines = [f"{args.trials} paired repetitions. Counts per supported API, excluding warm-up and probes.",
+             "mode type xcdr bytes operation per_trial per_side both_sides"]
+    for (mode, name, version, phase), counts in sorted(phases.items()):
+        if len(counts) != 1:
+            raise ValueError(f"inconsistent call counts for {mode} {name} {phase}")
+        calls, = counts
+        ref = "TrackData-0" if name == "TrackData" else canonical(name)
+        sizes = SIZES[ref]
+        size = str(sizes[version-1]) if version else "/".join(map(str, dict.fromkeys(sizes)))
+        total = calls * args.trials
+        lines.append(f"{mode} {name} {version or '-'} {size} {phase} {calls} {total} {2 * total}")
+    return "\n".join(lines)
 
 
 def encode(plan):
@@ -137,22 +187,27 @@ def parse(argv, ci=False):
         p.add_argument("--profile", choices=PROFILES, type=str.lower, action=Once)
         p.add_argument("--list-types", action="store_true")
         p.add_argument("--dry-run", action="store_true", help="show workload without running executables")
+        p.add_argument("--bundle", type=Path, action=Once, help="verified vendor build archive or directory")
         p.add_argument("--output", type=Path, action=Once, help="new directory for raw files and reports")
     p.add_argument("--mode", choices=("static", "dynamic", "both"), action=Once)
     p.add_argument("--type", "--types", dest="types", action="append", help="comma list or repeat the option")
-    p.add_argument("--trials", type=lambda s: number(s, 1000), action=Once, help="paired repetitions (1..1000)")
+    p.add_argument("--trials", "--repeat", type=lambda s: number(s, 1000), action=Once,
+                   help="paired repetitions (1..1000)")
     p.add_argument("--calls", type=number, action=Once, help="default calls per timed operation")
     for op in OPERATIONS:
         names = ["--" + op] + (["--input"] if op == "set" else [])
         p.add_argument(*names, dest=op, type=number, action=Once, help="measured calls per trial")
     p.add_argument("--size", action="append", default=[], metavar="LOW[-HIGH][:OP]=COUNT",
                    help="inclusive body byte range; repeat for separate sizes and operations")
+    p.add_argument("--type-calls", action="append", default=[], metavar="TYPE[:OP]=COUNT",
+                   help="override size and phase defaults for one selected type")
     if ci:
         argv = shlex.split(os.environ.get("BENCH_ARGS", ""))
         if os.environ.get("BENCH_TRIALS"):
             argv += ["--trials", os.environ["BENCH_TRIALS"]]
     args = p.parse_args(argv)
     if ci:
+        args.bundle = None
         args.profile = os.getenv("BENCH_PRESET") or "release"
         if args.profile not in PROFILES:
             p.error("unknown benchmark profile")
