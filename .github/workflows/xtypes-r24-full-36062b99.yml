@@ -1,0 +1,455 @@
+name: XTypes R2.4 B53 full verification
+run-name: B53 full — 36062b99 (Linux and Windows)
+on:
+  push:
+    branches: [ci/xtypes-r24-full-36062b99]
+    paths: ['.github/workflows/xtypes-r24-full-36062b99.yml']
+permissions:
+  contents: read
+env:
+  XTYPES_SHA: 36062b996618e63a1eb5a60b2159f6fd52d6ca34
+  CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+jobs:
+  gate:
+    if: github.repository == 'ryudegel/dds-xtypes' && github.event.before == '36062b996618e63a1eb5a60b2159f6fd52d6ca34'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.XTYPES_SHA }}
+          persist-credentials: false
+      - name: Check reviewed B53 source and build scope
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$XTYPES_SHA"
+          test "$(git ls-remote --exit-code https://github.com/ryudegel/dds-xtypes.git refs/heads/ci/xtypes-r24-shared | cut -f1)" = "$XTYPES_SHA"
+          awk -F '\t' '$1=="B27" {n++; if ($4=="IMPLEMENTED") ok++} END {exit !(n==1 && ok==1)}' DEVELOPMENT_BATCH_STATUS.tsv
+          printf 'Source %s\n\nCore %s\n\nCI only %s\n' "$XTYPES_SHA" "$CORE_SHA" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Test precheck and vendor cache contracts
+        run: |
+          python3 -B tools/verification/test_precheck_cache.py
+          python3 -B tools/verification/test_driver_cache.py
+          python3 -B tools/verification/test_ci_artifact.py
+          python3 -B tools/verification/test_vendor_plan.py
+          python3 -B tools/verification/test_quick_replay.py
+          python3 -B -m unittest discover -s tools/verification -p test_vendor_preflight.py
+
+  shared:
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.XTYPES_SHA }}
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Fetch prior SDK headers and consumer sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: a06be81dd74736f871f6aa3dc7fe72d52b4b8a36
+          path: _previous
+          sparse-checkout: |
+            product/include
+            release
+          persist-credentials: false
+      - name: Verify source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$XTYPES_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$XTYPES_SHA" "$CORE_SHA" > revisions.txt
+      - name: Build release runtime
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
+          -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
+          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_SHARED=ON -DXTYPES_BUILD_SDK=ON -DXTYPES_TEST_IDLGEN=ON
+          -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
+          -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - run: cmake --build build --config Release --target xtypes_sdk sdk_baseline sdk_extended_baseline --parallel 3
+      - run: cmake --install build --config Release --prefix stage --component shared_sdk
+      - run: cmake --install build --config Release --prefix default-sdk
+      - run: python -B release/package_test.py
+      - run: python -B release/package.py --compare default-sdk
+      - name: Check Windows DLL file version
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ((Get-Item stage/bin/dds_xtypes.dll).VersionInfo.FileVersion -ne '2.4.0.0') {
+            throw "Unexpected XTypes DLL version"
+          }
+      - name: Compile against extracted SDK only
+        shell: pwsh
+        run: |
+          cmake -S release -B consumer -DCMAKE_BUILD_TYPE=Release "-DSDK=$pwd/relocated sdk" "-DPREVIOUS_SDK=$pwd/_previous"
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+          cmake --build consumer --config Release --parallel 2
+      - run: ctest --test-dir consumer -C Release --output-on-failure --no-tests=error --output-junit sdk-tests.xml
+      - name: XML parse and build measurements
+        shell: bash
+        run: |
+          set -eu
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            consumer/Release/xml.exe --benchmark > xml-benchmark.csv
+          else
+            consumer/xml --benchmark > xml-benchmark.csv
+          fi
+          cat xml-benchmark.csv
+      - name: Linux release SO leak check with positive control
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LSAN_OPTIONS=exitcode=73
+          c++ -fsanitize=leak -no-pie release/positive.cpp -o leak-control
+          rc=0
+          ./leak-control > control.log 2>&1 || rc=$?
+          test "$rc" = 73
+          grep '137 byte' control.log
+          cmake -S release -B leak -DCMAKE_BUILD_TYPE=Release "-DSDK=$PWD/relocated sdk" "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=leak -no-pie"
+          cmake --build leak --parallel 3
+          ctest --test-dir leak -C Release --output-on-failure --no-tests=error --output-junit leak.xml
+      - name: Static and shared ABBA
+        shell: bash
+        run: |
+          set -eu
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python release/measure.py build/bin/Release/sdk_baseline.exe consumer/Release/compare.exe
+            mv timings.csv basic.csv
+            python release/measure.py build/bin/Release/sdk_extended_baseline.exe consumer/Release/extended.exe
+          else
+            python3 release/measure.py build/bin/sdk_baseline consumer/compare
+            mv timings.csv basic.csv
+            python3 release/measure.py build/bin/sdk_extended_baseline consumer/extended
+          fi
+      - run: cmake --build build --config Release --parallel 3
+      - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit results.xml
+      # This candidate follows all per-platform tests. Release approval
+      # also requires the separate CRT job and review of timing warnings.
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: candidate-${{ matrix.os }}-${{ env.XTYPES_SHA }}
+          path: sdk.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: check-${{ matrix.os }}-${{ env.XTYPES_SHA }}
+          path: |
+            build/results.xml
+            consumer/sdk-tests.xml
+            xml-benchmark.csv
+            revisions.txt
+            private-symbols/exports.txt
+            basic.csv
+            timings.csv
+            control.log
+            leak/leak.xml
+
+  crt:
+    needs: gate
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.XTYPES_SHA }}
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Verify source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$XTYPES_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$XTYPES_SHA" "$CORE_SHA" > revisions.txt
+      - name: Build release runtime
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=17
+          -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=OFF
+          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_SHARED=ON -DXTYPES_BUILD_SDK=ON -DXTYPES_TEST_IDLGEN=OFF
+          -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
+          -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - run: cmake --build build --config Debug --target xtypes_sdk --parallel 3
+      - run: cmake --install build --config Debug --prefix stage --component shared_sdk
+      - run: python release/package.py
+      - shell: pwsh
+        run: |
+          cmake -S release -B consumer "-DSDK=$pwd/relocated sdk"
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+          cmake --build consumer --config Debug --target memory --parallel 2
+      - run: ctest --test-dir consumer -C Debug -R sdk_memory --output-on-failure --no-tests=error -V
+
+  build:
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+        archive: ["ON", "OFF"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.XTYPES_SHA }}
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Verify source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$XTYPES_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$XTYPES_SHA" "$CORE_SHA" > revisions.txt
+      - name: Verify host generation without a C++ compiler
+        if: runner.os == 'Linux' && matrix.archive == 'ON'
+        run: |
+          set -euo pipefail
+          python3 --version | tee -a revisions.txt
+          python3 -S -B tests/idlgen/check_python.py
+          python3 -S -B tests/idlgen/check_support.py
+          python3 -S -B tests/idlgen/generate_fixture.py "$RUNNER_TEMP/fixture"
+          python3 -S -B benchmarks/generate_bindings.py "$RUNNER_TEMP/bench" Record1 Record128 Imu6
+      - name: Configure C++17 with both PSMs and XML
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
+          -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
+          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=${{ matrix.archive }}
+          -DXTYPES_TEST_IDLGEN=ON
+          -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
+          -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - name: Build Linux and collect independent compiler diagnostics
+        if: runner.os == 'Linux'
+        run: cmake --build build --config Release --parallel 4 -- -k
+      - name: Build Windows
+        if: runner.os == 'Windows'
+        run: cmake --build build --config Release --parallel 2
+      - run: cmake --install build --config Release --prefix stage
+      - name: Check product header packaging
+        if: matrix.archive == 'ON'
+        shell: bash
+        run: test -f stage/include/dds/xtypes/wire/TypeLookupService.hpp
+      - name: CTest
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit results.xml
+      - name: Verify relocated C++17 installation with both PSMs and XML
+        shell: pwsh
+        run: |
+          Move-Item -LiteralPath stage -Destination 'relocated SDK'
+          $prefix = (Resolve-Path -LiteralPath 'relocated SDK').Path
+          "OS ${{ matrix.os }} archive ${{ matrix.archive }}" >> revisions.txt
+          Get-ChildItem -File -Recurse -LiteralPath $prefix | Sort-Object FullName | ForEach-Object {
+            $relative = [IO.Path]::GetRelativePath($prefix, $_.FullName).Replace('\', '/')
+            "$((Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash)  $relative"
+          } | Set-Content -Encoding utf8 installed.sha256
+          cmake -S tests/installed_codegen -B check-installed -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 "-DXTYPES_INSTALL_PREFIX=$prefix" "-DXTYPES_EXPECT_PRODUCT=${{ matrix.archive }}" -DXTYPES_CHECK_XML=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build check-installed --config Release --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir check-installed -C Release --no-tests=error --output-on-failure --output-junit results-installed.xml
+      - name: B29 - Consume each split PSM installation in isolation
+        if: matrix.archive == 'OFF'
+        shell: pwsh
+        run: |
+          foreach ($component in 'traditional_preview','psm2012_preview') {
+            $prefix = Join-Path $PWD.Path "isolated $component"
+            $out = "check-$component"
+            cmake --install build --config Release --prefix "$prefix" --component $component
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cmake -S tests/installed_psm -B "$out" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 "-DXTYPES_INSTALL_PREFIX=$prefix" "-DXTYPES_COMPONENT=$component"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cmake --build "$out" --config Release --parallel 2
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            ctest --test-dir "$out" -C Release --no-tests=error --output-on-failure --output-junit results-psm.xml
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Retain revision and test evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: xtypes-${{ matrix.os }}-archive-${{ matrix.archive }}-${{ env.XTYPES_SHA }}
+          path: |
+            revisions.txt
+            installed.sha256
+            check-*_preview/results-psm.xml
+            check-*_preview/Testing/Temporary/LastTest.log
+            check-installed/results-installed.xml
+            check-installed/Testing/Temporary/LastTest.log
+            build/results*.xml
+            build/Testing/Temporary/LastTest.log
+          retention-days: 14
+
+  sanitizers:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.XTYPES_SHA }}
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Build independent memory diagnostics
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$XTYPES_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$XTYPES_SHA" "$CORE_SHA" > revisions.txt
+          cmake -S . -B checked -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=17 \
+            -DXTYPES_BUILD_TESTS=ON -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
+            '-DCMAKE_CXX_FLAGS_DEBUG=-O0 -g1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all'
+          cmake --build checked --parallel 2 --target native_fixed_scalar_test native_octet_stress_test \
+            native_loan_lease_test native_staged_write_test native_optional_compound_test matched_receive_test native_final_aggregate_codec_test
+      - name: Check bounds, lifetime, undefined behavior and leaks
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          set -euo pipefail
+          ctest --test-dir checked -C Debug --output-on-failure --no-tests=error \
+            -R '^(native_fixed_scalar|native_octet_stress|native_loan_lease|native_staged_write|native_optional_compound|matched_receive|native_final_aggregate_codec)_test$' \
+            --output-junit results-memory.xml
+          python3 - <<'PYTEST'
+          import xml.etree.ElementTree as ET
+          suite = ET.parse('checked/results-memory.xml')
+          cases = suite.findall('.//testcase')
+          if len(cases) != 7 or any(c.find('skipped') is not None for c in cases):
+              raise SystemExit('Seven executed memory tests required')
+          PYTEST
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: memory-linux-${{ env.XTYPES_SHA }}
+          path: |
+            revisions.txt
+            checked/results-memory.xml
+            checked/Testing/Temporary/LastTest.log
+          retention-days: 14
+
+  shapes:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.XTYPES_SHA }}
+          persist-credentials: false
+      - name: Fetch only the historical interoperability inputs
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: omg-dds/dds-xtypes
+          ref: 46581e53a72374cbe0eb6061eb478a403c32f9b1
+          path: _shapes
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /ShapeType.idl
+            /ShapeType.xml
+            /compatibility_matrix.xlsx
+      - name: Verify B53 and the pinned OMG input revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$XTYPES_SHA"
+          test "$(git -C _shapes rev-parse HEAD)" = "46581e53a72374cbe0eb6061eb478a403c32f9b1"
+      - name: Configure independent Shapes regression
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
+          -DXTYPES_BUILD_TESTS=ON -DXTYPES_ENABLE_XML_FRONTEND=ON
+          -DXTYPES_OMG_SHAPES_DIR="$GITHUB_WORKSPACE/_shapes"
+      - run: ctest --test-dir build -R '^omg_shapes_prepare$' --no-tests=error --output-on-failure
+      - name: Build Shapes regression
+        run: cmake --build build --target omg_shapes_test --parallel 4 -- -k
+      - run: ctest --test-dir build -R '^omg_shapes_625$' -FS omg_shapes_input --no-tests=error --output-on-failure --output-junit shapes.xml
+      - name: Retain matrix and diagnostics
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: shapes-${{ env.XTYPES_SHA }}
+          path: |
+            build/omg_shapes/results.tsv
+            build/shapes.xml
+            build/Testing/Temporary/LastTest.log
+          retention-days: 14
+
+  application-performance:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.XTYPES_SHA }}
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Verify source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$XTYPES_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$XTYPES_SHA" "$CORE_SHA" > revisions.txt
+      - name: Configure C++17 with both PSMs and XML
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
+          -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
+          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON
+          -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
+          -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - name: Measure application operations
+        run: |
+          set -euo pipefail
+          cmake --build build --target xtypes_application_latency --parallel 2
+          lscpu >> revisions.txt
+          c++ --version >> revisions.txt
+          ./build/adapters/dds_cdr/xtypes_application_latency | tee application-latency.csv
+          ./build/adapters/dds_cdr/xtypes_application_latency --matrix | tee application-matrix.csv
+          {
+            echo '### Telemetry FINAL, 3 fields, little endian, Release'
+            echo 'Percentiles use 101 batch means of 256 samples. No transport.'
+            echo '```csv'
+            cat application-latency.csv
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: application-latency-linux
+          path: |
+            application-latency.csv
+            application-matrix.csv
+            revisions.txt
