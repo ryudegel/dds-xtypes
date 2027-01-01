@@ -1,3 +1,9 @@
+## 2027-01-01 · B43–B51 · 공개 SDK와 XML · b5262965
+
+[설계·측정·잔여 확인](design/r2_4/B43_B51.ko.md) · [사용자 매뉴얼](docs/manual/XTypes-User-R2.4.ko.html) · [개발자 매뉴얼](docs/manual/XTypes-Developer-R2.4.ko.html)
+
+컬렉션·유니언·이동 후 상태와 템플릿 처리를 수정했다. ParserContext로 기존 파서 함수 6개를 사용하고 승인 헤더 21개와 라이브러리 및 고지만 배포한다. Linux 신규 소비자 15개, 이전 바이너리 14개와 이전 헤더 재빌드 5개가 통과했다. 기존 심벌 420개를 유지했고 UMAA 858개 타입 경로와 생성, 397개 토픽 두 구성의 전송 12,704건을 확인했다. 다음 확인은 개발 브랜치의 코드 커밋에 연결된 Actions 결과다. Windows DLL 버전과 소비자, Debug CRT, Linux LSan 및 CMake 설치 비교와 전수시험이 포함된다.
+
 ## 2027-01-01 · 내장 XML 리더 · 53b8b3a6
 
 [설계·측정·시험](design/r2_4/XML_READER.ko.md). 외부 XML 설치 및 링크 제거. 기존 팩토리 유지, SDK에 load_xml_document와 load_xml_file 추가. Linux 소비자 14개와 XML 통합·스트레스 통과. 60쌍씩 측정한 XML 파싱 및 타입 생성 시간 중앙값이 쌍별로 9.39~24.15% 감소했다. Windows와 Actions 판정은 사용자 확인 대기. 개발 브랜치 유지.
