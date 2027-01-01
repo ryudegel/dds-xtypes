@@ -70,11 +70,23 @@ def schema_json(model):
     return json.dumps(document, sort_keys=True, indent=2) + "\n"
 
 
+def _escaped_names(model, profile):
+    """RTI 출력에 복원할 이스케이프 식별자만 모델 전체에서 한 번 수집한다."""
+    if profile != "rti":
+        return set()
+    from idl_model import TOKEN
+    return {tok[1:] for tok in TOKEN.findall(model.source) if tok.startswith("_")}
+
+
 def schema_xml(model, profile="omg", events=None):
     """Emit the type subset understood by XmlTypeSource."""
+    return _schema_xml(model, profile, events, _escaped_names(model, profile))
+
+
+def _schema_xml(model, profile, events, escaped_names):
+    """전체 또는 분할 문서의 선언을 공통 식별자 표기로 직렬화한다."""
     import xml.etree.ElementTree as ET
-    from idl_model import PRIMITIVES, TOKEN
-    escaped_names = {tok[1:] for tok in TOKEN.findall(model.source) if tok.startswith("_")}
+    from idl_model import PRIMITIVES
 
     def spelling(name):
         return "_"+name if profile=="rti" and name in escaped_names else name
@@ -215,19 +227,30 @@ def split_xml(model, trace, deps, entry, output, profile):
     from bisect import bisect_right
     base = Path(os.path.commonpath([p.parent for p in deps]))
     destinations = {p:output.parent/p.relative_to(base).with_suffix(".xml") for p in deps}
-    destinations[entry.resolve()] = output
+    root = entry.resolve()
+    destinations[root] = output
+    # 로컬 로더는 '..'를 거부한다. 상위 경로가 필요한 그래프만 한 폴더에
+    # 배치해, 여러 부모가 공유하는 파일은 항상 같은 경로로 한 번만 생성한다.
+    if any(not destinations[child].is_relative_to(destinations[parent].parent)
+           for _, parent, child in trace["edges"]):
+        folder = output.parent / (output.name + ".includes")
+        children = sorted((p for p in deps if p != root), key=lambda p: p.relative_to(base).as_posix())
+        for index, path in enumerate(children, 1):
+            destinations[path] = folder / f"{index:04d}.xml"
     if len(set(p.resolve() for p in destinations.values()))!=len(deps):
         raise ValueError("two IDL files map to one XML destination")
     events = {p:[] for p in deps}
     for line, source, target in trace["edges"]:
-        location = os.path.relpath(destinations[target],destinations[source].parent)
-        events[source].append((line,"include",Path(location).as_posix()))
+        location = destinations[target].relative_to(destinations[source].parent)
+        events[source].append((line,"include",location.as_posix()))
     newlines = [i for i,c in enumerate(model.source) if c=="\n"]
     for offset, kind, name in model.xml_events:
         line = bisect_right(newlines,offset)
         source = trace["lines"][line]
         events[source].append((line,kind,name))
-    return {destinations[p]:schema_xml(model,profile,sorted(items,key=lambda x:x[0]))
+    # 분할 파일 수만큼 전체 IDL을 다시 토큰화하지 않는다.
+    escaped_names = _escaped_names(model, profile)
+    return {destinations[p]:_schema_xml(model,profile,sorted(items,key=lambda x:x[0]),escaped_names)
             for p,items in events.items()}
 
 

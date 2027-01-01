@@ -23,8 +23,60 @@ def invoke(*args, ok=True):
         raise RuntimeError(result.stderr)
 
 
+def check_split_xml(directory, profile):
+    """진입 XML에서 모든 참조를 따라가며 공유 파일과 식별자 표기를 검증한다."""
+    source = directory / "idl"
+    output = directory / "model.xml"
+    entry = source / "root.idl"
+    for subdir in ("left", "right", "shared"):
+        (source / subdir).mkdir(parents=True)
+    entry.write_text('#include "left/Types.idl"\n#include "right/Types.idl"\n'
+                     'struct Example { Left a; Right b; };\n')
+    for side in ("Left", "Right"):
+        (source / side.lower() / "Types.idl").write_text(
+            '#include "shared/Types.idl"\nstruct ' + side + ' { _Shared value; };\n')
+    (source / "shared/Types.idl").write_text('struct _Shared { long id; };\n')
+    args = ("--xml", "--preserve-includes", "--profile", profile, "-I", source, entry, "-o", output)
+    invoke(*args)
+    include = "include2" if profile == "omg" else "include"
+
+    def check_document(path, expected):
+        doc = ET.parse(path)
+        if [d.get("name") for d in doc.findall(".//{*}struct")] != [expected]:
+            raise RuntimeError(f"incorrect declaration in {path}")
+        refs = []
+        for node in doc.findall(".//{*}" + include):
+            ref = Path(node.attrib["file"])
+            if ref.anchor or ".." in ref.parts:
+                raise RuntimeError(f"unusable local XML include: {ref}")
+            refs.append(path.parent / ref)
+        return refs
+
+    left, right = check_document(output, "Example")
+    shared, = check_document(left, "Left")
+    spelling = "_Shared" if profile == "rti" else "Shared"
+    if check_document(right, "Right") != [shared] or check_document(shared, spelling):
+        raise RuntimeError("split XML lost the shared dependency")
+    for parent in (left, right):
+        ref = ET.parse(parent).find(".//{*}member").get("nonBasicTypeName")
+        if ref != ("_Shared" if profile == "rti" else "::Shared"):
+            raise RuntimeError("inconsistent spelling of a cross-file type")
+    first = {p: p.read_bytes() for p in directory.rglob("*.xml")}
+    invoke(*args)
+    if len(first) != 4 or first != {p: p.read_bytes() for p in directory.rglob("*.xml")}:
+        raise RuntimeError("unstable split XML output")
+
+    # Keep the original layout when every edge already points down the tree.
+    entry.write_text('#include "shared/Types.idl"\nstruct Example { _Shared value; };\n')
+    invoke(*args)
+    if check_document(output, "Example") != [directory / "shared/Types.xml"]:
+        raise RuntimeError("changed an existing downward include")
+
+
 with tempfile.TemporaryDirectory() as tmp:
     directory = Path(tmp)
+    for profile in ("omg", "rti"):
+        check_split_xml(directory / profile, profile)
     out = directory / "types.hpp"
     extra = directory / "Extra.idl"
     extra.write_text("module More { @final struct Envelope { ::Example::Device sample; }; };")

@@ -72,6 +72,12 @@ int main(){
     check(root.write(path({1,3,7}),{Kind::Int32,std::int64_t{55}},budget)==Status::Ok);
     check(bound.read_slot(4,number,value,budget)==Status::Precondition);
     check(root.bind_read(layout,bound)==Status::Ok);
+    // 복사 대기열이 커지는 동안 형제와 손자 레코드의 ID를 모두 보존해야 한다.
+    auto tree_budget=enough();
+    NativeData tree_copy;
+    check(root.read_complex_copy({},tree_budget,tree_copy)==Status::Ok);
+    check(tree_copy.read(path({1,3,7}),value,tree_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==55);
+    check(tree_copy.read(path({2,7}),value,tree_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==9);
     NativeData copy;
     check(root.clone(budget,copy)==Status::Ok);
     check(copy.read(path({1,3,8}),value,budget)==Status::Ok && std::get<std::string>(value.scalar).size()==100);

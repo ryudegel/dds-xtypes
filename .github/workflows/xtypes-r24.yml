@@ -108,6 +108,39 @@ jobs:
           fi
       - run: cmake --build build --config Release --parallel 3
       - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit results.xml
+      - name: Check out the prior revision for a paired shared-library comparison
+        if: contains(github.event.head_commit.message, '[r24-regression]')
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.before }}
+          path: _prior
+          persist-credentials: false
+      - name: Build the prior revision with the same Core and compare public headers
+        if: contains(github.event.head_commit.message, '[r24-regression]')
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C _prior rev-parse HEAD)" = "${{ github.event.before }}"
+          git diff --no-index --exit-code _prior/product/include product/include
+          echo "Before ${{ github.event.before }}" >> revisions.txt
+          top="$(python -c 'from pathlib import Path; print(Path.cwd().as_posix())')"
+          cmake -S _prior -B before-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+            -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR="$top/_core" -DXTYPES_BUILD_TESTS=ON \
+            -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_SHARED=ON -DXTYPES_BUILD_SDK=ON \
+            -DXTYPES_TEST_IDLGEN=ON -DXTYPES_ENABLE_XML_FRONTEND=ON \
+            -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+          cmake --build before-build --config Release --target xtypes_sdk --parallel 3
+          cmake --install before-build --config Release --prefix before-stage --component shared_sdk
+          cmake -S release -B before-consumer -DCMAKE_BUILD_TYPE=Release "-DSDK=$top/before-stage"
+          cmake --build before-consumer --config Release --target extended --parallel 2
+      - name: Previous vs current SDK — same host, same consumer source, 20 pairs
+        if: contains(github.event.head_commit.message, '[r24-regression]')
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=extended
+          if [[ "$RUNNER_OS" == Windows ]]; then app=Release/extended.exe; fi
+          python -B release/measure.py --revisions "before-consumer/$app" "consumer/$app" | tee revision-summary.txt
       # This candidate follows all per-platform tests. Release approval
       # also requires the separate CRT job and review of timing warnings.
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -127,6 +160,8 @@ jobs:
             private-symbols/exports.txt
             basic.csv
             timings.csv
+            revision-pairs.csv
+            revision-summary.txt
             control.log
             leak/leak.xml
   crt:
@@ -169,3 +204,159 @@ jobs:
           if ($LASTEXITCODE) {exit $LASTEXITCODE}
           cmake --build consumer --config Debug --target memory --parallel 2
       - run: ctest --test-dir consumer -C Debug -R sdk_memory --output-on-failure --no-tests=error -V
+
+  clang-cpp17:
+    if: contains(github.event.head_commit.message, '[r24-regression]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CC: clang
+      CXX: clang++
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Verify both revisions
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
+      - name: Python generator and split XML regression
+        run: |
+          set -euo pipefail
+          python3 -S -B tests/idlgen/check_python.py
+          python3 -S -B tests/idlgen/check_support.py
+          python3 -S -B tests/idlgen/publication_test.py
+          python3 -S -B tests/idlgen/generate_fixture.py "$RUNNER_TEMP/fixture"
+          python3 -S -B benchmarks/generate_bindings.py "$RUNNER_TEMP/bench" Record1 Record128 Imu6
+      - name: Build with Clang in C++17 mode and run the complete suite
+        run: |
+          set -euo pipefail
+          clang++ --version | tee -a revisions.txt
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 -DCMAKE_CXX_EXTENSIONS=OFF \
+            -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON \
+            -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_TEST_IDLGEN=ON \
+            -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+          cmake --build build --parallel 4 -- -k
+          ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit clang.xml
+      - name: Verify relocation of the Clang installation
+        run: |
+          set -euo pipefail
+          cmake --install build --prefix stage
+          mv stage "relocated SDK"
+          cmake -S tests/installed_codegen -B check-installed -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+            "-DXTYPES_INSTALL_PREFIX=$PWD/relocated SDK" -DXTYPES_EXPECT_PRODUCT=ON -DXTYPES_CHECK_XML=ON
+          cmake --build check-installed --parallel 2
+          ctest --test-dir check-installed -C Release --no-tests=error --output-on-failure --output-junit installed.xml
+      - name: Stress, evolution, TypeObject, allocation and RSS
+        run: python3 -I -B tools/verification/b32.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: clang-cpp17
+          path: |
+            revisions.txt
+            build/clang.xml
+            check-installed/installed.xml
+            b32/
+            build/Testing/Temporary/LastTest.log
+
+  release-memory:
+    if: contains(github.event.head_commit.message, '[r24-regression]')
+    uses: ./.github/workflows/xtypes-release-memory.yml
+
+  umaa-profiles:
+    if: contains(github.event.head_commit.message, '[r24-regression]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Verify both revisions
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
+      - name: Fetch original RTI XML fixtures
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: rticommunity/rticonnextdds-usecases-umaa
+          ref: ecb923646e7f3fe569b773c3946444e793d8a8be
+          path: _rti
+          sparse-checkout: datamodel/umaa/xml_flat
+          persist-credentials: false
+      - name: Build the UMAA reader against the pinned model and Core
+        id: reader
+        run: |
+          set -euo pipefail
+          fixture=tests/umaa/fixtures/6.0-exp
+          archive="$fixture/umaa-6.0-idl-with-exp-services.zip"
+          echo "15e71e24df4663e8b4891c461f0e37823bce5087f0b5d5a52667f3c25cb56d08  $archive" | sha256sum -c -
+          unzip -q "$archive" LICENSE 'UMAA/*.idl' -d _umaa
+          cmp "$fixture/LICENSE" _umaa/LICENSE
+          cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+            -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
+            -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON \
+            -DXTYPES_ENABLE_PSM2012_PREVIEW=ON -DXTYPES_TEST_UMAA=ON -DXTYPES_BUILD_TESTS=ON
+          cmake --build build --target umaa_dynamic --parallel 3
+      - name: Check 397 topics across both bindings, split OMG and RTI XML and original RTI XML
+        run: python3 -B tests/umaa/suite.py --profiles
+      - name: Cross-read original IDL and XML with both encodings and byte orders
+        if: "!cancelled() && steps.reader.outcome == 'success'"
+        run: python3 -B tests/umaa/original_wire.py
+      - name: Require complete, passing XML profiles and cross-reads
+        run: |
+          python3 - <<'PY'
+          import csv
+          from collections import Counter
+          from pathlib import Path
+          with Path('_report/topics.csv').open(newline='') as f:
+              topics = [row['topic'] for row in csv.DictReader(f)]
+          if len(topics) != 397 or len(set(topics)) != 397:
+              raise SystemExit('Expected 397 distinct UMAA topics')
+          xml = ('omg-tree', 'rti-generated', 'rti-original')
+          for name, stages in [('matrix', 128), ('original-wire', 29), ('xml-profiles', 160)]:
+              sources = xml if name == 'xml-profiles' else ('',)
+              expected = {(t, s): stages for t in topics for s in sources}
+              actual = Counter()
+              with Path('_report', name + '.csv').open(newline='') as f:
+                  seen = set()
+                  for row in csv.DictReader(f):
+                      key = tuple(v for k, v in row.items() if k != 'result')
+                      if row['result'] != 'PASS' or key in seen:
+                          raise SystemExit(f'{name}: duplicate or failed row {row}')
+                      seen.add(key)
+                      actual[row['topic'], row.get('source', '')] += 1
+              if actual != expected:
+                  raise SystemExit(f'{name}: incomplete inventory {len(seen)}')
+              print(name, len(seen), 'PASS')
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: umaa-regression
+          path: |
+            _report/
+            revisions.txt

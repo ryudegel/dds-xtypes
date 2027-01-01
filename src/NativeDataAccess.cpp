@@ -1873,8 +1873,8 @@ Status NativeData::reserve_member(StorageState& control,DataMemberHandle next,
             MemberReservation pending{next};
             if(key){
                 if(!record || !record->map || !prepared)return Status::Error;
-                pending.map_key.emplace();
-                pending.map_key->resolved_node=record->map->key;
+                // C++17에서 중첩 Field의 기본 생성 판정을 피하고, 키 값은 검증 후 저장한다.
+                pending.map_key.emplace(AggregateValueSlots::Field{record->map->key,std::nullopt});
                 const auto st=store_validated_map_key(*control.payload,*pending.map_key,*key,*prepared,
                     record->aggregate.fields.get_allocator(),budget);
                 if(st!=Status::Ok)return st;

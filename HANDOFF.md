@@ -1,3 +1,11 @@
+## 2027-01-01 · B54 · Clang C++17과 분할 XML
+
+[수정·회귀시험](design/r2_4/B54.ko.md) · [로컬 측정 원자료](design/r2_4/b54-pairs.csv)
+
+개발 브랜치 `ci/xtypes-r24-shared`의 B53 `36062b99`에서 시작했다. Clang C++17의 구조적 바인딩 캡처와 map 키 예약 오류를 수정했다. 로컬 XML 로더의 경로 제한과 공개 API는 유지했다. 분할 XML의 의존 파일 배치를 보완하고 중복 토큰화를 없앴다. 기존 B53 Linux SO로 UMAA 397개 토픽을 읽어 OMG·RTI 각각 231개에서 397개까지 성공했다. GCC 네이티브 회귀 9개와 Python 생성기 검사가 통과했다.
+
+사용자가 B54 Actions에서 양 플랫폼 SDK, Clang, 메모리, UMAA 교차 읽기 및 B53 대비 성능을 확인한다. OMG XSD 검증은 제외했다. B53 기본 실행에는 벤더 비교가 빠졌다. 별도 벤더 결과와 후속 시험 결과를 모두 취합한 뒤 베이스라인을 작성한다. main 병합과 배포는 보류한다.
+
 ## 2027-01-01 · B53 · Windows SDK 경로와 XCDR 측정
 
 [설계·검증](design/r2_4/B53.ko.md) · [측정 원자료](design/r2_4/b53-wire.csv) · [사용자](docs/manual/XTypes-User-R2.4.ko.html) · [개발자](docs/manual/XTypes-Developer-R2.4.ko.html)

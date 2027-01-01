@@ -11,6 +11,10 @@ python3 tools/codegen/xtypes_idlgen.py --traditional benchmarks/vendors/Telemetr
 
 기본 출력은 독립 헤더다. 같은 프로그램에는 같은 IDL의 매핑 하나만 사용한다. `--wire`는 같은 C++ 타입에 TypeSupport를 연결하고 공통 템플릿 헤더를 복사한다. DDS-CDR Core, XTypes 헤더와 라이브러리가 필요하다. `--metadata`는 wire를 포함하며 추가로 기존 XTypes 파서와 TypeObject 어댑터에 링크한다. 등록 시점에만 포함된 IDL을 읽어 표준 객체를 투영한다. 빌드 예시는 [CMake](CMakeLists.txt)와 [소비자](../../tests/idlgen/use_python_output.cpp)를 참조한다.
 
+## 분할 XML 배포
+
+`--xml --preserve-includes`로 만든 OMG·RTI XML은 진입 파일과 하위 디렉터리를 함께 배포한다. 모든 참조가 같은 디렉터리 또는 그 하위로 향하면 기존 파일 배치를 유지한다. 상위 경로(`..`)를 거쳐야 하는 참조가 있으면 생성기가 의존 파일을 `<출력 파일명>.includes/` 아래에 번호순으로 배치한다. 예를 들어 `model.xml`에서 `model.xml.includes/0001.xml`을 참조한다. 번호는 입력 파일 구성에 따라 달라질 수 있으므로 진입 파일을 통해 읽는다. 이전에 상위 경로 참조로 실패한 XML은 다시 생성한다.
+
 ## 설치한 생성기로 빌드하기
 
 네이티브 호스트 빌드에서 전체 설치 또는 `xtypes_idlgen` 구성요소 설치를 선택하면 `share/dds_xtypes/codegen`에 Python 파일 4개와 C++ 템플릿 헤더 2개가 함께 설치된다. 이 디렉터리는 통째로 이동할 수 있다. 교차 컴파일할 때는 같은 커밋의 네이티브 호스트 빌드에서 생성기를 설치한다.

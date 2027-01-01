@@ -1,0 +1,281 @@
+series,metric,unit,pair,first,B53,B54,change_pct
+exploratory,copy_record_tree,ns/op,1,B53,2233.14,2243.84,0.479146
+exploratory,copy_record_tree,ns/op,2,B54,2208.91,2204.54,-0.197835
+exploratory,copy_record_tree,ns/op,3,B53,2300.62,3095.21,34.538081
+exploratory,copy_record_tree,ns/op,4,B54,2421.36,2219.16,-8.350679
+exploratory,copy_record_tree,ns/op,5,B53,2089.3,2310.85,10.604030
+exploratory,copy_record_tree,ns/op,6,B54,2174.47,2232.09,2.649841
+exploratory,copy_record_tree,ns/op,7,B53,2192.9,2216.08,1.057048
+exploratory,copy_record_tree,ns/op,8,B54,2217.7,2118.46,-4.474906
+exploratory,copy_record_tree,ns/op,9,B53,2338.59,2208.8,-5.549925
+exploratory,copy_record_tree,ns/op,10,B54,2130.48,2204.58,3.478089
+exploratory,copy_record_tree,ns/op,11,B53,2168.69,2146.32,-1.031498
+exploratory,copy_record_tree,ns/op,12,B54,2206.52,2230.09,1.068198
+exploratory,copy_record_tree,ns/op,13,B53,2181.15,2260.17,3.622860
+exploratory,copy_record_tree,ns/op,14,B54,2075.17,2307.81,11.210648
+exploratory,copy_record_tree,ns/op,15,B53,2214.85,2311.84,4.379078
+exploratory,copy_record_tree,ns/op,16,B54,2216.63,2247.49,1.392203
+exploratory,copy_record_tree,ns/op,17,B53,2631.41,2664.18,1.245340
+exploratory,copy_record_tree,ns/op,18,B54,2195.58,2356.31,7.320617
+exploratory,copy_record_tree,ns/op,19,B53,2262.5,2382.02,5.282652
+exploratory,copy_record_tree,ns/op,20,B54,2161.12,3002.69,38.941382
+exploratory,copy_record_tree,ns/op,21,B53,2261.73,2587.44,14.400923
+exploratory,copy_record_tree,ns/op,22,B54,2363.99,2741.25,15.958612
+exploratory,copy_record_tree,ns/op,23,B53,2691.28,2360.98,-12.272970
+exploratory,copy_record_tree,ns/op,24,B54,2174.7,2533.59,16.502966
+exploratory,copy_record_tree,ns/op,25,B53,2156.34,2184.85,1.322148
+exploratory,copy_record_tree,ns/op,26,B54,2228.41,2216.42,-0.538052
+exploratory,copy_record_tree,ns/op,27,B53,2265.0,2358.26,4.117439
+exploratory,copy_record_tree,ns/op,28,B54,2178.97,2221.42,1.948168
+exploratory,copy_record_tree,ns/op,29,B53,2224.05,2293.92,3.141566
+exploratory,copy_record_tree,ns/op,30,B54,2090.75,2389.05,14.267607
+exploratory,copy_record_tree,ns/op,31,B53,2448.87,2219.75,-9.356152
+exploratory,copy_record_tree,ns/op,32,B54,2144.19,2369.24,10.495805
+exploratory,copy_record_tree,ns/op,33,B53,2250.1,2495.72,10.915959
+exploratory,copy_record_tree,ns/op,34,B54,2031.57,2253.55,10.926525
+exploratory,copy_record_tree,ns/op,35,B53,2174.98,2332.7,7.251561
+exploratory,copy_record_tree,ns/op,36,B54,2162.1,2610.68,20.747421
+exploratory,copy_record_tree,ns/op,37,B53,2202.57,2162.22,-1.831951
+exploratory,copy_record_tree,ns/op,38,B54,7129.77,2388.07,-66.505652
+exploratory,copy_record_tree,ns/op,39,B53,2310.39,2426.52,5.026424
+exploratory,copy_record_tree,ns/op,40,B54,2368.36,2205.08,-6.894222
+exploratory,copy_record_tree,ns/op,41,B53,2520.07,2370.58,-5.931978
+exploratory,copy_record_tree,ns/op,42,B54,2176.52,2192.66,0.741551
+exploratory,copy_record_tree,ns/op,43,B53,2152.72,2273.57,5.613828
+exploratory,copy_record_tree,ns/op,44,B54,2477.02,2314.87,-6.546172
+exploratory,copy_record_tree,ns/op,45,B53,2429.51,2594.74,6.800960
+exploratory,copy_record_tree,ns/op,46,B54,2558.65,2216.02,-13.391046
+exploratory,copy_record_tree,ns/op,47,B53,2963.81,2668.74,-9.955766
+exploratory,copy_record_tree,ns/op,48,B54,3667.43,4172.23,13.764407
+exploratory,copy_record_tree,ns/op,49,B53,2706.25,4414.71,63.130162
+exploratory,copy_record_tree,ns/op,50,B54,3298.82,2695.23,-18.297149
+exploratory,copy_record_tree,ns/op,51,B53,3604.64,2429.96,-32.587998
+exploratory,copy_record_tree,ns/op,52,B54,3509.33,3416.8,-2.636686
+exploratory,copy_record_tree,ns/op,53,B53,4146.31,3519.16,-15.125497
+exploratory,copy_record_tree,ns/op,54,B54,4114.03,3912.98,-4.886936
+exploratory,copy_record_tree,ns/op,55,B53,3000.75,2606.29,-13.145380
+exploratory,copy_record_tree,ns/op,56,B54,2829.86,2781.97,-1.692310
+exploratory,copy_record_tree,ns/op,57,B53,3046.1,2598.16,-14.705361
+exploratory,copy_record_tree,ns/op,58,B54,4752.43,2961.1,-37.692928
+exploratory,copy_record_tree,ns/op,59,B53,4127.96,3861.83,-6.447010
+exploratory,copy_record_tree,ns/op,60,B54,2972.44,5016.19,68.756644
+exploratory,copy_record_tree,ns/op,61,B54,4136.92,2564.11,-38.018864
+exploratory,copy_record_tree,ns/op,62,B53,3819.78,2782.26,-27.161774
+exploratory,copy_record_tree,ns/op,63,B54,3061.52,2751.43,-10.128629
+exploratory,copy_record_tree,ns/op,64,B53,2380.29,2880.84,21.028950
+exploratory,copy_record_tree,ns/op,65,B54,2433.66,2206.26,-9.343951
+exploratory,copy_record_tree,ns/op,66,B53,2199.51,3014.14,37.036885
+exploratory,copy_record_tree,ns/op,67,B54,2861.95,2399.44,-16.160660
+exploratory,copy_record_tree,ns/op,68,B53,2354.6,2178.12,-7.495116
+exploratory,copy_record_tree,ns/op,69,B54,2543.99,2230.13,-12.337313
+exploratory,copy_record_tree,ns/op,70,B53,2920.61,2553.26,-12.577852
+exploratory,copy_record_tree,ns/op,71,B54,2521.92,2969.91,17.763847
+exploratory,copy_record_tree,ns/op,72,B53,2610.5,2957.65,13.298219
+exploratory,copy_record_tree,ns/op,73,B54,2378.8,2588.76,8.826299
+exploratory,copy_record_tree,ns/op,74,B53,2453.45,2467.73,0.582038
+exploratory,copy_record_tree,ns/op,75,B54,2498.53,2245.05,-10.145165
+exploratory,copy_record_tree,ns/op,76,B53,2326.21,2386.21,2.579303
+exploratory,copy_record_tree,ns/op,77,B54,2238.43,2341.01,4.582676
+exploratory,copy_record_tree,ns/op,78,B53,2207.94,2412.01,9.242552
+exploratory,copy_record_tree,ns/op,79,B54,2255.63,2343.04,3.875192
+exploratory,copy_record_tree,ns/op,80,B53,2901.47,2217.92,-23.558748
+exploratory,map_create_reserve_write,ns/op,1,B53,1151.91,904.522,-21.476331
+exploratory,map_create_reserve_write,ns/op,2,B54,806.418,984.909,22.133807
+exploratory,map_create_reserve_write,ns/op,3,B53,1173.87,866.43,-26.190294
+exploratory,map_create_reserve_write,ns/op,4,B54,886.6,879.997,-0.744755
+exploratory,map_create_reserve_write,ns/op,5,B53,817.31,883.887,8.145869
+exploratory,map_create_reserve_write,ns/op,6,B54,869.57,973.389,11.939119
+exploratory,map_create_reserve_write,ns/op,7,B53,811.148,893.49,10.151292
+exploratory,map_create_reserve_write,ns/op,8,B54,854.54,904.652,5.864208
+exploratory,map_create_reserve_write,ns/op,9,B53,1030.73,920.428,-10.701348
+exploratory,map_create_reserve_write,ns/op,10,B54,865.59,944.512,9.117712
+exploratory,map_create_reserve_write,ns/op,11,B53,1087.29,869.518,-20.028879
+exploratory,map_create_reserve_write,ns/op,12,B54,895.289,816.321,-8.820392
+exploratory,map_create_reserve_write,ns/op,13,B53,873.706,944.72,8.127906
+exploratory,map_create_reserve_write,ns/op,14,B54,864.394,939.89,8.733980
+exploratory,map_create_reserve_write,ns/op,15,B53,815.694,830.141,1.771130
+exploratory,map_create_reserve_write,ns/op,16,B54,837.962,925.579,10.455963
+exploratory,map_create_reserve_write,ns/op,17,B53,1062.1,895.245,-15.709914
+exploratory,map_create_reserve_write,ns/op,18,B54,958.309,871.138,-9.096335
+exploratory,map_create_reserve_write,ns/op,19,B53,848.754,910.668,7.294693
+exploratory,map_create_reserve_write,ns/op,20,B54,930.781,936.958,0.663636
+exploratory,map_create_reserve_write,ns/op,21,B53,1007.08,951.796,-5.489534
+exploratory,map_create_reserve_write,ns/op,22,B54,1089.82,1061.65,-2.584831
+exploratory,map_create_reserve_write,ns/op,23,B53,1525.69,870.834,-42.921957
+exploratory,map_create_reserve_write,ns/op,24,B54,880.553,946.883,7.532766
+exploratory,map_create_reserve_write,ns/op,25,B53,860.393,881.148,2.412270
+exploratory,map_create_reserve_write,ns/op,26,B54,1055.03,884.987,-16.117362
+exploratory,map_create_reserve_write,ns/op,27,B53,851.502,865.988,1.701229
+exploratory,map_create_reserve_write,ns/op,28,B54,885.536,893.932,0.948126
+exploratory,map_create_reserve_write,ns/op,29,B53,905.598,857.666,-5.292856
+exploratory,map_create_reserve_write,ns/op,30,B54,1133.71,902.774,-20.369936
+exploratory,map_create_reserve_write,ns/op,31,B53,851.837,877.622,3.026988
+exploratory,map_create_reserve_write,ns/op,32,B54,1015.35,928.637,-8.540208
+exploratory,map_create_reserve_write,ns/op,33,B53,860.668,852.998,-0.891168
+exploratory,map_create_reserve_write,ns/op,34,B54,1532.0,941.653,-38.534399
+exploratory,map_create_reserve_write,ns/op,35,B53,870.095,1287.66,47.990737
+exploratory,map_create_reserve_write,ns/op,36,B54,954.188,1050.83,10.128193
+exploratory,map_create_reserve_write,ns/op,37,B53,1050.83,857.01,-18.444468
+exploratory,map_create_reserve_write,ns/op,38,B54,1008.41,1014.54,0.607888
+exploratory,map_create_reserve_write,ns/op,39,B53,916.261,1251.33,36.569165
+exploratory,map_create_reserve_write,ns/op,40,B54,1292.74,917.009,-29.064700
+exploratory,map_create_reserve_write,ns/op,41,B53,846.846,881.97,4.147625
+exploratory,map_create_reserve_write,ns/op,42,B54,1717.35,899.504,-47.622558
+exploratory,map_create_reserve_write,ns/op,43,B53,845.484,853.827,0.986772
+exploratory,map_create_reserve_write,ns/op,44,B54,900.634,1101.14,22.262762
+exploratory,map_create_reserve_write,ns/op,45,B53,1116.36,883.433,-20.864864
+exploratory,map_create_reserve_write,ns/op,46,B54,920.248,831.93,-9.597196
+exploratory,map_create_reserve_write,ns/op,47,B53,1797.17,941.834,-47.593494
+exploratory,map_create_reserve_write,ns/op,48,B54,973.953,1558.71,60.039550
+exploratory,map_create_reserve_write,ns/op,49,B53,1894.28,1450.46,-23.429482
+exploratory,map_create_reserve_write,ns/op,50,B54,1525.06,925.652,-39.303896
+exploratory,map_create_reserve_write,ns/op,51,B53,1010.1,1141.2,12.978913
+exploratory,map_create_reserve_write,ns/op,52,B54,1559.45,1927.01,23.569848
+exploratory,map_create_reserve_write,ns/op,53,B53,1505.31,1628.42,8.178382
+exploratory,map_create_reserve_write,ns/op,54,B54,1761.19,857.877,-51.289923
+exploratory,map_create_reserve_write,ns/op,55,B53,1048.99,1034.29,-1.401348
+exploratory,map_create_reserve_write,ns/op,56,B54,2064.41,1014.86,-50.840192
+exploratory,map_create_reserve_write,ns/op,57,B53,1480.0,1162.45,-21.456081
+exploratory,map_create_reserve_write,ns/op,58,B54,2200.81,1022.44,-53.542559
+exploratory,map_create_reserve_write,ns/op,59,B53,1705.79,907.017,-46.827159
+exploratory,map_create_reserve_write,ns/op,60,B54,858.742,1278.47,48.877078
+exploratory,map_create_reserve_write,ns/op,61,B54,1173.43,1587.04,35.247948
+exploratory,map_create_reserve_write,ns/op,62,B53,845.863,2908.72,243.876018
+exploratory,map_create_reserve_write,ns/op,63,B54,934.445,1221.25,30.692550
+exploratory,map_create_reserve_write,ns/op,64,B53,925.201,886.505,-4.182443
+exploratory,map_create_reserve_write,ns/op,65,B54,977.936,961.292,-1.701952
+exploratory,map_create_reserve_write,ns/op,66,B53,1223.9,936.013,-23.522101
+exploratory,map_create_reserve_write,ns/op,67,B54,883.597,1058.69,19.815934
+exploratory,map_create_reserve_write,ns/op,68,B53,904.184,869.1,-3.880184
+exploratory,map_create_reserve_write,ns/op,69,B54,1770.14,1004.01,-43.280757
+exploratory,map_create_reserve_write,ns/op,70,B53,1066.64,1288.54,20.803645
+exploratory,map_create_reserve_write,ns/op,71,B54,1082.27,896.967,-17.121698
+exploratory,map_create_reserve_write,ns/op,72,B53,856.769,1081.33,26.210215
+exploratory,map_create_reserve_write,ns/op,73,B54,869.801,1301.59,49.642274
+exploratory,map_create_reserve_write,ns/op,74,B53,936.123,893.078,-4.598221
+exploratory,map_create_reserve_write,ns/op,75,B54,885.085,971.32,9.743132
+exploratory,map_create_reserve_write,ns/op,76,B53,881.448,914.089,3.703111
+exploratory,map_create_reserve_write,ns/op,77,B54,920.644,894.865,-2.800105
+exploratory,map_create_reserve_write,ns/op,78,B53,884.335,952.882,7.751248
+exploratory,map_create_reserve_write,ns/op,79,B54,916.282,1092.96,19.282055
+exploratory,map_create_reserve_write,ns/op,80,B53,1012.81,924.288,-8.740238
+pinned,copy_record_tree,ns/op,1,B53,2214.86,2103.93,-5.008443
+pinned,copy_record_tree,ns/op,2,B54,3619.44,2013.22,-44.377583
+pinned,copy_record_tree,ns/op,3,B53,1998.52,2055.0,2.826091
+pinned,copy_record_tree,ns/op,4,B54,2020.43,1997.07,-1.156190
+pinned,copy_record_tree,ns/op,5,B53,2159.98,1973.97,-8.611654
+pinned,copy_record_tree,ns/op,6,B54,2064.77,1975.31,-4.332686
+pinned,copy_record_tree,ns/op,7,B53,2024.46,1970.61,-2.659969
+pinned,copy_record_tree,ns/op,8,B54,2239.55,2043.45,-8.756223
+pinned,copy_record_tree,ns/op,9,B53,1991.84,2007.35,0.778677
+pinned,copy_record_tree,ns/op,10,B54,2097.48,2110.39,0.615501
+pinned,copy_record_tree,ns/op,11,B53,1989.87,1988.49,-0.069351
+pinned,copy_record_tree,ns/op,12,B54,2277.73,2015.74,-11.502241
+pinned,copy_record_tree,ns/op,13,B53,2055.78,2013.56,-2.053722
+pinned,copy_record_tree,ns/op,14,B54,2013.43,2211.16,9.820555
+pinned,copy_record_tree,ns/op,15,B53,1964.51,2126.73,8.257530
+pinned,copy_record_tree,ns/op,16,B54,2005.51,1993.59,-0.594363
+pinned,copy_record_tree,ns/op,17,B53,2072.58,2168.9,4.647348
+pinned,copy_record_tree,ns/op,18,B54,2019.41,2076.28,2.816169
+pinned,copy_record_tree,ns/op,19,B53,1973.36,2120.87,7.475068
+pinned,copy_record_tree,ns/op,20,B54,1999.23,2011.54,0.615737
+pinned,copy_record_tree,ns/op,21,B54,1995.99,2062.96,3.355227
+pinned,copy_record_tree,ns/op,22,B53,2041.57,2086.06,2.179205
+pinned,copy_record_tree,ns/op,23,B54,1991.87,2039.87,2.409796
+pinned,copy_record_tree,ns/op,24,B53,2274.8,1984.24,-12.772991
+pinned,copy_record_tree,ns/op,25,B54,2098.74,2035.94,-2.992272
+pinned,copy_record_tree,ns/op,26,B53,2010.15,2132.04,6.063727
+pinned,copy_record_tree,ns/op,27,B54,2035.47,2109.79,3.651245
+pinned,copy_record_tree,ns/op,28,B53,2040.91,2117.21,3.738528
+pinned,copy_record_tree,ns/op,29,B54,1993.42,1995.44,0.101333
+pinned,copy_record_tree,ns/op,30,B53,2068.4,2130.07,2.981532
+pinned,copy_record_tree,ns/op,31,B54,5390.86,2025.53,-62.426589
+pinned,copy_record_tree,ns/op,32,B53,1992.33,2121.93,6.504946
+pinned,copy_record_tree,ns/op,33,B54,1961.03,1958.07,-0.150941
+pinned,copy_record_tree,ns/op,34,B53,2054.13,2019.47,-1.687332
+pinned,copy_record_tree,ns/op,35,B54,2439.87,2044.01,-16.224635
+pinned,copy_record_tree,ns/op,36,B53,1989.62,1966.62,-1.156000
+pinned,copy_record_tree,ns/op,37,B54,1979.11,2348.77,18.678093
+pinned,copy_record_tree,ns/op,38,B53,2010.64,2118.4,5.359488
+pinned,copy_record_tree,ns/op,39,B54,1957.6,2014.05,2.883633
+pinned,copy_record_tree,ns/op,40,B53,2224.82,1968.09,-11.539360
+pinned,map_create_reserve_write,ns/op,1,B53,781.443,913.539,16.904112
+pinned,map_create_reserve_write,ns/op,2,B54,1010.17,755.963,-25.164774
+pinned,map_create_reserve_write,ns/op,3,B53,763.124,771.587,1.108994
+pinned,map_create_reserve_write,ns/op,4,B54,758.515,799.052,5.344258
+pinned,map_create_reserve_write,ns/op,5,B53,782.032,748.222,-4.323352
+pinned,map_create_reserve_write,ns/op,6,B54,766.928,790.877,3.122718
+pinned,map_create_reserve_write,ns/op,7,B53,779.692,772.605,-0.908949
+pinned,map_create_reserve_write,ns/op,8,B54,814.54,772.515,-5.159354
+pinned,map_create_reserve_write,ns/op,9,B53,746.735,802.975,7.531454
+pinned,map_create_reserve_write,ns/op,10,B54,774.195,756.83,-2.242975
+pinned,map_create_reserve_write,ns/op,11,B53,774.842,762.033,-1.653111
+pinned,map_create_reserve_write,ns/op,12,B54,796.732,798.452,0.215882
+pinned,map_create_reserve_write,ns/op,13,B53,803.483,773.54,-3.726650
+pinned,map_create_reserve_write,ns/op,14,B54,786.314,768.558,-2.258131
+pinned,map_create_reserve_write,ns/op,15,B53,784.384,852.196,8.645255
+pinned,map_create_reserve_write,ns/op,16,B54,781.737,820.843,5.002450
+pinned,map_create_reserve_write,ns/op,17,B53,769.252,2936.12,281.685065
+pinned,map_create_reserve_write,ns/op,18,B54,794.661,1160.96,46.095002
+pinned,map_create_reserve_write,ns/op,19,B53,792.388,865.653,9.246102
+pinned,map_create_reserve_write,ns/op,20,B54,805.401,766.433,-4.838335
+pinned,map_create_reserve_write,ns/op,21,B54,795.34,863.822,8.610406
+pinned,map_create_reserve_write,ns/op,22,B53,785.224,762.136,-2.940307
+pinned,map_create_reserve_write,ns/op,23,B54,759.715,804.841,5.939859
+pinned,map_create_reserve_write,ns/op,24,B53,795.674,783.098,-1.580547
+pinned,map_create_reserve_write,ns/op,25,B54,840.689,781.454,-7.046006
+pinned,map_create_reserve_write,ns/op,26,B53,766.939,854.74,11.448238
+pinned,map_create_reserve_write,ns/op,27,B54,774.228,835.464,7.909298
+pinned,map_create_reserve_write,ns/op,28,B53,885.495,803.363,-9.275264
+pinned,map_create_reserve_write,ns/op,29,B54,767.361,807.701,5.256978
+pinned,map_create_reserve_write,ns/op,30,B53,771.621,758.765,-1.666103
+pinned,map_create_reserve_write,ns/op,31,B54,766.054,797.67,4.127124
+pinned,map_create_reserve_write,ns/op,32,B53,760.002,834.9,9.854974
+pinned,map_create_reserve_write,ns/op,33,B54,814.688,770.905,-5.374205
+pinned,map_create_reserve_write,ns/op,34,B53,835.308,765.355,-8.374516
+pinned,map_create_reserve_write,ns/op,35,B54,779.832,773.96,-0.752983
+pinned,map_create_reserve_write,ns/op,36,B53,837.42,756.177,-9.701583
+pinned,map_create_reserve_write,ns/op,37,B54,791.86,819.848,3.534463
+pinned,map_create_reserve_write,ns/op,38,B53,960.768,777.411,-19.084420
+pinned,map_create_reserve_write,ns/op,39,B54,771.609,804.274,4.233362
+pinned,map_create_reserve_write,ns/op,40,B53,776.702,785.677,1.155527
+pinned,split_xml_omg,ms/397 topics,1,B54,4880.735994,1679.826589,-65.582515
+pinned,split_xml_omg,ms/397 topics,2,B53,5032.693984,1832.341255,-63.591244
+pinned,split_xml_omg,ms/397 topics,3,B54,4925.088909,1726.418209,-64.946456
+pinned,split_xml_omg,ms/397 topics,4,B53,4915.444195,1657.292036,-66.283982
+pinned,split_xml_omg,ms/397 topics,5,B54,4919.929848,1672.073819,-66.014275
+pinned,split_xml_omg,ms/397 topics,6,B53,5094.936893,1680.797372,-67.010438
+pinned,split_xml_omg,ms/397 topics,7,B54,4914.995457,1685.243094,-65.712215
+pinned,split_xml_omg,ms/397 topics,8,B53,5169.708357,1656.986915,-67.948155
+pinned,split_xml_omg,ms/397 topics,9,B54,4841.46416,1662.944384,-65.652036
+pinned,split_xml_omg,ms/397 topics,10,B53,4893.450029,1650.941265,-66.262223
+pinned,split_xml_omg,ms/397 topics,11,B54,5394.376891,1699.327642,-68.498166
+pinned,split_xml_omg,ms/397 topics,12,B53,4970.713915,1672.101643,-66.360936
+pinned,split_xml_omg,ms/397 topics,13,B54,4925.920227,1630.931704,-66.890822
+pinned,split_xml_omg,ms/397 topics,14,B53,4618.114044,1568.74743,-66.030561
+pinned,split_xml_omg,ms/397 topics,15,B54,4740.568418,1580.160038,-66.667288
+pinned,split_xml_omg,ms/397 topics,16,B53,4688.793785,1642.110911,-64.977967
+pinned,split_xml_omg,ms/397 topics,17,B54,4633.590196,1615.917705,-65.126012
+pinned,split_xml_omg,ms/397 topics,18,B53,4765.077329,1606.611982,-66.283612
+pinned,split_xml_omg,ms/397 topics,19,B54,4731.901818,1615.493775,-65.859525
+pinned,split_xml_omg,ms/397 topics,20,B53,4749.806536,1710.51502,-63.987691
+pinned,split_xml_rti,ms/397 topics,1,B54,4714.266821,1947.008314,-58.699658
+pinned,split_xml_rti,ms/397 topics,2,B53,4630.455925,1857.879494,-59.876964
+pinned,split_xml_rti,ms/397 topics,3,B54,4867.044669,1903.037895,-60.899519
+pinned,split_xml_rti,ms/397 topics,4,B53,4718.43132,1893.54889,-59.869101
+pinned,split_xml_rti,ms/397 topics,5,B54,4972.316863,1987.496198,-60.028770
+pinned,split_xml_rti,ms/397 topics,6,B53,4892.566872,1961.949547,-59.899382
+pinned,split_xml_rti,ms/397 topics,7,B54,5046.587375,1920.239084,-61.949751
+pinned,split_xml_rti,ms/397 topics,8,B53,4880.843079,2074.735557,-57.492271
+pinned,split_xml_rti,ms/397 topics,9,B54,5253.394744,1955.876955,-62.769275
+pinned,split_xml_rti,ms/397 topics,10,B53,4737.024621,1904.362414,-59.798342
+pinned,split_xml_rti,ms/397 topics,11,B54,4691.144733,1861.951081,-60.309238
+pinned,split_xml_rti,ms/397 topics,12,B53,4764.810456,1888.494731,-60.365795
+pinned,split_xml_rti,ms/397 topics,13,B54,4746.56858,1933.284914,-59.269841
+pinned,split_xml_rti,ms/397 topics,14,B53,4761.360447,1882.022515,-60.473009
+pinned,split_xml_rti,ms/397 topics,15,B54,4801.023089,1973.026245,-58.904046
+pinned,split_xml_rti,ms/397 topics,16,B53,4773.649467,1875.597811,-60.709352
+pinned,split_xml_rti,ms/397 topics,17,B54,4763.019025,1948.819011,-59.084375
+pinned,split_xml_rti,ms/397 topics,18,B53,4738.014332,1851.068027,-60.931565
+pinned,split_xml_rti,ms/397 topics,19,B54,4692.127036,1837.568748,-60.837191
+pinned,split_xml_rti,ms/397 topics,20,B53,4697.45269,1911.978398,-59.297549

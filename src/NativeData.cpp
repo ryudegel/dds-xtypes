@@ -3179,7 +3179,9 @@ Status NativeData::copy_record_tree(PayloadState& target,std::uint64_t target_id
         };
         auto status=enqueue({source_id,target_id});if(status!=Status::Ok) return status;
         for(std::size_t cursor=0;cursor<work.size();++cursor) {
-            const auto [old_id,new_id]=work[cursor];
+            // C++17 람다에서 사용할 두 ID를 복사해 enqueue()의 work 재할당에도 보존한다.
+            const auto old_id=work[cursor].first;
+            const auto new_id=work[cursor].second;
             auto* record=record_at(target,new_id);
             if(!record) return Status::Error;
             if(record->depth>budget.remaining().depth) return Status::BudgetExceeded;
