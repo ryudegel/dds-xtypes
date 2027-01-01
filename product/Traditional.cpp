@@ -535,7 +535,7 @@ public:
             native::BindingDataReference::ElementDescriptor element{};
             auto st=ref_.describe_element(id,element,budget);
             if(st!=native::Status::Ok)return code(st);
-            st=budget.charge(1,1,sizeof(DynamicType)+sizeof(bc::DynamicType));
+            st=budget.charge(1,1,sizeof(DynamicTypeImpl)+sizeof(bc::DynamicType));
             if(st!=native::Status::Ok)return code(st);
             return preview_detail::boundary([&]{
                 MemberDescriptor next;
@@ -588,7 +588,7 @@ public:
     DynamicTypeRef get_type() const {
         native::OperationBudget budget(options_.work);
         native::TypeRef type;require(ref_.view_type(type));
-        require(budget.charge(1,1,sizeof(DynamicType)+sizeof(bc::DynamicType)));
+        require(budget.charge(1,1,sizeof(DynamicTypeImpl)+sizeof(bc::DynamicType)));
         try {return preview_detail::Access::wrap_model(std::move(type));}
         catch(const std::bad_alloc&){throw preview_detail::StatusError(RETCODE_OUT_OF_RESOURCES);}
     }
@@ -816,4 +816,8 @@ DynamicCodec::Result DynamicCodec::deserialize(const Data& data,const std::vecto
 namespace dds::xtypes::traditional {
 native::TypeRef unwrap_type(const DynamicTypeRef& t){return t?preview_detail::Access::get(t)->model_type():native::TypeRef{};}
 DynamicTypeRef from_native(native::TypeRef type){return preview_detail::Access::wrap_model(std::move(type));}
+}
+
+extern "C" DDS_XTYPES_API unsigned dds_xtypes_abi_version() noexcept {
+    return DDS_XTYPES_SDK_ABI;
 }

@@ -11,3 +11,7 @@
 #else
 # define DDS_XTYPES_API __attribute__((visibility("default")))
 #endif
+
+// High 16 bits identify the ABI major, low 16 bits the SDK revision.
+inline constexpr unsigned DDS_XTYPES_SDK_ABI = 0x00020004u;
+extern "C" DDS_XTYPES_API unsigned dds_xtypes_abi_version() noexcept;

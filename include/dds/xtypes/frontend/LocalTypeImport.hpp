@@ -19,6 +19,7 @@ class Guards {
     std::set<std::string> defined_;
 
 public:
+    void clear() noexcept {defined_.clear();}
     // Only canonical #ifndef NAME / #define NAME / #endif guards.
     // Preserve includes for RestrictedIncludes. Never run a shell/preprocessor.
     Status guards(std::string& text,detail::OperationBudget& budget){
@@ -109,9 +110,19 @@ public:
                    detail::ParserSourceText& out) noexcept override {
         try{
             using K=detail::SourceRequestKind;
+            // A reused resolver starts a fresh translation unit at each root.
+            // Nested includes still share guard definitions within that unit.
+            if(idl_ && r.kind==K::RootUri)state.clear();
             if(r.reference.empty()||!detail::valid_utf8_no_nul(r.reference))return Status::InvalidArgument;
             auto ref=fs::u8path(r.reference);
-            if(ref.has_root_path()||ref.extension()!=(idl_?".idl":".xml"))return Status::InvalidArgument;
+            if(ref.has_root_path())return Status::InvalidArgument;
+            // Only an explicitly selected XML root may be extensionless
+            // or use a mixed-case suffix. Keep IDL and include rules intact.
+            const auto suffix=ref.extension();
+            if(!idl_ && r.kind==K::RootUri){
+                if(!suffix.empty()&&!detail::ascii_iequals(suffix.generic_u8string(),".xml"))
+                    return Status::InvalidArgument;
+            }else if(suffix!=(idl_?".idl":".xml"))return Status::InvalidArgument;
             for(const auto& part:ref)if(part=="..")return Status::InvalidArgument;
             Path file;
             if(r.kind==K::RootUri)file=root_/ref;
@@ -145,6 +156,13 @@ public:
     }
 };
 
+// Memory documents must work without a current directory. The parser
+// requires a resolver even when the include policy is disabled.
+struct NoFiles final:detail::TypeSourceResolver {
+    Status resolve(const detail::ParserSourceRequest&,detail::OperationBudget&,
+                   detail::ParserSourceText&) noexcept override {return Status::Unsupported;}
+};
+
 class Source final: public detail::ExternalTypeSource {
     Path root_;
     std::shared_ptr<const detail::TypeParserBackend> xml_;
@@ -152,8 +170,17 @@ class Source final: public detail::ExternalTypeSource {
     std::vector<detail::TypeRef> read(std::string_view input,bool memory,
             const std::vector<std::string>& dirs,const detail::ExternalTypeLimits& limits) const {
         const bool idl=!xml_;
-        auto files=std::make_shared<Files>(root_,idl);
-        detail::TypeParser parser(files,idl?std::make_shared<detail::IdlTypeParser>():nullptr,xml_);
+        std::shared_ptr<detail::TypeSourceResolver> resolver;
+        Files* files=nullptr;
+        if(root_.empty()){
+            if(!memory || !dirs.empty())throw std::invalid_argument("document-only XML source");
+            resolver=std::make_shared<NoFiles>();
+        }else{
+            auto local=std::make_shared<Files>(root_,idl);
+            files=local.get();
+            resolver=std::move(local);
+        }
+        detail::TypeParser parser(std::move(resolver),idl?std::make_shared<detail::IdlTypeParser>():nullptr,xml_);
         detail::TypeParseOptions opt{idl?detail::TypeSyntax::Idl:detail::TypeSyntax::Xml,{},
             {(std::min)(limits.source_bytes,std::size_t{8u<<20}),limits.path_bytes,limits.include_count,
              limits.type_count,64,256u<<20,128,1000000}};
@@ -187,6 +214,10 @@ class Source final: public detail::ExternalTypeSource {
         return std::move(doc.roots);
     }
 public:
+    explicit Source(std::shared_ptr<const detail::TypeParserBackend> xml)
+        :xml_(std::move(xml)),includes_(false){
+        if(!xml_)throw std::invalid_argument("document-only XML backend");
+    }
     Source(const Path& root,std::shared_ptr<const detail::TypeParserBackend> xml,bool includes=true)
         :root_(fs::canonical(root)),xml_(std::move(xml)),includes_(includes){
         if(!fs::is_directory(root_))throw std::invalid_argument("import directory");

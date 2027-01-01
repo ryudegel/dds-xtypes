@@ -10,7 +10,9 @@ endforeach()
 add_custom_target(xtypes_idlgen SOURCES ${generator_files})
 # Keep the host scripts and the version-matched templates together. This
 # component can be installed on its own, without a C++ runtime or test build.
-install(FILES ${generator_files} DESTINATION share/dds_xtypes/codegen COMPONENT xtypes_idlgen)
+if(NOT XTYPES_BUILD_SDK)
+  install(FILES ${generator_files} DESTINATION share/dds_xtypes/codegen COMPONENT xtypes_idlgen)
+endif()
 if(NOT XTYPES_TEST_IDLGEN)
   return()
 endif()

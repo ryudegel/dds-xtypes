@@ -11,12 +11,14 @@ if(XTYPES_ENABLE_TRADITIONAL_PREVIEW)
   target_link_libraries(xtypes_traditional_preview INTERFACE
     "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>" "$<BUILD_INTERFACE:dds::xtypes_type_parser>" "$<BUILD_INTERFACE:dds::xtypes_type_object>"
     "$<INSTALL_INTERFACE:${xtypes_dat_runtime_import}>")
-  install(FILES include/dds/xtypes/traditional/DynamicType.hpp include/dds/xtypes/traditional/DynamicData.hpp DESTINATION include/dds/xtypes/traditional COMPONENT traditional_preview)
-  xtypes_install_detail_closure(traditional_preview dynamic_type type_parser type_object)
-  install(TARGETS xtypes_traditional_preview EXPORT xtypes_traditional_preview_export COMPONENT traditional_preview)
-  install(EXPORT xtypes_traditional_preview_export NAMESPACE dds:: FILE dds_xtypes_traditional_previewTargets.cmake
-    DESTINATION lib/cmake/dds_xtypes_traditional_preview COMPONENT traditional_preview)
-  xtypes_install_dat_preview_config(dds_xtypes_traditional_preview traditional_preview)
+  if(NOT XTYPES_BUILD_SDK)
+    install(FILES include/dds/xtypes/traditional/DynamicType.hpp include/dds/xtypes/traditional/DynamicData.hpp DESTINATION include/dds/xtypes/traditional COMPONENT traditional_preview)
+    xtypes_install_detail_closure(traditional_preview dynamic_type type_parser type_object)
+    install(TARGETS xtypes_traditional_preview EXPORT xtypes_traditional_preview_export COMPONENT traditional_preview)
+    install(EXPORT xtypes_traditional_preview_export NAMESPACE dds:: FILE dds_xtypes_traditional_previewTargets.cmake
+      DESTINATION lib/cmake/dds_xtypes_traditional_preview COMPONENT traditional_preview)
+    xtypes_install_dat_preview_config(dds_xtypes_traditional_preview traditional_preview)
+  endif()
   if(XTYPES_BUILD_TESTS)
     file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/header_checks/traditional_DynamicType.cpp" CONTENT "#include <dds/xtypes/traditional/DynamicType.hpp>\n")
     add_library(xtypes_header_check_traditional_preview OBJECT "${CMAKE_CURRENT_BINARY_DIR}/header_checks/traditional_DynamicType.cpp")
@@ -39,7 +41,9 @@ endif()
 
 # Cross-binding extension is installed only when both previews are enabled.
 if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW)
-  install(FILES include/dds/xtypes/extensions/BindingInterop.hpp DESTINATION include/dds/xtypes/extensions COMPONENT binding_interop_preview)
+  if(NOT XTYPES_BUILD_SDK)
+    install(FILES include/dds/xtypes/extensions/BindingInterop.hpp DESTINATION include/dds/xtypes/extensions COMPONENT binding_interop_preview)
+  endif()
   if(XTYPES_BUILD_TESTS)
     file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/header_checks/BindingInterop.cpp" CONTENT "#include <dds/xtypes/extensions/BindingInterop.hpp>\n")
     add_library(xtypes_header_check_binding_interop OBJECT "${CMAKE_CURRENT_BINARY_DIR}/header_checks/BindingInterop.cpp")

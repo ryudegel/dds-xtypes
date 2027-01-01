@@ -6,6 +6,47 @@
 #include <random>
 #include <iostream>
 using Reader=dds::xtypes::frontend::xml_detail::XmlDocument;
+// This standalone test is single threaded. Measure the reader's upstream
+// blocks only, excluding the input text, inline buffer and type construction.
+class PoolProbe final:public std::pmr::memory_resource {
+    std::pmr::memory_resource* upstream_;
+    void* do_allocate(std::size_t bytes,std::size_t alignment) override {
+        void* p=upstream_->allocate(bytes,alignment);
+        live+=bytes;
+        if(live>peak)peak=live;
+        return p;
+    }
+    void do_deallocate(void* p,std::size_t bytes,std::size_t alignment) override {
+        upstream_->deallocate(p,bytes,alignment);
+        live-=bytes;
+    }
+    bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override {
+        return this==&other;
+    }
+public:
+    std::size_t live=0,peak=0;
+    PoolProbe():upstream_(std::pmr::get_default_resource()){std::pmr::set_default_resource(this);}
+    ~PoolProbe() override {std::pmr::set_default_resource(upstream_);}
+};
+static bool member_document(unsigned fields){
+    std::string xml="<types><struct name='S'>";
+    for(unsigned i=0;i<fields;++i)xml+="<member name='f"+std::to_string(i)+"' type='int32'/>";
+    xml+="</struct></types>";
+    PoolProbe pool;
+    {
+        Reader parsed(xml,fields+2);
+        unsigned seen=0;
+        for(auto* n=parsed.root()->children->children;n;n=n->next){
+            const auto* type=n->find("type");
+            if(!type || type->value!="int32" || !n->find("name"))return false;
+            ++seen;
+        }
+        if(seen!=fields)return false;
+    }
+    std::cout<<"members="<<fields<<" source_bytes="<<xml.size()
+             <<" peak_pmr_upstream_bytes="<<pool.peak<<'\n';
+    return pool.live==0;
+}
 int main(){
     // Attribute decoding is single-pass. Character references bypass
     // whitespace normalization, literal CRLF becomes a single space.
@@ -13,6 +54,23 @@ int main(){
     Reader fixed(original,1);
     const auto* attr=fixed.root()->find("a");
     if(!attr || attr->value!="&lt; \t \xf0\x9f\x98\x80")return 2;
+    // Resolve attributes declared before their prefix, keep a shadowed
+    // binding alive after the stack unwinds and distinguish local names.
+    Reader scoped("<r xmlns='urn:outer'><a p:k='x' k='y' xmlns:p='urn:key' xmlns='urn:inner'/>"
+                  "<b flag='1'/></r>",3);
+    const auto* first=scoped.root()->children;
+    if(!first || !first->uri || *first->uri!="urn:inner" || first->attribute_uri(0)!="urn:key" ||
+       !first->find("k") || first->find("k")->value!="y")return 6;
+    if(!first->next || !first->next->uri || *first->next->uri!="urn:outer" ||
+       first->next->attribute_uris || !first->next->find("flag"))return 7;
+    std::string attrs="<x";
+    for(unsigned i=0;i<64;++i)attrs+=" a"+std::to_string(i)+"='k'";
+    const std::string allowed=attrs+"/>";
+    Reader full(allowed,1);
+    if(full.root()->attribute_count!=64 || !full.root()->find("a63"))return 8;
+    try{Reader overflow(attrs+" extra='v'/>",1);return 9;}
+    catch(const std::length_error&){}
+    for(unsigned size:{16u,512u,65536u})if(!member_document(size))return 10;
     std::string wide="<root>";
     for(unsigned i=0;i<65536;++i)wide+="<item name='v'/>";
     wide+="</root>";

@@ -28,7 +28,7 @@ using Node=const xml_detail::XmlDocument::Element*;
 constexpr std::string_view dds_ns="http://www.omg.org/dds";
 [[noreturn]] void invalid(const char* reason) {throw std::invalid_argument(reason);}
 std::string_view tag(Node n) {return n->name;}
-std::string_view ns(Node n) {return n->uri;}
+std::string_view ns(Node n) {return n->uri?*n->uri:std::string_view{};}
 std::string_view trim(std::string_view s) {
     constexpr std::string_view space=" \t\r\n";
     const auto first=s.find_first_not_of(space);
@@ -40,16 +40,17 @@ std::optional<std::string> attr(Node n,const char* key) {
     return {};
 }
 std::string required(Node n,const char* key) {
-    const auto a=attr(n,key);if(!a||a->empty()) invalid("missing XML attribute");return *a;
+    const auto* a=n->find(key);if(!a||a->value.empty())invalid("missing XML attribute");return std::string(a->value);
 }
 void attrs(Node n,std::initializer_list<std::string_view> allowed) {
-    for (auto* a=n->attributes;a;a=a->next) {
-        const auto name=a->name;
+    for(std::size_t i=0;i<n->attribute_count;++i){
+        const auto name=n->attributes[i].name;
+        const auto uri=n->attribute_uri(i);
         // Schema hints are inert. Never resolve them or run XSD validation
         // that could fetch an external schema. Only root hints are accepted.
-        if (!a->uri.empty() && (tag(n)=="types" || tag(n)=="dds") && a->uri=="http://www.w3.org/2001/XMLSchema-instance" &&
+        if (!uri.empty() && (tag(n)=="types" || tag(n)=="dds") && uri=="http://www.w3.org/2001/XMLSchema-instance" &&
             (name=="schemaLocation" || name=="noNamespaceSchemaLocation")) continue;
-        if (!a->uri.empty() || std::find(allowed.begin(),allowed.end(),name)==allowed.end()) invalid("unsupported XML attribute");
+        if (!uri.empty() || std::find(allowed.begin(),allowed.end(),name)==allowed.end()) invalid("unsupported XML attribute");
     }
 }
 template<class F> void elements(Node n,F&& f) {

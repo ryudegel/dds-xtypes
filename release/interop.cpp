@@ -21,7 +21,59 @@ template<class T> static void check_union_abi() {
     std::unique_ptr<m::DynamicType> base=std::move(copy);
     check(*base==u);
 }
+static void check_projections() {
+    const auto n=m::PrimitiveType<std::int32_t>();
+    const auto b=m::PrimitiveType<bool>();
+    m::SequenceType seq(n,2);
+    m::MapType map(n,b,4);
+    m::DynamicType& s=seq;
+    m::DynamicType& k=map;
+    s=map;
+    rejects([&]{(void)seq.element_type();});
+    k=m::SequenceType(b,3);
+    rejects([&]{(void)map.key_type();});
+    rejects([&]{(void)map.value_type();});
+    s=m::TStringType<char>(5);
+    k=m::TStringType<char>(6);
+    rejects([&]{(void)seq.element_type();});
+    rejects([&]{(void)map.key_type();});
+    rejects([&]{(void)map.value_type();});
+    s=m::SequenceType(b,7);
+    k=m::MapType(n,b,8);
+    check(seq.bounds()==7 && seq.element_type().kind()==m::TypeKind::BOOLEAN_TYPE);
+    check(map.bounds()==8 && map.key_type().kind()==m::TypeKind::INT_32_TYPE &&
+          map.value_type().kind()==m::TypeKind::BOOLEAN_TYPE);
+
+    auto disc=n;
+    m::DynamicType& base=disc;
+    const std::vector<m::UnionCase<std::int32_t>> cases{{1,m::MemberType("item",n)}};
+    base=b;
+    rejects([&]{(void)m::UnionType<std::int32_t>("Choice",disc,cases);});
+    base=m::DynamicType{};
+    rejects([&]{(void)m::UnionType<std::int32_t>("Choice",disc,cases);});
+    base=n;
+    check(m::UnionType<std::int32_t>("Choice",disc,cases).members().size()==1);
+}
+static void check_moved_member() {
+    const auto n=m::PrimitiveType<std::int32_t>();
+    m::MemberType a("item",n,m::annotation::Id(2));
+    auto copy=a;
+    auto b=std::move(a);
+    check(b.type()==n && b.name()=="item" && m::getId(b)==2 && copy.type()==n);
+    check(a.type().is_nil() && a.name().empty() && a.annotations().empty());
+    rejects([&]{(void)a.effective_id();});
+    rejects([&]{(void)a.add_annotation(m::annotation::Key());});
+    rejects([&]{(void)a.remove_annotation(m::annotation::Id(2));});
+    rejects([&]{(void)m::StructType("R",m::StructType{},{a});});
+    a=std::move(b);
+    check(a.type()==n && a.name()=="item" && m::getId(a)==2);
+    check(b.type().is_nil() && b.name().empty() && b.annotations().empty());
+}
 int main() {
+    check_projections();
+    check_moved_member();
+    rejects([]{check_union_abi<float>();});
+    rejects([]{check_union_abi<double>();});
     check_union_abi<bool>();
     // char links, but the 2012 mapping rejects this discriminator.
     rejects([]{check_union_abi<char>();});

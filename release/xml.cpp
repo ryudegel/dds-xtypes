@@ -19,17 +19,24 @@ static int benchmark() {
             xml+="<member name='f"+std::to_string(i)+"' type='int32'/>";
         xml+="</struct></module></types>";
         const unsigned count=10000/(fields+10);
-        const auto run=[&]{
-            auto b=t::DynamicTypeBuilderFactory::create_type_w_document(xml,"Demo::Reading",{});
-            if(!b)return false;
-            auto type=b->build();
-            return type && type->get_member_count()==fields;
-        };
-        for(unsigned i=0;i<5;++i)if(!run())return 10;
-        const auto start=std::chrono::steady_clock::now();
-        for(unsigned i=0;i<count;++i)if(!run())return 11;
-        const auto ns=std::chrono::duration<double,std::nano>(std::chrono::steady_clock::now()-start);
-        std::cout<<"xml.parse_build."<<fields<<","<<ns.count()/count<<'\n';
+        // Keep the existing scoped metric and time the one-shot API separately.
+        for(bool direct:{false,true}){
+            const auto run=[&]{
+                t::DynamicTypeRef type;
+                if(direct)type=f::load_xml_document(xml,"Demo::Reading");
+                else {
+                    auto b=t::DynamicTypeBuilderFactory::create_type_w_document(xml,"Demo::Reading",{});
+                    if(!b)return false;
+                    type=b->build();
+                }
+                return type && type->get_member_count()==fields;
+            };
+            for(unsigned i=0;i<5;++i)if(!run())return 10;
+            const auto start=std::chrono::steady_clock::now();
+            for(unsigned i=0;i<count;++i)if(!run())return 11;
+            const auto ns=std::chrono::duration<double,std::nano>(std::chrono::steady_clock::now()-start);
+            std::cout<<(direct?"xml.document.":"xml.parse_build.")<<fields<<","<<ns.count()/count<<'\n';
+        }
     }
     return 0;
 }
@@ -44,7 +51,7 @@ int main(int argc,char** argv) {
         if(!simple || simple->get_member_count()!=1 || f::load_xml_document(xml,"Missing"))return 12;
         if(f::load_xml_document("<types><struct name='A' name='B'/></types>","A"))return 13;
         if(!f::load_xml_document("<dds>"+xml+"</dds>","Demo::Reading",f::XmlProfile::Rti))return 14;
-        const auto dir=std::filesystem::temp_directory_path()/
+        const auto dir=std::filesystem::absolute(std::filesystem::temp_directory_path())/
             ("xtypes xml "+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         if(!std::filesystem::create_directory(dir))return 15;
         struct Cleanup {
@@ -56,6 +63,27 @@ int main(int argc,char** argv) {
         auto file=f::load_xml_file(dir/"root.xml","Demo::Reading");
         if(!file || !file->equals(simple))return 16;
         if(f::load_xml_file(dir/"absent.xml","Demo::Reading"))return 17;
+        for(const auto* root:{"upper.XML","mixed.XmL","extensionless"}){
+            std::ofstream(dir/root)<<xml;
+            auto imported=f::load_xml_file(dir/root,"Demo::Reading");
+            if(!imported||!imported->equals(simple))return 18;
+        }
+        std::ofstream(dir/"wrong.idl")<<xml;
+        if(f::load_xml_file(dir/"wrong.idl","Demo::Reading"))return 19;
+        std::ofstream(dir/"badinclude.xml")<<"<types><include file='extensionless'/></types>";
+        if(f::load_xml_file(dir/"badinclude.xml","Demo::Reading"))return 20;
+        if(f::load_xml_document("<types><include file='item.xml'/></types>","Demo::Reading"))return 21;
+#if defined(__linux__)
+        // A document-only reader must not resolve "." or consult the filesystem.
+        const auto parent=std::filesystem::current_path();
+        const auto temporary=dir/"removed";
+        if(!std::filesystem::create_directory(temporary))return 23;
+        std::filesystem::current_path(temporary);
+        const auto removed=std::filesystem::remove(temporary);
+        auto detached=f::load_xml_document(xml,"Demo::Reading");
+        std::filesystem::current_path(parent);
+        if(!removed||!detached||!detached->equals(simple))return 22;
+#endif
         // The nested helpers must restore the pre-existing XML scope.
         auto b = t::DynamicTypeBuilderFactory::create_type_w_document(
             xml, "Demo::Reading", {});

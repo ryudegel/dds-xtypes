@@ -6,6 +6,9 @@
 #include <dds/core/xtypes/DynamicData.hpp>
 #include <dds/core/xtypes/PrimitiveTypes.hpp>
 #include <dds/core/xtypes/CollectionTypes.hpp>
+#include <dds/xtypes/frontend/LocalXmlImport.hpp>
+#include <chrono>
+#include <fstream>
 #include <cstdlib>
 #include <cstdio>
 #include <cstdint>
@@ -21,7 +24,26 @@
 namespace t=dds::xtypes::traditional;
 namespace m=dds::core::xtypes;
 namespace f=dds::xtypes::frontend;
-static void cycle(){
+namespace fs=std::filesystem;
+static constexpr auto xml="<types><struct name='Item'><member name='rpm' type='int32'/></struct></types>";
+struct XmlFixture {
+    const fs::path dir=fs::temp_directory_path()/("xtypes-memory-"+std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count()));
+    const fs::path path=dir/"item.xml";
+    XmlFixture(){
+        if(!fs::create_directory(dir))throw std::runtime_error("create XML test directory");
+        std::ofstream out(path);
+        out<<xml;
+        if(!out)throw std::runtime_error("write XML test document");
+    }
+    ~XmlFixture(){std::error_code ec;fs::remove_all(dir,ec);}
+};
+static void cycle(const fs::path& path){
+    if(f::load_xml_document("<types><struct></types>","Item")||
+       f::load_xml_document(xml,"Missing"))std::abort();
+    auto mem=f::load_xml_document(xml,"Item");
+    auto file=f::load_xml_file(path,"Item");
+    if(!mem||!file||!mem->equals(file))std::abort();
     f::ScopedIdlImport source(".");
     auto builder=t::DynamicTypeBuilderFactory::create_type_w_document(
         "module Leak { struct Item { long value; }; };","Leak::Item",{});
@@ -55,9 +77,16 @@ static std::size_t busy(){
 }
 #endif
 int main(){
-    for(int i=0;i<100;++i)cycle();
+    XmlFixture fixture;
+    for(int i=0;i<100;++i)cycle(fixture.path);
 #if defined(_WIN32) && defined(_DEBUG)
     _CrtMemState before{},after{},delta{};
+    _CrtMemCheckpoint(&before);
+    auto* probe=_malloc_dbg(16384,_NORMAL_BLOCK,__FILE__,__LINE__);
+    _CrtMemCheckpoint(&after);
+    if(!probe||!_CrtMemDifference(&delta,&before,&after)||
+       delta.lSizes[_NORMAL_BLOCK]<16384)return 3;
+    _free_dbg(probe,_NORMAL_BLOCK);
     _CrtMemCheckpoint(&before);
 #elif defined(_WIN32)
     auto initial=busy();
@@ -66,7 +95,7 @@ int main(){
     HeapFree(GetProcessHeap(),0,probe);
     auto before=busy();
 #endif
-    for(int i=0;i<2000;++i)cycle();
+    for(int i=0;i<2000;++i)cycle(fixture.path);
 #if defined(_WIN32) && defined(_DEBUG)
     _CrtMemCheckpoint(&after);
     if(_CrtMemDifference(&delta,&before,&after)){
@@ -77,5 +106,6 @@ int main(){
     std::printf("process heap before %zu after %zu\n",before,after);
     if(after>before)return 2;
 #endif
-    std::puts("2000 ownership cycles completed");
+    std::puts("2000 IDL, XML and data ownership cycles completed");
+    return 0;
 }

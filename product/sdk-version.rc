@@ -1,0 +1,37 @@
+// SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+// See LICENSE for personal study rights and restrictions on use and distribution.
+#include <winver.h>
+
+1 VERSIONINFO
+FILEVERSION 2,4,0,0
+PRODUCTVERSION 2,4,0,0
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+#ifdef _DEBUG
+FILEFLAGS VS_FF_DEBUG
+#else
+FILEFLAGS 0
+#endif
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_DLL
+FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "ryudegel\0"
+            VALUE "FileDescription", "SMART DDS XTypes SDK\0"
+            VALUE "FileVersion", "2.4.0.0\0"
+            VALUE "InternalName", "dds_xtypes\0"
+            VALUE "LegalCopyright", "Copyright (c) 2026-2027 ryudegel\0"
+            VALUE "OriginalFilename", "dds_xtypes.dll\0"
+            VALUE "ProductName", "SMART DDS XTypes\0"
+            VALUE "ProductVersion", "2.4.0.0\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

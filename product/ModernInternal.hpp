@@ -25,7 +25,10 @@ struct Access {
         static const runtime::DynamicType nil;
         return t.impl_?t.impl_->value:nil;
     }
-    static const runtime::MemberType& get(const MemberType& m){return m.impl_->value;}
+    static const runtime::MemberType& get(const MemberType& m){
+        if(!m.impl_)throw std::invalid_argument("empty member reference");
+        return m.impl_->value;
+    }
     static runtime::DynamicData& get(const DynamicData& d){
         static_assert(sizeof(runtime::DynamicData)<=sizeof(d.delegate_));
         static_assert(alignof(runtime::DynamicData)<=alignof(DynamicData));

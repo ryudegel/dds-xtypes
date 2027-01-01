@@ -1,10 +1,12 @@
 DDS_XTYPES_2.4 {
   global:
+    dds_xtypes_abi_version;
     extern "C++" {
       dds::xtypes::frontend::file_url*;
       dds::xtypes::frontend::load_xml_*;
       dds::xtypes::frontend::Scoped*;
       dds::xtypes::frontend::IdlTypeIndex::*;
+      dds::xtypes::frontend::ParserContext::*;
       dds::xtypes::traditional::*;
       dds::xtypes::wire::DynamicCodec::*;
       dds::xtypes::extensions::to_*;

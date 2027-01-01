@@ -3,8 +3,28 @@
 # See LICENSE for personal study rights and restrictions on use and distribution.
 # Shared distribution. Only the headers under this directory are shipped.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-file(GLOB engine_headers CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/include/dds/core/xtypes/*.hpp")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${engine_headers} backend.py)
+file(GLOB engine_headers CONFIGURE_DEPENDS
+  "${PROJECT_SOURCE_DIR}/include/dds/core/xtypes/*.hpp"
+  "${PROJECT_SOURCE_DIR}/include/dds/xtypes/detail/*.hpp")
+# The manifest controls installation. A glob may flag a discrepancy, never
+# authorize an extra file. Run the contract check again when either side changes.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/public-headers.txt" sdk_headers)
+file(GLOB_RECURSE sdk_tree CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/include"
+     "${CMAKE_CURRENT_SOURCE_DIR}/include/*.hpp")
+list(SORT sdk_headers)
+list(SORT sdk_tree)
+if(NOT "${sdk_tree}" STREQUAL "${sdk_headers}")
+  message(FATAL_ERROR "SDK header set differs from product/public-headers.txt")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  ${engine_headers} backend.py check_contract.py public-headers.txt)
+foreach(header IN LISTS sdk_headers)
+  if(IS_SYMLINK "${CMAKE_CURRENT_SOURCE_DIR}/include/${header}" OR
+      header MATCHES "/detail/|Impl")
+    message(FATAL_ERROR "Invalid SDK public header: ${header}")
+  endif()
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/${header}")
+endforeach()
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/backend.py"
   "${CMAKE_CURRENT_BINARY_DIR}/backend" RESULT_VARIABLE generated)
 if(NOT generated EQUAL 0)
@@ -27,19 +47,26 @@ add_library(xtypes_sdk SHARED $<TARGET_OBJECTS:xtypes_api>
   $<TARGET_OBJECTS:dds_cdr> $<TARGET_OBJECTS:xtypes_dat_objects> ${xtypes_module_objects}
   $<TARGET_OBJECTS:xtypes_wire_core>)
 target_link_libraries(xtypes_sdk PRIVATE Threads::Threads)
-set_target_properties(xtypes_sdk PROPERTIES OUTPUT_NAME dds_xtypes
+set_target_properties(xtypes_sdk PROPERTIES OUTPUT_NAME dds_xtypes LINKER_LANGUAGE CXX
   ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lib"
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lib")
-if(UNIX AND NOT APPLE)
+if(WIN32)
+  enable_language(RC)
+  target_sources(xtypes_sdk PRIVATE sdk-version.rc)
+elseif(UNIX AND NOT APPLE)
+  set_target_properties(xtypes_sdk PROPERTIES VERSION 2.4.0 SOVERSION 2)
   target_link_options(xtypes_sdk PRIVATE "LINKER:--no-undefined" "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/public.map")
   set_property(TARGET xtypes_sdk APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/public.map")
 endif()
 install(TARGETS xtypes_sdk
-  RUNTIME DESTINATION bin COMPONENT shared_sdk EXCLUDE_FROM_ALL
-  LIBRARY DESTINATION lib COMPONENT shared_sdk EXCLUDE_FROM_ALL
-  ARCHIVE DESTINATION lib COMPONENT shared_sdk EXCLUDE_FROM_ALL)
-install(DIRECTORY include/ DESTINATION include COMPONENT shared_sdk EXCLUDE_FROM_ALL FILES_MATCHING PATTERN "*.hpp")
+  RUNTIME DESTINATION bin COMPONENT shared_sdk
+  LIBRARY DESTINATION lib COMPONENT shared_sdk
+  ARCHIVE DESTINATION lib COMPONENT shared_sdk)
+foreach(header IN LISTS sdk_headers)
+  get_filename_component(dir "${header}" DIRECTORY)
+  install(FILES "include/${header}" DESTINATION "include/${dir}" COMPONENT shared_sdk)
+endforeach()
 
 if(XTYPES_BUILD_TESTS)
   add_library(sdk_static_baseline STATIC $<TARGET_OBJECTS:dds_cdr>
@@ -53,7 +80,7 @@ endif()
 
 foreach(document IN LISTS smart_dds_notices)
   install(FILES "${PROJECT_SOURCE_DIR}/${document}" DESTINATION share/licenses/dds_xtypes
-          COMPONENT shared_sdk EXCLUDE_FROM_ALL)
+          COMPONENT shared_sdk)
 endforeach()
 
 if(XTYPES_BUILD_TESTS)

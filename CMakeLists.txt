@@ -5,6 +5,7 @@ cmake_minimum_required(VERSION 3.15)
 project(dds_xtypes LANGUAGES CXX)
 set(XTYPES_DDS_CDR_SOURCE_DIR "" CACHE PATH "Path to the pinned local dds-cdr source")
 option(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE "Build one standalone XTypes archive for source consumers" OFF)
+option(XTYPES_BUILD_SDK "Build the R2.4 binary SDK" OFF)
 option(XTYPES_SHARED "Link the single product as a shared library" OFF)
 if(XTYPES_SHARED)
   if(NOT XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
@@ -136,13 +137,15 @@ foreach(module foundation wire_schema graph scope arena scope_binding annotation
 endforeach()
 # Ship the same notices with full and component-only installations.
 set(smart_dds_notices LICENSE LICENSE.ko.md NOTICE THIRD_PARTY_NOTICES.md)
-install(FILES ${smart_dds_notices} DESTINATION share/licenses/dds_xtypes)
-foreach(sdk_component IN ITEMS xtypes_product dat_runtime traditional_preview
-    psm2012_preview binding_interop_preview xml_frontend xtypes_idlgen)
-  install(FILES ${smart_dds_notices} DESTINATION share/licenses/dds_xtypes
-          COMPONENT ${sdk_component} EXCLUDE_FROM_ALL)
-endforeach()
+if(NOT XTYPES_BUILD_SDK)
+  install(FILES ${smart_dds_notices} DESTINATION share/licenses/dds_xtypes)
+  foreach(sdk_component IN ITEMS xtypes_product dat_runtime traditional_preview
+      psm2012_preview binding_interop_preview xml_frontend xtypes_idlgen)
+    install(FILES ${smart_dds_notices} DESTINATION share/licenses/dds_xtypes
+            COMPONENT ${sdk_component} EXCLUDE_FROM_ALL)
+  endforeach()
 
+endif()
 option(XTYPES_BUILD_TESTS "Build independent model tests" OFF)
 option(XTYPES_TEST_IDLGEN "Build Traditional and Modern C++ IDL consumers" OFF)
 if(XTYPES_TEST_IDLGEN)
@@ -352,10 +355,12 @@ if(XTYPES_ENABLE_XML_FRONTEND)
     install(FILES include/dds/xtypes/frontend/XmlTypeSource.hpp include/dds/xtypes/frontend/LocalXmlImport.hpp DESTINATION include/dds/xtypes/frontend COMPONENT xml_frontend)
     xtypes_install_detail_closure(xml_frontend type_parser)
   endif()
-  install(TARGETS xtypes_xml_frontend EXPORT xtypes_xml_frontend_export ARCHIVE DESTINATION lib COMPONENT xml_frontend)
-  install(EXPORT xtypes_xml_frontend_export NAMESPACE dds:: FILE dds_xtypes_xml_frontendTargets.cmake
-    DESTINATION lib/cmake/dds_xtypes_xml_frontend COMPONENT xml_frontend)
-  xtypes_install_dat_preview_config(dds_xtypes_xml_frontend xml_frontend)
+  if(NOT XTYPES_BUILD_SDK)
+    install(TARGETS xtypes_xml_frontend EXPORT xtypes_xml_frontend_export ARCHIVE DESTINATION lib COMPONENT xml_frontend)
+    install(EXPORT xtypes_xml_frontend_export NAMESPACE dds:: FILE dds_xtypes_xml_frontendTargets.cmake
+      DESTINATION lib/cmake/dds_xtypes_xml_frontend COMPONENT xml_frontend)
+    xtypes_install_dat_preview_config(dds_xtypes_xml_frontend xml_frontend)
+  endif()
   if(XTYPES_BUILD_TESTS)
     xtypes_strict(${xml_compile_target})
     set(XTYPES_OMG_SHAPES_DIR "" CACHE PATH "Optional pinned OMG legacy Shapes input checkout")
@@ -389,6 +394,7 @@ if(XTYPES_ENABLE_XML_FRONTEND)
   endif()
 endif()
 
+if(NOT XTYPES_BUILD_SDK)
 # Install one actual archive/export. A single-product component is self-contained;
 # preview components in that mode contain the same artifact and full header payload.
 set(dat_preview_components)
@@ -480,6 +486,8 @@ elseif(dat_preview_components)
   endforeach()
 endif()
 
+endif() # NOT XTYPES_BUILD_SDK
+
 option(XTYPES_COMPARE_VENDORS "Build the isolated Fast and Cyclone benchmark" OFF)
 if(XTYPES_COMPARE_VENDORS)
   enable_language(C)
@@ -510,7 +518,6 @@ if(XTYPES_TEST_UMAA)
   include("${CMAKE_BINARY_DIR}/umaa.cmake" OPTIONAL)
 endif()
 
-option(XTYPES_BUILD_SDK "Build the R2.4 binary SDK" OFF)
 if(XTYPES_BUILD_SDK)
   if(NOT XTYPES_SHARED OR NOT XTYPES_ENABLE_XML_FRONTEND OR NOT XTYPES_ENABLE_TRADITIONAL_PREVIEW OR NOT XTYPES_ENABLE_PSM2012_PREVIEW)
     message(FATAL_ERROR "SDK requires XTYPES_SHARED, XML and both mappings")

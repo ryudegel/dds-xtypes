@@ -40,7 +40,7 @@ private:
 class IdAnnotation : public Annotation {
 public:
     explicit IdAnnotation(std::uint32_t id):Annotation(AnnotationKind::ID_ANNOTATION_TYPE,id) {
-        if (id>0x0fffbfffu)
+        if (id>dds::xtypes::detail::max_application_member_id)
             throw std::invalid_argument("annotation member ID");
     }
     std::uint32_t id() const {return value(AnnotationKind::ID_ANNOTATION_TYPE);}

@@ -34,7 +34,12 @@ target_include_directories(xtypes_wire_core PRIVATE "${PROJECT_SOURCE_DIR}/inclu
 if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
   target_sources(xtypes_wire_core PRIVATE $<TARGET_OBJECTS:xtypes_dat_objects> ${xtypes_module_objects})
   add_library(dds::xtypes ALIAS xtypes_wire_core)
-  set_target_properties(xtypes_wire_core PROPERTIES OUTPUT_NAME dds_xtypes EXPORT_NAME xtypes)
+  if(XTYPES_BUILD_SDK)
+    # Consumers must never accidentally load the white-box test runtime.
+    set_target_properties(xtypes_wire_core PROPERTIES OUTPUT_NAME dds_xtypes_internal)
+  else()
+    set_target_properties(xtypes_wire_core PROPERTIES OUTPUT_NAME dds_xtypes EXPORT_NAME xtypes)
+  endif()
   target_include_directories(xtypes_wire_core PUBLIC
     "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
@@ -317,7 +322,7 @@ if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW)
       FILE dds_xtypes_complete_binding_previewTargets.cmake
       DESTINATION lib/cmake/dds_xtypes_complete_binding_preview COMPONENT ${component})
     xtypes_install_dat_preview_config(dds_xtypes_complete_binding_preview ${component})
-  else()
+  elseif(NOT XTYPES_BUILD_SDK)
     set(component complete_binding_preview)
     install(TARGETS xtypes_complete_binding_preview EXPORT xtypes_complete_binding_preview_export COMPONENT ${component})
     install(EXPORT xtypes_complete_binding_preview_export NAMESPACE dds::

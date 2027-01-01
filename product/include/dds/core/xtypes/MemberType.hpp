@@ -14,6 +14,8 @@ public:
     template<class Iter> MemberType(const std::string& n,const DynamicType& t,const Iter& b,const Iter& e)
        :MemberType(n,t,std::vector<Annotation>(b,e)){}
     DDS_XTYPES_API MemberType(const std::string&,const DynamicType&,const std::vector<Annotation>&);
+    // A moved-from member has an empty name, nil type and no annotations.
+    // Operations requiring a descriptor reject it until it is reassigned.
     DDS_XTYPES_API const std::string& name() const noexcept;
     DDS_XTYPES_API const DynamicType& type() const noexcept;
     DDS_XTYPES_API MemberType add_annotation(const Annotation&) const;

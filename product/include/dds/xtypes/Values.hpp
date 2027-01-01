@@ -26,6 +26,36 @@ class AnnotationStringDescriptor;
 }
 #ifndef DDS_XTYPES_BUILD
 namespace dds::xtypes::detail {
+enum class [[nodiscard]] Status {
+    Ok, InvalidArgument, NotFound, Precondition, Unsupported, BudgetExceeded,
+    LimitExceeded, NoMemory, Malformed, InsufficientInformation, Error
+};
+enum class AggregateExt { Final, Appendable, Mutable };
+enum class TypeSyntax {Idl,Xml,Xsd,Json};
+enum class ParserMemoryPolicy {AccountedPeakRequired,SourceBoundedDom};
+enum class IdlInputForm {Preprocessed,RestrictedIncludes};
+struct ParserSourceText {std::string uri,text;};
+struct TypeParseLimits {
+    std::size_t source_bytes=0,path_bytes=0,include_count=0,type_count=0,include_depth=0;
+    std::size_t max_session_bytes=0,syntax_depth=64,syntax_items=65536;
+    // Zero bytes disallows nonempty diagnostic text; zero count disables diagnostics.
+    std::size_t max_diagnostic_bytes=0,diagnostics=32;
+};
+struct TypeParseOptions {
+    TypeSyntax syntax;
+    std::vector<std::string> include_roots;
+    TypeParseLimits limits;
+    AggregateExt default_ext=AggregateExt::Appendable;
+    IdlInputForm idl_input=IdlInputForm::Preprocessed;
+    ParserMemoryPolicy memory=ParserMemoryPolicy::AccountedPeakRequired;
+};
+struct ParseFailure {
+    Status status=Status::Ok;
+    std::size_t line=0,column=0;
+    std::array<char,256> uri{};
+    bool uri_truncated=false;
+};
+inline constexpr std::uint32_t max_application_member_id = 0x0fffbfffu;
 enum class Kind : std::uint8_t {
     None=0x00, Boolean=0x01, Byte=0x02, Int16=0x03, Int32=0x04, Int64=0x05,
     UInt16=0x06, UInt32=0x07, UInt64=0x08, Float32=0x09, Float64=0x0A,

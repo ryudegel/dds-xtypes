@@ -19,30 +19,49 @@ XT_PRIM(float) XT_PRIM(double)
 #undef XT_PRIM
 MemberType::MemberType(const std::string& n,const DynamicType& t,const std::vector<Annotation>& a)
     :impl_(std::make_shared<MemberDelegate>(runtime::MemberType(n,Access::get(t),a))){}
-const std::string& MemberType::name() const noexcept{return impl_->value.name();}
-const DynamicType& MemberType::type() const noexcept{return impl_->type;}
-const std::vector<Annotation>& MemberType::annotations() const noexcept{return impl_->value.annotations();}
-MemberType MemberType::add_annotation(const Annotation& a) const{return Access::wrap(impl_->value.add_annotation(a));}
-MemberType MemberType::remove_annotation(const Annotation& a) const{return Access::wrap(impl_->value.remove_annotation(a));}
-std::uint32_t MemberType::effective_id() const{return impl_->value.effective_id();}
+const std::string& MemberType::name() const noexcept{
+    if(impl_)return impl_->value.name();
+    static const std::string empty;
+    return empty;
+}
+const DynamicType& MemberType::type() const noexcept{
+    if(impl_)return impl_->type;
+    static const DynamicType nil;
+    return nil;
+}
+const std::vector<Annotation>& MemberType::annotations() const noexcept{
+    if(impl_)return impl_->value.annotations();
+    static const std::vector<Annotation> empty;
+    return empty;
+}
+MemberType MemberType::add_annotation(const Annotation& a) const{return Access::wrap(Access::get(*this).add_annotation(a));}
+MemberType MemberType::remove_annotation(const Annotation& a) const{return Access::wrap(Access::get(*this).remove_annotation(a));}
+std::uint32_t MemberType::effective_id() const{return Access::get(*this).effective_id();}
 std::int32_t getId(const MemberType& m){return runtime::getId(Access::get(m));}
-struct CollectionState final:TypeDelegate {
+// Keep child projections distinct: assignment through DynamicType& replaces
+// the delegate without changing the C++ type of the receiving wrapper.
+struct CollectionState:TypeDelegate {
     std::uint32_t bound;
-    DynamicType first,second;
-    explicit CollectionState(const runtime::SequenceType& t)
-        :TypeDelegate(t),bound(t.bounds()),first(Access::wrap(t.element_type())){}
-    explicit CollectionState(const runtime::MapType& t)
-        :TypeDelegate(t),bound(t.bounds()),first(Access::wrap(t.key_type())),second(Access::wrap(t.value_type())){}
-    explicit CollectionState(const runtime::TStringType<char>& t):TypeDelegate(t),bound(t.bounds()){}
+    explicit CollectionState(const runtime::CollectionType& t):TypeDelegate(t),bound(t.bounds()){}
+};
+struct SequenceState final:CollectionState {
+    DynamicType element;
+    explicit SequenceState(const runtime::SequenceType& t)
+        :CollectionState(t),element(Access::wrap(t.element_type())){}
+};
+struct MapState final:CollectionState {
+    DynamicType key,value_type;
+    explicit MapState(const runtime::MapType& t)
+        :CollectionState(t),key(Access::wrap(t.key_type())),value_type(Access::wrap(t.value_type())){}
 };
 std::uint32_t CollectionType::bounds() const{return Access::as<CollectionState>(*this).bound;}
 SequenceType::SequenceType(const DynamicType& t,std::uint32_t n)
-    :CollectionType(std::make_shared<CollectionState>(runtime::SequenceType(Access::get(t),n))){}
-const DynamicType& SequenceType::element_type() const{return Access::as<CollectionState>(*this).first;}
+    :CollectionType(std::make_shared<SequenceState>(runtime::SequenceType(Access::get(t),n))){}
+const DynamicType& SequenceType::element_type() const{return Access::as<SequenceState>(*this).element;}
 MapType::MapType(const DynamicType& k,const DynamicType& v,std::uint32_t n)
-    :CollectionType(std::make_shared<CollectionState>(runtime::MapType(Access::get(k),Access::get(v),n))){}
-const DynamicType& MapType::key_type() const{return Access::as<CollectionState>(*this).first;}
-const DynamicType& MapType::value_type() const{return Access::as<CollectionState>(*this).second;}
+    :CollectionType(std::make_shared<MapState>(runtime::MapType(Access::get(k),Access::get(v),n))){}
+const DynamicType& MapType::key_type() const{return Access::as<MapState>(*this).key;}
+const DynamicType& MapType::value_type() const{return Access::as<MapState>(*this).value_type;}
 std::shared_ptr<const TypeDelegate> preview_detail::string_type(std::uint32_t n){
     return std::make_shared<CollectionState>(runtime::TStringType<char>(n));
 }
@@ -156,10 +175,10 @@ classic::DynamicTypeRef to_traditional(const modern::DynamicType& t){return Bind
 modern::DynamicType to_modern(const classic::DynamicTypeRef& t){return Access::wrap(BindingInteropAccess::base(t));}
 modern::StructType to_modern_struct(const classic::DynamicTypeRef& t){return t?modern::wrap_structure(BindingInteropAccess::structure(t)):modern::StructType{};}
 modern::SequenceType to_modern_sequence(const classic::DynamicTypeRef& t){
-    return Access::project<modern::SequenceType>(std::make_shared<modern::CollectionState>(BindingInteropAccess::seq(t)));
+    return Access::project<modern::SequenceType>(std::make_shared<modern::SequenceState>(BindingInteropAccess::seq(t)));
 }
 modern::MapType to_modern_map(const classic::DynamicTypeRef& t){
-    return Access::project<modern::MapType>(std::make_shared<modern::CollectionState>(BindingInteropAccess::map(t)));
+    return Access::project<modern::MapType>(std::make_shared<modern::MapState>(BindingInteropAccess::map(t)));
 }
 modern::TStringType<char> to_modern_string(const classic::DynamicTypeRef& t){
     return Access::project<modern::TStringType<char>>(std::make_shared<modern::CollectionState>(BindingInteropAccess::str(t)));
@@ -179,11 +198,16 @@ template<class T> static UnionType<T> wrap_union(runtime::UnionType<T> t){
 template<class T> static runtime::UnionCase<T> label(const UnionCase<T>& c){
     return runtime::UnionCase<T>(c.discriminator(),Access::get(c.member()));
 }
-template<class T> UnionType<T>::UnionType(const std::string& n,const TPrimitiveType<T>&,
+template<class T> UnionType<T>::UnionType(const std::string& n,const TPrimitiveType<T>& discriminator,
         const std::vector<UnionCase<T>>& cases,const std::vector<Annotation>& a){
+    // Preserve the caller's actual snapshot, including a reassigned or nil
+    // reference. The runtime constructor checks its kind against T.
+    auto disc=runtime::PrimitiveType<T>();
+    static_cast<runtime::DynamicType&>(disc)=Access::get(discriminator);
     std::vector<runtime::UnionCase<T>> fields;
+    fields.reserve(cases.size());
     for(auto& c:cases)fields.push_back(label(c));
-    impl_=std::make_shared<UnionState<T>>(runtime::UnionType<T>(n,runtime::PrimitiveType<T>(),fields,a));
+    impl_=std::make_shared<UnionState<T>>(runtime::UnionType<T>(n,disc,fields,a));
 }
 template<class T> const std::vector<UnionCase<T>>& UnionType<T>::members() const{return Access::as<UnionState<T>>(*this).fields;}
 template<class T> const MemberType& UnionType<T>::member(std::uint32_t id) const{
@@ -210,4 +234,7 @@ template<class T> modern::UnionType<T> to_modern_union(const classic::DynamicTyp
     template DDS_XTYPES_API dds::core::xtypes::UnionType<T> dds::xtypes::extensions::to_modern_union<T>(const dds::xtypes::traditional::DynamicTypeRef&);
 XT_UNION(bool) XT_UNION(char) XT_UNION(std::int16_t) XT_UNION(std::uint16_t)
 XT_UNION(std::int32_t) XT_UNION(std::uint32_t) XT_UNION(std::int64_t) XT_UNION(std::uint64_t)
+// PrimitiveType also supports floating point. Preserve the runtime's
+// UnsupportedProjection exception when used as a discriminator.
+XT_UNION(float) XT_UNION(double)
 #undef XT_UNION

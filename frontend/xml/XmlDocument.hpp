@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <charconv>
 #include <cstdint>
+#include <memory>
 #include <memory_resource>
 #include <new>
 #include <stdexcept>
@@ -21,20 +22,25 @@ namespace dds::xtypes::frontend::xml_detail {
 class XmlDocument final {
     using View=std::string_view;
 public:
-    struct Attribute {
-        View name,uri,value;
-        Attribute* next=nullptr;
-    };
+    // Ordinary DDS attributes are unqualified. Keep adjacent key/value
+    // slices and create the namespace side table only for qualified keys.
+    struct Attribute {View name,value;};
     struct Element {
-        View name,uri;
+        View name;
+        const View* uri=nullptr;
         std::size_t line=0;
         Attribute* attributes=nullptr;
+        View* attribute_uris=nullptr;
         Element* children=nullptr;
         Element* next=nullptr;
+        std::uint8_t attribute_count=0;
         bool text=false,comment=false;
+        View attribute_uri(std::size_t index) const noexcept {
+            return attribute_uris?attribute_uris[index]:View{};
+        }
         const Attribute* find(View key) const noexcept {
-            for(auto* a=attributes;a;a=a->next)
-                if(a->uri.empty() && a->name==key)return a;
+            for(std::size_t i=0;i<attribute_count;++i)
+                if(attributes[i].name==key && attribute_uri(i).empty())return attributes+i;
             return nullptr;
         }
     };
@@ -50,13 +56,15 @@ private:
         View qualified;
         std::size_t bindings;
     };
-    struct Binding {View prefix,uri;};
+    // The binding stack can reallocate or pop while its URI is still in use.
+    struct Binding {View prefix;const View* uri;};
     static constexpr View xml_uri="http://www.w3.org/XML/1998/namespace";
     static constexpr View xmlns_uri="http://www.w3.org/2000/xmlns/";
     alignas(std::max_align_t) std::byte buffer_[2048];
     std::pmr::monotonic_buffer_resource pool_{buffer_,sizeof(buffer_)};
     std::pmr::vector<Frame> stack_{&pool_};
     std::pmr::vector<Binding> bindings_{&pool_};
+    std::pmr::vector<Attribute> pending_{&pool_};
     View input_;
     std::size_t pos_=0,line_=1,remaining_;
     Element* root_=nullptr;
@@ -64,6 +72,10 @@ private:
     template<class T> T* make(){
         static_assert(std::is_trivially_destructible_v<T>);
         return ::new(pool_.allocate(sizeof(T),alignof(T))) T{};
+    }
+    template<class T> T* array_storage(std::size_t n){
+        static_assert(std::is_trivially_destructible_v<T>);
+        return std::pmr::polymorphic_allocator<T>(&pool_).allocate(n);
     }
     [[noreturn]] void fail(const char* reason) const {throw SyntaxError(reason,line_);}
     static bool space(char c) noexcept {return c==' '||c=='\t'||c=='\r'||c=='\n';}
@@ -200,14 +212,16 @@ private:
         for(auto i=mark;i<bindings_.size();++i)
             if(bindings_[i].prefix==prefix)fail("duplicate XML namespace declaration");
         if(bindings_.size()>=256)throw std::length_error("XML namespace limit");
-        bindings_.push_back({prefix,uri});
+        auto* stable=make<View>();
+        *stable=uri;
+        bindings_.push_back({prefix,stable});
     }
-    View resolve(View& local,bool attribute){
+    const View* resolve(View& local,bool attribute){
         const auto colon=local.find(':');
         if(attribute && colon==View::npos)return {};
         const auto prefix=colon==View::npos?View{}:local.substr(0,colon);
         if(colon!=View::npos)local.remove_prefix(colon+1);
-        if(prefix=="xml")return xml_uri;
+        if(prefix=="xml")return &xml_uri;
         for(auto it=bindings_.rbegin();it!=bindings_.rend();++it)
             if(it->prefix==prefix)return it->uri;
         if(!prefix.empty())fail("undeclared XML namespace");
@@ -223,6 +237,7 @@ private:
         const auto mark=bindings_.size();
         bool empty=false;
         std::size_t count=0;
+        pending_.clear();
         for(;;){
             const bool separated=skip();
             if(take(">"))break;
@@ -233,18 +248,27 @@ private:
             const auto v=value();
             if(key=="xmlns")bind({},v,mark);
             else if(key.substr(0,6)=="xmlns:")bind(key.substr(6),v,mark);
-            else {
-                auto* a=make<Attribute>();
-                *a={key,{},v,node->attributes};
-                node->attributes=a;
-            }
+            else pending_.push_back({key,v});
         }
         node->name=full;
         node->uri=resolve(node->name,false);
-        for(auto* a=node->attributes;a;a=a->next){
-            a->uri=resolve(a->name,true);
-            for(auto* prev=node->attributes;prev!=a;prev=prev->next)
-                if(prev->name==a->name && prev->uri==a->uri)fail("duplicate XML attribute");
+        for(std::size_t i=0;i<pending_.size();++i){
+            auto& key=pending_[i].name;
+            if(const auto* uri=resolve(key,true)){
+                if(!node->attribute_uris){
+                    node->attribute_uris=array_storage<View>(pending_.size());
+                    std::uninitialized_value_construct_n(node->attribute_uris,pending_.size());
+                }
+                node->attribute_uris[i]=*uri;
+            }
+            for(std::size_t j=0;j<i;++j)
+                if(pending_[j].name==key && node->attribute_uri(j)==node->attribute_uri(i))
+                    fail("duplicate XML attribute");
+        }
+        if(!pending_.empty()){
+            node->attribute_count=static_cast<std::uint8_t>(pending_.size());
+            node->attributes=array_storage<Attribute>(pending_.size());
+            std::uninitialized_copy(pending_.begin(),pending_.end(),node->attributes);
         }
         if(stack_.empty())root_=node;
         else {

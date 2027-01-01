@@ -6,6 +6,14 @@
 #include "PrimitiveTypes.hpp"
 namespace dds::core::xtypes {
 template<class T> class DDS_XTYPES_API UnionType : public DynamicType {
+    // Only the primitive mappings exported by the SDK have runtime symbols.
+    // char, float and double retain the existing UnsupportedProjection result.
+    static_assert(std::is_same_v<T,bool> || std::is_same_v<T,char> ||
+        std::is_same_v<T,std::int16_t> || std::is_same_v<T,std::uint16_t> ||
+        std::is_same_v<T,std::int32_t> || std::is_same_v<T,std::uint32_t> ||
+        std::is_same_v<T,std::int64_t> || std::is_same_v<T,std::uint64_t> ||
+        std::is_same_v<T,float> || std::is_same_v<T,double>,
+        "UnionType<T> requires an exported primitive mapping");
     friend struct preview_detail::Access;
     using DynamicType::DynamicType;
 public:

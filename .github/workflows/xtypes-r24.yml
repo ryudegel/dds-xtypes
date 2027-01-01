@@ -27,6 +27,15 @@ jobs:
           ref: ${{ env.CORE_SHA }}
           path: _core
           persist-credentials: false
+      - name: Fetch prior SDK headers and consumer sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: a06be81dd74736f871f6aa3dc7fe72d52b4b8a36
+          path: _previous
+          sparse-checkout: |
+            product/include
+            release
+          persist-credentials: false
       - name: Verify source revisions
         shell: bash
         run: |
@@ -43,11 +52,20 @@ jobs:
           -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
       - run: cmake --build build --config Release --target xtypes_sdk sdk_baseline sdk_extended_baseline --parallel 3
       - run: cmake --install build --config Release --prefix stage --component shared_sdk
-      - run: python release/package.py
+      - run: cmake --install build --config Release --prefix default-sdk
+      - run: python -B release/package_test.py
+      - run: python -B release/package.py --compare default-sdk
+      - name: Check Windows DLL file version
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ((Get-Item stage/bin/dds_xtypes.dll).VersionInfo.FileVersion -ne '2.4.0.0') {
+            throw "Unexpected XTypes DLL version"
+          }
       - name: Compile against extracted SDK only
         shell: pwsh
         run: |
-          cmake -S release -B consumer -DCMAKE_BUILD_TYPE=Release "-DSDK=$pwd/relocated sdk"
+          cmake -S release -B consumer -DCMAKE_BUILD_TYPE=Release "-DSDK=$pwd/relocated sdk" "-DPREVIOUS_SDK=$pwd/_previous"
           if ($LASTEXITCODE) {exit $LASTEXITCODE}
           cmake --build consumer --config Release --parallel 2
       - run: ctest --test-dir consumer -C Release --output-on-failure --no-tests=error --output-junit sdk-tests.xml
@@ -88,13 +106,15 @@ jobs:
             mv timings.csv basic.csv
             python3 release/measure.py build/bin/sdk_extended_baseline consumer/extended
           fi
+      - run: cmake --build build --config Release --parallel 3
+      - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit results.xml
+      # This candidate follows all per-platform tests. Release approval
+      # also requires the separate CRT job and review of timing warnings.
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: candidate-${{ matrix.os }}-${{ github.sha }}
           path: sdk.zip
           if-no-files-found: error
-      - run: cmake --build build --config Release --parallel 3
-      - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit results.xml
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
@@ -103,6 +123,8 @@ jobs:
             build/results.xml
             consumer/sdk-tests.xml
             xml-benchmark.csv
+            revisions.txt
+            private-symbols/exports.txt
             basic.csv
             timings.csv
             control.log
