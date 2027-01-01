@@ -1,5 +1,5 @@
-# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
-# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-ryudegel-Proprietary
 # See LICENSE for personal study rights and restrictions on use and distribution.
 # Both executables consume the same file as Cyclone idlc. Embed it so the
 # executable cannot accidentally pick up another checkout at run time.

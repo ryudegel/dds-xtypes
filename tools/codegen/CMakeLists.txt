@@ -1,5 +1,5 @@
-# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
-# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-ryudegel-Proprietary
 # See LICENSE for personal study rights and restrictions on use and distribution.
 # The host tool is Python. C++ targets consume its output only.
 set(generator_files xtypes_idlgen.py idl_model.py cpp_emitter.py support_emitter.py

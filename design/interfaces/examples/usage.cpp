@@ -1,5 +1,5 @@
-// SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+// Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ryudegel-Proprietary
 // See LICENSE for personal study rights and restrictions on use and distribution.
 // 설계 검증용 compile-only 예제. 선언뿐인 초안 함수는 링크/실행하지 않는다.
 #include <dds/xtypes/draft/DynamicData.hpp>

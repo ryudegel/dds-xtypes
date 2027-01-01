@@ -6,7 +6,7 @@
 
 워크 예산, 중첩 깊이, 범위, 예약 비트, 이름 문법, 구조체 상속 충돌, 키·선택성, 지원하는 TryConstruct 조합과 공용체 레이블을 검사한다. 공용체의 IDL long 레이블은 도메인에 직접 표현 가능한 범위만 받아들이며, 부호 없는 도메인에 음수의 비트 패턴을 재해석하지 않는다. 해시 의존성은 호출자가 일치 여부를 확인한 디코딩 저장소를 사용한다. 미해결 의존성과 직접 순환 참조는 거부한다. 입력 별칭·구조체·공용체에 원본 주석 데이터가 있는 경우, 현재 표현 범위 밖인 주석을 생략하는 대신 가져오기를 거부한다.
 
-DDS Core 생성 IDL 타입/ABI, 완전한 Annex B DTO, 열거 및 비트 자료형, 모든 적용 주석·기본값, 완전한 컬렉션 TypeObject, SCC, Minimal, CDR 인코딩·디코딩, 해시 및 TypeLookup은 남아 있다. 원본 IDL 선언의 provenance를 합성하지 않는다. CDR 코드나 종속성을 새로 추가하지 않았다. 기존 MIT 라이선스 브랜치 `465a1db1800869249ad7a7a0b8fae80d394e8c0a`의 `include/smartdds/xtypes/TypeObject.hpp`와 `tests/test_golden_typeobject.cpp`도 확인했다. 레거시 자체 XCDR2 계층이나 코드는 가져오지 않았다.
+DDS Core 생성 IDL 타입/ABI, 완전한 Annex B DTO, 열거 및 비트 자료형, 모든 적용 주석·기본값, 완전한 컬렉션 TypeObject, SCC, Minimal, CDR 인코딩·디코딩, 해시 및 TypeLookup은 남아 있다. 원본 IDL 선언의 provenance를 합성하지 않는다. CDR 코드나 종속성을 새로 추가하지 않았다. 기존 MIT 라이선스 브랜치 `465a1db1800869249ad7a7a0b8fae80d394e8c0a`의 `include/…/xtypes/TypeObject.hpp`와 `tests/test_golden_typeobject.cpp`도 확인했다. 레거시 자체 XCDR2 계층이나 코드는 가져오지 않았다.
 
 ## 실행한 검증
 

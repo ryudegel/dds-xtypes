@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart TD
-    APP[SMART DDS / DSS] --> FULL[dds-xtypes 통합 런타임 후보]
+    APP[DDS / DSS] --> FULL[dds-xtypes 통합 런타임 후보]
     FULL --> N[Native model / builder / data / compatibility]
     FULL --> W[TypeObject wire / dynamic wire]
     FULL --> P[Traditional / Modern facade]
@@ -19,7 +19,7 @@ flowchart TD
 
 | 구분 | 후보 정책 | 검증할 조건 |
 |---|---|---|
-| 기본 배포 | dds-xtypes 통합 런타임 1개 + 독립 dds-cdr | 실제 SMART DDS ABI/CRT 및 symbol visibility; 내부 코드 재사용 |
+| 기본 배포 | dds-xtypes 통합 런타임 1개 + 독립 dds-cdr | 실제 DDS ABI/CRT 및 symbol visibility; 내부 코드 재사용 |
 | static-only | 별도 선택 경량 source set/target 또는 생성 codec + Core | 통합 DLL만 사용하면 불필요한 load/link 비용이 남을 수 있으므로 독립 빌드 소비자 유지 |
 | typeobject_wire | private source set 또는 독립 선택 leaf | native/header closure 없음, 별도 link 검증 |
 | traditional / modern | 각각 독립 facade source set | 상대 PSM의 include/link 없음, 명시 interop에서만 결합 |
