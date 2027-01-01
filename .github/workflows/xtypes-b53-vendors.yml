@@ -1,0 +1,389 @@
+name: B53 release vendor and interoperability evidence
+run-name: B53 36062b99 — Release vendors, original IDL/XML, live and memory
+on:
+  push:
+    branches: [ci/xtypes-r24-full-36062b99]
+    paths: ['.github/workflows/xtypes-b53-vendors.yml']
+permissions:
+  actions: read
+  contents: read
+env:
+  XTYPES_SHA: 36062b996618e63a1eb5a60b2159f6fd52d6ca34
+  CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+jobs:
+  gate:
+    if: github.repository == 'ryudegel/dds-xtypes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify the CI-only changes against B53 and require the completed prerequisites
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$XTYPES_SHA" HEAD
+          git diff --exit-code --no-renames "$XTYPES_SHA" HEAD -- . ':(exclude).github/workflows/xtypes-r24-full-36062b99.yml' ':(exclude).github/workflows/xtypes-b53-vendors.yml'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote --exit-code https://github.com/ryudegel/dds-xtypes.git refs/heads/ci/xtypes-r24-shared | cut -f1)" = "$XTYPES_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53138161434" > "$RUNNER_TEMP/precheck.json"
+          jq -e '.conclusion == "success" and .head_sha == "6e481a39e0a7e1b3b8b4308c689d774f4dde3a94"' "$RUNNER_TEMP/precheck.json"
+          awk -F '\t' '$1=="B27" || $1=="B31" {if ($4=="IMPLEMENTED") ok++} END {exit !(ok==2)}' DEVELOPMENT_BATCH_STATUS.tsv
+          echo "Product $XTYPES_SHA / Core $CORE_SHA / CI $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check Release plan and report rules
+        env:
+          BENCH_PRESET: release
+          BENCH_TRIALS: ''
+          BENCH_ARGS: ''
+        run: |
+          set -euo pipefail
+          python3 -B tools/verification/test_vendor_precision.py
+          python3 -B tools/verification/vendor_bench.py --ci-plan
+  linux-vendors:
+    needs: gate
+    uses: ./.github/workflows/xtypes-vendor-job.yml
+    with:
+      suite: umaa-vendors
+      build_only: false
+      bench_profile: release
+  windows-vendors:
+    needs: gate
+    uses: ./.github/workflows/xtypes-windows-vendor.yml
+    with:
+      build_only: false
+      bench_profile: release
+  release-memory:
+    needs: gate
+    uses: ./.github/workflows/xtypes-release-memory.yml
+  live-interop:
+    needs: gate
+    uses: ./.github/workflows/xtypes-live-job.yml
+    with:
+      diagnose: false
+
+  a09:
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.XTYPES_SHA }}
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: rticommunity/rticonnextdds-usecases-umaa
+          ref: ecb923646e7f3fe569b773c3946444e793d8a8be
+          path: _rti
+          sparse-checkout: datamodel/umaa/xml_flat
+          persist-credentials: false
+      - run: python tests/umaa/perf.py prepare
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 -DXTYPES_ENABLE_XML_FRONTEND=ON
+      - run: cmake --build build --config Release --target a09 --parallel 4
+      - run: python -u tests/umaa/perf.py run
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: A09-${{ matrix.os }}
+          path: _a09/*.csv
+
+  sdk-original:
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.XTYPES_SHA }}
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: rticommunity/rticonnextdds-usecases-umaa
+          ref: ecb923646e7f3fe569b773c3946444e793d8a8be
+          path: _rti
+          sparse-checkout: datamodel/umaa/xml_flat
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Verify source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$XTYPES_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$XTYPES_SHA" "$CORE_SHA" > revisions.txt
+      - name: Build release runtime
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
+          -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
+          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_SHARED=ON -DXTYPES_BUILD_SDK=ON -DXTYPES_TEST_IDLGEN=ON
+          -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
+          -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - run: cmake --build build --config Release --target xtypes_sdk --parallel 3
+      - run: cmake --install build --config Release --prefix stage --component shared_sdk
+      - run: cmake --install build --config Release --prefix default-sdk
+      - run: python -B release/package_test.py
+      - run: python -B release/package.py --compare default-sdk
+      - name: Prepare original inputs and attach external consumers to the extracted SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B tests/umaa/perf.py prepare
+          python -B tests/umaa/idl_index_manifest.py _umaa > _a09/manifest.txt
+          cat >> release/CMakeLists.txt <<'CMAKE'
+
+          add_executable(public_import ../tests/public_import/main.cpp)
+          add_executable(original_index ../tests/umaa/idl_index.cpp)
+          add_executable(original_build ../tests/umaa/idl_index_build.cpp)
+          foreach(app public_import original_index original_build)
+            target_compile_features(${app} PRIVATE cxx_std_17)
+            target_include_directories(${app} PRIVATE "${SDK}/include")
+            target_link_libraries(${app} PRIVATE consumer_runtime)
+            if(MSVC)
+              target_link_options(${app} PRIVATE /STACK:16777216)
+            endif()
+          endforeach()
+          CMAKE
+          cmake -S release -B external -DCMAKE_BUILD_TYPE=Release "-DSDK=$PWD/relocated sdk"
+          cmake --build external --config Release --parallel 2 --target public_import original_index original_build
+      - name: Run 397 topics in each format through the three public import paths
+        id: public
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe=external
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            exe=external/Release
+            cp 'relocated sdk/bin/dds_xtypes.dll' "$exe/"
+          fi
+          "$exe/public_import"
+          python - <<'PY'
+          import csv, collections
+          with open('_a09/public.csv', newline='') as f:
+              data=list(csv.DictReader(f))
+          assert len(data)==2382 and all(r['status']=='PASS' for r in data)
+          assert len({(r['format'],r['name'],r['api']) for r in data})==2382
+          print(collections.Counter((r['format'],r['api']) for r in data))
+          PY
+      - name: Verify 858 original IDL declarations and time directory indexing
+        if: "!cancelled() && steps.public.outcome != 'skipped'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe=external
+          if [[ "$RUNNER_OS" == Windows ]]; then exe=external/Release; fi
+          "$exe/original_build" _umaa > _a09/index-ms.csv
+          "$exe/original_index" _umaa < _a09/manifest.txt > _a09/index.csv
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: sdk-original-${{ matrix.os }}
+          path: |
+            revisions.txt
+            _a09/*.csv
+          if-no-files-found: error
+
+  umaa-profiles:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      SCHEMA_ONLY: 'false'
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+      UMAA_SHA256: 15e71e24df4663e8b4891c461f0e37823bce5087f0b5d5a52667f3c25cb56d08
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.XTYPES_SHA }}
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: env.SCHEMA_ONLY != 'true'
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Fetch original RTI XML fixtures
+        if: env.SCHEMA_ONLY != 'true'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: rticommunity/rticonnextdds-usecases-umaa
+          ref: ecb923646e7f3fe569b773c3946444e793d8a8be
+          path: _rti
+          sparse-checkout: datamodel/umaa/xml_flat
+          persist-credentials: false
+      - name: Fetch pinned Shapes test inputs
+        if: env.SCHEMA_ONLY != 'true'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: omg-dds/dds-xtypes
+          ref: 46581e53a72374cbe0eb6061eb478a403c32f9b1
+          path: _shapes
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /ShapeType.idl
+            /ShapeType.xml
+            /compatibility_matrix.xlsx
+      - name: Verify the pinned IDL archive
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$XTYPES_SHA"
+          fixture=tests/umaa/fixtures/6.0-exp
+          zip="$fixture/umaa-6.0-idl-with-exp-services.zip"
+          echo "$UMAA_SHA256  $zip" | sha256sum -c -
+          unzip -q "$zip" LICENSE 'UMAA/*.idl' -d _umaa
+          cmp "$fixture/LICENSE" _umaa/LICENSE
+          python3 --version
+      - name: Generate flat and split OMG XML for every topic
+        if: env.SCHEMA_ONLY == 'true'
+        run: python3 -B tests/umaa/suite.py --schema-only
+      - name: Build and test the dynamic consumer
+        if: env.SCHEMA_ONLY != 'true'
+        run: |
+          set -euo pipefail
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          if ! pkg-config --exists libxml-2.0; then
+            sudo apt-get update
+            sudo apt-get install -y libxml2-dev
+          fi
+          cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
+            -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON \
+            -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON \
+            -DXTYPES_ENABLE_PSM2012_PREVIEW=ON -DXTYPES_TEST_UMAA=ON -DXTYPES_BUILD_TESTS=ON -DXTYPES_OMG_SHAPES_DIR="$PWD/_shapes"
+          cmake --build build --target umaa_dynamic omg_shapes_test xml_type_source_test scoped_integer_constants_test integer_expression_test --parallel 2
+          ctest --test-dir build --output-on-failure -R '^(module_inventory|omg_shapes_625|xml_type_source_test|scoped_integer_constants_test|integer_expression_test)$' --no-tests=error
+      - name: Run IDL samples and selected C++ interoperability checks
+        if: env.SCHEMA_ONLY != 'true'
+        run: python3 -B tests/umaa/suite.py --profiles
+      - name: Cross-read original RTI XML and original IDL in both XCDR versions and byte orders
+        if: ${{ !cancelled() && hashFiles('build/umaa_dynamic') != '' }}
+        run: python3 -B tests/umaa/original_wire.py
+      - name: Validate flat and split OMG XML with the published XSD
+        if: ${{ !cancelled() && hashFiles('_report/inventory.json') != '' }}
+        run: |
+          set -euo pipefail
+          if ! /usr/bin/python3 -c 'import lxml.etree' 2>/dev/null || ! command -v pdftotext; then
+            sudo apt-get update
+            sudo apt-get install -y python3-lxml poppler-utils
+          fi
+          /usr/bin/python3 -B tests/umaa/omg_schema.py
+          /usr/bin/python3 -B tests/umaa/validate_xml.py
+      - name: Keep only inventory, stage results and diagnostics
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: umaa-results
+          path: _report/
+          if-no-files-found: warn
+          retention-days: 14
+
+  clang-release:
+    env:
+      CC: clang
+      CXX: clang++
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04]
+        archive: ["ON"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.XTYPES_SHA }}
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Verify source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$XTYPES_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$XTYPES_SHA" "$CORE_SHA" > revisions.txt
+      - name: Verify host generation without a C++ compiler
+        if: runner.os == 'Linux' && matrix.archive == 'ON'
+        run: |
+          set -euo pipefail
+          python3 --version | tee -a revisions.txt
+          python3 -S -B tests/idlgen/check_python.py
+          python3 -S -B tests/idlgen/check_support.py
+          python3 -S -B tests/idlgen/generate_fixture.py "$RUNNER_TEMP/fixture"
+          python3 -S -B benchmarks/generate_bindings.py "$RUNNER_TEMP/bench" Record1 Record128 Imu6
+      - name: Configure C++17 with both PSMs and XML
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
+          -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
+          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=${{ matrix.archive }}
+          -DXTYPES_TEST_IDLGEN=ON
+          -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
+          -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - name: Build Linux and collect independent compiler diagnostics
+        if: runner.os == 'Linux'
+        run: cmake --build build --config Release --parallel 4 -- -k
+      - name: Build Windows
+        if: runner.os == 'Windows'
+        run: cmake --build build --config Release --parallel 2
+      - run: cmake --install build --config Release --prefix stage
+      - name: Check product header packaging
+        if: matrix.archive == 'ON'
+        shell: bash
+        run: test -f stage/include/dds/xtypes/wire/TypeLookupService.hpp
+      - name: CTest
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit results.xml
+      - name: Verify relocated C++17 installation with both PSMs and XML
+        shell: pwsh
+        run: |
+          Move-Item -LiteralPath stage -Destination 'relocated SDK'
+          $prefix = (Resolve-Path -LiteralPath 'relocated SDK').Path
+          "OS ${{ matrix.os }} archive ${{ matrix.archive }}" >> revisions.txt
+          Get-ChildItem -File -Recurse -LiteralPath $prefix | Sort-Object FullName | ForEach-Object {
+            $relative = [IO.Path]::GetRelativePath($prefix, $_.FullName).Replace('\', '/')
+            "$((Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash)  $relative"
+          } | Set-Content -Encoding utf8 installed.sha256
+          cmake -S tests/installed_codegen -B check-installed -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 "-DXTYPES_INSTALL_PREFIX=$prefix" "-DXTYPES_EXPECT_PRODUCT=${{ matrix.archive }}" -DXTYPES_CHECK_XML=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build check-installed --config Release --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir check-installed -C Release --no-tests=error --output-on-failure --output-junit results-installed.xml
+      - name: Stress, evolution, TypeObject, allocation and RSS
+        run: python3 -I -B tools/verification/b32.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: clang-release-b32
+          path: |
+            b32/
+            revisions.txt
+            installed.sha256
+            check-installed/results-installed.xml
+            build/results.xml
+            build/Testing/Temporary/LastTest.log
