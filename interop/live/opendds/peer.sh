@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 # Use the release image for both compilation and execution, on Linux/amd64.
 set -euo pipefail
 image=ghcr.io/opendds/opendds:v3.34.0@sha256:b7f209071dd6f09184f8851a040236ec486752fd2b51d075f12305e2202658e7

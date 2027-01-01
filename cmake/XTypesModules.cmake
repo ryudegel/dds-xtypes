@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 # One explicit module graph for CMake targets and source dependency audits.
 # Lower layers precede consumers. No product, parser, runtime or CDR dependency.
 set(xtypes_modules foundation wire_schema graph scope arena scope_binding annotations model_ref declaration_model type_view type_builder annotation_literals type_parser binding_model key_layout native_schema dynamic_data dynamic_type binding_full psm2012_bridge type_object_dto type_object type_lookup type_support_contract type_discovery)

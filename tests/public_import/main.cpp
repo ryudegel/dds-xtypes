@@ -1,3 +1,6 @@
+// SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+// See LICENSE for personal study rights and restrictions on use and distribution.
 // External consumer: link installed libraries only, without a native parser or handle.
 #include <dds/xtypes/traditional/DynamicData.hpp>
 #include <dds/core/xtypes/DynamicData.hpp>

@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 # Preview package: resolve the exact shared archive target before importing this interface.
 @XTYPES_DAT_PREVIEW_DEPENDENCIES@
 include("${CMAKE_CURRENT_LIST_DIR}/@XTYPES_DAT_RUNTIME_CONFIG@")

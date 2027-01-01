@@ -1,3 +1,6 @@
+// SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+// See LICENSE for personal study rights and restrictions on use and distribution.
 // Included by sample_matrix.hpp. Keep construction, input preparation,
 // boundary checks and independent verification out of the timed batches.
 struct TrackPoint { double lat,lon; float alt; };

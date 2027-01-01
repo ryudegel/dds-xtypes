@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 # Shared distribution. Only the headers under this directory are shipped.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 file(GLOB engine_headers CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/include/dds/core/xtypes/*.hpp")
@@ -45,3 +48,8 @@ if(XTYPES_BUILD_TESTS)
   target_include_directories(sdk_baseline PRIVATE "${PROJECT_SOURCE_DIR}/include")
   target_link_libraries(sdk_baseline PRIVATE sdk_static_baseline)
 endif()
+
+foreach(document IN LISTS smart_dds_notices)
+  install(FILES "${PROJECT_SOURCE_DIR}/${document}" DESTINATION share/licenses/dds_xtypes
+          COMPONENT shared_sdk EXCLUDE_FROM_ALL)
+endforeach()

@@ -1,3 +1,6 @@
+// SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+// See LICENSE for personal study rights and restrictions on use and distribution.
 template<class F>
 void track_loan(const comparison::fd::traits<comparison::fd::DynamicData>::ref_type& owner,
                 unsigned id,F action){

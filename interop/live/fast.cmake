@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 # Two separate programs use identically named IDL types. Only the SMART
 # program uses the product's codec. The reference uses Fast DDS-Gen only.
 set(live_idl "${CMAKE_CURRENT_SOURCE_DIR}/Reading.idl")

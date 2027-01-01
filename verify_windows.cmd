@@ -1,3 +1,6 @@
+@rem SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+@rem SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+@rem See LICENSE for personal study rights and restrictions on use and distribution.
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0"

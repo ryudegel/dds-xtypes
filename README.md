@@ -1,7 +1,18 @@
 # DDS XTypes (redesign)
+
+## License / 이용 조건
+
+Copyright (c) 2026-2027 ryudegel. **SMART DDS Proprietary License 1.0**.
+Personal noncommercial study is permitted. Product integration, commercial
+use and redistribution require separate written permission, subject to
+the exceptions in [LICENSE](LICENSE). Prior grants remain intact.
+
+개인 비상업 학습을 허용합니다. 제품 편입, 상업적 이용 및 재배포는
+라이선스상 예외를 제외하고 사전 서면 허가가 필요합니다.
+[한국어](LICENSE.ko.md) · [NOTICE](NOTICE) · [제3자 고지](THIRD_PARTY_NOTICES.md)
 General-purpose, vendor-neutral standards-first C++17 implementation; namespace dds::xtypes, independent of any DDS product. Legacy code and evidence remain on main (465a1db). No production API or conformance claim yet. The initial independent model target is dds::xtypes_model.
 
-The [UMAA test archive](tests/umaa/fixtures/6.0-exp/) and its contents are excluded from the project MIT license. Its [separate terms](tests/umaa/fixtures/6.0-exp/LICENSE) accompany the original archive and must follow it to recipients.
+The [UMAA test archive](tests/umaa/fixtures/6.0-exp/) and its contents are excluded from the SMART DDS license. Its [separate terms](tests/umaa/fixtures/6.0-exp/LICENSE) accompany the original archive and must follow it to recipients.
 
 ## R2.3 status
 

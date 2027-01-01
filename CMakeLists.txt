@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 cmake_minimum_required(VERSION 3.15)
 project(dds_xtypes LANGUAGES CXX)
 set(XTYPES_DDS_CDR_SOURCE_DIR "" CACHE PATH "Path to the pinned local dds-cdr source")
@@ -131,6 +134,15 @@ add_library(dds::xtypes_model ALIAS xtypes_model)
 foreach(module foundation wire_schema graph scope arena scope_binding annotations model_ref declaration_model)
   target_link_libraries(xtypes_model INTERFACE dds::xtypes_${module})
 endforeach()
+# Ship the same notices with full and component-only installations.
+set(smart_dds_notices LICENSE LICENSE.ko.md NOTICE THIRD_PARTY_NOTICES.md)
+install(FILES ${smart_dds_notices} DESTINATION share/licenses/dds_xtypes)
+foreach(sdk_component IN ITEMS xtypes_product dat_runtime traditional_preview
+    psm2012_preview binding_interop_preview xml_frontend xtypes_idlgen)
+  install(FILES ${smart_dds_notices} DESTINATION share/licenses/dds_xtypes
+          COMPONENT ${sdk_component} EXCLUDE_FROM_ALL)
+endforeach()
+
 option(XTYPES_BUILD_TESTS "Build independent model tests" OFF)
 option(XTYPES_TEST_IDLGEN "Build Traditional and Modern C++ IDL consumers" OFF)
 if(XTYPES_TEST_IDLGEN)

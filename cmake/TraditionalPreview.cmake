@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 # Opt-in independent Annex C preview; no claim of the integrated DDS ABI.
 if(XTYPES_ENABLE_TRADITIONAL_PREVIEW)
   add_library(xtypes_traditional_preview INTERFACE)

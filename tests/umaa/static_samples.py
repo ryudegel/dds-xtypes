@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 """Emit ordinary C++ field assignments for the two DCR-809 UMAA samples."""
 from cpp_emitter import escaped
 from idl_model import PRIMITIVES, Parser, sources

@@ -1,3 +1,6 @@
+// SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+// See LICENSE for personal study rights and restrictions on use and distribution.
 // B30 / AR-008 P1-09: hold a callback open while replacing its provider.
 #include <dds/xtypes/detail/ExternalTypeSource.hpp>
 #include <dds/xtypes/detail/TypeArena.hpp>
