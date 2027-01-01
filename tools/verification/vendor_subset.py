@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 """Validate selected paired trials independently of the official 404-case release score."""
 from collections import Counter, defaultdict
 import csv

@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 """OMG 1.3 배포 자료만 사용한다. 출처와 원본 해시를 검증 결과에 남긴다."""
 import hashlib
 import io

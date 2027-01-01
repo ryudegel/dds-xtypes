@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 """Exercise cache validation with temporary files only, without vendor builds."""
 from contextlib import redirect_stderr
 from io import StringIO

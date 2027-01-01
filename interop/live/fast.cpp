@@ -1,3 +1,6 @@
+// SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+// See LICENSE for personal study rights and restrictions on use and distribution.
 // B31 transport fixture. The reference and SMART type definitions never
 // coexist in one process. Both sides use real DDS discovery and reliable RTPS.
 #ifdef SMART_CODEC

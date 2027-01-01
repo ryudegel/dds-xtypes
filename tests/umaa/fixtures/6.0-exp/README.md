@@ -4,7 +4,7 @@ This directory contains the unmodified Distribution Statement A archive supplied
 [AUVSI, IDL with EXP 6.0](https://www.auvsi.org/advocacy/advocacy-initiatives/unmanned-maritime-autonomy-architecture/).
 The archive includes its original LICENSE. The adjacent [LICENSE](LICENSE) is an identical copy.
 Keep the terms with the data and pass them to every recipient under section 3.1.
-The repository MIT license excludes the archive, its contents and their terms.
+The SMART DDS license excludes the archive, its contents and their terms.
 No government rights are sublicensed. No government endorsement is implied.
 The fixture is for isolated interoperability testing. Do not package it in XTypes releases.
 

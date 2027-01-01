@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 # Use the same source root for object files, public includes and installed
 # headers even when the parent project already owns the Core target.
 if(NOT TARGET dds_cdr)

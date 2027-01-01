@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 # WP01–WP11은 독립 검증 선택이며 제품 바이너리를 늘리지 않는다.
 set(xtypes_verification_groups WP01 WP02 WP03 WP04 WP05 WP06 WP07 WP08 WP09 WP10 WP11)
 set(xtypes_group_WP01 foundation)

@@ -1,3 +1,6 @@
+// SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+// See LICENSE for personal study rights and restrictions on use and distribution.
 #pragma once
 // Static operations shared by Python-emitted headers. No run-time IDL loading
 // or DynamicData conversion is used on the sample path.

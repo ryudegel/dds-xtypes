@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 cmake_minimum_required(VERSION 3.21)
 # Offline verification driver, pinned to the R0.29b-2 MSVC fix source tree.
 set(baseline "e4e0081f8344d3b811044bd50d653afd232b0a3d")

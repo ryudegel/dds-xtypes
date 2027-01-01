@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 # Direct adapter includes only. The detail-module graph remains in XTypesModules.cmake.
 # Each header and translation unit has one owner. Earlier groups are lower layers.
 set(xtypes_wire_groups value_codec static_codec dynamic_codec key_projection support conversion psm object_wire object_native discovery compat)

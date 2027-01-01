@@ -1,3 +1,6 @@
+// SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+// See LICENSE for personal study rights and restrictions on use and distribution.
 // Included in application_latency.cpp's anonymous namespace. Setup, validation
 // and schema construction stay outside the timed batches.
 template<int Batch,class Set,class Tx,class Rx,class Check>

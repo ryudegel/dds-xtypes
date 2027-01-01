@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 cmake_minimum_required(VERSION 3.15)
 project(xtypes_interface_design LANGUAGES CXX)
 # 별도 설계 검증. root production target/설치 경로에는 연결하지 않는다.

@@ -1,3 +1,6 @@
+// SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+// See LICENSE for personal study rights and restrictions on use and distribution.
 // The two negative template instantiations below always throw before the
 // base initializer completes. MSVC reports their generated epilogues as C4702.
 #ifdef _MSC_VER

@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 # Opt-in installed consumer preview, not a complete ISO C++ PSM distribution.
 if(XTYPES_ENABLE_PSM2012_PREVIEW)
   add_library(xtypes_psm2012_preview INTERFACE)

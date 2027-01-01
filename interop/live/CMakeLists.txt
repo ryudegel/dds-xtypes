@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 cmake_minimum_required(VERSION 3.21)
 project(xtypes_live LANGUAGES C CXX)
 get_filename_component(XTYPES_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." REALPATH)
