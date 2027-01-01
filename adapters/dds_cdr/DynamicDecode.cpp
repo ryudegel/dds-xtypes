@@ -468,6 +468,24 @@ Status DynamicDecoder::decode_sample(ByteView input,NativeData& target,Operation
         status=target.commit_octet_array(graph->layout(),input,budget);
         if(status!=Status::Unsupported)return status;
     }
+    // Dense FINAL Int32 has no invalid bit patterns or padding. Copy to
+    // aligned storage before the atomic commit, including for borrowed input.
+    if(graph && graph->bulk_int32() && cdr::ValueCodec::native_order(profile.endian)){
+        const auto& plan=*graph->state_;
+        const auto count=plan.entries[graph->root()].members.size();
+        const auto bytes=plan.fixed_bytes;
+        if(!remaining.depth)return Status::BudgetExceeded;
+        if(!count || count>WirePlan::bulk_int32_limit || bytes!=count*sizeof(std::int32_t))
+            return Status::Error;
+        if(input.size<bytes || (!consumed && input.size!=bytes))return Status::Malformed;
+        status=budget.charge(1+count,1+count,count*(sizeof(ValueInput)+sizeof(FixedScalarValue)));
+        if(status!=Status::Ok)return status;
+        std::int32_t words[WirePlan::bulk_int32_limit];
+        std::memcpy(words,input.data,bytes);
+        status=target.commit_native_scalars(graph->layout(),words,count,plan.scalar_bytes,budget);
+        if(status==Status::Ok && consumed)*consumed=bytes;
+        return status;
+    }
     if(graph && graph->state_->native_root){
         const auto& plan=*graph->state_;
         const auto& members=plan.entries[graph->root()].members;

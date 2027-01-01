@@ -7,8 +7,42 @@
 #include <cstdlib>
 #include <cstdio>
 namespace t=dds::xtypes::traditional;
+static bool dense_roundtrip(unsigned fields) {
+    std::string idl="module Check { @final struct Dense { ";
+    for(unsigned i=0;i<fields;++i)idl+="long f"+std::to_string(i)+"; ";
+    idl+="}; };";
+    auto b=t::DynamicTypeBuilderFactory::create_type_w_document(idl,"Check::Dense",{});
+    if(!b)return false;
+    auto data=t::DynamicDataFactory::create_data(b->build());
+    if(!data)return false;
+    for(unsigned i=0;i<fields;++i){
+        auto id=data->get_member_id_by_name("f"+std::to_string(i));
+        if(data->set_int32_value(id,-2-static_cast<std::int32_t>(i)))return false;
+    }
+    for(bool xcdr1:{false,true})for(bool little:{false,true}){
+        dds::xtypes::wire::DynamicCodec codec;
+        t::DynamicDataRef copy;
+        std::vector<std::uint8_t> bytes;
+        if(codec.bind(data,little,little,65536,1024,{},xcdr1) ||
+           codec.create_sample(copy) || codec.serialize(data,bytes) ||
+           bytes.size()!=fields*4)return false;
+        for(unsigned i=0;i<fields;++i){
+            const auto word=static_cast<std::uint32_t>(-2-static_cast<std::int32_t>(i));
+            for(unsigned j=0;j<4;++j)
+                if(bytes[i*4+j]!=static_cast<std::uint8_t>(word>>(8*(little?j:3-j))))return false;
+        }
+        if(codec.deserialize(copy,bytes,little) || !copy->equals(data))return false;
+        bytes.front()^=1;
+        bytes.push_back(0);
+        if(!codec.deserialize(copy,bytes,little) || !copy->equals(data))return false;
+        bytes.resize(fields*4-1);
+        if(!codec.deserialize(copy,bytes,little) || !copy->equals(data))return false;
+    }
+    return true;
+}
 int main(){
     dds::xtypes::frontend::ScopedIdlImport source(".");
+    for(unsigned n:{1u,8u,9u,128u,129u})if(!dense_roundtrip(n))return 11;
     auto b=t::DynamicTypeBuilderFactory::create_type_w_document(
         "module Check { struct S { long n; double d; }; };","Check::S",{});
     if(!b)return 1;
