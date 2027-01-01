@@ -1,3 +1,9 @@
+## 2027-01-02 · B54 후속 · Clang C++17 단독 재시험
+
+[B54 #11](https://github.com/ryudegel/dds-xtypes/actions/runs/53145997524)에서 Linux·Windows SDK, CRT, 메모리, UMAA가 통과했다. B53 대비 SDK 측정은 플랫폼당 27개 지표에서 경고가 없었다. 정적·공유 라이브러리 간 비교 경고는 플랫폼당 4건으로 구분한다. [Clang 작업](https://github.com/ryudegel/dds-xtypes/actions/runs/53145997524/job/164574198079)은 시험용 `Select::discriminator_key` 미사용 경고로 중단됐다.
+
+`0610a12d`의 제품 코드와 경고 설정은 유지했다. `static_evolution_test`에서 복원한 유니온의 키 크기가 판별자 크기와 같은지 18개 조합으로 검사한다. 로컬 libclang 19에서 진단 1건이 해소됐고 GCC 14 실행이 통과했다. `[r24-clang-only]`로 시작하는 커밋은 Clang 작업만 실행하며 `[r24-regression]` 전체 회귀 표시가 우선한다. 새 실행 결과는 사용자가 확인한다. 베이스라인과 main 병합은 보류한다.
+
 ## 2027-01-01 · B54 · Clang C++17과 분할 XML
 
 [수정·회귀시험](design/r2_4/B54.ko.md) · [로컬 측정 원자료](design/r2_4/b54-pairs.csv)

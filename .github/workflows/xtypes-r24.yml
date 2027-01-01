@@ -6,7 +6,9 @@ on:
 permissions:
   contents: read
 jobs:
+  # 테스트 코드 수정 후 Clang만 다시 빌드한다. 전체 회귀 요청을 우선한다.
   shared:
+    if: ${{ !startsWith(github.event.head_commit.message, '[r24-clang-only]') || contains(github.event.head_commit.message, '[r24-regression]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -165,6 +167,7 @@ jobs:
             control.log
             leak/leak.xml
   crt:
+    if: ${{ !startsWith(github.event.head_commit.message, '[r24-clang-only]') || contains(github.event.head_commit.message, '[r24-regression]') }}
     runs-on: windows-2022
     timeout-minutes: 60
     env:
@@ -206,7 +209,7 @@ jobs:
       - run: ctest --test-dir consumer -C Debug -R sdk_memory --output-on-failure --no-tests=error -V
 
   clang-cpp17:
-    if: contains(github.event.head_commit.message, '[r24-regression]')
+    if: startsWith(github.event.head_commit.message, '[r24-clang-only]') || contains(github.event.head_commit.message, '[r24-regression]')
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -232,6 +235,7 @@ jobs:
           test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
           printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
       - name: Python generator and split XML regression
+        if: contains(github.event.head_commit.message, '[r24-regression]')
         run: |
           set -euo pipefail
           python3 -S -B tests/idlgen/check_python.py

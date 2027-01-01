@@ -93,6 +93,9 @@ int main(){
                 check(Union::decode_exact({bytes.data(),bytes.size()-1},p,dest,work,ext)!=Status::Ok && dest.tag==0);
                 check(Union::decode_exact({bytes.data(),bytes.size()},p,dest,work,ext)==Status::Ok);
                 check(dest.tag==tag && dest.a==(tag==1?55:0) && dest.b==(tag==2?Mode::On:Mode::Off));
+                // 판별자만 키이므로 활성 분기의 유무와 값은 키 크기에 영향을 주지 않는다.
+                CdrSizeCalculator key_size(version);
+                check(Union::measure(key_size,&dest,work)==Status::Ok && key_size.size()==sizeof(dest.tag));
             }
         }
         using Support=StaticTypeSupport<Reader,StaticField<3,&Reader::mode>>;
