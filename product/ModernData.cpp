@@ -2,6 +2,25 @@
 // SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
 // See LICENSE for personal study rights and restrictions on use and distribution.
 #include "ModernInternal.hpp"
+namespace dds::core::runtime::preview_detail {
+// Use the same exact-match path as Traditional. Fall back before any debit
+// for conversions, sparse IDs, dynamic collections and missing fields.
+struct DataCodecAccess {
+    template<class T> static T read(const DynamicData& data,std::uint32_t id){
+        if constexpr(std::is_arithmetic_v<T> && !std::is_same_v<T,long double>){
+            using namespace dds::xtypes::detail;
+            OperationBudget budget(data.options_.work);
+            T out{};
+            Status result{};
+            if(data.ref_.read_exact_field<DataValueTraits<T>::kind>(id,out,budget,result)){
+                DynamicData::require(result,binding_candidate::BindingOperation::MemberLookup);
+                return out;
+            }
+        }
+        return data.value<T>(id);
+    }
+};
+}
 namespace dds::core::xtypes {
 using preview_detail::Access;
 using Delegate=runtime::DynamicData;
@@ -42,7 +61,7 @@ void DynamicData::resize(std::size_t n) const{Access::get(*this).resize(n);}
 std::size_t DynamicData::item_count() const{return Access::get(*this).item_count();}
 template<class T> T DynamicData::value(std::uint32_t id) const{
     if constexpr(std::is_same_v<T,DynamicData>)return Access::wrap(Access::get(*this).value<Delegate>(id));
-    else return Access::get(*this).value<T>(id);
+    else return runtime::preview_detail::DataCodecAccess::read<T>(Access::get(*this),id);
 }
 template<class T> void DynamicData::value(std::uint32_t id,const T& v) const{
     if constexpr(std::is_same_v<T,DynamicData>)Access::get(*this).value(id,Access::get(v));

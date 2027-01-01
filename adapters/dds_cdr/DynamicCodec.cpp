@@ -1028,6 +1028,28 @@ Status DynamicEncoder::encode_sample(const NativeData& data,OperationBudget& bud
         if(status!=Status::Ok)return status;
     }
     try {
+        // A contiguous FINAL Int32 body in host order can be assembled
+        // without TLS or a CDR buffer. The plan already excludes optional
+        // fields. Preserve the same charges and publish only on success.
+        if(!context && graph && graph->bulk_int32() && cdr::ValueCodec::native_order(profile.endian)){
+            const auto fields=graph->entry(graph->root()).members.size();
+            if(fields>WirePlan::bulk_int32_limit || bytes!=fields*sizeof(std::int32_t))return Status::Error;
+            status=budget.charge(1+fields,1+fields,graph->state_->scalar_bytes);
+            if(status!=Status::Ok)return status;
+            std::int32_t words[WirePlan::bulk_int32_limit];
+            status=access.visit_fixed_record(fields,[&](std::size_t i,const FixedScalarValue& value){
+                const auto* scalar=std::get_if<std::int64_t>(&value);
+                if(!scalar)return false;
+                words[i]=static_cast<std::int32_t>(*scalar);
+                return true;
+            });
+            if(status!=Status::Ok)return status;
+            status=budget.charge(1,0,2*bytes);
+            if(status!=Status::Ok)return status;
+            out.resize(bytes);
+            if(bytes)std::memcpy(out.data(),words,bytes);
+            return Status::Ok;
+        }
         // Borrow empty storage only. Never modify the caller's previous bytes
         // until validation, framing and all budget debits have succeeded.
         constexpr std::size_t cache_limit=64*1024;

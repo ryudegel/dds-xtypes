@@ -53,3 +53,20 @@ foreach(document IN LISTS smart_dds_notices)
   install(FILES "${PROJECT_SOURCE_DIR}/${document}" DESTINATION share/licenses/dds_xtypes
           COMPONENT shared_sdk EXCLUDE_FROM_ALL)
 endforeach()
+
+if(XTYPES_BUILD_TESTS)
+  add_executable(sdk_extended_baseline ../release/extended.cpp)
+  target_compile_features(sdk_extended_baseline PRIVATE cxx_std_17)
+  target_compile_definitions(sdk_extended_baseline PRIVATE DDS_CDR_PORTABLE_ONLY=1)
+  target_include_directories(sdk_extended_baseline PRIVATE "${PROJECT_SOURCE_DIR}/include"
+    "${PROJECT_SOURCE_DIR}/adapters/dds_cdr" "${XTYPES_DDS_CDR_SOURCE_DIR}/include")
+  target_link_libraries(sdk_extended_baseline PRIVATE sdk_static_baseline)
+  if(MSVC)
+    # Link separately so TARGET_OBJECTS:xtypes_wire_core stays free of test hooks.
+    add_library(sdk_fault_bridge STATIC ../release/allocation_bridge.cpp)
+    target_compile_features(sdk_fault_bridge PRIVATE cxx_std_17)
+    add_dependencies(xtypes_wire_core sdk_fault_bridge)
+    target_link_options(xtypes_wire_core PRIVATE "/WHOLEARCHIVE:$<TARGET_FILE:sdk_fault_bridge>")
+    target_link_libraries(xtypes_wire_core PRIVATE sdk_fault_bridge)
+  endif()
+endif()

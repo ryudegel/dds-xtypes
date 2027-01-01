@@ -51,3 +51,13 @@ std::size_t sweep(Attempt&& attempt) {
     std::abort(); // the complete allocation sequence must be exhausted
 }
 } // namespace
+
+#if defined(_MSC_VER)
+// The white-box DLL and its test executable have distinct operator new symbols.
+// Use the executable's counter so allocation sweeps include both modules.
+extern "C" __declspec(dllexport) bool xtypes_test_deny_allocation() noexcept {
+    if (!injecting || countdown-- != 0) return false;
+    injecting = false;
+    return true;
+}
+#endif

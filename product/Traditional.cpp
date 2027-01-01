@@ -696,7 +696,7 @@ private:
         catch(const std::bad_alloc&) {throw preview_detail::StatusError(RETCODE_OUT_OF_RESOURCES);}
     }
     static ReturnCode_t code(native::Status s) noexcept {
-        return bc::traditional::return_code(native::data_binding_status(s));
+        return s==native::Status::Ok?RETCODE_OK:bc::traditional::return_code(native::data_binding_status(s));
     }
     static void require(native::Status s){if(s!=native::Status::Ok) throw preview_detail::StatusError(code(s));}
     native::DataBindingOptions options_;

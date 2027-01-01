@@ -52,7 +52,7 @@ jobs:
           -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_SHARED=ON -DXTYPES_BUILD_SDK=ON -DXTYPES_TEST_IDLGEN=ON
           -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
           -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
-      - run: cmake --build build --config Release --target xtypes_sdk sdk_baseline --parallel 3
+      - run: cmake --build build --config Release --target xtypes_sdk sdk_baseline sdk_extended_baseline --parallel 3
       - run: cmake --install build --config Release --prefix stage --component shared_sdk
       - run: python release/package.py
       - name: Compile against extracted SDK only
@@ -82,8 +82,12 @@ jobs:
           set -eu
           if [[ "$RUNNER_OS" == Windows ]]; then
             python release/measure.py build/bin/Release/sdk_baseline.exe consumer/Release/compare.exe
+            mv timings.csv basic.csv
+            python release/measure.py build/bin/Release/sdk_extended_baseline.exe consumer/Release/extended.exe
           else
             python3 release/measure.py build/bin/sdk_baseline consumer/compare
+            mv timings.csv basic.csv
+            python3 release/measure.py build/bin/sdk_extended_baseline consumer/extended
           fi
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
@@ -99,6 +103,7 @@ jobs:
           path: |
             build/results.xml
             consumer/sdk-tests.xml
+            basic.csv
             timings.csv
             control.log
             leak/leak.xml
