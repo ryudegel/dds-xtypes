@@ -31,7 +31,9 @@ template<class F> void time_case(std::string label,int count,F fn){
     double elapsed=std::chrono::duration<double,std::nano>(Clock::now()-start).count();
     std::printf("%s,%.4f\n",label.c_str(),elapsed/count);
 }
-int main(){
+int main(int argc,char** argv){
+ const bool wire_only=argc==2 && std::string(argv[1])=="--wire";
+ if(argc!=1 && !wire_only)return 2;
  f::ScopedIdlImport scope(".");
  for(int fields:{1,8,128}){
     std::string idl="module Demo { @final struct Reading { ";
@@ -47,16 +49,20 @@ int main(){
     auto mt=dds::xtypes::extensions::to_modern(type);
     auto md=m::DynamicData(mt);
     auto id=d->get_member_id_by_name("rpm0");
-    auto count=100000;
-    time_case("traditional.set_get."+key,count,[&](int i){std::int32_t v=0;ensure(!d->set_int32_value(id,i)&&!d->get_int32_value(v,id)&&v==i);});
-    time_case("modern.set_get."+key,count,[&](int i){md.value<std::int32_t>(id,i);ensure(md.value<std::int32_t>(id)==i);});
-    time_case("traditional.create."+key,3000,[&](int){make();});
-    time_case("modern.create."+key,3000,[&](int){m::DynamicData instance(mt);ensure(!instance.is_nil());});
-    time_case("idl.parse_build."+key,120,[&](int){parse();});
+    if(wire_only){
+      ensure(!d->set_int32_value(id,0x01020304));
+    }else{
+      auto count=100000;
+      time_case("traditional.set_get."+key,count,[&](int i){std::int32_t v=0;ensure(!d->set_int32_value(id,i)&&!d->get_int32_value(v,id)&&v==i);});
+      time_case("modern.set_get."+key,count,[&](int i){md.value<std::int32_t>(id,i);ensure(md.value<std::int32_t>(id)==i);});
+      time_case("traditional.create."+key,3000,[&](int){make();});
+      time_case("modern.create."+key,3000,[&](int){m::DynamicData instance(mt);ensure(!instance.is_nil());});
+      time_case("idl.parse_build."+key,120,[&](int){parse();});
+    }
     n::DataBindingOptions options{};
     std::vector<std::uint8_t> bytes;
     t::DynamicDataRef out;
-    const auto reps=fields==128?900:4500;
+    const auto reps=wire_only?(fields==128?50000:500000):(fields==128?900:4500);
     for(bool x1:{false,true}){
       auto suffix=(x1?".xcdr1.":".xcdr2.")+key;
 #ifdef PRODUCT
@@ -74,7 +80,15 @@ int main(){
       auto tx=[&](int){n::OperationBudget b(options.work);ensure(A::serialize(codec,d,b,bytes)==n::Status::Ok);};
       auto rx=[&](int){n::OperationBudget b(options.work);ensure(A::deserialize(codec,{bytes.data(),bytes.size()},profile,out,b)==n::Status::Ok);};
 #endif
-      time_case("tx"+suffix,reps,tx);time_case("rx"+suffix,reps,rx);ensure(out->equals(d));
+      time_case("tx"+suffix,reps,tx);
+      if(wire_only){
+        // Bare final structure, little-endian int32 fields. Check outside the timer.
+        std::vector<std::uint8_t> expected{4,3,2,1};
+        expected.resize(static_cast<std::size_t>(fields)*4);
+        ensure(bytes==expected);
+      }
+      time_case("rx"+suffix,reps,rx);
+      ensure(out->equals(d));
     }
  }
 }

@@ -4,6 +4,10 @@
 cmake_minimum_required(VERSION 3.16)
 project(sdk_check LANGUAGES CXX)
 enable_testing()
+# Normalize untyped -D arguments from PowerShell before using them as source
+# or imported-library paths. A literal backslash in a source can be reparsed.
+set(SDK "" CACHE PATH "Extracted XTypes SDK")
+set(PREVIOUS_SDK "" CACHE PATH "Optional checkout with prior headers and consumer sources")
 if(NOT IS_DIRECTORY "${SDK}/include")
   message(FATAL_ERROR "Set SDK to the extracted binary package")
 endif()

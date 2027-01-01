@@ -1,3 +1,11 @@
+## 2027-01-01 · B53 · Windows SDK 경로와 XCDR 측정
+
+[설계·검증](design/r2_4/B53.ko.md) · [측정 원자료](design/r2_4/b53-wire.csv) · [사용자](docs/manual/XTypes-User-R2.4.ko.html) · [개발자](docs/manual/XTypes-Developer-R2.4.ko.html)
+
+CMake 3.16.8, 3.31.6, 4.1.2에서 경로 회귀를 포함한 패키지 시험이 각각 10/10 통과했다. Linux 내부 170/170, 소비자 20/20 통과. Windows x64 대상 소비자 객체 20개를 교차 컴파일했다. MSVC 링크·실행은 확인 대기다. 공개 헤더 21개와 SO 두 파일, 고지 4개를 유지했고 SO 해시는 B52와 일치했다.
+
+[기본 비교](design/r2_4/b53-extended.csv)의 검토 대상은 XCDR2 단일 필드 송수신과 8필드 수신이다. 추가 60회 비교에서 XCDR1 단일 필드 직렬화·역직렬화 시간은 내부 직접 호출 대비 SO가 +8.02%·+3.04%, 동일 공개 API의 정적 연결 대비 SO가 +3.64%·+2.80%였다. 비교 대상을 구분해 기록하고 기존 경고와 유효성 검사를 유지했다.
+
 ## 2027-01-01 · B52 · 키 주석과 SDK 설치 검증
 
 [설계·시험 결과](design/r2_4/B52.ko.md) · [측정 원자료](design/r2_4/b52-pairs.csv) · [사용자 매뉴얼](docs/manual/XTypes-User-R2.4.ko.html) · [개발자 매뉴얼](docs/manual/XTypes-Developer-R2.4.ko.html)

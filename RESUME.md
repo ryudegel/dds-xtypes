@@ -1,3 +1,11 @@
+## 2027-01-01 · B53 · Windows SDK 경로와 XCDR 측정
+
+[설계·검증](design/r2_4/B53.ko.md) · [측정 원자료](design/r2_4/b53-wire.csv) · [사용자](docs/manual/XTypes-User-R2.4.ko.html) · [개발자](docs/manual/XTypes-Developer-R2.4.ko.html)
+
+개발 브랜치 `ci/xtypes-r24-shared`, 시작점 `1e766980`. #8과 #9의 Windows 이전 소비자 경로 오류를 재현하고 두 SDK 변수에 CMake PATH 형식을 지정했다. Linux 내부 170/170, SDK 소비자 20/20, 패키지 10/10 통과. Windows x64 교차 컴파일에서 소비자 20개의 객체를 생성했다.
+
+사용자가 Actions에서 Windows MSVC 링크·실행과 양 플랫폼 전수 결과를 확인한다. 배포 런타임과 공개 API는 그대로 유지했다. 별도 지시 전에는 main으로 병합하지 않는다.
+
 ## 2027-01-01 · B52 · 키 주석과 SDK 설치 검증
 
 [설계·시험 결과](design/r2_4/B52.ko.md) · [측정 원자료](design/r2_4/b52-pairs.csv) · [사용자 매뉴얼](docs/manual/XTypes-User-R2.4.ko.html) · [개발자 매뉴얼](docs/manual/XTypes-Developer-R2.4.ko.html)

@@ -5,6 +5,7 @@
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -47,6 +48,24 @@ class PackageTest(unittest.TestCase):
         (self.stage / 'lib/dds_xtypes.pdb').write_text('private')
         with self.assertRaisesRegex(ValueError, 'unexpected/missing files'):
             package.check_install(self.stage, self.public)
+
+    def test_consumer_windows_paths(self):
+        # PowerShell's working directory may contain "\a" before a POSIX suffix.
+        # Exercise the real consumer configure step on both runner platforms.
+        checkout = self.root / 'a checkout'
+        checkout.mkdir()
+        self.stage.rename(checkout / 'relocated sdk')
+        previous = checkout / '_previous'
+        shutil.copytree('release', previous / 'release')
+        shutil.copytree('product/include', previous / 'product/include')
+        prefix = str(self.root) + r'\a checkout'
+        # First isolate the previous source path, then use mixed paths for both.
+        for name, sdk in [('prior', (checkout / 'relocated sdk').as_posix()),
+                          ('both', f'{prefix}/relocated sdk')]:
+            with self.subTest(paths=name):
+                subprocess.run(['cmake', '-S', 'release', '-B', str(self.root / name),
+                                f'-DSDK={sdk}', f'-DPREVIOUS_SDK={prefix}/_previous'],
+                               check=True)
 
     @unittest.skipIf(package.WINDOWS, 'ELF only')
     def test_bad_symlink(self):

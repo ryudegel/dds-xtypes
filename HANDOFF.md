@@ -1,3 +1,11 @@
+## 2027-01-01 · B53 · Windows SDK 경로와 XCDR 측정
+
+[설계·검증](design/r2_4/B53.ko.md) · [측정 원자료](design/r2_4/b53-wire.csv) · [사용자](docs/manual/XTypes-User-R2.4.ko.html) · [개발자](docs/manual/XTypes-Developer-R2.4.ko.html)
+
+[B52 #9](https://github.com/ryudegel/dds-xtypes/actions/runs/53121650442)의 Linux 전수·LSan과 Debug CRT는 성공했다. Windows Release는 `PREVIOUS_SDK`의 역슬래시 해석 오류로 구성 단계에서 중단됐다. B53은 `release/CMakeLists.txt`에서 두 SDK 경로를 정규화하고 혼합 경로 회귀시험을 추가했다. Linux 내부 170개와 SDK 소비자 20개가 통과했다. Windows 대상에서는 20개 소비자 객체의 생성과 빌드 규칙을 확인했다.
+
+B53 Actions는 사용자가 직접 확인한다. Windows의 `Compile against extracted SDK only` 단계와 이전 헤더 소비자 5개, 실제 DLL 로드와 Release 힙, 별도 Debug CRT, Linux LSan, 전수시험과 성능 경고를 확인한다. 추가 비교는 Linux에서 `sdk_public_static`을 빌드한 뒤 `release/measure_wire.py`로 실행한다. 벤더 재시험, 독립 리뷰, main 병합은 제외했다.
+
 ## 2027-01-01 · B52 · 키 주석과 SDK 설치 검증
 
 [설계·시험 결과](design/r2_4/B52.ko.md) · [측정 원자료](design/r2_4/b52-pairs.csv) · [사용자 매뉴얼](docs/manual/XTypes-User-R2.4.ko.html) · [개발자 매뉴얼](docs/manual/XTypes-Developer-R2.4.ko.html)

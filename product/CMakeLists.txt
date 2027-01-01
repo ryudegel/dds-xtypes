@@ -90,6 +90,16 @@ if(XTYPES_BUILD_TESTS)
   target_include_directories(sdk_extended_baseline PRIVATE "${PROJECT_SOURCE_DIR}/include"
     "${PROJECT_SOURCE_DIR}/adapters/dds_cdr" "${XTYPES_DDS_CDR_SOURCE_DIR}/include")
   target_link_libraries(sdk_extended_baseline PRIVATE sdk_static_baseline)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Diagnostic control only. Link the SO's public wrappers into the executable
+    # so the same consumer can be timed with and without dynamic linking.
+    add_executable(sdk_public_static EXCLUDE_FROM_ALL ../release/extended.cpp
+      $<TARGET_OBJECTS:xtypes_api>)
+    target_compile_features(sdk_public_static PRIVATE cxx_std_17)
+    target_compile_definitions(sdk_public_static PRIVATE PRODUCT)
+    target_include_directories(sdk_public_static PRIVATE include)
+    target_link_libraries(sdk_public_static PRIVATE sdk_static_baseline Threads::Threads)
+  endif()
   if(MSVC)
     # Link separately so TARGET_OBJECTS:xtypes_wire_core stays free of test hooks.
     add_library(sdk_fault_bridge STATIC ../release/allocation_bridge.cpp)
