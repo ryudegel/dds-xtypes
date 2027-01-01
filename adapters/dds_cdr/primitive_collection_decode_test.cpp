@@ -300,9 +300,12 @@ static void direct_array_receive(){
             }
             for(std::size_t i=0;i<n;++i)check(output[i]==static_cast<std::byte>(wire[i+1]));
             std::vector<std::uint8_t> encoded{42};
+            // 실패 주입 구간에서는 인코더의 임시 벡터 할당이 호출자와 함께
+            // 최적화되지 않도록 간접 호출한다. 정상 재시도는 기존 경로를 쓴다.
+            auto volatile encode=&decltype(octets)::encode_atomic;
             {
                 FailAllocation fail(0);
-                check(octets.encode_atomic(output.data(),n,work,encoded)==Status::NoMemory);
+                check((octets.*encode)(output.data(),n,work,encoded)==Status::NoMemory);
             }
             check(encoded.size()==1 && encoded.front()==42);
             check(octets.encode_atomic(output.data(),n,work,encoded)==Status::Ok);

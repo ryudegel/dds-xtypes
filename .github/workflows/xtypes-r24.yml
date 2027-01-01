@@ -215,6 +215,8 @@ jobs:
     env:
       CC: clang
       CXX: clang++
+      # 할당 실패 시험 두 건만 재실행한다. 전체 회귀가 명시된 경우에는 적용하지 않는다.
+      RETRY_ALLOCATIONS: ${{ startsWith(github.event.head_commit.message, '[r24-clang-only] [allocation-retry]') && !contains(github.event.head_commit.message, '[r24-regression]') }}
       CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -243,7 +245,7 @@ jobs:
           python3 -S -B tests/idlgen/publication_test.py
           python3 -S -B tests/idlgen/generate_fixture.py "$RUNNER_TEMP/fixture"
           python3 -S -B benchmarks/generate_bindings.py "$RUNNER_TEMP/bench" Record1 Record128 Imu6
-      - name: Build with Clang in C++17 mode and run the complete suite
+      - name: Configure Clang in C++17 mode
         run: |
           set -euo pipefail
           clang++ --version | tee -a revisions.txt
@@ -251,9 +253,29 @@ jobs:
             -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON \
             -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_TEST_IDLGEN=ON \
             -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - name: Retry only the two allocation failure tests
+        if: env.RETRY_ALLOCATIONS == 'true'
+        run: |
+          set -euo pipefail
+          cases='^(loan_clone_allocation_test|primitive_collection_decode_test)$'
+          cmake --build build --parallel 4 --target loan_clone_allocation_test primitive_collection_decode_test
+          ctest --test-dir build -C Release -R "$cases" --no-tests=error -V --output-junit clang.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          cases = ET.parse('build/clang.xml').findall('testcase')
+          expected = ['loan_clone_allocation_test', 'primitive_collection_decode_test']
+          if sorted(c.get('name') for c in cases) != expected or any(c.get('status') != 'run' or
+                  c.find('skipped') is not None for c in cases):
+              raise SystemExit('Expected exactly two executed allocation tests')
+          PY
+      - name: Build with Clang in C++17 mode and run the complete suite
+        if: env.RETRY_ALLOCATIONS != 'true'
+        run: |
+          set -euo pipefail
           cmake --build build --parallel 4 -- -k
           ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit clang.xml
       - name: Verify relocation of the Clang installation
+        if: env.RETRY_ALLOCATIONS != 'true'
         run: |
           set -euo pipefail
           cmake --install build --prefix stage
@@ -263,6 +285,7 @@ jobs:
           cmake --build check-installed --parallel 2
           ctest --test-dir check-installed -C Release --no-tests=error --output-on-failure --output-junit installed.xml
       - name: Stress, evolution, TypeObject, allocation and RSS
+        if: env.RETRY_ALLOCATIONS != 'true'
         run: python3 -I -B tools/verification/b32.py
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()

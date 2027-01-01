@@ -27,7 +27,14 @@ int main(){
         rebound.deallocate(zero,0);
         auto* first=account.allocate(1);
         check(rebound.requested_bytes()==sizeof(std::uint32_t));
-        check(fail_at(0,[&]{(void)account.allocate(1);}));
+        // 실패 주입 중에는 할당 결과를 버리는 호출이 최적화로 사라지지 않도록
+        // 실제 할당 함수를 간접 호출한다. 예상 밖의 성공 시에도 장부를 복원한다.
+        auto volatile allocate_one=&decltype(account)::allocate;
+        check(fail_at(0,[&]{
+            auto* unexpected=(account.*allocate_one)(1);
+            account.deallocate(unexpected,1);
+        }));
+        check(account.peak_requested_bytes()==2*sizeof(std::uint32_t));
         check(account.requested_bytes()==sizeof(std::uint32_t));
         auto* second=rebound.allocate(sizeof(std::uint32_t));
         check(account.requested_bytes()==2*sizeof(std::uint32_t));
