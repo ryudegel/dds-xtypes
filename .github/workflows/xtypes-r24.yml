@@ -1,0 +1,77 @@
+name: XTypes R24 runtime and SDK
+on:
+  push:
+    branches: [ci/xtypes-r24-shared]
+    paths-ignore: ['design/**','docs/**','*.md']
+permissions:
+  contents: read
+jobs:
+  shared:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Verify source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
+      - name: Linux XML dependency
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxml2-dev
+      - name: Windows XML dependency
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install libxml2:x64-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin" >> $env:GITHUB_PATH
+          "CMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" >> $env:GITHUB_ENV
+      - name: Build release runtime
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
+          -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
+          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_SHARED=ON -DXTYPES_TEST_IDLGEN=ON
+          -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
+          -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - run: cmake --build build --config Release --target xtypes_wire_core --parallel 3
+      - run: cmake --install build --config Release --prefix stage --component xtypes_product
+      - name: Relocated consumer
+        shell: pwsh
+        run: |
+          if ($IsWindows) { "$pwd/stage/bin" >> $env:GITHUB_PATH }
+          cmake -S release -B consumer -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$pwd/stage"
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+          cmake --build consumer --config Release --parallel 2
+      - shell: bash
+        run: |
+          set -eu
+          dir=consumer
+          if [[ "$RUNNER_OS" == Windows ]]; then dir=consumer/Release; fi
+          "$dir/read"
+          "$dir/compare"
+      - run: cmake --build build --config Release --parallel 3
+      - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit results.xml
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: check-${{ matrix.os }}-${{ github.sha }}
+          path: build/results.xml

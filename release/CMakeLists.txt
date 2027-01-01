@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(sdk_check LANGUAGES CXX)
+find_package(dds_xtypes CONFIG REQUIRED)
+foreach(test read compare)
+  add_executable(${test} ${test}.cpp)
+  target_link_libraries(${test} PRIVATE dds::xtypes)
+endforeach()

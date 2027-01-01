@@ -17,7 +17,12 @@ add_library(dds::xtypes_type_object_xcdr2 ALIAS xtypes_type_object_xcdr2)
 include("${PROJECT_SOURCE_DIR}/cmake/XTypesWireComponents.cmake")
 set(xtypes_product_wire_headers "${xtypes_wire_headers}" PARENT_SCOPE)
 # One archive and one pinned Core. Ownership does not introduce extra public link targets.
-add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> ${xtypes_wire_sources})
+if(XTYPES_SHARED)
+  add_library(xtypes_wire_core SHARED $<TARGET_OBJECTS:dds_cdr> ${xtypes_wire_sources})
+  set_target_properties(xtypes_wire_core PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+else()
+  add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> ${xtypes_wire_sources})
+endif()
 target_include_directories(xtypes_wire_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # DYN/SIZE/SUP_DYNAMIC 비템플릿 구현은 기존 wire archive가 유일하게 소유한다.
 # static/wire leaf 소비자의 staged header allowlist에는 DAT/model을 노출하지 않는다.
