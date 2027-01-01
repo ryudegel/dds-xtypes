@@ -16,7 +16,7 @@ and include applicable upstream notices before shipping dependencies.
   The SDK does not include this fixture.
 - Current XTypes XML builds use the internal C++ reader. Earlier builds used libxml2. See https://gitlab.gnome.org/GNOME/libxml2/-/blob/master/Copyright
   and retain the license of the actual version if bundled.
-- The CDR Core is a separate SMART DDS component. Check the pinned
+- The CDR Core is a separate component. Check the pinned
   revision and its applicable permissions when building from source.
 
 ## Earlier XTypes grants

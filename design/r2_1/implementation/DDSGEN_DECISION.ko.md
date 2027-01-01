@@ -1,6 +1,6 @@
 # ddsgen — 독립 코드 생성 도구 설계 결정 (2026-12-13)
 
-사용자 확정 명칭: **ddsgen**. smartddsgen, dds-idlgen은 이전 후보 명칭이며 신규 설계에서 사용하지 않는다. RTI rtiddsgen과 유사한 host 개발 도구 역할. 앞선 논의의 Python 기반 독립 도구 방향을 설계 후보로 채택한다. Python 실행 환경은 필요하지만 도구 자체의 C++ 컴파일이나 dds-xtypes 빌드/동적 링크를 전제하지 않는다. 정확한 Python 버전, 외부 패키지, CLI 옵션, 별도 저장소 생성은 미확정.
+사용자 확정 명칭: **ddsgen**. dds-idlgen 등 이전 후보 명칭은 신규 설계에서 사용하지 않는다. RTI rtiddsgen과 유사한 host 개발 도구 역할. 앞선 논의의 Python 기반 독립 도구 방향을 설계 후보로 채택한다. Python 실행 환경은 필요하지만 도구 자체의 C++ 컴파일이나 dds-xtypes 빌드/동적 링크를 전제하지 않는다. 정확한 Python 버전, 외부 패키지, CLI 옵션, 별도 저장소 생성은 미확정.
 
 - XTypes runtime 관리 범위는 기존 M11 GEN을 제외한 11개 모듈. 기존 M01~M12 번호와 41개 계약 인벤토리는 이력 추적을 위해 유지한다. 41개 기존 계약은 최신 Python 설계의 실제 의존성 증거가 아니다. GEN C++ draft와 기존 PrimitiveCodecGenerator 소스는 역사 및 회귀 자료로 보존하고 확장하지 않는다.
 - ddsgen은 개발 PC에서 IDL/XML을 분석하고 Traditional/Modern C++17 소스, 타입별 codec/traits 및 선택 TypeObject/registration metadata를 생성한다. Python 자체 parser/model/emitter가 가능하며 C++ runtime TypeParser/TypeArena/IR/SIZE/WirePlan의 재사용을 강제하지 않는다. 기존 공용 C++ wire rule helper를 GEN 때문에 추가하지 않는다.

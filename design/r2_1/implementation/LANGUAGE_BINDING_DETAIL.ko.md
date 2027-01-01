@@ -1,6 +1,6 @@
 # R2.1 LanguageBinding 상세 설계 — Traditional / Modern 독립 표면
 
-부모 1a7735a85b3c8298c8b31346d89f0ef5648bf41b. [DCR-011](../../r2/DCR_011_PSM_CONTRACT_MAPPING.ko.md), [DCR-016](../../r2/DCR_016_KEY_PSM_BUILTINS.ko.md), [DCR-019](../../r2/DCR_019_PSM_MIGRATION_FREEZE.ko.md), [DAT 상세](COMPOSITE_DATA_DETAIL.ko.md), [TypeSupport 상세](TYPE_SUPPORT_DETAIL.ko.md)를 이어받는다. 기존 감사의 Annex C 182 선언(157 operation/25 property, DAT 83) 및 Modern 2012 source/docs 73 documented entries와 source-only 목록은 그대로 권위로 유지. 이번 배치에서 repository TSV의 182개 행을 확인했으나 표준 PDF/2012 archive를 신규 원문 전수 대조하지 않았다. 1.3 및 독립 Modern 역사적 mapping의 차이 유지. SMART DDS 실제 public reference/allocator/exception/ABI 자료 미제공, S05/S08 OPEN, D1 NO-GO.
+부모 1a7735a85b3c8298c8b31346d89f0ef5648bf41b. [DCR-011](../../r2/DCR_011_PSM_CONTRACT_MAPPING.ko.md), [DCR-016](../../r2/DCR_016_KEY_PSM_BUILTINS.ko.md), [DCR-019](../../r2/DCR_019_PSM_MIGRATION_FREEZE.ko.md), [DAT 상세](COMPOSITE_DATA_DETAIL.ko.md), [TypeSupport 상세](TYPE_SUPPORT_DETAIL.ko.md)를 이어받는다. 기존 감사의 Annex C 182 선언(157 operation/25 property, DAT 83) 및 Modern 2012 source/docs 73 documented entries와 source-only 목록은 그대로 권위로 유지. 이번 배치에서 repository TSV의 182개 행을 확인했으나 표준 PDF/2012 archive를 신규 원문 전수 대조하지 않았다. 1.3 및 독립 Modern 역사적 mapping의 차이 유지. DDS 실제 public reference/allocator/exception/ABI 자료 미제공, S05/S08 OPEN, D1 NO-GO.
 
 ## 1. 기존 구현과 책임 경계
 
@@ -80,7 +80,7 @@ stateDiagram-v2
 | InsufficientInformation | 명시 not-ready/error 후보, positive 금지 | 명시 exception/결과 후보 |
 | Error | ERROR | Error |
 
-BindingErrorPolicy는 result kind 및 operation category; 실제 182개 Traditional method와 Modern source/docs별 nil/exception/out rule이 우선. generic mapping으로 predicate false, arbitrary 0, 빈 collection 또는 nil을 숨기지 않는다. descriptor output, string/sequence inout은 candidate 준비/allocator 변환 완료 후 교체; failure old value 보존. 반환 raw memory는 동일 DDS allocator/release ABI; STL container across DLL/CRT 안전을 주장하지 않는다. C++17 typed overload의 template은 얇은 native dispatch, 복잡한 알고리즘은 library 내부 재사용. 실제 SMART DDS alias/returncode/refcount/exception headers 없이 public binary freeze 금지. Traditional Annex C create_data signature, StringSeq, apply_annotation_to_member, TypeSupport ambiguity 및 Modern legacy typo/name setter, enum/UNBOUNDED, sequence key_type(), annotation kind, union default cases는 기존 audit의 proposed correction을 유지하고 표준 원문과 분리한다. 기존 182/83/73 수치가 구현 coverage가 아님.
+BindingErrorPolicy는 result kind 및 operation category; 실제 182개 Traditional method와 Modern source/docs별 nil/exception/out rule이 우선. generic mapping으로 predicate false, arbitrary 0, 빈 collection 또는 nil을 숨기지 않는다. descriptor output, string/sequence inout은 candidate 준비/allocator 변환 완료 후 교체; failure old value 보존. 반환 raw memory는 동일 DDS allocator/release ABI; STL container across DLL/CRT 안전을 주장하지 않는다. C++17 typed overload의 template은 얇은 native dispatch, 복잡한 알고리즘은 library 내부 재사용. 실제 DDS alias/returncode/refcount/exception headers 없이 public binary freeze 금지. Traditional Annex C create_data signature, StringSeq, apply_annotation_to_member, TypeSupport ambiguity 및 Modern legacy typo/name setter, enum/UNBOUNDED, sequence key_type(), annotation kind, union default cases는 기존 audit의 proposed correction을 유지하고 표준 원문과 분리한다. 기존 182/83/73 수치가 구현 coverage가 아님.
 
 ```mermaid
 sequenceDiagram

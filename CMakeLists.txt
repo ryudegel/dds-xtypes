@@ -1,5 +1,5 @@
-# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
-# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-ryudegel-Proprietary
 # See LICENSE for personal study rights and restrictions on use and distribution.
 cmake_minimum_required(VERSION 3.15)
 project(dds_xtypes LANGUAGES CXX)
@@ -136,12 +136,12 @@ foreach(module foundation wire_schema graph scope arena scope_binding annotation
   target_link_libraries(xtypes_model INTERFACE dds::xtypes_${module})
 endforeach()
 # Ship the same notices with full and component-only installations.
-set(smart_dds_notices LICENSE LICENSE.ko.md NOTICE THIRD_PARTY_NOTICES.md)
+set(xtypes_license_notices LICENSE LICENSE.ko.md NOTICE THIRD_PARTY_NOTICES.md)
 if(NOT XTYPES_BUILD_SDK)
-  install(FILES ${smart_dds_notices} DESTINATION share/licenses/dds_xtypes)
+  install(FILES ${xtypes_license_notices} DESTINATION share/licenses/dds_xtypes)
   foreach(sdk_component IN ITEMS xtypes_product dat_runtime traditional_preview
       psm2012_preview binding_interop_preview xml_frontend xtypes_idlgen)
-    install(FILES ${smart_dds_notices} DESTINATION share/licenses/dds_xtypes
+    install(FILES ${xtypes_license_notices} DESTINATION share/licenses/dds_xtypes
             COMPONENT ${sdk_component} EXCLUDE_FROM_ALL)
   endforeach()
 

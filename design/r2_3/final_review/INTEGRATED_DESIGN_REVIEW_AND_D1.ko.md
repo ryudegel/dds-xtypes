@@ -6,7 +6,7 @@ Date 2026-12-13. Owner message authorizes preparation and implementation of the 
 
 - Architecture/management allocation: GO. One product, 11 existing management groups, 40 internal logical responsibilities plus external pinned CDR, GEN deferred. 88 explicit design dependencies, no cycle. No second editable type model, CDR engine or participant registry.
 - Design baseline for implementation: CONDITIONAL GO. Owner approval recorded. Freeze the architectural boundary and current canonical declarations as the implementation baseline; local unresolved contracts are admission gates for the affected feature, not grounds to stop unrelated agreed work. Changes outside baseline require documented rationale and trace, not another global redesign. No blanket permission to claim all OMG profiles or all arbitrary T types.
-- Full public PSM/ABI and standard interoperability certification: NOT YET VERIFIED. S05-A..E open; actual external SMART DDS Core S05-F deferred outside standalone completion.
+- Full public PSM/ABI and standard interoperability certification: NOT YET VERIFIED. S05-A..E open; actual external DDS Core S05-F deferred outside standalone completion.
 - Build/test/release: NOT AUTHORIZED YET. User's sequence remains all implementation before first configure/compile, then independent module tests, integration, vendor interoperability/performance and docs. [skip ci] for implementation batches until implementation complete. Main and pinned Core unchanged.
 
 ## P0 feature admission decisions

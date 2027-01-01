@@ -33,7 +33,7 @@
 ## 2. 새 창용 복붙 프롬프트
 
 ```text
-SMART DDS XTypes R2.1 통합 설계를 이어가. 저장소 ryudegel/dds-xtypes. 문서 전용 브랜치 xtypes-redesign-r2-1-design, 정확한 설계 부모 98edc572ca58788be9ca34fec10f1329fbaf7574. 기존 WIP xtypes-redesign-wip-annotation-type, main/stable, dds-cdr는 수정하지 마. 고정 CDR f9363e7a68124da5746da2ca1a2cc6383116c353.
+DDS XTypes R2.1 통합 설계를 이어가. 저장소 ryudegel/dds-xtypes. 문서 전용 브랜치 xtypes-redesign-r2-1-design, 정확한 설계 부모 98edc572ca58788be9ca34fec10f1329fbaf7574. 기존 WIP xtypes-redesign-wip-annotation-type, main/stable, dds-cdr는 수정하지 마. 고정 CDR f9363e7a68124da5746da2ca1a2cc6383116c353.
 
 먼저 새 설계 브랜치와 부모 SHA를 확인하고 design/r2_1/DESIGN.ko.md, IMPLEMENTATION_HANDOFF.ko.md, SOURCE_DISPOSITION.tsv를 읽어. 이어서 AGENTS.md/RESUME.md/HANDOFF.md/DEVELOPMENT_STATUS.md와 design/r2/review_final/의 원본 게이트, 설계 manifest, R1/R2 리뷰를 읽어. 41개는 책임 ID, 12개는 관리 그룹, 기본 9개는 런타임 CMake 출발안이다. 모든 그룹을 DLL이나 export target으로 만들지 마.
 

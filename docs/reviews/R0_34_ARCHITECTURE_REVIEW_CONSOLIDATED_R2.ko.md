@@ -1,4 +1,4 @@
-# SMART DDS XTypes — 독립 아키텍처 리뷰 통합 판정 및 실행 기준
+# DDS XTypes — 독립 아키텍처 리뷰 통합 판정 및 실행 기준
 
 작성일: 2026-12-12. 검토 기준: `ryudegel/dds-xtypes`, `xtypes-redesign-wip-annotation-type`, HEAD `c0cac45b59aaf0c203820b882162ef7374fd25aa`, tree `bb198da0dd5c96214fb31253739747e97cfee9a4`. CDR 고정 의존성 `f9363e7a68124da5746da2ca1a2cc6383116c353`.
 

@@ -1,5 +1,5 @@
-# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
-# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-ryudegel-Proprietary
 # See LICENSE for personal study rights and restrictions on use and distribution.
 find_package(CycloneDDS CONFIG REQUIRED)
 idlc_generate(TARGET live_cyclone_types FILES "${CMAKE_CURRENT_SOURCE_DIR}/Reading.idl")
