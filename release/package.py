@@ -3,7 +3,6 @@
 # See LICENSE for personal study rights and restrictions on use and distribution.
 """Audit a native SDK install and relocate a zip with no private build artifacts."""
 import argparse
-import filecmp
 import os
 from pathlib import Path
 import re
@@ -47,12 +46,14 @@ def check_install(root, public):
     if expected != actual:
         raise ValueError(f'{root} unexpected/missing files: {sorted(expected ^ actual)}')
     files = {name: root / name for name in expected}
+    # CMake 설치본에는 두 상대 링크가 필요하다. ZIP에만 실파일 두 개를 둔다.
+    links = {} if WINDOWS else {SO: SONAME, SONAME: REAL_SO}
     for name, path in files.items():
-        if path.is_symlink():
-            # CMake installs two relative links. Never follow an arbitrary target.
-            if name not in (SO, SONAME) or os.readlink(path) != files[
-                    SONAME if name == SO else REAL_SO].name:
+        if name in links:
+            if not path.is_symlink() or os.readlink(path) != files[links[name]].name:
                 raise ValueError(f'invalid link: {path}')
+        elif path.is_symlink():
+            raise ValueError(f'invalid link: {path}')
     for name, path in files.items():
         if not path.is_file() or not path.stat().st_size:
             raise ValueError(f'empty or invalid file: {path}')
@@ -60,8 +61,27 @@ def check_install(root, public):
             ref = public[name]
             if ref.is_symlink() or path.read_bytes() != ref.read_bytes():
                 raise ValueError(f'changed public file: {path}')
-        if name in (SO, SONAME) and not filecmp.cmp(path, files[REAL_SO], shallow=False):
-            raise ValueError(f'broken SDK library chain: {path}')
+    return files
+
+
+def same_contents(left, right):
+    # 같은 경로와 수정 시각으로 다시 설치해도 매번 현재 바이트를 비교한다.
+    with left.open('rb') as a, right.open('rb') as b:
+        while True:
+            chunk = a.read(128 * 1024)
+            if chunk != b.read(128 * 1024):
+                return False
+            if not chunk:
+                return True
+
+
+def compare_installs(stage, compare, public):
+    files = check_install(stage, public)
+    default = check_install(compare, public)
+    # 헤더와 고지는 양쪽 모두 원본과 대조했다. 링크는 동일한 실파일을 가리킨다.
+    for name, path in files.items():
+        if name not in public and not path.is_symlink() and not same_contents(path, default[name]):
+            raise ValueError('different default and shared_sdk installs: ' + name)
     return files
 
 
@@ -121,12 +141,8 @@ def check_exports(library):
 
 def package(stage, compare, destination):
     public = public_files()
-    files = check_install(stage, public)
-    if compare is not None:
-        default = check_install(compare, public)
-        for name, path in files.items():
-            if not filecmp.cmp(path, default[name], shallow=False):
-                raise ValueError('different default and shared_sdk installs: ' + name)
+    files = (check_install(stage, public) if compare is None
+             else compare_installs(stage, compare, public))
     if destination.is_symlink() or (destination.exists() and any(destination.iterdir())):
         raise ValueError(f'relocation directory must be empty: {destination}')
 
@@ -155,7 +171,7 @@ def package(stage, compare, destination):
                 raise ValueError('invalid SDK archive')
             archive.extractall(destination)
         for name, path in files.items():
-            if not filecmp.cmp(path, destination / name, shallow=False):
+            if not same_contents(path, destination / name):
                 raise ValueError('relocation mismatch: ' + name)
     print(len(files), 'SDK files verified,', len(exports), 'dynamic symbols checked')
 

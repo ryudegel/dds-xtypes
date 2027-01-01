@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
 # See LICENSE for personal study rights and restrictions on use and distribution.
 """Run from the repository root after installing shared_sdk into stage."""
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -54,6 +55,44 @@ class PackageTest(unittest.TestCase):
         link.symlink_to('../outside.so')
         with self.assertRaisesRegex(ValueError, 'invalid link'):
             package.check_install(self.stage, self.public)
+
+    @unittest.skipIf(package.WINDOWS, 'ELF only')
+    def test_copied_library_instead_of_link(self):
+        for name in (package.SO, package.SONAME):
+            with self.subTest(name=name):
+                link = self.stage / name
+                target = os.readlink(link)
+                link.unlink()
+                shutil.copyfile(self.stage / package.REAL_SO, link)
+                try:
+                    with self.assertRaisesRegex(ValueError, 'invalid link'):
+                        package.check_install(self.stage, self.public)
+                finally:
+                    link.unlink()
+                    link.symlink_to(target)
+
+    @unittest.skipIf(package.WINDOWS, 'ELF only')
+    def test_link_bypasses_soname(self):
+        link = self.stage / package.SO
+        link.unlink()
+        link.symlink_to(Path(package.REAL_SO).name)
+        with self.assertRaisesRegex(ValueError, 'invalid link'):
+            package.check_install(self.stage, self.public)
+
+    def test_binary_comparison_rechecks_contents(self):
+        # 크기와 수정 시각이 같아도 재검사에서 변경을 감지해야 한다.
+        other = shutil.copytree(self.stage, self.root / 'other', symlinks=True)
+        binary = other / (package.DLL if package.WINDOWS else package.REAL_SO)
+        before = binary.stat()
+        package.compare_installs(self.stage, other, self.public)
+        with binary.open('r+b') as stream:
+            stream.seek(-1, os.SEEK_END)
+            last = stream.read(1)
+            stream.seek(-1, os.SEEK_END)
+            stream.write(bytes([last[0] ^ 1]))
+        os.utime(binary, ns=(before.st_atime_ns, before.st_mtime_ns))
+        with self.assertRaisesRegex(ValueError, 'different default and shared_sdk'):
+            package.compare_installs(self.stage, other, self.public)
 
 
 if __name__ == '__main__':

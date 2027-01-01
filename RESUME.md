@@ -1,3 +1,11 @@
+## 2027-01-01 · B52 · 키 주석과 SDK 설치 검증
+
+[설계·시험 결과](design/r2_4/B52.ko.md) · [측정 원자료](design/r2_4/b52-pairs.csv) · [사용자 매뉴얼](docs/manual/XTypes-User-R2.4.ko.html) · [개발자 매뉴얼](docs/manual/XTypes-Developer-R2.4.ko.html)
+
+개발 브랜치는 `ci/xtypes-r24-shared`, 시작점은 `a224c027`이다. GCC 14.2 최적화 빌드에서 정상적인 `@key` 선언을 거부하던 문제와 SDK 설치 비교의 누락을 수정했다. Linux Release 내부 170/170, 추출본 소비자 20/20, 패키지 9/9, 매뉴얼 예제 8/8 통과. 공개 헤더와 심벌 목록을 유지했다.
+
+다음 확인은 사용자가 확인하는 Actions 결과다. B51의 실패 또는 성능 경고는 작업명과 로그가 없어 이번 로컬 재현과의 관련성을 확정하지 않았다. Windows DLL·CRT, Linux LSan과 양 플랫폼의 성능 경고를 확인한다. main 병합은 별도 지시를 기다린다.
+
 ## 2027-01-01 · B43–B51 · 공개 SDK와 XML · b5262965
 
 [설계·측정·잔여 확인](design/r2_4/B43_B51.ko.md) · [사용자 매뉴얼](docs/manual/XTypes-User-R2.4.ko.html) · [개발자 매뉴얼](docs/manual/XTypes-Developer-R2.4.ko.html)

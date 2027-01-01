@@ -68,7 +68,20 @@ int main() {
     using H=AnnotationSetting<std::string>;
     const auto bare=B::bare();
     const auto no=B::explicit_value(false);
-    check(!B{}.present() && bare.present() && !bare.argument() && no.argument()==false);
+    const auto yes=B::explicit_value(true);
+    check(!B{}.present() && !B{}.argument() && bare.present() && !bare.argument());
+    check(no.present() && no.argument()==false && yes.present() && yes.argument()==true);
+    // The inherited value and the bare annotation default are independent.
+    for(bool absent:{false,true}) for(bool bare_value:{false,true}) {
+        B setting=yes;
+        check(setting.resolve(absent,bare_value));
+        setting=bare;
+        check(!setting.argument() && setting.resolve(absent,bare_value)==bare_value);
+        setting=no;
+        check(!setting.resolve(absent,bare_value));
+        setting=B{};
+        check(!setting.present() && setting.resolve(absent,bare_value)==absent);
+    }
     const auto root=resolve_module_defaults({});
     check(root.autoid==AutoId::Sequential && !root.nested);
     const auto scope=resolve_module_defaults(root,A::bare(),bare);

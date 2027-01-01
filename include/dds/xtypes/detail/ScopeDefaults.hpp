@@ -27,6 +27,31 @@ private:
     bool present_ = false;
     std::optional<T> argument_;
 };
+// Keep all four Boolean forms in one initialized byte. In optimized GCC 14
+// builds, value_or(true) could fold an empty optional<bool>'s inactive payload
+// into the result when copying a bare member annotation.
+template<> class AnnotationSetting<bool> {
+public:
+    AnnotationSetting() = default;
+    static AnnotationSetting bare() { return AnnotationSetting(Form::Bare); }
+    static AnnotationSetting explicit_value(bool value) {
+        return AnnotationSetting(value ? Form::True : Form::False);
+    }
+    bool present() const noexcept { return form_ != Form::Absent; }
+    const std::optional<bool>& argument() const noexcept {
+        static constexpr std::optional<bool> none{}, yes{true}, no{false};
+        return form_ == Form::True ? yes : form_ == Form::False ? no : none;
+    }
+    bool resolve(bool absent, bool bare_value) const {
+        if (form_ == Form::Absent) return absent;
+        if (form_ == Form::Bare) return bare_value;
+        return form_ == Form::True;
+    }
+private:
+    enum class Form : unsigned char { Absent, Bare, False, True };
+    explicit AnnotationSetting(Form form) : form_(form) {}
+    Form form_ = Form::Absent;
+};
 struct ScopeDefaults {
     AutoId autoid = AutoId::Sequential;
     bool nested = false;

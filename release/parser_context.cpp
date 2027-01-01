@@ -13,6 +13,34 @@ namespace fs=std::filesystem;
 using M=dds::core::xtypes::TypeProvider;
 using T=dds::xtypes::traditional::DynamicTypeBuilderFactory;
 
+static int check_keys(){
+    namespace t=dds::xtypes::traditional;
+    f::ParserContext context(f::Syntax::Idl);
+    f::ParseFailure failure{};
+    auto parse=[&](const char* text){
+        failure={};
+        return T::create_type_w_document_from(context.parser(),{"keys.idl",text},"Keys",
+            context.options(),context.budget(),&failure);
+    };
+    if(parse("struct Keys { @key @optional long id; };"))return 43;
+    if(parse("struct Keys { @key @must_understand(FALSE) long id; };"))return 44;
+    auto builder=parse("struct Keys { @key long id; @key(TRUE) long part;"
+                       " @key(FALSE) @optional long payload; long other; };");
+    if(!builder)return 45;
+    auto type=builder->build();
+    if(!type || type->get_member_count()!=4)return 46;
+    auto flags=[&](const char* name,bool key,bool optional){
+        t::DynamicTypeMemberRef member;
+        t::MemberDescriptor d;
+        return type->get_member_by_name(member,name)==t::RETCODE_OK && member &&
+            member->get_descriptor(d)==t::RETCODE_OK && d.is_key==key &&
+            d.is_must_understand==key && d.is_optional==optional;
+    };
+    if(!flags("id",true,false) || !flags("part",true,false) ||
+       !flags("payload",false,true) || !flags("other",false,false))return 47;
+    return 0;
+}
+
 static int check(f::Syntax syntax,const fs::path& root){
     const bool xml=syntax==f::Syntax::Xml;
     const f::SourceText doc{xml?"reader.xml":"reader.idl",xml?
@@ -78,6 +106,7 @@ int main(){
         } cleanup{root};
         if(auto rc=check(f::Syntax::Xml,root))return rc;
         if(auto rc=check(f::Syntax::Idl,root))return 20+rc;
+        if(auto rc=check_keys())return rc;
         std::ofstream(root/"nested.xml")<<"<types><include file='reader.xml'/></types>";
         f::ParserContext context(f::Syntax::Xml,root);
         if(!T::create_type_w_document_from(context.parser(),

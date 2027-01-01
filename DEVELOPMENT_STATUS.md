@@ -1,3 +1,11 @@
+## 2027-01-01 · B52 · 키 주석과 SDK 설치 검증
+
+[설계·시험 결과](design/r2_4/B52.ko.md) · [측정 원자료](design/r2_4/b52-pairs.csv) · [사용자 매뉴얼](docs/manual/XTypes-User-R2.4.ko.html) · [개발자 매뉴얼](docs/manual/XTypes-Developer-R2.4.ko.html)
+
+GCC 14.2 Release에서 `builtin_resolver_test`는 수정 전 100회 중 99회 키 충돌로 중단됐다. 내부 불리언 주석 표현을 수정한 후 `-O2`와 `-O3`에서 각각 100회 통과했다. CMake 기본 설치와 shared_sdk 설치를 비교하고 잘못된 링크 및 동일 크기·수정 시각의 바이너리 교체 검사를 추가했다.
+
+Linux 내부 170/170, SDK 소비자 20/20, 패키지 9/9, 매뉴얼 예제 8/8, 공개 헤더 단독 컴파일 21/21 통과. B51 대비 심벌 459개를 유지했다. UMAA 858개 경로와 생성, 397개 토픽의 3,176개 조합에서 B51과 B52의 전송 바이트 일치를 확인했다. 20쌍 기준으로 정적 빌드 대비 SO 30항목 중 1개, B51 대비 B52 SO 38항목 중 1개가 검토 기준에 해당했다. [60쌍 재측정](design/r2_4/b52-long.csv)에서 단일 필드 Modern 생성 +0.31%, XML 파싱·빌드 +1.69%였다. Windows 검증과 Linux LSan 판정은 남아 있다.
+
 ## 2027-01-01 · B43–B51 · 공개 SDK와 XML · b5262965
 
 [설계·측정·잔여 확인](design/r2_4/B43_B51.ko.md) · [사용자 매뉴얼](docs/manual/XTypes-User-R2.4.ko.html) · [개발자 매뉴얼](docs/manual/XTypes-Developer-R2.4.ko.html)

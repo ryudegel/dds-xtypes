@@ -1,3 +1,11 @@
+## 2027-01-01 · B52 · 키 주석과 SDK 설치 검증
+
+[설계·시험 결과](design/r2_4/B52.ko.md) · [측정 원자료](design/r2_4/b52-pairs.csv) · [사용자 매뉴얼](docs/manual/XTypes-User-R2.4.ko.html) · [개발자 매뉴얼](docs/manual/XTypes-Developer-R2.4.ko.html)
+
+B52는 `ScopeDefaults.hpp`의 불리언 주석을 네 상태로 저장한다. 키 충돌 검사를 완화하지 않았다. 패키저는 Linux 설치본의 두 상대 링크를 각각 확인하고 설치본과 ZIP 추출본을 현재 파일 내용으로 대조한다. GCC 14.2 Linux에서 내부 170개와 추출본 SDK 20개, 설치 검사 9개를 통과했다.
+
+사용자가 Actions를 직접 확인한다. B51의 실패 또는 경고와 같은 현상인지 확인하려면 작업명, 실패 단계 또는 경고 항목과 측정값이 필요하다. 로컬 LSan은 양성 대조에서 스레드 검사 권한 문제로 중단됐다. Linux 137 B 양성 대조와 SDK LSan, Windows 버전·DLL·Release 힙·Debug CRT, 양 플랫폼 전체 시험 및 측정 결과를 출하 전에 확인한다. 벤더 재시험, 독립 리뷰, main 병합은 진행하지 않았다.
+
 ## 2027-01-01 · B43–B51 · 공개 SDK와 XML · b5262965
 
 [설계·측정·잔여 확인](design/r2_4/B43_B51.ko.md) · [사용자 매뉴얼](docs/manual/XTypes-User-R2.4.ko.html) · [개발자 매뉴얼](docs/manual/XTypes-Developer-R2.4.ko.html)
