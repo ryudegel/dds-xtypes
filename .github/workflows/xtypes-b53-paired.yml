@@ -1,0 +1,57 @@
+name: B53 paired release comparisons
+run-name: B53 36062b99 — Linux and Windows vendor comparison (80 pairs)
+on:
+  push:
+    branches: [ci/xtypes-r24-full-36062b99]
+    paths: ['.github/workflows/xtypes-b53-paired.yml']
+permissions:
+  actions: read
+  contents: read
+env:
+  XTYPES_SHA: 36062b996618e63a1eb5a60b2159f6fd52d6ca34
+  CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+jobs:
+  gate:
+    if: github.repository == 'ryudegel/dds-xtypes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+      - name: Verify the CI-only changes against B53 and require the completed prerequisites
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$XTYPES_SHA" HEAD
+          git diff --exit-code --no-renames "$XTYPES_SHA" HEAD -- . ':(exclude).github/workflows/**'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote --exit-code https://github.com/ryudegel/dds-xtypes.git refs/heads/ci/xtypes-r24-shared | cut -f1)" = "$XTYPES_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53138161434" > "$RUNNER_TEMP/precheck.json"
+          jq -e '.conclusion == "success" and .head_sha == "6e481a39e0a7e1b3b8b4308c689d774f4dde3a94"' "$RUNNER_TEMP/precheck.json"
+          awk -F '\t' '$1=="B27" || $1=="B31" {if ($4=="IMPLEMENTED") ok++} END {exit !(ok==2)}' DEVELOPMENT_BATCH_STATUS.tsv
+          echo "Product $XTYPES_SHA / Core $CORE_SHA / CI $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check Release plan and report rules
+        env:
+          BENCH_PRESET: release
+          BENCH_TRIALS: ''
+          BENCH_ARGS: ''
+        run: |
+          set -euo pipefail
+          python3 -B tools/verification/test_vendor_precision.py
+          python3 -B tools/verification/vendor_bench.py --ci-plan
+  linux-vendors:
+    needs: gate
+    uses: ./.github/workflows/xtypes-vendor-job.yml
+    with:
+      suite: umaa-vendors
+      build_only: false
+      bench_profile: release
+  windows-vendors:
+    needs: gate
+    uses: ./.github/workflows/xtypes-windows-vendor.yml
+    with:
+      build_only: false
+      bench_profile: release

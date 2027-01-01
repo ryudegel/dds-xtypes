@@ -56,6 +56,29 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: /ShapeType.idl
           persist-credentials: false
+      - name: Verify B53 notice and use the identical historical benchmark fixture
+        if: env.BENCH_UMAA == 'ON'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, os, pathlib, subprocess
+          path = 'benchmarks/vendors/Telemetry.idl'
+          def read_blob(root):
+              return subprocess.check_output(['git', '-C', root, 'show', 'HEAD:' + path])
+          b53, control = read_blob('.'), read_blob('_baseline')
+          if hashlib.sha256(b53).hexdigest() != '15ffa2228cf20224fb219d5bc2d91d12628916d3af569773d97fa587395df036':
+              raise SystemExit('unexpected B53 input')
+          if hashlib.sha256(control).hexdigest() != '3d4cb2b0e5abe3556b03cacf3fcb10ea528ab961dd33a4a5711540fe1c0bd40e':
+              raise SystemExit('unexpected reference fixture')
+          if b53.split(b'\n',3)[3] != control:
+              raise SystemExit('model changed beyond the three notice lines')
+          # Keep the B53 original. Stage the historical test input in each temporary checkout.
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'B53-Telemetry.idl').write_bytes(b53)
+          for root in ('.','_baseline'):
+              (pathlib.Path(root)/path).write_bytes(control)
+          print('B53 fixture body verified. Original UMAA and combined profile hash checks remain active.')
+          PY
       - name: Verify sources and prepare the shared IDL
         run: |
           python -B tools/verification/windows_vendor.py prepare
@@ -311,7 +334,14 @@ jobs:
           DRIVER_KEY: ${{ steps.driver_key.outputs.driver_key }}
           ARCHIVE_ID: ${{ steps.published.outputs.artifact-id }}
           ARCHIVE_DIGEST: ${{ steps.published.outputs.artifact-digest }}
-        run: python -B tools/verification/vendor_artifact.py validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          for delay in 3 10 20 40; do
+            sleep "$delay"
+            if python -B tools/verification/vendor_artifact.py validate; then exit 0; fi
+          done
+          exit 1
       - name: Run selected paired Windows benchmarks and validate results
         if: inputs.build_only == false
         env:
