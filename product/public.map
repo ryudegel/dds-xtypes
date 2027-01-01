@@ -1,0 +1,15 @@
+DDS_XTYPES_2.4 {
+  global:
+    extern "C++" {
+      dds::xtypes::frontend::file_url*;
+      dds::xtypes::frontend::Scoped*;
+      dds::xtypes::frontend::IdlTypeIndex::*;
+      dds::xtypes::traditional::*;
+      dds::xtypes::wire::DynamicCodec::*;
+      dds::xtypes::extensions::to_*;
+      dds::core::xtypes::*;
+      *dds::core::xtypes::DynamicData::value*;
+      *dds::xtypes::extensions::to_modern_union*;
+    };
+  local: *;
+};

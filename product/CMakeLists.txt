@@ -1,0 +1,47 @@
+# Shared distribution. Only the headers under this directory are shipped.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+file(GLOB engine_headers CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/include/dds/core/xtypes/*.hpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${engine_headers} backend.py)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/backend.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/backend" RESULT_VARIABLE generated)
+if(NOT generated EQUAL 0)
+  message(FATAL_ERROR "Could not prepare private reference mapping")
+endif()
+add_library(xtypes_api OBJECT Traditional.cpp Frontend.cpp Modern.cpp ModernData.cpp)
+target_include_directories(xtypes_api PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}"
+  "${PROJECT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/adapters/dds_cdr"
+  "${XTYPES_DDS_CDR_SOURCE_DIR}/include")
+target_compile_definitions(xtypes_api PRIVATE DDS_XTYPES_BUILD DDS_CDR_PORTABLE_ONLY=1)
+target_compile_features(xtypes_api PRIVATE cxx_std_17)
+set_target_properties(xtypes_api PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+if(MSVC)
+  target_compile_options(xtypes_api PRIVATE /bigobj /utf-8)
+endif()
+# Reuse the compiled native, wire and XML objects with a separate export surface.
+add_library(xtypes_sdk SHARED $<TARGET_OBJECTS:xtypes_api>
+  $<TARGET_OBJECTS:dds_cdr> $<TARGET_OBJECTS:xtypes_dat_objects> ${xtypes_module_objects}
+  $<TARGET_OBJECTS:xtypes_wire_core>)
+target_link_libraries(xtypes_sdk PRIVATE LibXml2::LibXml2 Threads::Threads)
+set_target_properties(xtypes_sdk PROPERTIES OUTPUT_NAME dds_xtypes
+  ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lib"
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
+  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lib")
+if(UNIX AND NOT APPLE)
+  target_link_options(xtypes_sdk PRIVATE "LINKER:--no-undefined" "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/public.map")
+  set_property(TARGET xtypes_sdk APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/public.map")
+endif()
+install(TARGETS xtypes_sdk
+  RUNTIME DESTINATION bin COMPONENT shared_sdk EXCLUDE_FROM_ALL
+  LIBRARY DESTINATION lib COMPONENT shared_sdk EXCLUDE_FROM_ALL
+  ARCHIVE DESTINATION lib COMPONENT shared_sdk EXCLUDE_FROM_ALL)
+install(DIRECTORY include/ DESTINATION include COMPONENT shared_sdk EXCLUDE_FROM_ALL FILES_MATCHING PATTERN "*.hpp")
+
+if(XTYPES_BUILD_TESTS)
+  add_library(sdk_static_baseline STATIC $<TARGET_OBJECTS:dds_cdr>
+    $<TARGET_OBJECTS:xtypes_dat_objects> ${xtypes_module_objects} $<TARGET_OBJECTS:xtypes_wire_core>)
+  target_link_libraries(sdk_static_baseline PRIVATE LibXml2::LibXml2 Threads::Threads)
+  add_executable(sdk_baseline ../release/compare.cpp)
+  target_compile_features(sdk_baseline PRIVATE cxx_std_17)
+  target_include_directories(sdk_baseline PRIVATE "${PROJECT_SOURCE_DIR}/include")
+  target_link_libraries(sdk_baseline PRIVATE sdk_static_baseline)
+endif()

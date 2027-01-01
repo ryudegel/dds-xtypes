@@ -49,29 +49,40 @@ jobs:
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
           -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=ON
-          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_SHARED=ON -DXTYPES_TEST_IDLGEN=ON
+          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_SHARED=ON -DXTYPES_BUILD_SDK=ON -DXTYPES_TEST_IDLGEN=ON
           -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
           -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
-      - run: cmake --build build --config Release --target xtypes_wire_core --parallel 3
-      - run: cmake --install build --config Release --prefix stage --component xtypes_product
-      - name: Relocated consumer
+      - run: cmake --build build --config Release --target xtypes_sdk sdk_baseline --parallel 3
+      - run: cmake --install build --config Release --prefix stage --component shared_sdk
+      - run: python release/package.py
+      - name: Compile against extracted SDK only
         shell: pwsh
         run: |
-          if ($IsWindows) { "$pwd/stage/bin" >> $env:GITHUB_PATH }
-          cmake -S release -B consumer -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$pwd/stage"
+          cmake -S release -B consumer -DCMAKE_BUILD_TYPE=Release "-DSDK=$pwd/relocated sdk"
           if ($LASTEXITCODE) {exit $LASTEXITCODE}
           cmake --build consumer --config Release --parallel 2
-      - shell: bash
+      - run: ctest --test-dir consumer -C Release --output-on-failure --no-tests=error --output-junit sdk-tests.xml
+      - name: Static and shared ABBA
+        shell: bash
         run: |
           set -eu
-          dir=consumer
-          if [[ "$RUNNER_OS" == Windows ]]; then dir=consumer/Release; fi
-          "$dir/read"
-          "$dir/compare"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python release/measure.py build/bin/Release/sdk_baseline.exe consumer/Release/compare.exe
+          else
+            python3 release/measure.py build/bin/sdk_baseline consumer/compare
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: candidate-${{ matrix.os }}-${{ github.sha }}
+          path: sdk.zip
+          if-no-files-found: error
       - run: cmake --build build --config Release --parallel 3
       - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit results.xml
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
           name: check-${{ matrix.os }}-${{ github.sha }}
-          path: build/results.xml
+          path: |
+            build/results.xml
+            consumer/sdk-tests.xml
+            timings.csv

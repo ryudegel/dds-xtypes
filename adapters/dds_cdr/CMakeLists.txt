@@ -18,6 +18,7 @@ include("${PROJECT_SOURCE_DIR}/cmake/XTypesWireComponents.cmake")
 set(xtypes_product_wire_headers "${xtypes_wire_headers}" PARENT_SCOPE)
 # One archive and one pinned Core. Ownership does not introduce extra public link targets.
 if(XTYPES_SHARED)
+  set_target_properties(dds_cdr PROPERTIES CXX_VISIBILITY_PRESET default)
   add_library(xtypes_wire_core SHARED $<TARGET_OBJECTS:dds_cdr> ${xtypes_wire_sources})
   set_target_properties(xtypes_wire_core PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 else()
