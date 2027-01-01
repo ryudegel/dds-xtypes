@@ -1,3 +1,7 @@
+## 2027-01-01 · 내장 XML 리더 · 53b8b3a6
+
+[설계·측정·시험](design/r2_4/XML_READER.ko.md). 외부 XML 설치 및 링크 제거. 기존 팩토리 유지, SDK에 load_xml_document와 load_xml_file 추가. Linux 소비자 14개와 XML 통합·스트레스 통과. 60쌍씩 측정한 XML 파싱 및 타입 생성 시간 중앙값이 쌍별로 9.39~24.15% 감소했다. Windows와 Actions 판정은 사용자 확인 대기. 개발 브랜치 유지.
+
 ## 2027-01-01 · R2.4 공유 SDK 후보 · B34–B42
 
 개발 브랜치 ci/xtypes-r24-shared, 코드 34fe7c08. [설계 및 검증 범위](design/r2_4/SHARED_SDK.ko.md) · [사용자](docs/manual/XTypes-User-R2.4.ko.html) · [유지보수](docs/manual/XTypes-Developer-R2.4.ko.html). HTML은 내려받아 브라우저로 연다. 사용자 배포 ZIP에는 개발자 문서와 소스를 포함하지 않는다.

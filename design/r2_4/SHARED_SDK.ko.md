@@ -15,7 +15,7 @@ DDS-XTypes의 타입 기술, 빌더, 동적 데이터, 대여 및 동등성 의�
 |B38 Modern|Modern.cpp, ModernData.cpp와 ModernInternal.hpp에서 값 객체를 내부 delegate로 연결한다. backend.py가 기존 매핑을 비공개 네임스페이스에 구성한다. release/interop.cpp가 두 매핑의 변환을 확인한다.|
 |B39 입력과 전송|Frontend.cpp의 범위 객체와 IdlTypeIndex가 기존 파서를 재사용한다. 새 인덱스는 성공 시 교체한다. DynamicCodec::bind로 계획을 만들고 create_sample로 수신 대상을 만든다. 프로필, 레이아웃, 예산 검사를 유지한다.|
 |B40 링크|xtypes_sdk가 컴파일된 엔진을 재사용한다. Windows는 명시적 내보내기와 import LIB, Linux는 hidden visibility와 public.map을 사용한다. 정적 기준과 시험용 내부 공유 타깃은 설치하지 않는다.|
-|B41 소비자|shared_sdk만 설치하고 sdk.zip을 공백 포함 디렉터리에 푼다. release/CMakeLists.txt에서 SDK의 include 및 바이너리로 별도 빌드한다. 제3자 libxml2 런타임은 환경에 제공해야 한다.|
+|B41 소비자|shared_sdk만 설치하고 sdk.zip을 공백 포함 디렉터리에 푼다. release/CMakeLists.txt에서 SDK의 include 및 바이너리로 별도 빌드한다. 초기 후보의 libxml2 요구 사항은 [내장 XML 리더](XML_READER.ko.md)에서 제거했다.|
 |B42 시험|배포본 공개 소비자 14개와 내부 전수시험은 분리한다. 169개 엔진 시험에는 비공개 심벌과 고장 주입이 필요하다. MSVC 내부 DLL에서만 sdk_fault_bridge를 링크해 실행 파일의 할당 실패 카운터를 공유한다. 배포 DLL에는 주입 코드를 연결하지 않는다.|
 
 ## 성능과 실패 원자성
