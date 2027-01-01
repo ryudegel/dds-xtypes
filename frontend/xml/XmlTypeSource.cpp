@@ -7,7 +7,7 @@
 #include <dds/xtypes/detail/AggregateResolver.hpp>
 #include <dds/xtypes/detail/EnumeratedResolver.hpp>
 #include "ScopedIntegerConstants.hpp"
-#include <libxml/parser.h>
+#include "XmlDocument.hpp"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -16,7 +16,6 @@
 #include <fstream>
 #include <initializer_list>
 #include <map>
-#include <mutex>
 #include <optional>
 #include <set>
 #include <utility>
@@ -25,15 +24,11 @@ namespace dds::xtypes::frontend {
 namespace {
 using namespace detail;
 namespace fs=std::filesystem;
-using Node=const xmlNode*;
-using Doc=std::unique_ptr<xmlDoc,decltype(&xmlFreeDoc)>;
-struct XmlStringDeleter { void operator()(xmlChar* p) const noexcept {xmlFree(p);} };
-using XmlString=std::unique_ptr<xmlChar,XmlStringDeleter>;
+using Node=const xml_detail::XmlDocument::Element*;
 constexpr std::string_view dds_ns="http://www.omg.org/dds";
 [[noreturn]] void invalid(const char* reason) {throw std::invalid_argument(reason);}
-std::string_view view(const xmlChar* p) {return p?reinterpret_cast<const char*>(p):"";}
-std::string_view tag(Node n) {return view(n->name);}
-std::string_view ns(Node n) {return n->ns?view(n->ns->href):std::string_view{};}
+std::string_view tag(Node n) {return n->name;}
+std::string_view ns(Node n) {return n->uri;}
 std::string_view trim(std::string_view s) {
     constexpr std::string_view space=" \t\r\n";
     const auto first=s.find_first_not_of(space);
@@ -41,28 +36,27 @@ std::string_view trim(std::string_view s) {
     return s.substr(first,s.find_last_not_of(space)-first+1);
 }
 std::optional<std::string> attr(Node n,const char* key) {
-    if (!xmlHasNsProp(n,BAD_CAST key,nullptr)) return {};
-    XmlString p(xmlGetNoNsProp(n,BAD_CAST key));
-    if (!p) throw std::bad_alloc();
-    return std::string(view(p.get()));
+    if(const auto* a=n->find(key))return std::string(a->value);
+    return {};
 }
 std::string required(Node n,const char* key) {
     const auto a=attr(n,key);if(!a||a->empty()) invalid("missing XML attribute");return *a;
 }
 void attrs(Node n,std::initializer_list<std::string_view> allowed) {
-    for (auto* a=n->properties;a;a=a->next) {
-        const auto name=view(a->name);
+    for (auto* a=n->attributes;a;a=a->next) {
+        const auto name=a->name;
         // Schema hints are inert. Never resolve them or run XSD validation
         // that could fetch an external schema. Only root hints are accepted.
-        if (a->ns && (tag(n)=="types" || tag(n)=="dds") && view(a->ns->href)=="http://www.w3.org/2001/XMLSchema-instance" &&
+        if (!a->uri.empty() && (tag(n)=="types" || tag(n)=="dds") && a->uri=="http://www.w3.org/2001/XMLSchema-instance" &&
             (name=="schemaLocation" || name=="noNamespaceSchemaLocation")) continue;
-        if (a->ns || std::find(allowed.begin(),allowed.end(),name)==allowed.end()) invalid("unsupported XML attribute");
+        if (!a->uri.empty() || std::find(allowed.begin(),allowed.end(),name)==allowed.end()) invalid("unsupported XML attribute");
     }
 }
 template<class F> void elements(Node n,F&& f) {
+    if(n->text)invalid("unsupported XML content");
     for(auto* child=n->children;child;child=child->next) {
-        if(child->type==XML_ELEMENT_NODE) {if(ns(child)!=ns(n))invalid("XML namespace mismatch");f(child);}
-        else if(child->type!=XML_COMMENT_NODE && !(child->type==XML_TEXT_NODE && xmlIsBlankNode(child))) invalid("unsupported XML content");
+        if(ns(child)!=ns(n))invalid("XML namespace mismatch");
+        f(child);
     }
 }
 void leaf(Node n) {elements(n,[](Node){invalid("unexpected XML child");});}
@@ -131,11 +125,6 @@ fs::path file_uri(std::string_view uri,const ExternalTypeLimits& limits) {
 }
 struct XmlParseFailure {Status status;};
 void require_ok(Status status){if(status!=Status::Ok)throw XmlParseFailure{status};}
-void initialize_xml() {
-    static std::once_flag initialized;
-    std::call_once(initialized,[] {xmlInitParser();});
-}
-
 class Session {
     ExternalTypeLimits limits_;
     XmlProfile profile_=XmlProfile::Omg;
@@ -168,10 +157,14 @@ class Session {
         if(!failure_){std::forward<F>(fn)();return;}
         const auto record=[&](Status st) noexcept {
             if(failure_->status!=Status::Ok)return;
-            const auto line=node?xmlGetLineNo(node):0L;
-            record_parse_failure(*failure_,st,uri,line>0?static_cast<std::size_t>(line):0,0);
+            const auto line=node?node->line:0;
+            record_parse_failure(*failure_,st,uri,line,0);
         };
         try {std::forward<F>(fn)();}
+        catch(const xml_detail::XmlDocument::SyntaxError& e){
+            if(failure_->status==Status::Ok)record_parse_failure(*failure_,Status::Malformed,uri,e.line,0);
+            throw;
+        }
         catch(const XmlParseFailure& e){record(e.status);throw;}
         catch(const std::bad_alloc&){record(Status::NoMemory);throw;}
         catch(const ValidationStepsExceeded&){record(Status::BudgetExceeded);throw;}
@@ -707,9 +700,7 @@ class Session {
                 attrs(child,{"kind"});
                 if(required(child,"kind")!="copyC")invalid("unknown RTI directive");
                 // 지시문 본문을 실행하거나 생성 코드에 복사하지 않는다.
-                for(auto* p=child->children;p;p=p->next)
-                    if(p->type!=XML_TEXT_NODE && p->type!=XML_CDATA_SECTION_NODE)
-                        invalid("invalid RTI directive");
+                if(child->children || child->comment)invalid("invalid RTI directive");
             }
             else if(t=="const")constant(child,owner);
             else if(t=="struct")structure(child,owner);
@@ -744,12 +735,10 @@ class Session {
 
     void parse(std::string_view text,const fs::path& directory,std::size_t depth,std::string_view uri={},ScopeSymbolId owner=0) {
         if(depth>64)throw std::length_error("XML include depth");
-        if(text.empty()||!valid_utf8_no_nul(text)||text.find("<!DOCTYPE")!=std::string_view::npos)invalid("invalid UTF-8 or prohibited XML DTD");
-        if(text.size()>static_cast<std::size_t>((std::numeric_limits<int>::max)()))throw std::length_error("XML document size");
-        // No NOENT, DTDLOAD, DTDATTR, HUGE, RECOVER or XInclude processing.
-        Doc doc(xmlReadMemory(text.data(),static_cast<int>(text.size()),nullptr,"UTF-8",XML_PARSE_NONET|XML_PARSE_NOERROR|XML_PARSE_NOWARNING),xmlFreeDoc);
-        if(!doc||doc->intSubset||doc->extSubset)invalid("malformed XML or prohibited DTD");
-        Node root=xmlDocGetRootElement(doc.get());
+        // Reserve room for the types root and optional RTI dds wrapper.
+        const auto limit=(std::min)(elements_,(std::numeric_limits<std::size_t>::max)()-2)+2;
+        xml_detail::XmlDocument doc(text,limit);
+        Node root=doc.root();
         if(root && profile_==XmlProfile::Rti && tag(root)=="dds" && ns(root).empty()){
             attrs(root,{"version"});
             Node types=nullptr;
@@ -835,12 +824,9 @@ public:
 } // namespace
 XmlTypeSource::XmlTypeSource(detail::AggregateExt default_ext):default_ext_(default_ext) {
     if(default_ext!=detail::AggregateExt::Final&&default_ext!=detail::AggregateExt::Appendable&&default_ext!=detail::AggregateExt::Mutable)invalid("invalid XML default extensibility");
-    // For older libxml2, construct the first backend on the main thread
-    // before starting worker threads. Never call process-global cleanup here.
-    initialize_xml();
 }
 XmlTypeSource::XmlTypeSource(XmlProfile profile,detail::AggregateExt ext):XmlTypeSource(ext){profile_=profile;}
-XmlParserBackend::XmlParserBackend(){initialize_xml();}
+XmlParserBackend::XmlParserBackend()=default;
 XmlParserBackend::XmlParserBackend(XmlProfile profile):XmlParserBackend(){profile_=profile;}
 detail::Status XmlParserBackend::parse(const detail::ParserSourceText& source,const detail::TypeParseOptions& options,
         detail::TypeSourceResolver& resolver,detail::OperationBudget& budget,

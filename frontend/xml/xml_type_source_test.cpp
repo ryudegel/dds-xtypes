@@ -92,6 +92,11 @@ int main(){
         check(failure.status==model::Status::Malformed && std::string_view(failure.uri.data())=="app:child" &&
             failure.line==2 && failure.column==0);
         check(document.roots.front().same_snapshot(saved));
+        model::OperationBudget bad_xml_work({10000,10000,64,65536});
+        model::ParseFailure bad_xml{};
+        check(parser.load_document({"app:root","<types>\r\n<struct name='Broken'/>\r\n</wrong>"},
+            options,bad_xml_work,document,&bad_xml)==model::Status::Malformed);
+        check(bad_xml.line==3 && document.roots.front().same_snapshot(saved));
         // Explicit composition uses the passed parser in both independent PSMs,
         // even with the legacy provider unset.
         {
@@ -219,7 +224,32 @@ int main(){
                 <member name="n" type="int32"/></struct></types>)",{},limits);
         });
     }
-    // DEF-13: initialize before spawning concurrent independent parse sessions.
+    // Borrowed attribute slices, namespace scopes and decoded references.
+    check(source.load_document(u8"<\uAC00:types xmlns:\uAC00='http://www.omg.org/dds'/>",{},limits).empty());
+    const auto decoded=source.load_document(
+        "\xef\xbb\xbf<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\r\n"
+        "<d:types xmlns:d='http://www.omg.org/dds' xmlns:x='http://www.w3.org/2001/XMLSchema-instance' "
+        "x:schemaLocation='http://example.invalid/schema'>"
+        "<!-- ignored -->&#x20;<d:struct name='A&#66;&#x43;'><d:member type='int32' name='x'/></d:struct>"
+        "<d:module name='N' xmlns='http://www.omg.org/dds'><struct name='T'/></d:module>"
+        "<d:struct name='Last'/></d:types>",{},limits);
+    check(decoded.size()==3 && model::binding_name(decoded[0].spec())=="ABC" &&
+          model::binding_name(decoded[1].spec())=="N::T" && model::binding_name(decoded[2].spec())=="Last");
+    for(const auto* bad:{"","<types/>junk","<types/><types/>","<p:types/>","<types>]]></types>",
+        "<types><!--a--b--></types>","<types a='b'a='c'/>","<types><?x?></types>",
+        "<types><struct name='A' name='B'/></types>","<types><struct name='A'></types>",
+        "<types xmlns='x' xmlns=''/>","<types xmlns:ns=''/>","<types xmlns:xml='invalid'/>",
+        "<types xmlns:a='http://www.w3.org/2001/XMLSchema-instance' xmlns:b='http://www.w3.org/2001/XMLSchema-instance' a:schemaLocation='a' b:schemaLocation='b'/>",
+        "<types>&unknown;</types>","<types>&#x0;</types>","<types>&#xD800;</types>",
+        "<types>&#1114112;</types>","<types>&#99999999999999999;</types>","<types>&#32</types>",
+        "<types><!--\x01--></types>","<types><!--\xef\xbf\xbf--></types>",
+        "<types><!--\xc0\x80--></types>","<?xml version='1.0' encoding='UTF-16'?><types/>",
+        "<types><![CDATA[abc]]></types>","<!DOCTYPE types [<!ENTITY a 'b'>]><types/>"})
+        rejects<std::invalid_argument>([&]{(void)source.load_document(bad,{},limits);});
+    std::string deep="<types>";
+    for(unsigned i=0;i<300;++i)deep+="<module name='Nested'>";
+    rejects<std::length_error>([&]{(void)source.load_document(deep,{},limits);});
+    // Sessions share no reader state.
     std::vector<std::future<void>> jobs;
     for (int worker=0;worker<4;++worker) jobs.push_back(std::async(std::launch::async,[&] {
         for (int iteration=0;iteration<20;++iteration) {
@@ -295,6 +325,8 @@ int main(){
     Source rti(dds::xtypes::frontend::XmlProfile::Rti);
     check(rti.load_document("<dds><types><directive kind='copyC'>ignored</directive><struct name='T'/></types></dds>",{},limits).size()==1);
     rejects<std::invalid_argument>([&]{(void)rti.load_document("<dds><types/><types/></dds>",{},limits);});
+    check(rti.load_document("<dds><types><directive kind='copyC'><![CDATA[<T>&]]></directive>"
+        "<struct name='R'/></types></dds>",{},limits).size()==1);
     Source final_default(model::AggregateExt::Final);const auto f=final_default.load_document("<types><struct name='Empty'/></types>",{},limits);
     check(std::get<model::StructSpec>(f[0].spec()).ext==model::AggregateExt::Final);
     for(const auto* bad:{"<types><struct name='Bad'><member name='x' type='int32' stringMaxLength='5'/></struct></types>",

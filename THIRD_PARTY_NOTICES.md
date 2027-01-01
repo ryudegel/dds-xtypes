@@ -14,7 +14,7 @@ and include applicable upstream notices before shipping dependencies.
 - UMAA 6.0 EXP archive, its contents and associated terms are excluded.
   Keep tests/umaa/fixtures/6.0-exp/LICENSE with the data for each recipient.
   The SDK does not include this fixture.
-- XML builds use libxml2. See https://gitlab.gnome.org/GNOME/libxml2/-/blob/master/Copyright
+- Current XTypes XML builds use the internal C++ reader. Earlier builds used libxml2. See https://gitlab.gnome.org/GNOME/libxml2/-/blob/master/Copyright
   and retain the license of the actual version if bundled.
 - The CDR Core is a separate SMART DDS component. Check the pinned
   revision and its applicable permissions when building from source.

@@ -83,17 +83,6 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
           printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
-      - name: Linux XML dependency
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libxml2-dev
-      - name: Windows XML dependency
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          vcpkg install libxml2:x64-windows
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin" >> $env:GITHUB_PATH
-          "CMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" >> $env:GITHUB_ENV
       - name: Verify pinned Core scalar access
         if: needs.gate.outputs.suite == 'codecs' || needs.gate.outputs.suite == 'codecs-then-vendors'
         run: |
@@ -287,8 +276,6 @@ jobs:
           python3 --version | tee -a revisions.txt
           python3 -S -B tests/idlgen/check_python.py
           python3 -S -B tests/idlgen/check_support.py
-      - name: Install XML type reader dependency
-        run: dpkg -s libxml2-dev | grep -qx 'Status[:] install ok installed' || (sudo apt-get update && sudo apt-get install -y libxml2-dev)
       - name: Identify idlgen build inputs
         id: precheck_key
         run: python3 -B tools/verification/precheck_cache.py key idlgen

@@ -2,6 +2,7 @@ DDS_XTYPES_2.4 {
   global:
     extern "C++" {
       dds::xtypes::frontend::file_url*;
+      dds::xtypes::frontend::load_xml_*;
       dds::xtypes::frontend::Scoped*;
       dds::xtypes::frontend::IdlTypeIndex::*;
       dds::xtypes::traditional::*;

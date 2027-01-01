@@ -26,7 +26,7 @@ endif()
 add_library(xtypes_sdk SHARED $<TARGET_OBJECTS:xtypes_api>
   $<TARGET_OBJECTS:dds_cdr> $<TARGET_OBJECTS:xtypes_dat_objects> ${xtypes_module_objects}
   $<TARGET_OBJECTS:xtypes_wire_core>)
-target_link_libraries(xtypes_sdk PRIVATE LibXml2::LibXml2 Threads::Threads)
+target_link_libraries(xtypes_sdk PRIVATE Threads::Threads)
 set_target_properties(xtypes_sdk PROPERTIES OUTPUT_NAME dds_xtypes
   ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lib"
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
@@ -44,7 +44,7 @@ install(DIRECTORY include/ DESTINATION include COMPONENT shared_sdk EXCLUDE_FROM
 if(XTYPES_BUILD_TESTS)
   add_library(sdk_static_baseline STATIC $<TARGET_OBJECTS:dds_cdr>
     $<TARGET_OBJECTS:xtypes_dat_objects> ${xtypes_module_objects} $<TARGET_OBJECTS:xtypes_wire_core>)
-  target_link_libraries(sdk_static_baseline PRIVATE LibXml2::LibXml2 Threads::Threads)
+  target_link_libraries(sdk_static_baseline PRIVATE Threads::Threads)
   add_executable(sdk_baseline ../release/compare.cpp)
   target_compile_features(sdk_baseline PRIVATE cxx_std_17)
   target_include_directories(sdk_baseline PRIVATE "${PROJECT_SOURCE_DIR}/include")

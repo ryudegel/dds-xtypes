@@ -13,6 +13,7 @@
 #undef ScopedXmlImport
 #undef ScopedIdlImport
 #include <dds/xtypes/frontend/IdlTypeIndex.hpp>
+#include <dds/xtypes/detail/TypeObjectImport.hpp>
 #include <dds/xtypes/frontend/LocalXmlImport.hpp>
 namespace dds::xtypes::frontend {
 struct ScopedIdlImport::Impl {
@@ -38,5 +39,25 @@ bool IdlTypeIndex::set_root_directory(const std::filesystem::path& root) {
 }
 std::optional<std::filesystem::path> IdlTypeIndex::find_file(std::string_view name) const {
     return state_?state_->index.find_file(name):std::nullopt;
+}
+}
+
+namespace dds::xtypes::frontend {
+traditional::DynamicTypeRef load_xml_document(const std::string& xml,const std::string& type_name,
+                                             XmlProfile profile) noexcept {
+    try {
+        ScopedXmlImport scope(".",profile,false);
+        auto builder=traditional::DynamicTypeBuilderFactory::create_type_w_document(xml,type_name,{});
+        return builder?builder->build():traditional::DynamicTypeRef{};
+    } catch(...) {return {};}
+}
+traditional::DynamicTypeRef load_xml_file(const std::filesystem::path& path,const std::string& type_name,
+                                         XmlProfile profile) noexcept {
+    try {
+        const auto file=std::filesystem::absolute(path);
+        ScopedXmlImport scope(file.parent_path(),profile);
+        auto builder=traditional::DynamicTypeBuilderFactory::create_type_w_uri(file_url(file),type_name,{});
+        return builder?builder->build():traditional::DynamicTypeRef{};
+    } catch(...) {return {};}
 }
 }
