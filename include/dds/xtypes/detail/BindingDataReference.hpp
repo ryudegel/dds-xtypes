@@ -152,6 +152,37 @@ public:
         return write(id,value,budget);
     }
     Status promote_scalar(MemberId id,ValueInput& value,Kind requested,bool writing,OperationBudget& budget) const noexcept;
+    // Match only a present scalar in a structure. No mutation, pointer cache or
+    // debit on a miss. The caller then takes the full promotion/collection path.
+    template<Kind K,class T>
+    bool read_exact_field(MemberId id,T& out,OperationBudget& budget,Status& result) const noexcept {
+        View view{};
+        WriteAccess access{};
+        result=inspect(view,&access);
+        if(result!=Status::Ok)return true;
+        if(view.kind!=Kind::Structure || !access.record || id==self_id)return false;
+        const auto& record=*access.record;
+        const auto& nodes=view.payload->layout.state_->nodes;
+        const auto& slots=nodes[record.node].slots;
+        if(slots.empty())return false;
+        const std::size_t index=id-slots.front().member;
+        if(index>=slots.size() || slots[index].member!=id || index>=record.aggregate.fields.size())return false;
+        const auto& field=record.aggregate.fields[index];
+        if(!field.value || nodes[field.resolved_node].kind!=K)return false;
+        const auto* scalar=std::get_if<FixedScalarValue>(&*field.value);
+        if(!scalar)return false;
+        using Integer=std::conditional_t<std::is_signed_v<T> && !std::is_same_v<T,char>,std::int64_t,std::uint64_t>;
+        using Stored=std::conditional_t<std::is_integral_v<T> && !std::is_same_v<T,bool>,Integer,T>;
+        const auto* value=std::get_if<Stored>(scalar);
+        const auto width=FixedScalarStorage::primitive_width(K);
+        if(!width || !value)return false;
+        result=validate_scalar_id(view,id,budget);
+        if(result==Status::Ok && budget.remaining().depth<1)result=Status::BudgetExceeded;
+        if(result==Status::Ok)result=budget.charge(binary_lookup_steps(slots.size()),1,0);
+        if(result==Status::Ok)result=budget.charge(1,1,width);
+        if(result==Status::Ok)out=static_cast<T>(*value);
+        return true;
+    }
     Status read(MemberId id,ValueInput& out,OperationBudget& budget) const noexcept {
         View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;

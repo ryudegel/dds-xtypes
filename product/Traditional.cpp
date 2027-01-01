@@ -465,7 +465,7 @@ public:
     // 정확한 kind의 getter/setter, 실패 시 기존 값/출력 보존.
 #define XTYPES_TR_VALUE(N,T,K) \
     ReturnCode_t get_##N##_value(T& out,MemberId id) const noexcept { \
-        native::OperationBudget budget(options_.work);return code(native::binding_read<T,native::Kind::K>(ref_,id,out,budget));} \
+        return read_exact<native::Kind::K>(id,out);} \
     ReturnCode_t set_##N##_value(MemberId id,T value) noexcept { \
         native::OperationBudget budget(options_.work);return code(native::binding_write<T,native::Kind::K>(ref_,id,value,budget));}
     XTYPES_TR_VALUE(boolean,bool,Boolean)
@@ -672,6 +672,15 @@ public:
         native::OperationBudget budget(options_.work);return code(ref_.resize(count,budget));
     }
 private:
+    template<native::Kind K,class T>
+    ReturnCode_t read_exact(MemberId id,T& out) const noexcept {
+        native::OperationBudget budget(options_.work);
+        if constexpr(!std::is_same_v<T,long double> && !std::is_same_v<T,native::Binary128>){
+            native::Status result{};
+            if(ref_.read_exact_field<K>(id,out,budget,result))return code(result);
+        }
+        return code(native::binding_read<T,K>(ref_,id,out,budget));
+    }
     friend class DynamicDataFactory;
     friend struct preview_detail::DataCodecAccess;
     explicit DynamicDataImpl(native::DataBindingOptions options,native::BindingDataReference candidate={})
@@ -749,6 +758,9 @@ struct DataCodecAccess {
         return static_cast<DynamicDataImpl&>(*value).ref_;
     }
     static ReturnCode_t code(native::Status status){return DynamicDataImpl::code(status);}
+    static DynamicDataRef wrap(native::DataBindingOptions options,native::OperationBudget& budget,native::BindingDataReference value){
+        return DynamicDataImpl::make_result(options,budget,std::move(value));
+    }
 };
 }
 namespace dds::xtypes::wire {
@@ -756,16 +768,16 @@ using Access=traditional::preview_detail::DataCodecAccess;
 struct DynamicCodec::Impl {
     detail::DynamicTypeSupport support;
     detail::BarePrimitiveProfile profile;
-    detail::Limits limits;
-    Impl(detail::BarePrimitiveProfile p,detail::Limits w):profile(p),limits(w){}
+    detail::DataBindingOptions options;
+    Impl(detail::BarePrimitiveProfile p,detail::DataBindingOptions w):profile(p),options(w){}
 };
 DynamicCodec::Result DynamicCodec::bind(const Data& data,bool little,bool rx_little,std::size_t bytes,
-                                        std::size_t elements,detail::DataBindingOptions options) noexcept {
+                                        std::size_t elements,detail::DataBindingOptions options,bool xcdr1) noexcept {
     if(!data)return traditional::RETCODE_BAD_PARAMETER;
     try{
         detail::OperationBudget work(options.work);
-        detail::BarePrimitiveProfile p{little?cdr::Endianness::LITTLE:cdr::Endianness::BIG,bytes,elements};
-        auto candidate=std::make_shared<Impl>(p,options.work);
+        detail::BarePrimitiveProfile p{little?cdr::Endianness::LITTLE:cdr::Endianness::BIG,bytes,elements,xcdr1?cdr::CdrVersion::XCDR1:cdr::CdrVersion::XCDR2};
+        auto candidate=std::make_shared<Impl>(p,options);
         auto rx=p;rx.endian=rx_little?cdr::Endianness::LITTLE:cdr::Endianness::BIG;
         detail::DynamicSupportOptions opts{p,rx,options.storage,true};
         auto result=detail::DynamicTypeSupport::bind(Access::data(data),opts,work,candidate->support);
@@ -774,14 +786,28 @@ DynamicCodec::Result DynamicCodec::bind(const Data& data,bool little,bool rx_lit
     }catch(const std::bad_alloc&){return traditional::RETCODE_OUT_OF_RESOURCES;}
      catch(...){return traditional::RETCODE_ERROR;}
 }
+DynamicCodec::Result DynamicCodec::create_sample(Data& out) const noexcept {
+    if(!impl_)return traditional::RETCODE_PRECONDITION_NOT_MET;
+    try {
+        detail::OperationBudget work(impl_->options.work);
+        detail::BindingDataReference fresh;
+        auto result=impl_->support.create_sample(work,fresh);
+        if(result!=detail::Status::Ok)return Access::code(result);
+        auto next=Access::wrap(impl_->options,work,std::move(fresh));
+        out.swap(next);
+        return traditional::RETCODE_OK;
+    }catch(const traditional::preview_detail::StatusError& e){return e.code;}
+     catch(const std::bad_alloc&){return traditional::RETCODE_OUT_OF_RESOURCES;}
+     catch(...){return traditional::RETCODE_ERROR;}
+}
 DynamicCodec::Result DynamicCodec::serialize(const Data& data,std::vector<std::uint8_t>& out) const noexcept {
     if(!impl_||!data)return traditional::RETCODE_BAD_PARAMETER;
-    detail::OperationBudget work(impl_->limits);
+    detail::OperationBudget work(impl_->options.work);
     return Access::code(impl_->support.serialize(Access::data(data),work,out));
 }
 DynamicCodec::Result DynamicCodec::deserialize(const Data& data,const std::vector<std::uint8_t>& in,bool little) const noexcept {
     if(!impl_||!data)return traditional::RETCODE_BAD_PARAMETER;
-    detail::OperationBudget work(impl_->limits);
+    detail::OperationBudget work(impl_->options.work);
     auto p=impl_->profile;
     p.endian=little?cdr::Endianness::LITTLE:cdr::Endianness::BIG;
     return Access::code(impl_->support.deserialize_bare_exact({in.data(),in.size()},p,Access::data(data),work));

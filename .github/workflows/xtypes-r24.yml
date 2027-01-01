@@ -62,6 +62,20 @@ jobs:
           if ($LASTEXITCODE) {exit $LASTEXITCODE}
           cmake --build consumer --config Release --parallel 2
       - run: ctest --test-dir consumer -C Release --output-on-failure --no-tests=error --output-junit sdk-tests.xml
+      - name: Linux release SO leak check with positive control
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LSAN_OPTIONS=exitcode=73
+          c++ -fsanitize=leak -no-pie release/positive.cpp -o leak-control
+          rc=0
+          ./leak-control > control.log 2>&1 || rc=$?
+          test "$rc" = 73
+          grep '137 byte' control.log
+          cmake -S release -B leak -DCMAKE_BUILD_TYPE=Release "-DSDK=$PWD/relocated sdk" "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=leak -no-pie"
+          cmake --build leak --parallel 3
+          ctest --test-dir leak -C Release --output-on-failure --no-tests=error --output-junit leak.xml
       - name: Static and shared ABBA
         shell: bash
         run: |
@@ -86,3 +100,54 @@ jobs:
             build/results.xml
             consumer/sdk-tests.xml
             timings.csv
+            control.log
+            leak/leak.xml
+  crt:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch pinned Core with read-only repository access
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ryudegel/dds-cdr
+          ref: ${{ env.CORE_SHA }}
+          path: _core
+          persist-credentials: false
+      - name: Verify source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
+          printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
+      - name: Windows XML dependency
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install libxml2:x64-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin" >> $env:GITHUB_PATH
+          "CMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" >> $env:GITHUB_ENV
+      - name: Build release runtime
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=17
+          -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_TESTS=OFF
+          -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_SHARED=ON -DXTYPES_BUILD_SDK=ON -DXTYPES_TEST_IDLGEN=OFF
+          -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON
+          -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
+      - run: cmake --build build --config Debug --target xtypes_sdk --parallel 3
+      - run: cmake --install build --config Debug --prefix stage --component shared_sdk
+      - run: python release/package.py
+      - shell: pwsh
+        run: |
+          "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\debug\bin" >> $env:GITHUB_PATH
+          cmake -S release -B consumer "-DSDK=$pwd/relocated sdk"
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+          cmake --build consumer --config Debug --target memory --parallel 2
+      - run: ctest --test-dir consumer -C Debug -R sdk_memory --output-on-failure --no-tests=error -V
