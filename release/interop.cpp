@@ -4,14 +4,36 @@
 #include <dds/xtypes/extensions/BindingInterop.hpp>
 #include <dds/core/xtypes/PrimitiveTypes.hpp>
 #include <stdexcept>
+#include <memory>
 namespace t=dds::xtypes::traditional;
 namespace m=dds::core::xtypes;
 namespace x=dds::xtypes::extensions;
 static void check(bool v) {if(!v) throw std::runtime_error("binding interop");}
 template<class F> static void rejects(F&& f) {try {f();} catch(const std::logic_error&) {return;} check(false);}
+// Exercise inline constructors, consumer-side copies and virtual destruction
+// against the installed import library, for every exported discriminator.
+template<class T> static void check_union_abi() {
+    const auto tag=m::PrimitiveType<T>();
+    const m::UnionType<T> u("AbiChoice",tag,
+        {{T{},m::MemberType("item",m::PrimitiveType<std::int32_t>(),m::annotation::Id(5))}});
+    auto copy=std::make_unique<m::UnionType<T>>(u);
+    check(copy->member(5).name()=="item");
+    std::unique_ptr<m::DynamicType> base=std::move(copy);
+    check(*base==u);
+}
 int main() {
+    check_union_abi<bool>();
+    // char links, but the 2012 mapping rejects this discriminator.
+    rejects([]{check_union_abi<char>();});
+    check_union_abi<std::int16_t>(); check_union_abi<std::uint16_t>();
+    check_union_abi<std::int32_t>(); check_union_abi<std::uint32_t>();
+    check_union_abi<std::int64_t>(); check_union_abi<std::uint64_t>();
     check(!x::to_traditional(m::DynamicType{}) && x::to_modern({}).is_nil() && x::to_modern_struct({}).is_nil());
     const auto primitive=m::PrimitiveType<std::int32_t>();
+    const m::MapType unbounded_map(primitive,primitive);
+    const m::SequenceType unbounded_seq(primitive);
+    check(unbounded_map.bounds()==m::CollectionType::UNBOUNDED);
+    check(unbounded_seq.bounds()==m::CollectionType::UNBOUNDED);
     auto p=x::to_traditional(primitive);
     check(p->get_kind()==t::TK_INT32 && x::to_modern(p)==primitive);
     rejects([&]{(void)x::to_modern_struct(p);});

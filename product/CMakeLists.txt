@@ -19,6 +19,8 @@ target_compile_features(xtypes_api PRIVATE cxx_std_17)
 set_target_properties(xtypes_api PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 if(MSVC)
   target_compile_options(xtypes_api PRIVATE /bigobj /utf-8)
+  # OrdinaryTypeInformation.cpp can exceed the COFF section limit in Debug.
+  target_compile_options(xtypes_wire_core PRIVATE /bigobj)
 endif()
 # Reuse the compiled native, wire and XML objects with a separate export surface.
 add_library(xtypes_sdk SHARED $<TARGET_OBJECTS:xtypes_api>

@@ -11,22 +11,22 @@ public:
     static constexpr std::uint32_t UNBOUNDED=0xffffffffu;
     DDS_XTYPES_API std::uint32_t bounds() const;
 };
-class SequenceType : public CollectionType {
+class DDS_XTYPES_API SequenceType : public CollectionType {
     friend struct preview_detail::Access;
     using CollectionType::CollectionType;
 public:
     explicit SequenceType(const DynamicType& t):SequenceType(t,UNBOUNDED){}
-    DDS_XTYPES_API SequenceType(const DynamicType&,std::uint32_t);
-    DDS_XTYPES_API const DynamicType& element_type() const;
+    SequenceType(const DynamicType&,std::uint32_t);
+    const DynamicType& element_type() const;
 };
-class MapType : public CollectionType {
+class DDS_XTYPES_API MapType : public CollectionType {
     friend struct preview_detail::Access;
     using CollectionType::CollectionType;
 public:
     MapType(const DynamicType& k,const DynamicType& v):MapType(k,v,UNBOUNDED){}
-    DDS_XTYPES_API MapType(const DynamicType&,const DynamicType&,std::uint32_t);
-    DDS_XTYPES_API const DynamicType& key_type() const;
-    DDS_XTYPES_API const DynamicType& value_type() const;
+    MapType(const DynamicType&,const DynamicType&,std::uint32_t);
+    const DynamicType& key_type() const;
+    const DynamicType& value_type() const;
 };
 namespace preview_detail {
 DDS_XTYPES_API std::shared_ptr<const TypeDelegate> string_type(std::uint32_t);
