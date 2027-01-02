@@ -1,10 +1,10 @@
-## 2027-01-02 · DDS XTypes v2.4.0-rc.1 · B59 배포 후보
+## 2027-01-02 · DDS XTypes v2.4.0 · B60 배포 준비
 
-[B59 패키지와 검증 범위](design/r2_4/B59.ko.md) · [B58 결과와 원본 증적](design/r2_4/B58.ko.md) · [B55 후보 구성](design/r2_4/B55.ko.md) · [B56 #104](https://github.com/ryudegel/dds-xtypes/actions/runs/53234626953) · [B57 #105](https://github.com/ryudegel/dds-xtypes/actions/runs/53239466697)
+[B60 배포 기록](design/r2_4/B60.ko.md) · [B59 패키지와 검증 범위](design/r2_4/B59.ko.md) · [B58 결과와 원본 증적](design/r2_4/B58.ko.md) · [B55 후보 구성](design/r2_4/B55.ko.md) · [B56 #104](https://github.com/ryudegel/dds-xtypes/actions/runs/53234626953) · [B57 #105](https://github.com/ryudegel/dds-xtypes/actions/runs/53239466697)
 
 두 시험은 `release/xtypes-v2.4.0-rc.1`의 `daa6eb0015d5419a65d68b5e7d22867d9bf0124f`와 순수 C++17 DDS CDR `cc73df350accb257f7ae67bb81c49b812f474cde`로 통과했다. 문서 커밋은 시험 대상에서 구분한다. B53 대비 SDK 경고는 두 OS 모두 0/27이다. 벤더 비교에서 우세와 유사의 합은 Linux 289/404, Windows 346/404다. `59d09176` 대비 지연 경고 95건은 유지하며 사용자 결정으로 추가 원인 분석은 생략한다.
 
-B59는 B56 SDK를 그대로 사용한 두 플랫폼의 배포 ZIP과 사용자·개발자 매뉴얼, 공개 API 설명서, 예제, 고지, 릴리스 노트와 [체크섬](release/b59/SHA256SUMS.txt)을 준비했다. Linux 예제 실행과 재빌드를 확인했다. Windows는 MSVC 빌드·실행 스크립트를 포함하며 새 예제와 검증 스크립트의 Windows 실행은 미확인이다. CMake 예제 빌드도 미확인이다. B06 Bitset 샘플 와이어 전송은 미지원이고 B31 제약은 유지한다. 독립 검토는 면제됐다. B33 최종 승인, B60 main 병합·태그·릴리스는 보류 중이다.
+[B59 추가 검증](https://github.com/ryudegel/dds-xtypes/actions/runs/53272668705)에서 Windows 예제 스크립트와 Windows·Linux CMake Release 및 CTest가 통과했다. 검증한 B59 패키지 커밋은 `3f6556e808f76aefce1aaefbd096b693d53f05b0`이다. B60은 라이브러리, 공개 헤더, 입력 파일, 예제와 라이선스를 그대로 두고 배포용 버전 표기와 문서, [체크섬](release/b60/SHA256SUMS.txt)을 갱신했다. B06 Bitset 샘플 전송 미지원, B31 제약, 독립 검토 면제 결정을 유지한다. B33 최종 승인과 B60 병합·태그·공개 범위는 저장소 관리자의 결정을 따른다.
 
 ### 이전 기록
 

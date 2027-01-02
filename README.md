@@ -1,16 +1,16 @@
 # DDS XTypes R2.4
 
-**v2.4.0-rc.1 · 릴리스 후보**  |  [B59 패키지 및 체크섬](design/r2_4/B59.ko.md) · [B55 구성 및 시험 실행](design/r2_4/B55.ko.md) · [개발 현황](DEVELOPMENT_STATUS.md)
+**v2.4.0** · [배포 구성과 체크섬](design/r2_4/B60.ko.md) · [릴리스 노트](release/b60/RELEASE-NOTES.ko.md) · [개발 현황](DEVELOPMENT_STATUS.md)
 
 OMG DDS XTypes 1.3을 기준으로 Traditional 및 Modern C++17 API를 제공한다. DynamicType·DynamicData, 원본 IDL과 내장 XML 리더, XCDR1·XCDR2의 지원 범위는 아래 문서에서 확인할 수 있다.
 
 - [사용자 매뉴얼](docs/manual/XTypes-User-R2.4.ko.html) · [개발자 매뉴얼](docs/manual/XTypes-Developer-R2.4.ko.html) · [공개 API](docs/manual/API.ko.html) · [실행 예제](release/b59/examples/README.ko.md) · [IDL 생성기](tools/codegen/README.ko.md)
 - Windows DLL·LIB 및 Linux SO와 [공개 헤더 21개](product/public-headers.txt)를 사용한다. SDK는 순수 C++17 DDS CDR을 사용하며 외부 XML 라이브러리를 요구하지 않는다.
-- [B58 시험 베이스라인](design/r2_4/B58.ko.md) · B56 전체 회귀 및 B57 벤더 비교 통과. Bitset 샘플 와이어 전송은 미지원이며 최종 배포 승인은 보류 중이다.
+- [B58 시험 베이스라인](design/r2_4/B58.ko.md) · B56 전체 회귀, B57 벤더 비교, [B59 Windows·Linux 예제 검증](design/r2_4/B59.ko.md) 통과. Bitset 샘플 와이어 전송은 지원하지 않는다.
 
 ## SDK 빌드
 
-후보 저장소 루트에서 별도로 준비한 DDS CDR 소스 디렉터리 `_core`의 커밋이 `cc73df350accb257f7ae67bb81c49b812f474cde`인지 확인한다. CMake와 Python 3, C++17 컴파일러가 필요하다.
+저장소 루트에서 별도로 준비한 DDS CDR 소스 디렉터리 `_core`의 커밋이 `cc73df350accb257f7ae67bb81c49b812f474cde`인지 확인한다. CMake와 Python 3, C++17 컴파일러가 필요하다.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR=_core -DXTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE=ON -DXTYPES_SHARED=ON -DXTYPES_BUILD_SDK=ON -DXTYPES_ENABLE_XML_FRONTEND=ON -DXTYPES_ENABLE_TRADITIONAL_PREVIEW=ON -DXTYPES_ENABLE_PSM2012_PREVIEW=ON
