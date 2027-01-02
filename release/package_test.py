@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import package
 
@@ -38,6 +39,46 @@ class PackageTest(unittest.TestCase):
         (self.stage / 'share/licenses/dds_xtypes/LICENSE').write_text('wrong')
         with self.assertRaisesRegex(ValueError, 'changed public file'):
             package.check_install(self.stage, self.public)
+
+    def test_cdr_notices(self):
+        # 이름이 같은 두 구성요소의 문서를 잘못 설치해도 원문 비교에서 검출해야 한다.
+        for name in ('LICENSE', 'LICENSE.ko.md', 'NOTICE', 'THIRD_PARTY_NOTICES.md'):
+            with self.subTest(document=name):
+                path = self.stage / 'share/licenses/dds_cdr' / name
+                original = (Path('_core') / name).read_bytes()
+                self.assertEqual(path.read_bytes(), original)
+                path.unlink()
+                with self.assertRaisesRegex(ValueError, 'unexpected/missing files'):
+                    package.check_install(self.stage, self.public)
+                path.write_bytes(original + b'changed')
+                with self.assertRaisesRegex(ValueError, 'changed public file'):
+                    package.check_install(self.stage, self.public)
+                path.write_bytes(original)
+
+    def test_export_comparison(self):
+        reports = self.root / 'reports'
+        other = shutil.copytree(self.stage, self.root / 'other', symlinks=True)
+        package.compare_exports(self.stage, other, reports)
+        for suffix in (['exports.txt'] if package.WINDOWS else ['exports.txt', 'raw-exports.txt']):
+            self.assertEqual((reports / suffix).read_bytes(), (reports / ('b53-' + suffix)).read_bytes())
+        with self.assertRaisesRegex(ValueError, 'independently built'):
+            package.compare_exports(self.stage, self.stage, reports)
+
+    def test_changed_link_names(self):
+        # 양쪽 설치본 모두 필수 이름을 포함해도 다른 공개 기호의 누락·추가를 검출한다.
+        other = shutil.copytree(self.stage, self.root / 'other', symlinks=True)
+        name = 'dds::core::xtypes::Example::Example()@@DDS_XTYPES_2.4'
+        if package.WINDOWS:
+            headers = [[name, 'removed'], [name, 'added']]
+            raw = []
+        else:
+            # 생성자 C1과 C2는 표시 이름이 같아도 서로 다른 링크 이름이다.
+            headers = [[name], [name]]
+            raw = ['1234 T _ZN7ExampleC1Ev\n', '5678 T _ZN7ExampleC2Ev\n']
+        with patch.object(package, 'check_exports', side_effect=headers), \
+                patch.object(package, 'run', side_effect=raw):
+            with self.assertRaisesRegex(ValueError, 'SDK exports differ from B53'):
+                package.compare_exports(self.stage, other, self.root / 'reports')
 
     def test_missing_header(self):
         (self.stage / 'include/dds/xtypes/Values.hpp').unlink()

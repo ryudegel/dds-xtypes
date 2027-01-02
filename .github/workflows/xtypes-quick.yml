@@ -34,7 +34,7 @@ jobs:
       BENCH_ARGS: ${{ inputs.args }}
       PYTHONUTF8: '1'
       BASELINE_SHA: 59d0917606a41e37c04b4d3bf437aff4716edc83
-      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+      CORE_SHA: cc73df350accb257f7ae67bb81c49b812f474cde
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:

@@ -3,6 +3,7 @@
 # See LICENSE for personal study rights and restrictions on use and distribution.
 """Audit a native SDK install and relocate a zip with no private build artifacts."""
 import argparse
+from collections import Counter
 import os
 from pathlib import Path
 import re
@@ -21,7 +22,7 @@ DLL = 'bin/dds_xtypes.dll'
 NOTICES = ('LICENSE', 'LICENSE.ko.md', 'NOTICE', 'THIRD_PARTY_NOTICES.md')
 
 
-def public_files(product=Path('product')):
+def public_files(product=Path('product'), core=Path('_core')):
     headers = (product / 'public-headers.txt').read_text(encoding='utf-8').splitlines()
     if not headers or len(headers) != len(set(headers)):
         raise ValueError('empty or duplicate public header list')
@@ -35,6 +36,7 @@ def public_files(product=Path('product')):
         raise ValueError('unapproved header set: ' + str(sorted(found ^ set(headers))))
     files = {'include/' + h: source / h for h in headers}
     files.update({'share/licenses/dds_xtypes/' + n: Path(n) for n in NOTICES})
+    files.update({'share/licenses/dds_cdr/' + n: core / n for n in NOTICES})
     return files
 
 
@@ -139,8 +141,36 @@ def check_exports(library):
     return exports
 
 
-def package(stage, compare, destination):
-    public = public_files()
+def compare_exports(stage, reference, reports=Path('private-symbols')):
+    # B53의 고지 목록은 다르므로 두 설치본의 런타임만 같은 도구로 검사한다.
+    binary = DLL if WINDOWS else REAL_SO
+    if (stage / binary).samefile(reference / binary):
+        raise ValueError('expected independently built SDK libraries')
+    reports.mkdir(exist_ok=True)
+
+    def inventory(root, prefix):
+        library = root / binary
+        names = check_exports(library)
+        (reports / (prefix + 'exports.txt')).write_text('\n'.join(names) + '\n', encoding='utf-8')
+        if not WINDOWS:
+            # C++ 생성자·소멸자처럼 역변환한 이름이 같아도 실제 링크 이름은 다를 수 있다.
+            raw = run('nm', '-D', '--defined-only', '--no-demangle', library)
+            symbols = sorted(line.split(maxsplit=2)[2] for line in raw.splitlines() if line.strip())
+            if len(symbols) != len(names):
+                raise ValueError('incomplete ELF export inventory')
+            names = symbols
+            (reports / (prefix + 'raw-exports.txt')).write_text('\n'.join(names) + '\n', encoding='utf-8')
+        return Counter(names)
+
+    before = inventory(reference, 'b53-')
+    after = inventory(stage, '')
+    if before != after:
+        raise ValueError(f'SDK exports differ from B53, removed {before-after}, added {after-before}')
+    print(sum(after.values()), 'SDK exports match reference installation')
+
+
+def package(stage, compare, destination, core=Path('_core')):
+    public = public_files(core=core)
     files = (check_install(stage, public) if compare is None
              else compare_installs(stage, compare, public))
     if destination.is_symlink() or (destination.exists() and any(destination.iterdir())):
@@ -178,6 +208,12 @@ def package(stage, compare, destination):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--compare', type=Path, help='also verify the unfiltered install prefix')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--compare', type=Path, help='also verify the unfiltered install prefix')
+    mode.add_argument('--compare-exports', type=Path, help='compare stage exports with a B53 installation only')
+    parser.add_argument('--core', type=Path, default=Path('_core'), help='CDR source used by CMake')
     args = parser.parse_args()
-    package(Path('stage'), args.compare, Path('relocated sdk'))
+    if args.compare_exports is not None:
+        compare_exports(Path('stage'), args.compare_exports)
+    else:
+        package(Path('stage'), args.compare, Path('relocated sdk'), args.core)

@@ -81,6 +81,9 @@ endif()
 foreach(document IN LISTS xtypes_license_notices)
   install(FILES "${PROJECT_SOURCE_DIR}/${document}" DESTINATION share/licenses/dds_xtypes
           COMPONENT shared_sdk)
+  # SDK에 직접 포함한 CDR 객체와 같은 소스 트리에서 원문을 설치한다.
+  install(FILES "${XTYPES_DDS_CDR_SOURCE_DIR}/${document}" DESTINATION share/licenses/dds_cdr
+          COMPONENT shared_sdk)
 endforeach()
 
 if(XTYPES_BUILD_TESTS)
