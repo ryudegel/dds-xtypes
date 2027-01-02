@@ -22,7 +22,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 360
     env:
-      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+      CORE_SHA: cc73df350accb257f7ae67bb81c49b812f474cde
       BASELINE_SHA: 59d0917606a41e37c04b4d3bf437aff4716edc83
       FASTDDSGEN_SHA: cc0072b8849b35c67bd7e187990efad58e2871ae
       FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797
@@ -56,6 +56,9 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: /ShapeType.idl
           persist-credentials: false
+      - name: Verify both Telemetry Git blobs and stage the B53 benchmark input
+        if: env.BENCH_UMAA == 'ON'
+        run: python -B tools/verification/vendor_release.py prepare
       - name: Verify sources and prepare the shared IDL
         run: |
           python -B tools/verification/windows_vendor.py prepare
@@ -238,7 +241,7 @@ jobs:
         env:
           DRIVER_KEY: ${{ steps.driver_key.outputs.driver_key }}
         run: python -B tools/verification/vendor_artifact.py drivers
-      - name: Restore exact SMART binaries and mixed vendor drivers
+      - name: Restore exact DDS XTypes binaries and mixed vendor drivers
         id: driver_restore
         if: steps.artifact_drivers.outputs.drivers != 'true' && (env.WIN_STATIC_REUSED == 'true')
         continue-on-error: true
@@ -311,8 +314,16 @@ jobs:
           DRIVER_KEY: ${{ steps.driver_key.outputs.driver_key }}
           ARCHIVE_ID: ${{ steps.published.outputs.artifact-id }}
           ARCHIVE_DIGEST: ${{ steps.published.outputs.artifact-digest }}
-        run: python -B tools/verification/vendor_artifact.py validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          for delay in 3 10 20 40; do
+            sleep "$delay"
+            if python -B tools/verification/vendor_artifact.py validate; then exit 0; fi
+          done
+          exit 1
       - name: Run selected paired Windows benchmarks and validate results
+        id: paired_run
         if: inputs.build_only == false
         env:
           BENCH_PRESET: ${{ inputs.bench_profile }}
@@ -321,12 +332,19 @@ jobs:
         run: |
           . ./tools/verification/windows_msvc.ps1
           python -B tools/verification/vendor_bench.py --ci-run
+      - name: Check the B57 Release inventory and 70 percent platform threshold
+        if: >-
+          !cancelled() && github.ref == 'refs/heads/release/xtypes-v2.4.0-rc.1' &&
+          steps.paired_run.outcome == 'success'
+        run: python -B tools/verification/vendor_release.py score
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always() && inputs.build_only == false
         with:
           name: vendor-comparison-windows
           path: |
             vendor-plan.txt
+            vendor-inputs.txt
+            vendor-B57-Windows.md
             vendor-fixture.txt
             revisions.txt
             static-*.csv

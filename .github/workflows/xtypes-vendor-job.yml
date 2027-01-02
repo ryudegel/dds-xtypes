@@ -42,7 +42,7 @@ jobs:
       PHASE: ${{ inputs.phase }}
       # Keep DCR-870 as the pre-grouped-write control for the expanded Record128 test.
       BASELINE_SHA: ${{ inputs.suite == 'umaa-vendors' && '59d0917606a41e37c04b4d3bf437aff4716edc83' || '500e9d84e65265d5781e5a5f94ca029187c57726' }}
-      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+      CORE_SHA: cc73df350accb257f7ae67bb81c49b812f474cde
       FASTDDSGEN_SHA: cc0072b8849b35c67bd7e187990efad58e2871ae
       FASTCDR_SHA: f55d548e04739c9e0cf332d72de1d440b14af797
       FASTDDS_SHA: 22e61ddbf1877e213e5f5facb4fb0a9580b7ba91
@@ -75,6 +75,9 @@ jobs:
           ref: ${{ env.BASELINE_SHA }}
           path: _baseline
           persist-credentials: false
+      - name: Verify both Telemetry Git blobs and stage the B53 benchmark input
+        if: env.BENCH_UMAA == 'ON'
+        run: python3 -B tools/verification/vendor_release.py prepare
       - name: Fix the measurement CPU and verify equivalent inputs
         env:
           SUITE: ${{ inputs.suite }}
@@ -381,7 +384,7 @@ jobs:
         env:
           DRIVER_KEY: ${{ steps.driver_key.outputs.driver_key }}
         run: python3 -B tools/verification/vendor_artifact.py drivers
-      - name: Restore exact SMART binaries and mixed vendor drivers
+      - name: Restore exact DDS XTypes binaries and mixed vendor drivers
         id: driver_restore
         if: steps.artifact_drivers.outputs.drivers != 'true' && (inputs.suite == 'umaa-vendors' && steps.binaries.outputs.cache-hit == 'true')
         continue-on-error: true
@@ -561,9 +564,13 @@ jobs:
             if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARCHIVE_ID" --silent; then break; fi
             sleep "$delay"
           done
-          sleep 3
-          python3 -B tools/verification/vendor_artifact.py validate
+          for delay in 3 10 20 40; do
+            sleep "$delay"
+            if python3 -B tools/verification/vendor_artifact.py validate; then exit 0; fi
+          done
+          exit 1
       - name: Run selected paired Linux benchmarks and validate results
+        id: paired_run
         if: inputs.suite == 'umaa-vendors' && inputs.build_only == false
         env:
           BENCH_PRESET: ${{ inputs.bench_profile }}
@@ -667,12 +674,19 @@ jobs:
             ${{ runner.temp }}/vendor-install
             .vendor-cache/linux-sdk.json
           key: ${{ steps.abi.outputs.sdk_key }}
+      - name: Check the B57 Release inventory and 70 percent platform threshold
+        if: >-
+          !cancelled() && github.ref == 'refs/heads/release/xtypes-v2.4.0-rc.1' &&
+          steps.paired_run.outcome == 'success'
+        run: python3 -B tools/verification/vendor_release.py score
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always() && inputs.build_only == false
         with:
           name: ${{ inputs.phase == 'normal' && 'vendor-comparison-linux' || format('vendor-comparison-linux-{0}', inputs.phase) }}
           path: |
             vendor-plan.txt
+            vendor-inputs.txt
+            vendor-B57-Linux.md
             vendor-fixture.txt
             access-*.csv
             access.md

@@ -93,11 +93,11 @@ def markdown(rows, system):
     old = sum(int(row["before_win"]) for row in rows)
     new = sum(int(row["after_win"]) for row in rows)
     lines = [f"## {system} · 벤더 성능 비교", "",
-             f"공식 승리 기준본 {old}/{n}, 후보 {new}/{n} ({new/n:.2%}). "
-             "공식 점수는 동률과 비교 불가도 분모에 유지합니다.", "",
-             "후보에서 측정된 SMART 최단 시간과 해당 외부 구현을 비교합니다. "
+             f"엄격 승리 기준본 {old}/{n}, 후보 {new}/{n} ({new/n:.2%}). "
+             "엄격 승리 점수는 동률과 비교 불가도 분모에 유지합니다.", "",
+             "후보에서 측정된 DDS XTypes 최단 시간과 해당 외부 구현을 비교합니다. "
              "절대 차이 10ns 이내 또는 외부 구현 대비 10% 이내를 유사로 분류합니다.", "",
-             "| 비교 대상 | 비교 가능 | 우위 | 유사 | 열세 | 비교 불가 |",
+             "| 비교 대상 | 비교 가능 | 우세 | 유사 | 열세 | 비교 불가 |",
              "|---|---:|---:|---:|---:|---:|"]
     for title, vendor in (("외부 최단", "best"), ("Fast DDS", "fastdds"), ("Cyclone DDS", "cyclone")):
         counts = Counter(row[vendor + "_class"] for row in rows)
@@ -118,7 +118,7 @@ def markdown(rows, system):
                 times = " | ".join(f"{v:,.3f}" if v else "—" for v in cells)
                 lines.append(f"| {MODES[mode]} | {row['name']} | {PHASES[phase]} | {times} |")
     lines += ["", f"— 표시는 해당 경로에 측정값이 없음을 뜻합니다. 전체 404행은 "
-              f"`vendor-{system}.csv`에 보관합니다. 차이는 SMART 시간에서 외부 시간을 뺀 값입니다.", ""]
+              f"`vendor-{system}.csv`에 보관합니다. 차이는 DDS XTypes 시간에서 외부 시간을 뺀 값입니다.", ""]
     return "\n".join(lines)
 
 
