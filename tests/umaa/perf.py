@@ -17,7 +17,7 @@ XML = Path('_rti/datamodel/umaa/xml_flat')
 IDL = Path('_umaa')
 
 
-def prepare():
+def prepare_inputs():
     sys.path.insert(0, 'tools/codegen')
     from idl_model import COMMENTS
     OUT.mkdir()
@@ -65,6 +65,11 @@ def prepare():
                 raise ValueError('IDL inventory')
         if set(topics) != expected:
             raise ValueError('different topic set')
+
+
+def prepare():
+    # SDK 소비자는 입력만 준비한다. 내부 성능 실행에서만 a09 타깃을 추가한다.
+    prepare_inputs()
     with Path('CMakeLists.txt').open('a') as f:
         f.write("""
 add_executable(a09 tests/umaa/perf.cpp)
@@ -103,4 +108,4 @@ def run():
 
 
 if __name__ == '__main__':
-    (prepare if sys.argv[1] == 'prepare' else run)()
+    {'prepare': prepare, 'prepare-inputs': prepare_inputs, 'run': run}[sys.argv[1]]()

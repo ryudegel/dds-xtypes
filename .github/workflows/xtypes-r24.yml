@@ -1,5 +1,10 @@
 name: XTypes R24 runtime and SDK
 on:
+  workflow_call:
+    inputs:
+      candidate_sha:
+        required: true
+        type: string
   push:
     branches: [ci/xtypes-r24-shared]
     paths-ignore: ['design/**','docs/**','*.md']
@@ -8,7 +13,7 @@ permissions:
 jobs:
   # 테스트 코드 수정 후 Clang만 다시 빌드한다. 전체 회귀 요청을 우선한다.
   shared:
-    if: ${{ !startsWith(github.event.head_commit.message, '[r24-clang-only]') || contains(github.event.head_commit.message, '[r24-regression]') }}
+    if: ${{ inputs.candidate_sha || !startsWith(github.event.head_commit.message, '[r24-clang-only]') || contains(github.event.head_commit.message, '[r24-regression]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -16,7 +21,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
-      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+      CORE_SHA: cc73df350accb257f7ae67bb81c49b812f474cde
+      PRIOR_SHA: 36062b996618e63a1eb5a60b2159f6fd52d6ca34
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -111,20 +117,19 @@ jobs:
       - run: cmake --build build --config Release --parallel 3
       - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit results.xml
       - name: Check out the prior revision for a paired shared-library comparison
-        if: contains(github.event.head_commit.message, '[r24-regression]')
+        if: inputs.candidate_sha || contains(github.event.head_commit.message, '[r24-regression]')
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: ${{ github.event.before }}
+          ref: ${{ env.PRIOR_SHA }}
           path: _prior
           persist-credentials: false
       - name: Build the prior revision with the same Core and compare public headers
-        if: contains(github.event.head_commit.message, '[r24-regression]')
+        if: inputs.candidate_sha || contains(github.event.head_commit.message, '[r24-regression]')
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C _prior rev-parse HEAD)" = "${{ github.event.before }}"
-          git diff --no-index --exit-code _prior/product/include product/include
-          echo "Before ${{ github.event.before }}" >> revisions.txt
+          test "$(git -C _prior rev-parse HEAD)" = "${{ env.PRIOR_SHA }}"
+          python -B tools/verification/release_candidate.py pair
           top="$(python -c 'from pathlib import Path; print(Path.cwd().as_posix())')"
           cmake -S _prior -B before-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17 \
             -DDDS_CDR_PORTABLE_ONLY=ON -DXTYPES_DDS_CDR_SOURCE_DIR="$top/_core" -DXTYPES_BUILD_TESTS=ON \
@@ -135,19 +140,54 @@ jobs:
           cmake --install before-build --config Release --prefix before-stage --component shared_sdk
           cmake -S release -B before-consumer -DCMAKE_BUILD_TYPE=Release "-DSDK=$top/before-stage"
           cmake --build before-consumer --config Release --target extended --parallel 2
+      - name: Compare DLL or SO exports against B53
+        if: inputs.candidate_sha || contains(github.event.head_commit.message, '[r24-regression]')
+        run: python -B release/package.py --compare-exports before-stage
       - name: Previous vs current SDK — same host, same consumer source, 20 pairs
-        if: contains(github.event.head_commit.message, '[r24-regression]')
+        if: inputs.candidate_sha || contains(github.event.head_commit.message, '[r24-regression]')
         shell: bash
         run: |
           set -euo pipefail
           app=extended
           if [[ "$RUNNER_OS" == Windows ]]; then app=Release/extended.exe; fi
           python -B release/measure.py --revisions "before-consumer/$app" "consumer/$app" | tee revision-summary.txt
+      - name: Require the B56 test inventories and all 540 timing pairs
+        if: inputs.candidate_sha
+        run: python -B tools/verification/release_candidate.py shared
+      - name: Fetch original XML for the installed SDK
+        if: inputs.candidate_sha
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: rticommunity/rticonnextdds-usecases-umaa
+          ref: ecb923646e7f3fe569b773c3946444e793d8a8be
+          path: _rti
+          sparse-checkout: datamodel/umaa/xml_flat
+          persist-credentials: false
+      - name: Verify original IDL and XML through the extracted SDK only
+        if: inputs.candidate_sha
+        env:
+          PYTHONUTF8: '1'
+        run: python -B tools/verification/sdk_original.py
+      - name: Record the candidate SDK and environment
+        if: inputs.candidate_sha
+        shell: bash
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$CANDIDATE_SHA"
+          sha256sum sdk.zip > sdk.zip.sha256
+          printf 'Version v2.4.0-rc.1\nRunner %s %s %s\n' "$RUNNER_OS" "$RUNNER_ARCH" "$ImageVersion" >> revisions.txt
+          cmake --version >> revisions.txt
+          grep -E '^set\(CMAKE_CXX_COMPILER(_ID|_VERSION)? ' build/CMakeFiles/*/CMakeCXXCompiler.cmake >> revisions.txt
+          if [[ "$RUNNER_OS" == Linux ]]; then lscpu >> revisions.txt; else
+            powershell.exe -NoProfile -Command '(Get-CimInstance Win32_Processor).Name' >> revisions.txt
+          fi
       # This candidate follows all per-platform tests. Release approval
       # also requires the separate CRT job and review of timing warnings.
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: candidate-${{ matrix.os }}-${{ github.sha }}
+          name: candidate-v2.4.0-rc.1-${{ matrix.os }}-${{ github.sha }}
           path: sdk.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -159,7 +199,10 @@ jobs:
             consumer/sdk-tests.xml
             xml-benchmark.csv
             revisions.txt
-            private-symbols/exports.txt
+            private-symbols/*exports.txt
+            sdk.zip.sha256
+            _a09/*.csv
+            _a09/*.txt
             basic.csv
             timings.csv
             revision-pairs.csv
@@ -167,11 +210,11 @@ jobs:
             control.log
             leak/leak.xml
   crt:
-    if: ${{ !startsWith(github.event.head_commit.message, '[r24-clang-only]') || contains(github.event.head_commit.message, '[r24-regression]') }}
+    if: ${{ inputs.candidate_sha || !startsWith(github.event.head_commit.message, '[r24-clang-only]') || contains(github.event.head_commit.message, '[r24-regression]') }}
     runs-on: windows-2022
     timeout-minutes: 60
     env:
-      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+      CORE_SHA: cc73df350accb257f7ae67bb81c49b812f474cde
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -206,18 +249,26 @@ jobs:
           cmake -S release -B consumer "-DSDK=$pwd/relocated sdk"
           if ($LASTEXITCODE) {exit $LASTEXITCODE}
           cmake --build consumer --config Debug --target memory --parallel 2
-      - run: ctest --test-dir consumer -C Debug -R sdk_memory --output-on-failure --no-tests=error -V
+      - run: ctest --test-dir consumer -C Debug -R sdk_memory --output-on-failure --no-tests=error -V --output-junit crt.xml
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: crt-${{ github.sha }}
+          path: |
+            revisions.txt
+            consumer/crt.xml
+            consumer/Testing/Temporary/LastTest.log
 
   clang-cpp17:
-    if: startsWith(github.event.head_commit.message, '[r24-clang-only]') || contains(github.event.head_commit.message, '[r24-regression]')
+    if: inputs.candidate_sha || startsWith(github.event.head_commit.message, '[r24-clang-only]') || contains(github.event.head_commit.message, '[r24-regression]')
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
       CC: clang
       CXX: clang++
       # 할당 실패 시험 두 건만 재실행한다. 전체 회귀가 명시된 경우에는 적용하지 않는다.
-      RETRY_ALLOCATIONS: ${{ startsWith(github.event.head_commit.message, '[r24-clang-only] [allocation-retry]') && !contains(github.event.head_commit.message, '[r24-regression]') }}
-      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+      RETRY_ALLOCATIONS: ${{ !inputs.candidate_sha && startsWith(github.event.head_commit.message, '[r24-clang-only] [allocation-retry]') && !contains(github.event.head_commit.message, '[r24-regression]') }}
+      CORE_SHA: cc73df350accb257f7ae67bb81c49b812f474cde
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -237,7 +288,7 @@ jobs:
           test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
           printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
       - name: Python generator and split XML regression
-        if: contains(github.event.head_commit.message, '[r24-regression]')
+        if: inputs.candidate_sha || contains(github.event.head_commit.message, '[r24-regression]')
         run: |
           set -euo pipefail
           python3 -S -B tests/idlgen/check_python.py
@@ -274,6 +325,9 @@ jobs:
           set -euo pipefail
           cmake --build build --parallel 4 -- -k
           ctest --test-dir build -C Release --output-on-failure --no-tests=error --output-junit clang.xml
+      - name: Require all 170 Clang C++17 results
+        if: inputs.candidate_sha
+        run: python3 -B tools/verification/release_candidate.py clang
       - name: Verify relocation of the Clang installation
         if: env.RETRY_ALLOCATIONS != 'true'
         run: |
@@ -299,15 +353,15 @@ jobs:
             build/Testing/Temporary/LastTest.log
 
   release-memory:
-    if: contains(github.event.head_commit.message, '[r24-regression]')
+    if: inputs.candidate_sha || contains(github.event.head_commit.message, '[r24-regression]')
     uses: ./.github/workflows/xtypes-release-memory.yml
 
   umaa-profiles:
-    if: contains(github.event.head_commit.message, '[r24-regression]')
+    if: inputs.candidate_sha || contains(github.event.head_commit.message, '[r24-regression]')
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+      CORE_SHA: cc73df350accb257f7ae67bb81c49b812f474cde
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -387,3 +441,17 @@ jobs:
           path: |
             _report/
             revisions.txt
+
+  b56-complete:
+    needs: [shared, crt, clang-cpp17, release-memory, umaa-profiles]
+    if: always() && inputs.candidate_sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Reject skipped or incomplete B56 jobs
+        env:
+          RESULTS: ${{ needs.shared.result }} ${{ needs.crt.result }} ${{ needs.clang-cpp17.result }} ${{ needs.release-memory.result }} ${{ needs.umaa-profiles.result }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          test "$GITHUB_SHA" = "$CANDIDATE_SHA"
+          test "$RESULTS" = 'success success success success success'

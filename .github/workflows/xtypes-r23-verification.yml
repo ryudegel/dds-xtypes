@@ -1,4 +1,7 @@
-name: XTypes R2.3 verification
+name: DDS XTypes verification
+run-name: >-
+  ${{ github.ref == 'refs/heads/release/xtypes-v2.4.0-rc.1' && (inputs.suite == 'full' && 'B56 regression' || 'B57 vendors') || inputs.suite || 'Standard' }}
+  · ${{ github.ref_name }} · ${{ github.sha }}
 on:
   # DCR-930: accept only the matching Standard request on current main.
   workflow_run:
@@ -45,7 +48,8 @@ jobs:
     if: >-
       github.repository == 'ryudegel/dds-xtypes' &&
       ((github.event_name == 'workflow_dispatch' &&
-        (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire')) ||
+        (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/xtypes-redesign-r2-1-impl-wire' ||
+         github.ref == 'refs/heads/release/xtypes-v2.4.0-rc.1')) ||
        (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.run_attempt == 1 &&
@@ -72,6 +76,25 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           awk -F '\t' '$1=="B27" {total++; if ($4=="IMPLEMENTED") approved++}
             END {exit !(total==1 && approved==1)}' DEVELOPMENT_BATCH_STATUS.tsv
+
+      - name: Require the explicit RC commit and unmodified verification profile
+        if: github.ref == 'refs/heads/release/xtypes-v2.4.0-rc.1'
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          REQUESTED: ${{ inputs.suite }}
+          BENCH_PRESET: ${{ inputs.bench_profile }}
+          BENCH_TRIALS: ${{ inputs.bench_trials }}
+          BENCH_ARGS: ${{ inputs.bench_args }}
+        run: |
+          set -euo pipefail
+          python3 -B tools/verification/release_candidate.py dispatch
+          python3 -B tools/verification/test_release_candidate.py
+          if [[ "$REQUESTED" == both-vendors ]]; then
+            python3 -B tools/verification/vendor_bench.py --ci-plan
+            python3 -B tools/verification/test_vendor_release.py
+          else
+            python3 -B tools/verification/test_sdk_original.py
+          fi
 
       - name: Select verification scope
         id: scope
@@ -120,6 +143,13 @@ jobs:
       - name: Verify vendor precision reporting before the full comparison
         if: steps.scope.outputs.suite == 'umaa-vendors' || steps.scope.outputs.suite == 'windows-vendors' || steps.scope.outputs.suite == 'b32'
         run: python3 -B tools/verification/test_vendor_precision.py
+
+  b56-sdk:
+    needs: gate
+    if: github.ref == 'refs/heads/release/xtypes-v2.4.0-rc.1' && needs.gate.outputs.requested == 'full'
+    uses: ./.github/workflows/xtypes-r24.yml
+    with:
+      candidate_sha: ${{ github.sha }}
 
   replay-92:
     needs: gate
@@ -210,7 +240,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
-      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+      CORE_SHA: cc73df350accb257f7ae67bb81c49b812f474cde
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -230,17 +260,6 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
           printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
-      - name: Linux XML dependency
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libxml2-dev
-      - name: Windows XML dependency
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          vcpkg install libxml2:x64-windows
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin" >> $env:GITHUB_PATH
-          "CMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" >> $env:GITHUB_ENV
       - name: Verify pinned Core scalar access
         if: needs.gate.outputs.suite == 'codecs' || needs.gate.outputs.suite == 'codecs-then-vendors'
         run: |
@@ -350,7 +369,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+      CORE_SHA: cc73df350accb257f7ae67bb81c49b812f474cde
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -428,7 +447,10 @@ jobs:
             /ShapeType.idl
             /ShapeType.xml
             /compatibility_matrix.xlsx
-      - run: dpkg -s libxml2-dev | grep -qx 'Status[:] install ok installed' || (sudo apt-get update && sudo apt-get install -y libxml2-dev)
+      - name: Check source and Shapes revisions
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C _shapes rev-parse HEAD)" = "46581e53a72374cbe0eb6061eb478a403c32f9b1"
       - name: Identify shapes build inputs
         id: precheck_key
         run: python3 -B tools/verification/precheck_cache.py key shapes
@@ -494,7 +516,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+      CORE_SHA: cc73df350accb257f7ae67bb81c49b812f474cde
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -520,8 +542,6 @@ jobs:
           python3 --version | tee -a revisions.txt
           python3 -S -B tests/idlgen/check_python.py
           python3 -S -B tests/idlgen/check_support.py
-      - name: Install XML type reader dependency
-        run: dpkg -s libxml2-dev | grep -qx 'Status[:] install ok installed' || (sudo apt-get update && sudo apt-get install -y libxml2-dev)
       - name: Identify idlgen build inputs
         id: precheck_key
         run: python3 -B tools/verification/precheck_cache.py key idlgen
@@ -632,6 +652,8 @@ jobs:
             revisions.txt
 
   verify-precheck-archives:
+    env:
+      CORE_SHA: cc73df350accb257f7ae67bb81c49b812f474cde
     needs: [idlgen, shapes]
     if: >-
       !cancelled() && github.event_name == 'workflow_run' &&
@@ -646,7 +668,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: ryudegel/dds-cdr
-          ref: b683fa333ba33c096bf668f4371b70cfc4f7d453
+          ref: ${{ env.CORE_SHA }}
           path: _core
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -660,7 +682,8 @@ jobs:
             /ShapeType.idl
             /ShapeType.xml
             /compatibility_matrix.xlsx
-      - run: sudo apt-get update && sudo apt-get install -y libxml2-dev
+      - name: Check pinned DDS CDR archive dependency
+        run: test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
       - name: Verify idlgen ZIP and run all 11 tests without building
         env:
           GH_TOKEN: ${{ github.token }}
@@ -702,7 +725,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      CORE_SHA: b683fa333ba33c096bf668f4371b70cfc4f7d453
+      CORE_SHA: cc73df350accb257f7ae67bb81c49b812f474cde
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -722,9 +745,6 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C _core rev-parse HEAD)" = "$CORE_SHA"
           printf 'XTypes %s\nCore %s\n' "$GITHUB_SHA" "$CORE_SHA" > revisions.txt
-      - name: Linux XML dependency
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libxml2-dev
       - name: Configure C++17 with both PSMs and XML
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
@@ -871,3 +891,31 @@ jobs:
       bench_profile: ${{ github.event_name == 'workflow_run' && 'standard' || inputs.bench_profile || 'release' }}
       bench_trials: ${{ inputs.bench_trials || '' }}
       bench_args: ${{ inputs.bench_args || '' }}
+
+  candidate-result:
+    needs: [gate, b56-sdk, build, sanitizers, shapes, application-performance, idlgen, vendor-comparison, windows-vendors]
+    if: always() && github.ref == 'refs/heads/release/xtypes-v2.4.0-rc.1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the complete selected job set on this SHA
+        env:
+          SCOPE: ${{ needs.gate.outputs.requested }}
+          GATE: ${{ needs.gate.result }}
+          COMMON: ${{ needs.shapes.result }}
+          REGRESSION: ${{ needs.b56-sdk.result }} ${{ needs.build.result }} ${{ needs.sanitizers.result }} ${{ needs.application-performance.result }}
+          VENDORS: ${{ needs.idlgen.result }} ${{ needs.vendor-comparison.result }} ${{ needs.windows-vendors.result }}
+        run: |
+          set -euo pipefail
+          echo "DDS XTypes $GITHUB_SHA — $SCOPE" >> "$GITHUB_STEP_SUMMARY"
+          test "$GATE" = success
+          test "$COMMON" = success
+          case "$SCOPE" in
+            full)
+              test "$REGRESSION" = 'success success success success'
+              test "$VENDORS" = 'skipped skipped skipped' ;;
+            both-vendors)
+              test "$VENDORS" = 'success success success'
+              test "$REGRESSION" = 'skipped skipped skipped skipped' ;;
+            *) exit 1 ;;
+          esac

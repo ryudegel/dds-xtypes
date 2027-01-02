@@ -54,11 +54,7 @@ def source_key(job, entries, workflow):
         body.append(line)
     if not body:
         raise ValueError("missing build recipe")
-    # Skipping apt when the package is installed produces the same build
-    # recipe. The actual libxml2 package versions remain in the environment key.
-    recipe = "\n".join(body).replace(
-        "dpkg -s libxml2-dev | grep -qx 'Status[:] install ok installed' || (sudo apt-get update && sudo apt-get install -y libxml2-dev)",
-        "sudo apt-get update && sudo apt-get install -y libxml2-dev")
+    recipe = "\n".join(body)
     h = hashlib.sha256(recipe.encode())
     for row in entries.split(b"\0"):
         if not row:
@@ -86,7 +82,7 @@ def key(job):
                  compiler=command("c++", "--version"), target=command("c++", "-dumpmachine"),
                  cmake=command("cmake", "--version"), python=sys.version,
                  builder=command("ninja" if job == "idlgen" else "make", "--version"),
-                 packages=command("dpkg-query", "-W", "libxml2*", "libstdc++*", "libc6*", "zlib1g*"))
+                 packages=command("dpkg-query", "-W", "libstdc++*", "libc6*", "zlib1g*"))
     return f"xtypes-{job}-v1-" + hashlib.sha256(json.dumps(facts, sort_keys=True).encode()).hexdigest()
 
 
