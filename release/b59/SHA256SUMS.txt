@@ -1,0 +1,2 @@
+9c2e98e02017975a0e3cf6c30f8799ebf87fa56083978beae0e521d4cdb0be37  DDS-XTypes-v2.4.0-rc.1-linux-x64.zip
+b6d7d6e7c30f2c627cb293c480ab77f9e2c8920e5eafb755cf75f7b9883d8ec7  DDS-XTypes-v2.4.0-rc.1-windows-x64.zip

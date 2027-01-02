@@ -1,0 +1,973 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DDS XTypes · C++17 공개 API 참조</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#152c42;background:#fbfaf5;font:16px/1.72 system-ui,"Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}header{color:white;background:#142d41;border-top:5px solid #24b8a1}header>div,.layout,footer{max-width:1240px;margin:auto;padding:32px 4vw}header small,h2,nav strong{font-size:.82rem;letter-spacing:.08em;color:#006d65;font-weight:750}header small{color:#96e5d7}h1,h2,h3,p{margin:0}h1{font-size:clamp(1.7rem,4vw,2.6rem);line-height:1.35;margin:10px 0}header p{color:#daeaef}a{color:#006c65;text-underline-offset:3px}a:hover,summary:hover{color:#04528c}input,button{font:inherit;border:1px solid #9eb6b6;background:#fff;color:#174047;padding:7px 12px;border-radius:6px}button{cursor:pointer;font-weight:650}button:hover{background:#edfaf7}nav input{width:100%}nav a{display:block;text-decoration:none;font-size:.89rem;color:#1d4158;padding:2px 0}nav a:hover{text-decoration:underline}nav strong{display:block;margin-top:14px}.layout{display:grid;grid-template-columns:215px minmax(0,1fr);gap:4vw}nav{position:sticky;top:12px;align-self:start;max-height:96vh;overflow:auto;padding:0 12px 16px 0}nav label{display:block;font-weight:650;margin-bottom:6px}main{min-width:0}h2{font-size:1.08rem;border-bottom:2px solid #198a7e;padding:0 0 7px;margin:35px 0 0}h3{font-size:1.23rem;line-height:1.45;margin:6px 0 10px}article{padding:25px 0;border-bottom:1px solid #d3ddda;scroll-margin:12px}article:target{border-left:3px solid #008475;padding-left:16px}article p{margin-bottom:14px}small,output{font-size:.82rem}small,output,footer{color:#4c6272}code,pre{font: .86rem/1.58 Consolas,monospace}code{color:#006960}pre{background:#102b40;color:#e7f5f5;overflow:auto;white-space:pre-wrap;word-break:break-word;padding:18px;border-radius:6px;tab-size:4}summary{color:#006960;cursor:pointer;font-weight:700}aside{background:#e7f4ef;padding:20px 23px;border-left:4px solid #008475;margin:16px 0}aside p+p{margin-top:9px}main>p{margin-bottom:15px}.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:20px}output{margin-left:auto}footer{border-top:1px solid #dae0df}footer a{float:right}mark{background:#ffe6a9;color:#1c3042} [hidden]{display:none!important}
+@media(max-width:760px){.layout{display:block}nav{position:static;max-height:13rem;border-bottom:1px solid #bbc9c4;margin-bottom:23px}nav a{display:inline-block;margin-right:1em}pre{font-size:.78rem;padding:12px}article{padding:18px 0}}
+@media print{header,pre,body{background:white!important;color:#111!important}header p,header small{color:#111}.layout{display:block}nav,.tools,summary,footer a{display:none}article{break-inside:auto}h3,h2{break-after:avoid}pre{overflow:visible;font-size:9pt}details>pre{display:block!important}}
+</style></head>
+<body id="top"><header><div><small>DDS XTypes　 /　 v2.4.0-rc.1　 /　 C++17</small><h1>공개 API 참조</h1><p>원본 타입 선언을 읽고 샘플을 생성해 XCDR 본문을 처리하는 데 필요한 공개 헤더 21개를 정리했다.</p></div></header>
+<div class="layout"><nav aria-label="헤더 목차"><div id="filter" hidden><label for="query">헤더와 함수 검색</label><input type="search" id="query" placeholder="예 · loan_value"></div><div class="group"><strong>01　원본 문서 읽기</strong><a href="#ParserContext">ParserContext</a><a href="#LocalTypeImport">LocalTypeImport</a><a href="#IdlTypeIndex">IdlTypeIndex</a><a href="#LocalXmlImport">LocalXmlImport</a></div><div class="group"><strong>02　Traditional</strong><a href="#Traditional-DynamicType">DynamicType</a><a href="#Traditional-DynamicData">DynamicData</a></div><div class="group"><strong>03　Modern</strong><a href="#TypeProvider">TypeProvider</a><a href="#Modern-DynamicType">DynamicType</a><a href="#Modern-DynamicData">DynamicData</a><a href="#TypeKind">TypeKind</a><a href="#PrimitiveTypes">PrimitiveTypes</a><a href="#MemberType">MemberType</a><a href="#StructType">StructType</a><a href="#CollectionTypes">CollectionTypes</a><a href="#UnionCase">UnionCase</a><a href="#UnionType">UnionType</a><a href="#Annotations">Annotations</a></div><div class="group"><strong>04　변환과 전송</strong><a href="#BindingInterop">BindingInterop</a><a href="#DynamicCodec">DynamicCodec</a></div><div class="group"><strong>05　공통 정의</strong><a href="#Export">Export</a><a href="#Values">Values</a></div></nav><main><h3>호출 순서</h3>
+<p><a href="#ParserContext">ParserContext</a>로 원본 IDL 또는 XML을 읽을 준비를 한다. Traditional에서는 <a href="#Traditional-DynamicType">DynamicTypeBuilderFactory</a>로 빌더를 얻고, Modern에서는 <a href="#TypeProvider">TypeProvider</a>로 타입을 읽는다. 이 타입으로 <a href="#Traditional-DynamicData">Traditional 샘플</a> 또는 <a href="#Modern-DynamicData">Modern 샘플</a>을 생성한다. <a href="#DynamicCodec">DynamicCodec</a>은 Traditional 샘플을 받는다.</p>
+<aside><p><strong>오류 처리</strong>　Traditional의 반환 코드가 <code>RETCODE_OK</code>일 때 출력값을 사용한다. 참조 반환 함수는 빈 참조를 검사한다. Modern은 <code>is_nil()</code>과 예외를 확인한다. <code>noexcept</code> 함수에서도 반환값을 확인해야 한다.</p>
+<p><strong>지원 범위</strong>　OMG DDS XTypes 1.3을 기준으로 한다. B06 Bitset 샘플 와이어 전송은 미지원이며 XML 입력에서 OMG XSD 검증은 제외한다.</p></aside>
+<p>각 헤더 아래에서 공개 선언을 펼칠 수 있다. 읽기 쉽도록 인라인 구현과 비공개 멤버는 생략했고 Modern DynamicData의 Options는 실제 형식으로 풀어 썼다. 기본 인수와 오버로드는 설치된 헤더를 기준으로 확인한다.</p>
+<div class="tools" hidden><button id="openAll">모두 펼치기</button><button id="closeAll">모두 접기</button><button id="reset">검색 초기화</button><output id="count" aria-live="polite">21개 헤더</output></div><section><h2>01　원본 문서 읽기</h2><article id="ParserContext"><code>#include &lt;dds/xtypes/frontend/ParserContext.hpp&gt;</code><h3>요청 단위 파서</h3><p>IDL에는 Syntax::Idl, XML에는 Syntax::Xml을 지정한다. root를 비우면 include를 포함한 파일 접근을 차단한다. root를 지정하면 해당 디렉터리 기준의 UTF-8 상대 경로를 넘긴다. parser(), options(), budget() 참조는 컨텍스트가 살아 있는 동안만 유효하다. 요청마다 컨텍스트를 새로 만들고 실패 위치는 ParseFailure에서 확인한다.</p><details open><summary>ParserContext.hpp 공개 선언</summary><pre tabindex="0">namespace dds::xtypes::frontend {
+using Syntax=detail::TypeSyntax;
+using ParseOptions=detail::TypeParseOptions;
+using SourceText=detail::ParserSourceText;
+using ParseFailure=detail::ParseFailure;
+using ParseStatus=detail::Status;
+using WorkLimits=detail::Limits;
+class ParserContext final {
+public:
+    DDS_XTYPES_API explicit ParserContext(Syntax syntax,
+        const std::filesystem::path&amp; root={},XmlProfile profile=XmlProfile::Omg,
+        WorkLimits limits={500000000,50000000,128,512u*1024*1024});
+    DDS_XTYPES_API ~ParserContext();
+    ParserContext(const ParserContext&amp;)=delete;
+    ParserContext&amp; operator=(const ParserContext&amp;)=delete;
+    DDS_XTYPES_API const detail::TypeParser&amp; parser() const noexcept;
+    DDS_XTYPES_API const ParseOptions&amp; options() const noexcept;
+    DDS_XTYPES_API detail::OperationBudget&amp; budget() noexcept;
+    DDS_XTYPES_API WorkLimits remaining() const noexcept;
+};
+}</pre></details></article><article id="LocalTypeImport"><code>#include &lt;dds/xtypes/frontend/LocalTypeImport.hpp&gt;</code><h3>IDL 파일과 URI</h3><p>ScopedIdlImport는 생성한 스레드에 적용된다. 파일을 읽을 때까지 객체를 유지하고 중첩했다면 생성한 역순으로 해제한다. 파일 경로를 URI로 바꿀 때 file_url()을 사용한다.</p><details open><summary>LocalTypeImport.hpp 공개 선언</summary><pre tabindex="0">namespace dds::xtypes::frontend {
+class ScopedIdlImport final {
+public:
+    DDS_XTYPES_API explicit ScopedIdlImport(const std::filesystem::path&amp;);
+    DDS_XTYPES_API ~ScopedIdlImport();
+};
+DDS_XTYPES_API std::string file_url(const std::filesystem::path&amp;);
+}</pre></details></article><article id="IdlTypeIndex"><code>#include &lt;dds/xtypes/frontend/IdlTypeIndex.hpp&gt;</code><h3>선언 파일 찾기</h3><p>set_root_directory()의 성공을 확인한 후 타입 이름을 find_file()에 넘긴다. 결과에 경로가 있을 때만 역참조한다. 찾은 파일을 파서에 전달해 필요한 타입을 만든다.</p><details open><summary>IdlTypeIndex.hpp 공개 선언</summary><pre tabindex="0">namespace dds::xtypes::frontend {
+class IdlTypeIndex final {
+public:
+    [[nodiscard]] DDS_XTYPES_API bool set_root_directory(const std::filesystem::path&amp;);
+    [[nodiscard]] DDS_XTYPES_API std::optional&lt;std::filesystem::path&gt; find_file(std::string_view) const;
+};
+}</pre></details></article><article id="LocalXmlImport"><code>#include &lt;dds/xtypes/frontend/LocalXmlImport.hpp&gt;</code><h3>XML 문서와 파일</h3><p>기본 프로필은 XmlProfile::Omg다. load_xml_document()는 include를 해석하지 않는다. load_xml_file()이 읽는 include는 파일의 디렉터리 아래로 제한된다. 선언을 찾지 못하거나 타입이 올바르지 않으면 빈 참조를 반환한다. DTD와 외부 엔티티는 거부한다.</p><details open><summary>LocalXmlImport.hpp 공개 선언</summary><pre tabindex="0">namespace dds::xtypes::frontend {
+enum class XmlProfile { Omg, Rti };
+class ScopedXmlImport final {
+public:
+    DDS_XTYPES_API explicit ScopedXmlImport(const std::filesystem::path&amp;, XmlProfile profile=XmlProfile::Omg, bool includes=true);
+    DDS_XTYPES_API ~ScopedXmlImport();
+};
+[[nodiscard]] DDS_XTYPES_API traditional::DynamicTypeRef load_xml_document(
+    const std::string&amp; xml,const std::string&amp; type_name,XmlProfile profile=XmlProfile::Omg) noexcept;
+[[nodiscard]] DDS_XTYPES_API traditional::DynamicTypeRef load_xml_file(
+    const std::filesystem::path&amp; path,const std::string&amp; type_name,XmlProfile profile=XmlProfile::Omg) noexcept;
+}</pre></details></article></section><section><h2>02　Traditional</h2><article id="Traditional-DynamicType"><code>#include &lt;dds/xtypes/traditional/DynamicType.hpp&gt;</code><h3>타입, 빌더와 설명자</h3><p>DynamicTypeBuilderFactory의 create_type_w_uri_from() 또는 create_type_w_document_from()에서 반환한 빌더를 확인한 뒤 build(out)으로 타입을 얻는다. get_member_by_index()의 순번과 get_member()의 ID는 구분한다. 멤버 일관성을 검사할 때 소유 타입과 추가 여부를 지정하면 문맥에 따른 제약도 확인할 수 있다.</p><details open><summary>DynamicType.hpp 공개 선언</summary><pre tabindex="0">namespace dds::xtypes::traditional {
+namespace native = dds::xtypes::detail;
+using ReturnCode_t=std::int32_t;
+using TypeKind=std::uint8_t;
+inline constexpr TypeKind TK_NONE=0x00,TK_BOOLEAN=0x01,TK_BYTE=0x02,TK_INT16=0x03,TK_INT32=0x04,
+    TK_INT64=0x05,TK_UINT16=0x06,TK_UINT32=0x07,TK_UINT64=0x08,TK_FLOAT32=0x09,TK_FLOAT64=0x0a,
+    TK_FLOAT128=0x0b,TK_INT8=0x0c,TK_UINT8=0x0d,TK_CHAR8=0x10,TK_CHAR16=0x11,TK_STRING8=0x20,
+    TK_STRING16=0x21,TK_ALIAS=0x30,TK_ENUM=0x40,TK_BITMASK=0x41,TK_ANNOTATION=0x50,TK_STRUCTURE=0x51,
+    TK_UNION=0x52,TK_BITSET=0x53,TK_SEQUENCE=0x60,TK_ARRAY=0x61,TK_MAP=0x62;
+inline constexpr ReturnCode_t RETCODE_OK=0, RETCODE_ERROR=1, RETCODE_UNSUPPORTED=2,
+    RETCODE_BAD_PARAMETER=3, RETCODE_PRECONDITION_NOT_MET=4, RETCODE_OUT_OF_RESOURCES=5, RETCODE_NO_DATA=11;
+using MemberId=std::uint32_t;
+inline constexpr MemberId MEMBER_ID_INVALID=0xffffffffu;
+using ObjectName=std::string;
+using BoundSeq=std::vector&lt;std::uint32_t&gt;;
+using IncludePathSeq=std::vector&lt;std::string&gt;;
+using UnionCaseLabelSeq=std::vector&lt;std::int32_t&gt;;
+using Parameters=std::map&lt;ObjectName,ObjectName,std::less&lt;&gt;&gt;;
+enum ExtensibilityKind { FINAL, APPENDABLE, MUTABLE };
+enum TryConstructKind { USE_DEFAULT, DISCARD, TRIM };
+class DynamicType;
+class DynamicTypeMember;
+class DynamicTypeBuilder;
+class DynamicTypeBuilderFactory;
+using DynamicTypeRef=std::shared_ptr&lt;const DynamicType&gt;;
+using DynamicTypeMemberRef=std::shared_ptr&lt;const DynamicTypeMember&gt;;
+using DynamicTypeBuilderRef=std::shared_ptr&lt;DynamicTypeBuilder&gt;;
+using DynamicTypeMembersByName=std::map&lt;ObjectName,DynamicTypeMemberRef,std::less&lt;&gt;&gt;;
+using DynamicTypeMembersById=std::map&lt;MemberId,DynamicTypeMemberRef&gt;;
+struct TypeDescriptor;
+struct MemberDescriptor;
+class AnnotationDescriptor;
+struct VerbatimTextDescriptor;
+class DynamicType {
+public:
+    virtual ~DynamicType() = default;
+    virtual ObjectName get_name() const = 0;
+    virtual TypeKind get_kind() const = 0;
+    virtual std::uint32_t get_member_count() const = 0;
+    virtual ReturnCode_t get_descriptor(TypeDescriptor&amp; out) const noexcept = 0;
+    virtual ReturnCode_t get_member(DynamicTypeMemberRef&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t get_member_by_name(DynamicTypeMemberRef&amp; out,const ObjectName&amp; name) const noexcept = 0;
+    virtual ReturnCode_t get_member_by_index(DynamicTypeMemberRef&amp; out,std::uint32_t index) const noexcept = 0;
+    virtual ReturnCode_t get_all_members(DynamicTypeMembersById&amp; out) const noexcept = 0;
+    virtual ReturnCode_t get_all_members_by_name(DynamicTypeMembersByName&amp; out) const noexcept = 0;
+    virtual std::uint32_t get_annotation_count() const = 0;
+    virtual ReturnCode_t get_annotation(AnnotationDescriptor&amp; out,std::uint32_t index) const noexcept = 0;
+    virtual ReturnCode_t compare(const DynamicTypeRef&amp; other,bool&amp; out) const noexcept = 0;
+    virtual bool equals(const DynamicTypeRef&amp; other) const = 0;
+    virtual std::uint32_t get_verbatim_text_count() const = 0;
+    virtual ReturnCode_t get_verbatim_text(VerbatimTextDescriptor&amp; out,std::uint32_t index) const noexcept = 0;
+};
+class DynamicTypeBuilder {
+public:
+    virtual ~DynamicTypeBuilder() = default;
+    virtual ObjectName get_name() const = 0;
+    virtual TypeKind get_kind() const = 0;
+    virtual std::uint32_t get_member_count() const = 0;
+    virtual ReturnCode_t get_descriptor(TypeDescriptor&amp; out) const noexcept = 0;
+    virtual ReturnCode_t get_member(DynamicTypeMemberRef&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t get_member_by_name(DynamicTypeMemberRef&amp; out,const ObjectName&amp; name) const noexcept = 0;
+    virtual ReturnCode_t get_member_by_index(DynamicTypeMemberRef&amp; out,std::uint32_t index) const noexcept = 0;
+    virtual ReturnCode_t get_all_members(DynamicTypeMembersById&amp; out) const noexcept = 0;
+    virtual ReturnCode_t get_all_members_by_name(DynamicTypeMembersByName&amp; out) const noexcept = 0;
+    virtual std::uint32_t get_annotation_count() const = 0;
+    virtual ReturnCode_t get_annotation(AnnotationDescriptor&amp; out,std::uint32_t index) const noexcept = 0;
+    virtual ReturnCode_t compare(const DynamicTypeRef&amp; other,bool&amp; out) const noexcept = 0;
+    virtual bool equals(const DynamicTypeRef&amp; other) const = 0;
+    virtual ReturnCode_t add_member(const MemberDescriptor* member) noexcept = 0;
+    virtual ReturnCode_t add_enum_literal(const ObjectName&amp; name,std::int32_t value,std::uint32_t index) noexcept = 0;
+    virtual ReturnCode_t apply_annotation(const AnnotationDescriptor* descriptor) noexcept = 0;
+    virtual ReturnCode_t apply_annotation_to_member(MemberId id,const AnnotationDescriptor* descriptor) noexcept = 0;
+    virtual ReturnCode_t apply_annotation_to_enumerated_member(std::uint32_t index,const AnnotationDescriptor* descriptor) noexcept = 0;
+    virtual DynamicTypeRef build() const noexcept = 0;
+    virtual ReturnCode_t build(DynamicTypeRef&amp; out) const noexcept = 0;
+};
+class DynamicTypeMember {
+public:
+    virtual ~DynamicTypeMember() = default;
+    virtual ObjectName get_name() const = 0;
+    virtual MemberId get_id() const = 0;
+    virtual ReturnCode_t get_descriptor(MemberDescriptor&amp; out) const noexcept = 0;
+    virtual ReturnCode_t get_enum_literal_value(std::int32_t&amp; out) const noexcept = 0;
+    virtual ReturnCode_t get_bit_flag_position(std::uint32_t&amp; out) const noexcept = 0;
+    virtual std::uint32_t get_annotation_count() const = 0;
+    virtual ReturnCode_t get_annotation(AnnotationDescriptor&amp; out,std::uint32_t index) const noexcept = 0;
+    virtual std::uint32_t get_verbatim_text_count() const = 0;
+    virtual ReturnCode_t get_verbatim_text(VerbatimTextDescriptor&amp; out,std::uint32_t index) const noexcept = 0;
+    virtual ReturnCode_t compare(const DynamicTypeMemberRef&amp; other,bool&amp; out) const noexcept = 0;
+    virtual bool equals(const DynamicTypeMemberRef&amp; other) const = 0;
+};
+struct TypeDescriptor {
+    TypeKind kind=TK_NONE;
+    ObjectName name;
+    DynamicTypeRef base_type,discriminator_type;
+    BoundSeq bound;
+    DynamicTypeRef element_type,key_element_type;
+    ExtensibilityKind extensibility_kind=APPENDABLE;
+    bool is_nested=false;
+    DDS_XTYPES_API ReturnCode_t copy_from(const TypeDescriptor* other) noexcept;
+    DDS_XTYPES_API ReturnCode_t compare(const TypeDescriptor* other,bool&amp; out) const noexcept;
+    DDS_XTYPES_API ReturnCode_t check_consistency(bool&amp; out) const noexcept;
+    bool equals(const TypeDescriptor* other) const;
+    bool is_consistent() const;
+};
+struct MemberDescriptor {
+    ObjectName name;
+    MemberId id=MEMBER_ID_INVALID;
+    DynamicTypeRef type;
+    std::string default_value;
+    std::uint32_t index=0;
+    UnionCaseLabelSeq label;
+    TryConstructKind try_construct_kind=DISCARD;
+    bool is_key=false,is_optional=false,is_must_understand=false,is_shared=false,is_default_label=false;
+    DDS_XTYPES_API ReturnCode_t copy_from(const MemberDescriptor* other) noexcept;
+    DDS_XTYPES_API ReturnCode_t compare(const MemberDescriptor* other,bool&amp; out) const noexcept;
+    DDS_XTYPES_API ReturnCode_t check_consistency(TypeKind owner,bool adding,bool&amp; out) const noexcept;
+    DDS_XTYPES_API ReturnCode_t check_consistency(bool&amp; out) const noexcept;
+    bool is_consistent() const;
+    DDS_XTYPES_API ReturnCode_t check_consistency(const DynamicTypeRef&amp; owner,bool adding,bool&amp; out) const noexcept;
+    bool equals(const MemberDescriptor* other) const;
+};
+class AnnotationDescriptor {
+public:
+    DDS_XTYPES_API AnnotationDescriptor();
+    DDS_XTYPES_API ~AnnotationDescriptor();
+    DDS_XTYPES_API AnnotationDescriptor(const AnnotationDescriptor&amp;);
+    DDS_XTYPES_API AnnotationDescriptor&amp; operator=(const AnnotationDescriptor&amp;);
+    DDS_XTYPES_API DynamicTypeRef type() const;
+    DDS_XTYPES_API void type(const DynamicTypeRef&amp; value);
+    DDS_XTYPES_API ReturnCode_t get_value(ObjectName&amp; out,const ObjectName&amp; key) const noexcept;
+    DDS_XTYPES_API ReturnCode_t get_all_value(Parameters&amp; out) const noexcept;
+    DDS_XTYPES_API ReturnCode_t set_value(const ObjectName&amp; key,const ObjectName&amp; value) noexcept;
+    DDS_XTYPES_API ReturnCode_t copy_from(const AnnotationDescriptor* other) noexcept;
+    DDS_XTYPES_API ReturnCode_t compare(const AnnotationDescriptor* other,bool&amp; out) const noexcept;
+    DDS_XTYPES_API ReturnCode_t check_consistency(bool&amp; out) const noexcept;
+    bool equals(const AnnotationDescriptor* other) const;
+    bool is_consistent() const;
+};
+struct VerbatimTextDescriptor {
+    std::string placement,text;
+    DDS_XTYPES_API ReturnCode_t copy_from(const VerbatimTextDescriptor* other) noexcept;
+    bool equals(const VerbatimTextDescriptor* other) const noexcept;
+    DDS_XTYPES_API ReturnCode_t check_consistency(bool&amp; out) const noexcept;
+    bool is_consistent() const;
+};
+class DynamicTypeBuilderFactory {
+public:
+    static DDS_XTYPES_API const DynamicTypeBuilderFactory* get_instance() noexcept;
+    static DDS_XTYPES_API ReturnCode_t delete_instance() noexcept;
+    static DDS_XTYPES_API ReturnCode_t delete_type(DynamicTypeRef&amp; type) noexcept;
+    static DDS_XTYPES_API DynamicTypeRef get_primitive_type(TypeKind kind) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_type(const TypeDescriptor* d) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_type_copy(const DynamicTypeRef&amp; t) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_type_w_type_object(
+            const type_object_preview::CompleteTypeObject&amp; object,
+            const type_object_preview::CompleteDependencies&amp; dependencies={}) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_type_w_type_object(
+            const type_object_preview::CompleteTypeObject&amp; object,
+            const type_object_preview::CompleteDependencies&amp; dependencies,
+            const type_object_preview::CompleteComponents&amp; components) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_type_from_complete_component(
+            const type_object_preview::CompleteComponentMemberId&amp; root,
+            const type_object_preview::CompleteComponents&amp; components,
+            const type_object_preview::CompleteDependencies&amp; dependencies={}) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_string_type(std::uint32_t bound) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_wstring_type(std::uint32_t bound) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_sequence_type(const DynamicTypeRef&amp; element,std::uint32_t bound) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_array_type(const DynamicTypeRef&amp; element,const BoundSeq&amp; bound) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_map_type(const DynamicTypeRef&amp; key,const DynamicTypeRef&amp; element,std::uint32_t bound) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_type_w_uri(const std::string&amp; uri,const std::string&amp; name,const IncludePathSeq&amp; paths) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_type_w_document(const std::string&amp; document,const std::string&amp; name,const IncludePathSeq&amp; paths) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_type_w_uri_from(const native::TypeParser&amp; parser,
+            std::string_view uri,std::string_view name,const native::TypeParseOptions&amp; options,
+            native::OperationBudget&amp; budget,native::ParseFailure* failure=nullptr) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_type_w_document_from(const native::TypeParser&amp; parser,
+            const native::ParserSourceText&amp; source,std::string_view name,const native::TypeParseOptions&amp; options,
+            native::OperationBudget&amp; budget,native::ParseFailure* failure=nullptr) noexcept;
+    static DDS_XTYPES_API DynamicTypeBuilderRef create_bitmask_type(std::uint32_t bound) noexcept;
+};
+}</pre></details></article><article id="Traditional-DynamicData"><code>#include &lt;dds/xtypes/traditional/DynamicData.hpp&gt;</code><h3>샘플 생성과 값 접근</h3><p>DynamicData::create(type, out)으로 샘플을 만들고 get_member_id_by_name()이 MEMBER_ID_INVALID를 반환하는지 검사한다. set_int32_value(id, value)와 get_int32_value(out, id)는 인수 순서가 다르다. 대여한 자식은 같은 부모의 return_loaned_value()로 반납한다. 독립 복사에는 clone()을 사용한다.</p><details open><summary>DynamicData.hpp 공개 선언</summary><pre tabindex="0">namespace dds::xtypes::traditional {
+class DynamicData;
+using DynamicDataRef=std::shared_ptr&lt;DynamicData&gt;;
+class DynamicData {
+public:
+    static DDS_XTYPES_API ReturnCode_t create(const DynamicTypeRef&amp;, DynamicDataRef&amp;, native::DataBindingOptions={}) noexcept;
+    virtual ~DynamicData() = default;
+    virtual ReturnCode_t get_boolean_value(bool&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_boolean_value(MemberId id,bool value) noexcept = 0;
+    virtual ReturnCode_t get_byte_value(std::uint8_t&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_byte_value(MemberId id,std::uint8_t value) noexcept = 0;
+    virtual ReturnCode_t get_int8_value(std::int8_t&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_int8_value(MemberId id,std::int8_t value) noexcept = 0;
+    virtual ReturnCode_t get_uint8_value(std::uint8_t&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_uint8_value(MemberId id,std::uint8_t value) noexcept = 0;
+    virtual ReturnCode_t get_int16_value(std::int16_t&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_int16_value(MemberId id,std::int16_t value) noexcept = 0;
+    virtual ReturnCode_t get_uint16_value(std::uint16_t&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_uint16_value(MemberId id,std::uint16_t value) noexcept = 0;
+    virtual ReturnCode_t get_int32_value(std::int32_t&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_int32_value(MemberId id,std::int32_t value) noexcept = 0;
+    virtual ReturnCode_t get_uint32_value(std::uint32_t&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_uint32_value(MemberId id,std::uint32_t value) noexcept = 0;
+    virtual ReturnCode_t get_int64_value(std::int64_t&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_int64_value(MemberId id,std::int64_t value) noexcept = 0;
+    virtual ReturnCode_t get_uint64_value(std::uint64_t&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_uint64_value(MemberId id,std::uint64_t value) noexcept = 0;
+    virtual ReturnCode_t get_float32_value(float&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_float32_value(MemberId id,float value) noexcept = 0;
+    virtual ReturnCode_t get_float64_value(double&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_float64_value(MemberId id,double value) noexcept = 0;
+    virtual ReturnCode_t get_float128_value(long double&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_float128_value(MemberId id,long double value) noexcept = 0;
+    virtual ReturnCode_t get_float128_value(native::Binary128&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_float128_value(MemberId id,native::Binary128 value) noexcept = 0;
+    virtual ReturnCode_t get_char8_value(char&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_char8_value(MemberId id,char value) noexcept = 0;
+    virtual ReturnCode_t get_char16_value(char16_t&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_char16_value(MemberId id,char16_t value) noexcept = 0;
+    virtual ReturnCode_t get_boolean_values(std::vector&lt;bool&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_boolean_values(MemberId id,const std::vector&lt;bool&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_byte_values(std::vector&lt;std::uint8_t&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_byte_values(MemberId id,const std::vector&lt;std::uint8_t&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_int8_values(std::vector&lt;std::int8_t&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_int8_values(MemberId id,const std::vector&lt;std::int8_t&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_uint8_values(std::vector&lt;std::uint8_t&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_uint8_values(MemberId id,const std::vector&lt;std::uint8_t&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_int16_values(std::vector&lt;std::int16_t&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_int16_values(MemberId id,const std::vector&lt;std::int16_t&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_uint16_values(std::vector&lt;std::uint16_t&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_uint16_values(MemberId id,const std::vector&lt;std::uint16_t&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_int32_values(std::vector&lt;std::int32_t&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_int32_values(MemberId id,const std::vector&lt;std::int32_t&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_uint32_values(std::vector&lt;std::uint32_t&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_uint32_values(MemberId id,const std::vector&lt;std::uint32_t&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_int64_values(std::vector&lt;std::int64_t&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_int64_values(MemberId id,const std::vector&lt;std::int64_t&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_uint64_values(std::vector&lt;std::uint64_t&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_uint64_values(MemberId id,const std::vector&lt;std::uint64_t&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_float32_values(std::vector&lt;float&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_float32_values(MemberId id,const std::vector&lt;float&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_float64_values(std::vector&lt;double&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_float64_values(MemberId id,const std::vector&lt;double&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_float128_values(std::vector&lt;native::Binary128&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_float128_values(MemberId id,const std::vector&lt;native::Binary128&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_float128_values(std::vector&lt;long double&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_float128_values(MemberId id,const std::vector&lt;long double&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_char8_values(std::vector&lt;char&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_char8_values(MemberId id,const std::vector&lt;char&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_char16_values(std::vector&lt;char16_t&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_char16_values(MemberId id,const std::vector&lt;char16_t&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_string_values(std::vector&lt;std::string&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_string_values(MemberId id,const std::vector&lt;std::string&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_wstring_values(std::vector&lt;std::u16string&gt;&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_wstring_values(MemberId id,const std::vector&lt;std::u16string&gt;&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_string_value(std::string&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_string_value(MemberId id,const std::string&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_wstring_value(std::u16string&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_wstring_value(MemberId id,const std::u16string&amp; value) noexcept = 0;
+    virtual ReturnCode_t get_descriptor(MemberDescriptor&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_descriptor(MemberId id,const MemberDescriptor&amp; value) noexcept = 0;
+    virtual ReturnCode_t set_descriptor(MemberId id,const MemberDescriptor* value) noexcept = 0;
+    virtual ReturnCode_t insert_map_value(const native::MapKey&amp; key,const native::ValueInput&amp; value) noexcept = 0;
+    virtual DynamicTypeRef get_type() const = 0;
+    virtual bool equals(const DynamicDataRef&amp; other) const = 0;
+    virtual ReturnCode_t clear_all_values() noexcept = 0;
+    virtual ReturnCode_t clear_nonkey_values() noexcept = 0;
+    virtual ReturnCode_t clear_value(MemberId id) noexcept = 0;
+    virtual MemberId get_member_id_by_name(const ObjectName&amp; name) const = 0;
+    virtual MemberId get_member_id_at_index(std::uint32_t index) const = 0;
+    virtual std::uint32_t get_item_count() const = 0;
+    virtual ReturnCode_t get_complex_value(DynamicDataRef&amp; out,MemberId id) const noexcept = 0;
+    virtual ReturnCode_t set_complex_value(MemberId id,const DynamicDataRef&amp; source) noexcept = 0;
+    virtual DynamicDataRef loan_value(MemberId id) = 0;
+    virtual DynamicDataRef loan_readonly_value(MemberId id) = 0;
+    virtual ReturnCode_t return_loaned_value(const DynamicDataRef&amp; child) noexcept = 0;
+    virtual DynamicDataRef clone() const = 0;
+    virtual ReturnCode_t erase_optional(MemberId id) noexcept = 0;
+    virtual ReturnCode_t resize(std::size_t count) noexcept = 0;
+};
+class DynamicDataFactory {
+public:
+    static DDS_XTYPES_API const DynamicDataFactory* get_instance() noexcept;
+    static DDS_XTYPES_API ReturnCode_t delete_instance() noexcept;
+    static DDS_XTYPES_API ReturnCode_t create_data_into(const DynamicTypeRef&amp; type,DynamicDataRef&amp; out,
+                                         native::DataBindingOptions options={}) noexcept;
+    static DDS_XTYPES_API ReturnCode_t clone_data(const DynamicDataRef&amp; source,DynamicDataRef&amp; out) noexcept;
+    static DDS_XTYPES_API DynamicDataRef create_data(const DynamicTypeRef&amp; type,native::DataBindingOptions options={}) noexcept;
+    static DDS_XTYPES_API ReturnCode_t delete_data(DynamicDataRef&amp; data) noexcept;
+};
+}</pre></details></article></section><section><h2>03　Modern</h2><article id="TypeProvider"><code>#include &lt;dds/core/xtypes/TypeProvider.hpp&gt;</code><h3>원본에서 타입 읽기</h3><p>이름 하나에는 load_type_from(), 문서 전체에는 load_types_from_document()를 사용한다. ParserContext에서 받은 파서, 옵션, 작업 예산을 함께 전달한다. 문서 입력의 SourceText에는 uri와 text를 차례로 넣는다.</p><details open><summary>TypeProvider.hpp 공개 선언</summary><pre tabindex="0">namespace dds::core::xtypes {
+class TypeProvider final {
+public:
+    static DDS_XTYPES_API DynamicType load_type(const std::string&amp; uri);
+    static DDS_XTYPES_API std::vector&lt;DynamicType&gt; load_types(const std::string&amp; uri);
+    static DDS_XTYPES_API DynamicType load_type(const std::string&amp; uri,const std::string&amp; name);
+    static DDS_XTYPES_API DynamicType load_type_from(const dds::xtypes::detail::TypeParser&amp; parser,
+            std::string_view uri,std::string_view name,
+            const dds::xtypes::detail::TypeParseOptions&amp; options,dds::xtypes::detail::OperationBudget&amp; budget,
+            dds::xtypes::detail::ParseFailure* failure=nullptr);
+    static DDS_XTYPES_API DynamicType load_type_from_document(const dds::xtypes::detail::TypeParser&amp; parser,
+            const dds::xtypes::detail::ParserSourceText&amp; source,std::string_view name,
+            const dds::xtypes::detail::TypeParseOptions&amp; options,dds::xtypes::detail::OperationBudget&amp; budget,
+            dds::xtypes::detail::ParseFailure* failure=nullptr);
+    static DDS_XTYPES_API std::vector&lt;DynamicType&gt; load_types_from(const dds::xtypes::detail::TypeParser&amp; parser,
+            std::string_view uri,const dds::xtypes::detail::TypeParseOptions&amp; options,
+            dds::xtypes::detail::OperationBudget&amp; budget,dds::xtypes::detail::ParseFailure* failure=nullptr);
+    static DDS_XTYPES_API std::vector&lt;DynamicType&gt; load_types_from_document(const dds::xtypes::detail::TypeParser&amp; parser,
+            const dds::xtypes::detail::ParserSourceText&amp; source,const dds::xtypes::detail::TypeParseOptions&amp; options,
+            dds::xtypes::detail::OperationBudget&amp; budget,dds::xtypes::detail::ParseFailure* failure=nullptr);
+};
+}</pre></details></article><article id="Modern-DynamicType"><code>#include &lt;dds/core/xtypes/DynamicType.hpp&gt;</code><h3>타입의 이름과 종류</h3><p>기본 생성한 타입은 is_nil()로 확인한다. kind()로 종류를 구분하고 name()과 annotations()가 반환한 참조를 보관하는 동안 원본 객체를 유지한다.</p><details open><summary>DynamicType.hpp 공개 선언</summary><pre tabindex="0">namespace dds::core::xtypes {
+class DynamicType {
+public:
+    DynamicType()=default;
+    DynamicType(const DynamicType&amp;)=default;
+    DynamicType(DynamicType&amp;&amp;) noexcept=default;
+    DynamicType&amp; operator=(const DynamicType&amp;)=default;
+    DynamicType&amp; operator=(DynamicType&amp;&amp;) noexcept=default;
+    virtual ~DynamicType()=default;
+    DDS_XTYPES_API bool is_nil() const noexcept;
+    DDS_XTYPES_API TypeKind kind() const;
+    DDS_XTYPES_API const std::string&amp; name() const;
+    DDS_XTYPES_API const std::vector&lt;Annotation&gt;&amp; annotations() const;
+    DDS_XTYPES_API bool operator==(const DynamicType&amp;) const;
+    bool operator!=(const DynamicType&amp; b) const;
+};
+inline bool isPrimitiveType(const DynamicType&amp; t);
+inline bool isConstructedType(const DynamicType&amp; t);
+inline bool isCollectionType(const DynamicType&amp; t);
+inline bool isAggregationType(const DynamicType&amp; t);
+}</pre></details></article><article id="Modern-DynamicData"><code>#include &lt;dds/core/xtypes/DynamicData.hpp&gt;</code><h3>값 읽기, 쓰기와 대여</h3><p>value<T>(id)로 읽고 value<T>(id, value)로 쓴다. 이름 기반 오버로드도 제공한다. T는 필드 선언에 맞춘다. 쓰기 권한이 필요 없는 경우 loan_readonly_value()를 사용하고 부모에 반납한 자식은 다시 사용하지 않는다. 복사본이 필요하면 clone()을 사용한다.</p><details open><summary>DynamicData.hpp 공개 선언</summary><pre tabindex="0">namespace dds::core::xtypes {
+class DynamicData final {
+public:
+    DDS_XTYPES_API DynamicData();
+    DDS_XTYPES_API ~DynamicData();
+    DDS_XTYPES_API DynamicData(const DynamicData&amp;);
+    DDS_XTYPES_API DynamicData(DynamicData&amp;&amp;) noexcept;
+    DDS_XTYPES_API DynamicData&amp; operator=(const DynamicData&amp;);
+    DDS_XTYPES_API DynamicData&amp; operator=(DynamicData&amp;&amp;) noexcept;
+    DDS_XTYPES_API explicit DynamicData(const DynamicType&amp;,dds::xtypes::detail::DataBindingOptions options={});
+    DDS_XTYPES_API bool is_nil() const noexcept;
+    DDS_XTYPES_API DynamicType type() const;
+    DDS_XTYPES_API void insert_map_value(const dds::xtypes::detail::MapKey&amp;,const dds::xtypes::detail::ValueInput&amp;) const;
+    DDS_XTYPES_API bool equals(const DynamicData&amp;) const;
+    DDS_XTYPES_API void clear_all_values() const;
+    DDS_XTYPES_API void clear_nonkey_values() const;
+    DDS_XTYPES_API void clear_value(std::uint32_t) const;
+    DDS_XTYPES_API std::uint32_t member_id_at_index(std::uint32_t) const;
+    DDS_XTYPES_API std::uint32_t member_id(const std::string&amp;) const;
+    DDS_XTYPES_API MemberType member_type(std::uint32_t) const;
+    DDS_XTYPES_API MemberType member_type(const std::string&amp;) const;
+    static constexpr std::uint32_t collection_self_id=0xffffffffu;
+    template&lt;class T&gt; DDS_XTYPES_API T value(std::uint32_t) const;
+    template&lt;class T&gt; DDS_XTYPES_API void value(std::uint32_t,const T&amp;) const;
+    template&lt;class T&gt; DDS_XTYPES_API T value(const std::string&amp;) const;
+    template&lt;class T&gt; DDS_XTYPES_API T value(const std::string&amp;,const T&amp;) const;
+    DDS_XTYPES_API DynamicData clone() const;
+    DDS_XTYPES_API DynamicData loan_value(const std::string&amp;) const;
+    DDS_XTYPES_API DynamicData loan_readonly_value(const std::string&amp;) const;
+    DDS_XTYPES_API DynamicData loan_value(std::uint32_t) const;
+    DDS_XTYPES_API DynamicData loan_readonly_value(std::uint32_t) const;
+    DDS_XTYPES_API void return_loaned_value(DynamicData&amp;) const;
+    DDS_XTYPES_API void resize(std::size_t) const;
+    DDS_XTYPES_API std::size_t item_count() const;
+};
+}</pre></details></article><article id="TypeKind"><code>#include &lt;dds/core/xtypes/TypeKind.hpp&gt;</code><h3>타입 종류 판별</h3><p>underlying()은 C++ 매핑의 분류 코드다. 이 값을 XTypes 와이어 태그로 전송하지 않는다. 열거자 목록만으로 각 종류의 직렬화 지원을 판단할 수 없다.</p><details open><summary>TypeKind.hpp 공개 선언</summary><pre tabindex="0">namespace dds::core::xtypes {
+struct TypeKind_def {
+    enum type : std::uint16_t {
+        NO_TYPE=0, PRIMITIVE_TYPE=0x4000, CONSTRUCTED_TYPE=0x8000,
+        COLLECTION_TYPE=0x0200, AGGREGATION_TYPE=0x0100, ANNOTATION_TYPE=0x0080,
+        BOOLEAN_TYPE=0x4001, UINT_8_TYPE=0x4002, INT_16_TYPE=0x4003, UINT_16_TYPE=0x4004,
+        INT_32_TYPE=0x4005, UINT_32_TYPE=0x4006, INT_64_TYPE=0x4007, UINT_64_TYPE=0x4008,
+        FLOAT_32_TYPE=0x4009, FLOAT_64_TYPE=0x400a, FLOAT_128_TYPE=0x400b,
+        CHAR_8_TYPE=0x400c, CHAR_32_TYPE=0x400d, ENUMERATION_TYPE=0x8001,
+        BITSET_TYPE=0x8002, ALIAS_TYPE=0x8003, ARRAY_TYPE=0x8204, SEQUENCE_TYPE=0x8205,
+        STRING_TYPE=0x8206, MAP_TYPE=0x8207, UNION_TYPE=0x8108, STRUCTURE_TYPE=0x8109,
+        UNION_FWD_DECL_TYPE=0x810a, STRUCTURE_FWD_DECL_TYPE=0x810b
+    };
+};
+class TypeKind : public TypeKind_def {
+public:
+    constexpr TypeKind(type value) noexcept;
+    constexpr type underlying() const noexcept;
+    constexpr bool operator==(TypeKind b) const noexcept;
+    constexpr bool operator!=(TypeKind b) const noexcept;
+    constexpr bool operator&lt;(TypeKind b) const noexcept;
+    constexpr bool operator&gt;(TypeKind b) const noexcept;
+    constexpr bool operator&lt;=(TypeKind b) const noexcept;
+    constexpr bool operator&gt;=(TypeKind b) const noexcept;
+};
+}</pre></details></article><article id="PrimitiveTypes"><code>#include &lt;dds/core/xtypes/PrimitiveTypes.hpp&gt;</code><h3>기본 타입</h3><p>PrimitiveType<T>()는 bool, char, float, double과 16·32·64비트 부호 있는 정수 및 부호 없는 정수에 대응한다. 지원하지 않는 T로 생성하면 예외가 발생할 수 있다.</p><details open><summary>PrimitiveTypes.hpp 공개 선언</summary><pre tabindex="0">namespace dds::core::xtypes {
+template&lt;class T&gt; class TPrimitiveType : public DynamicType {
+public:
+    TPrimitiveType();
+};
+template&lt;class T&gt; TPrimitiveType&lt;T&gt; PrimitiveType();
+}</pre></details></article><article id="MemberType"><code>#include &lt;dds/core/xtypes/MemberType.hpp&gt;</code><h3>멤버와 ID</h3><p>effective_id()는 유효 ID를 조회한다. 이동 후 객체는 이름과 주석이 비고 타입이 nil 상태가 된다. 설명자가 필요한 작업은 객체에 새 값을 대입한 후 수행한다.</p><details open><summary>MemberType.hpp 공개 선언</summary><pre tabindex="0">namespace dds::core::xtypes {
+class MemberType {
+public:
+    MemberType(const std::string&amp; n,const DynamicType&amp; t);
+    MemberType(const std::string&amp; n,const DynamicType&amp; t,const Annotation&amp; a);
+    template&lt;class Iter&gt; MemberType(const std::string&amp; n,const DynamicType&amp; t,const Iter&amp; b,const Iter&amp; e);
+    DDS_XTYPES_API MemberType(const std::string&amp;,const DynamicType&amp;,const std::vector&lt;Annotation&gt;&amp;);
+    DDS_XTYPES_API const std::string&amp; name() const noexcept;
+    DDS_XTYPES_API const DynamicType&amp; type() const noexcept;
+    DDS_XTYPES_API MemberType add_annotation(const Annotation&amp;) const;
+    DDS_XTYPES_API MemberType remove_annotation(const Annotation&amp;) const;
+    DDS_XTYPES_API const std::vector&lt;Annotation&gt;&amp; annotations() const noexcept;
+    DDS_XTYPES_API std::uint32_t effective_id() const;
+};
+inline bool has_annotation(const MemberType&amp; member,AnnotationKind::type kind);
+inline bool isKey(const MemberType&amp; member);
+inline bool isMustUnderstand(const MemberType&amp; member);
+inline bool hasId(const MemberType&amp; member);
+DDS_XTYPES_API std::int32_t getId(const MemberType&amp;);
+}</pre></details></article><article id="StructType"><code>#include &lt;dds/core/xtypes/StructType.hpp&gt;</code><h3>구조체와 상속</h3><p>parent()로 상위 타입을, members()로 멤버 목록을 얻는다. add_member()와 remove_member()는 새 StructType을 반환하므로 반환값을 다음 작업에 사용한다.</p><details open><summary>StructType.hpp 공개 선언</summary><pre tabindex="0">namespace dds::core::xtypes {
+class StructType : public DynamicType {
+public:
+    StructType()=default;
+    explicit StructType(const std::string&amp; n);
+    StructType(const std::string&amp; n,const StructType&amp; p,const std::vector&lt;MemberType&gt;&amp; m);
+    StructType(const std::string&amp; n,const StructType&amp; p,const std::vector&lt;MemberType&gt;&amp; m,const Annotation&amp; a);
+    DDS_XTYPES_API StructType(const std::string&amp;,const StructType&amp;,const std::vector&lt;MemberType&gt;&amp;,const std::vector&lt;Annotation&gt;&amp;);
+    template&lt;class Iter&gt; StructType(const std::string&amp; name,const StructType&amp; parent,const Iter&amp; begin,const Iter&amp; end);
+    template&lt;class MemberIter,class AnnotationIter&gt; StructType(const std::string&amp; name,const StructType&amp; parent,
+            const MemberIter&amp; mb,const MemberIter&amp; me,const AnnotationIter&amp; ab,const AnnotationIter&amp; ae);
+    DDS_XTYPES_API StructType parent() const;
+    DDS_XTYPES_API const std::vector&lt;MemberType&gt;&amp; members() const;
+    DDS_XTYPES_API const MemberType&amp; member(std::uint32_t) const;
+    DDS_XTYPES_API const MemberType&amp; member(const std::string&amp;) const;
+    DDS_XTYPES_API const std::vector&lt;Annotation&gt;&amp; annotations() const;
+    DDS_XTYPES_API StructType add_member(const MemberType&amp;) const;
+    DDS_XTYPES_API StructType remove_member(const MemberType&amp;) const;
+    DDS_XTYPES_API StructType add_annotation(const Annotation&amp;) const;
+    DDS_XTYPES_API StructType remove_annotation(const Annotation&amp;) const;
+};
+DDS_XTYPES_API bool isFinal(const StructType&amp;);
+DDS_XTYPES_API bool isMutable(const StructType&amp;);
+DDS_XTYPES_API bool isNested(const StructType&amp;);
+}</pre></details></article><article id="CollectionTypes"><code>#include &lt;dds/core/xtypes/CollectionTypes.hpp&gt;</code><h3>문자열, 시퀀스와 맵</h3><p>SequenceType과 MapType의 길이 제한을 생략하면 UNBOUNDED가 적용된다. 문자열 생성자의 지원 문자 타입은 char다. 반환받은 원소·키·값 타입 참조는 소유 객체의 수명 안에서 사용한다.</p><details open><summary>CollectionTypes.hpp 공개 선언</summary><pre tabindex="0">namespace dds::core::xtypes {
+class CollectionType : public DynamicType {
+public:
+    static constexpr std::uint32_t UNBOUNDED=0xffffffffu;
+    DDS_XTYPES_API std::uint32_t bounds() const;
+};
+class DDS_XTYPES_API SequenceType : public CollectionType {
+public:
+    explicit SequenceType(const DynamicType&amp; t);
+    SequenceType(const DynamicType&amp;,std::uint32_t);
+    const DynamicType&amp; element_type() const;
+};
+class DDS_XTYPES_API MapType : public CollectionType {
+public:
+    MapType(const DynamicType&amp; k,const DynamicType&amp; v);
+    MapType(const DynamicType&amp;,const DynamicType&amp;,std::uint32_t);
+    const DynamicType&amp; key_type() const;
+    const DynamicType&amp; value_type() const;
+};
+template&lt;class T&gt; class TStringType : public CollectionType {
+public:
+    explicit TStringType(std::uint32_t n);
+};
+}</pre></details></article><article id="UnionCase"><code>#include &lt;dds/core/xtypes/UnionCase.hpp&gt;</code><h3>분기 레이블</h3><p>기본 생성한 UnionCase는 nil 상태다. is_nil()로 점검한 후 discriminator()와 member()를 호출한다. false나 정수 최솟값도 유효한 레이블과 nil을 구분할 수 있다.</p><details open><summary>UnionCase.hpp 공개 선언</summary><pre tabindex="0">namespace dds::core::xtypes {
+template&lt;class T&gt; class UnionCase {
+public:
+    UnionCase()=default;
+    UnionCase(T discriminator,const MemberType&amp; member);
+    bool is_nil() const noexcept;
+    T discriminator() const;
+    const MemberType&amp; member() const;
+};
+}</pre></details></article><article id="UnionType"><code>#include &lt;dds/core/xtypes/UnionType.hpp&gt;</code><h3>공용체와 판별자</h3><p>이 SDK에서는 bool과 16·32·64비트 부호 있는 정수 및 부호 없는 정수 판별자를 사용한다. char, float, double은 선언상 타입 검사에 포함되지만 공용체 생성 시 지원하지 않는다.</p><details open><summary>UnionType.hpp 공개 선언</summary><pre tabindex="0">namespace dds::core::xtypes {
+template&lt;class T&gt; class DDS_XTYPES_API UnionType : public DynamicType {
+public:
+    UnionType(const std::string&amp; n,const TPrimitiveType&lt;T&gt;&amp; d,const std::vector&lt;UnionCase&lt;T&gt;&gt;&amp; m);
+    UnionType(const std::string&amp; n,const TPrimitiveType&lt;T&gt;&amp; d,const std::vector&lt;UnionCase&lt;T&gt;&gt;&amp; m,const Annotation&amp; a);
+    UnionType(const std::string&amp;,const TPrimitiveType&lt;T&gt;&amp;,const std::vector&lt;UnionCase&lt;T&gt;&gt;&amp;,const std::vector&lt;Annotation&gt;&amp;);
+    const std::vector&lt;UnionCase&lt;T&gt;&gt;&amp; members() const;
+    const MemberType&amp; member(std::uint32_t) const;
+    const MemberType&amp; member(const std::string&amp;) const;
+    const std::vector&lt;Annotation&gt;&amp; annotations() const;
+    UnionType add_member(const UnionCase&lt;T&gt;&amp;) const;
+    UnionType remove_member(const UnionCase&lt;T&gt;&amp;) const;
+    UnionType add_annotation(const Annotation&amp;) const;
+    UnionType remove_annotation(const Annotation&amp;) const;
+};
+}</pre></details></article><article id="Annotations"><code>#include &lt;dds/core/xtypes/Annotations.hpp&gt;</code><h3>주석과 확장성</h3><p>annotation_kind()로 주석의 종류를 확인한다. BitBound()의 허용 범위는 1~64다. 이 매핑의 ExtensibilityAnnotation 생성자는 FINAL과 MUTABLE을 허용하며 EXTENSIBLE은 거부한다.</p><details open><summary>Annotations.hpp 공개 선언</summary><pre tabindex="0">namespace dds::core::xtypes {
+struct AnnotationKind_def {
+    enum type {ID_ANNOTATION_TYPE, OPTIONAL_ANNOTATION_TYPE, KEY_ANNOTATION_TYPE,
+        SHARED_ANNOTATION_TYPE, NESTED_ANNOTATION_TYPE, EXTENSIBILITY_ANNOTATION_TYPE,
+        MUST_UNDERSTAND_ANNOTATION_TYPE, VERBATIM_ANNOTATION_TYPE, BITSET_ANNOTATION_TYPE,
+        BIT_BOUND_ANNOTATION_TYPE};
+};
+struct ExtensibilityKind_def {enum type {FINAL, EXTENSIBLE, MUTABLE};};
+using AnnotationKind=AnnotationKind_def;
+using ExtensibilityKind=ExtensibilityKind_def;
+class Annotation {
+public:
+    Annotation()=default;
+    virtual ~Annotation()=default;
+    bool is_nil() const noexcept;
+    AnnotationKind::type annotation_kind() const;
+};
+class IdAnnotation : public Annotation {
+public:
+    explicit IdAnnotation(std::uint32_t id);
+    std::uint32_t id() const;
+};
+class KeyAnnotation : public Annotation {
+public: KeyAnnotation();
+};
+class NestedAnnotation : public Annotation {
+public: NestedAnnotation();
+};
+class MustUnderstandAnnotation : public Annotation {
+public: MustUnderstandAnnotation();
+};
+class ExtensibilityAnnotation : public Annotation {
+public:
+    using ExtensibilityKind=dds::core::xtypes::ExtensibilityKind;
+    explicit ExtensibilityAnnotation(ExtensibilityKind::type kind);
+    ExtensibilityKind::type extensibility_kind() const;
+};
+class BitBoundAnnotation : public Annotation {
+public:
+    explicit BitBoundAnnotation(std::uint32_t bound);
+    std::uint32_t bound() const;
+};
+namespace annotation {
+inline IdAnnotation Id(std::uint32_t id);
+inline KeyAnnotation Key();
+inline NestedAnnotation Nested();
+inline MustUnderstandAnnotation MustUnderstand();
+inline ExtensibilityAnnotation Extensibility(ExtensibilityKind::type kind);
+inline ExtensibilityAnnotation Final();
+inline ExtensibilityAnnotation Mutable();
+inline BitBoundAnnotation BitBound(std::uint32_t bound);
+}
+}</pre></details></article></section><section><h2>04　변환과 전송</h2><article id="BindingInterop"><code>#include &lt;dds/xtypes/extensions/BindingInterop.hpp&gt;</code><h3>매핑 간 타입 변환</h3><p>to_traditional()과 to_modern()은 타입을 변환한다. 구조체나 공용체가 필요한 경우 원본의 종류를 확인한 뒤 to_modern_struct() 또는 to_modern_union<T>()를 사용한다. 샘플 데이터 자체의 변환은 별도로 처리한다.</p><details open><summary>BindingInterop.hpp 공개 선언</summary><pre tabindex="0">namespace dds::xtypes::extensions {
+namespace classic=dds::xtypes::traditional;
+namespace modern=dds::core::xtypes;
+DDS_XTYPES_API classic::DynamicTypeRef to_traditional(const modern::DynamicType&amp;);
+DDS_XTYPES_API modern::DynamicType to_modern(const classic::DynamicTypeRef&amp;);
+DDS_XTYPES_API modern::StructType to_modern_struct(const classic::DynamicTypeRef&amp;);
+DDS_XTYPES_API modern::SequenceType to_modern_sequence(const classic::DynamicTypeRef&amp;);
+DDS_XTYPES_API modern::MapType to_modern_map(const classic::DynamicTypeRef&amp;);
+DDS_XTYPES_API modern::TStringType&lt;char&gt; to_modern_string(const classic::DynamicTypeRef&amp;);
+template&lt;class T&gt; DDS_XTYPES_API modern::UnionType&lt;T&gt; to_modern_union(const classic::DynamicTypeRef&amp;);
+}</pre></details></article><article id="DynamicCodec"><code>#include &lt;dds/xtypes/wire/DynamicCodec.hpp&gt;</code><h3>XCDR 본문 처리</h3><p>bind()에서 송수신 바이트 순서, 바이트 수와 원소 수의 상한을 지정한다. 기본 형식은 XCDR2이며 마지막 xcdr1 인수를 true로 설정하면 XCDR1을 사용한다. serialize()가 만드는 본문에는 캡슐화 헤더가 없다. create_sample()로 수신 샘플을 만든 뒤 deserialize()에 입력의 바이트 순서를 지정한다.</p><details open><summary>DynamicCodec.hpp 공개 선언</summary><pre tabindex="0">namespace dds::xtypes::wire {
+class DynamicCodec {
+public:
+    using Data=traditional::DynamicDataRef;
+    using Result=traditional::ReturnCode_t;
+    DDS_XTYPES_API Result bind(const Data&amp;,bool tx_little,bool rx_little,std::size_t max_bytes,
+                               std::size_t max_elements,detail::DataBindingOptions options={},bool xcdr1=false) noexcept;
+    DDS_XTYPES_API Result create_sample(Data&amp;) const noexcept;
+    DDS_XTYPES_API Result serialize(const Data&amp;,std::vector&lt;std::uint8_t&gt;&amp;) const noexcept;
+    DDS_XTYPES_API Result deserialize(const Data&amp;,const std::vector&lt;std::uint8_t&gt;&amp;,bool little_endian) const noexcept;
+};
+}</pre></details></article></section><section><h2>05　공통 정의</h2><article id="Export"><code>#include &lt;dds/xtypes/Export.hpp&gt;</code><h3>라이브러리 ABI 확인</h3><p>dds_xtypes_abi_version()을 헤더의 DDS_XTYPES_SDK_ABI와 대조한다. 상위 16비트는 ABI 주 버전이고 하위 16비트는 SDK 리비전이다. 응용 프로그램에서는 DDS_XTYPES_BUILD를 정의하지 않는다.</p><details open><summary>Export.hpp 공개 선언</summary><pre tabindex="0">#if defined(_WIN32)
+# ifdef DDS_XTYPES_BUILD
+#  define DDS_XTYPES_API __declspec(dllexport)
+# else
+#  define DDS_XTYPES_API __declspec(dllimport)
+# endif
+#else
+# define DDS_XTYPES_API __attribute__((visibility(&quot;default&quot;)))
+#endif
+
+
+inline constexpr unsigned DDS_XTYPES_SDK_ABI = 0x00020004u;
+extern &quot;C&quot; DDS_XTYPES_API unsigned dds_xtypes_abi_version() noexcept;</pre></details></article><article id="Values"><code>#include &lt;dds/xtypes/Values.hpp&gt;</code><h3>값 표현과 자원 한도</h3><p>ParserContext 별칭의 원형과 공개 함수의 인자에 쓰이는 값 형식이 정의된다. WorkLimits는 단계 수, 항목 수, 깊이, 바이트 수 순이다. TypeObject 관련 구조체는 해석된 레코드를 나타낸다. Complete와 Minimal 식별자 영역은 구분한다. detail 이름은 서명 해석에만 참고하고 가능한 경우 공개 별칭을 사용한다.</p><details open><summary>Values.hpp 공개 선언</summary><pre tabindex="0">namespace dds::xtypes::detail {
+enum class [[nodiscard]] Status {
+    Ok, InvalidArgument, NotFound, Precondition, Unsupported, BudgetExceeded,
+    LimitExceeded, NoMemory, Malformed, InsufficientInformation, Error
+};
+enum class AggregateExt { Final, Appendable, Mutable };
+enum class TypeSyntax {Idl,Xml,Xsd,Json};
+enum class ParserMemoryPolicy {AccountedPeakRequired,SourceBoundedDom};
+enum class IdlInputForm {Preprocessed,RestrictedIncludes};
+struct ParserSourceText {std::string uri,text;};
+struct TypeParseLimits {
+    std::size_t source_bytes=0,path_bytes=0,include_count=0,type_count=0,include_depth=0;
+    std::size_t max_session_bytes=0,syntax_depth=64,syntax_items=65536;
+    std::size_t max_diagnostic_bytes=0,diagnostics=32;
+};
+struct TypeParseOptions {
+    TypeSyntax syntax;
+    std::vector&lt;std::string&gt; include_roots;
+    TypeParseLimits limits;
+    AggregateExt default_ext=AggregateExt::Appendable;
+    IdlInputForm idl_input=IdlInputForm::Preprocessed;
+    ParserMemoryPolicy memory=ParserMemoryPolicy::AccountedPeakRequired;
+};
+struct ParseFailure {
+    Status status=Status::Ok;
+    std::size_t line=0,column=0;
+    std::array&lt;char,256&gt; uri{};
+    bool uri_truncated=false;
+};
+inline constexpr std::uint32_t max_application_member_id = 0x0fffbfffu;
+enum class Kind : std::uint8_t {
+    None=0x00, Boolean=0x01, Byte=0x02, Int16=0x03, Int32=0x04, Int64=0x05,
+    UInt16=0x06, UInt32=0x07, UInt64=0x08, Float32=0x09, Float64=0x0A,
+    Float128=0x0B, Int8=0x0C, UInt8=0x0D, Char8=0x10, Char16=0x11,
+    String8=0x20, String16=0x21, Alias=0x30, Enum=0x40, Bitmask=0x41,
+    Annotation=0x50, Structure=0x51, Union=0x52, Bitset=0x53,
+    Sequence=0x60, Array=0x61, Map=0x62
+};
+struct Limits {
+    std::size_t steps, items, depth, bytes;
+};
+struct DataAccessLimits { std::size_t max_live_instances,max_lookup_tokens,max_live_loans,max_storage_bytes; };
+struct DataBindingOptions {
+    Limits work{2000000,2000000,64,64u*1024u*1024u};
+    DataAccessLimits storage{100000,100000,64,64u*1024u*1024u};
+};
+struct Binary128 { std::array&lt;std::uint8_t,16&gt; bits; };
+using ScalarValue=std::variant&lt;bool,std::int64_t,std::uint64_t,float,double,
+    Binary128,std::string,std::u16string&gt;;
+struct MapKey { Kind kind; ScalarValue value; };
+struct ValueInput { Kind kind; ScalarValue scalar; };
+using AnnotationValue = std::variant&lt;bool, std::int64_t, std::uint64_t, float, double,
+    std::array&lt;std::uint8_t,16&gt;, std::string, std::u16string&gt;;
+using NameHash = std::array&lt;std::uint8_t,4&gt;;
+enum class Extensibility { Final, Appendable };
+}
+namespace dds::xtypes::type_object_preview {
+using EquivalenceHash=std::array&lt;std::uint8_t,14&gt;;
+struct CompleteHash {
+    EquivalenceHash bytes{};
+};
+struct CompleteComponentMemberId {
+    CompleteHash component;
+    std::int32_t length;
+    std::int32_t index;
+};
+struct MinimalHash { EquivalenceHash bytes{}; };
+struct MinimalComponentMemberId {
+    MinimalHash component;
+    std::int32_t length;
+    std::int32_t index;
+};
+struct StringIdentifier {
+    std::uint8_t discriminator;
+    std::uint32_t bound;
+};
+struct TypeIdentifier {
+    struct PlainCollection {
+        std::uint8_t discriminator;
+        std::uint8_t equivalence_kind;
+        std::uint16_t element_flags;
+        std::uint16_t key_flags;
+        std::vector&lt;std::uint32_t&gt; bounds;
+        std::vector&lt;TypeIdentifier&gt; children;
+    };
+    std::variant&lt;detail::Kind,StringIdentifier,PlainCollection,CompleteHash,CompleteComponentMemberId,MinimalHash,MinimalComponentMemberId&gt; value;
+};
+struct AppliedAnnotationParameter {
+    detail::NameHash paramname_hash;
+    detail::Kind value_kind;
+    detail::AnnotationValue value;
+};
+struct AppliedAnnotation {
+    CompleteHash annotation_typeid;
+    std::optional&lt;std::vector&lt;AppliedAnnotationParameter&gt;&gt; param_seq={};
+};
+using AppliedAnnotationSeq=std::vector&lt;AppliedAnnotation&gt;;
+struct AppliedVerbatimAnnotation {
+    std::string placement,language,text;
+};
+struct AppliedBuiltinTypeAnnotations {
+    std::optional&lt;AppliedVerbatimAnnotation&gt; verbatim={};
+};
+struct BuiltinNumericValue {
+    detail::Kind value_kind;
+    detail::AnnotationValue value;
+};
+struct AppliedBuiltinMemberAnnotations {
+    std::optional&lt;std::string&gt; unit={};
+    std::optional&lt;BuiltinNumericValue&gt; min={},max={};
+    std::optional&lt;std::string&gt; hash_id={};
+};
+struct CompleteTypeDetail {
+    std::string type_name;
+    bool has_annotations=false;
+    std::optional&lt;AppliedBuiltinTypeAnnotations&gt; ann_builtin={};
+};
+struct CompleteAliasType {
+    CompleteTypeDetail detail;
+    TypeIdentifier related_type;
+    bool has_body_annotations=false;
+    std::uint16_t flags=0;
+    std::uint16_t related_flags=0;
+    AppliedAnnotationSeq ann_custom={};
+    AppliedAnnotationSeq related_ann_custom={};
+    std::optional&lt;AppliedBuiltinMemberAnnotations&gt; related_ann_builtin={};
+};
+struct CompleteStructMember {
+    std::uint32_t id;
+    std::uint16_t flags;
+    TypeIdentifier type;
+    std::string name;
+    bool has_annotations=false;
+    AppliedAnnotationSeq ann_custom={};
+    std::optional&lt;AppliedBuiltinMemberAnnotations&gt; ann_builtin={};
+};
+struct CompleteStructType {
+    std::uint16_t flags;
+    CompleteTypeDetail detail;
+    TypeIdentifier base;
+    std::vector&lt;CompleteStructMember&gt; members;
+    AppliedAnnotationSeq ann_custom={};
+};
+struct CompleteUnionMember {
+    std::uint32_t id;
+    std::uint16_t flags;
+    TypeIdentifier type;
+    std::vector&lt;std::int32_t&gt; labels;
+    std::string name;
+    bool has_annotations=false;
+    AppliedAnnotationSeq ann_custom={};
+    std::optional&lt;AppliedBuiltinMemberAnnotations&gt; ann_builtin={};
+};
+struct CompleteUnionType {
+    std::uint16_t flags;
+    CompleteTypeDetail detail;
+    std::uint16_t discriminator_flags;
+    TypeIdentifier discriminator;
+    std::vector&lt;CompleteUnionMember&gt; members;
+    bool has_discriminator_annotations=false;
+    AppliedAnnotationSeq ann_custom={};
+    AppliedAnnotationSeq discriminator_ann_custom={};
+    std::optional&lt;AppliedBuiltinTypeAnnotations&gt; discriminator_ann_builtin={};
+};
+struct CompleteSequenceType {
+    std::uint16_t flags;
+    std::uint32_t bound;
+    std::optional&lt;CompleteTypeDetail&gt; detail;
+    std::uint16_t element_flags;
+    TypeIdentifier element;
+    bool has_element_annotations=false;
+    AppliedAnnotationSeq element_ann_custom={};
+    std::optional&lt;AppliedBuiltinMemberAnnotations&gt; element_ann_builtin={};
+    AppliedAnnotationSeq ann_custom={};
+};
+struct CompleteMapType {
+    std::uint16_t flags;
+    std::uint32_t bound;
+    std::optional&lt;CompleteTypeDetail&gt; detail;
+    std::uint16_t key_flags;
+    TypeIdentifier key;
+    std::uint16_t element_flags;
+    TypeIdentifier element;
+    bool has_key_annotations=false;
+    bool has_element_annotations=false;
+    AppliedAnnotationSeq key_ann_custom={};
+    AppliedAnnotationSeq element_ann_custom={};
+    std::optional&lt;AppliedBuiltinMemberAnnotations&gt; key_ann_builtin={},element_ann_builtin={};
+    AppliedAnnotationSeq ann_custom={};
+};
+struct CompleteArrayType {
+    std::uint16_t flags;
+    std::vector&lt;std::uint32_t&gt; dimensions;
+    CompleteTypeDetail detail;
+    std::uint16_t element_flags;
+    TypeIdentifier element;
+    bool has_element_annotations=false;
+    AppliedAnnotationSeq ann_custom={};
+    AppliedAnnotationSeq element_ann_custom={};
+    std::optional&lt;AppliedBuiltinMemberAnnotations&gt; element_ann_builtin={};
+};
+struct EnumeratedProjection {
+    detail::Extensibility extensibility;
+    std::vector&lt;std::size_t&gt; declaration_order;
+};
+struct CompleteEnumeratedLiteral {
+    std::int32_t value;
+    std::uint16_t flags;
+    std::string name;
+    bool has_annotations=false;
+    AppliedAnnotationSeq ann_custom={};
+    std::optional&lt;AppliedBuiltinMemberAnnotations&gt; ann_builtin={};
+};
+struct CompleteEnumeratedType {
+    std::uint16_t flags;
+    std::uint16_t bit_bound;
+    CompleteTypeDetail detail;
+    std::vector&lt;CompleteEnumeratedLiteral&gt; literals;
+    std::optional&lt;EnumeratedProjection&gt; projection={};
+    AppliedAnnotationSeq ann_custom={};
+};
+struct CompleteBitflag {
+    std::uint16_t position;
+    std::uint16_t flags;
+    std::string name;
+    bool has_annotations=false;
+    AppliedAnnotationSeq ann_custom={};
+    std::optional&lt;AppliedBuiltinMemberAnnotations&gt; ann_builtin={};
+};
+struct CompleteBitmaskType {
+    std::uint16_t flags;
+    std::uint16_t bit_bound;
+    CompleteTypeDetail detail;
+    std::vector&lt;CompleteBitflag&gt; bits;
+    std::optional&lt;EnumeratedProjection&gt; projection={};
+    AppliedAnnotationSeq ann_custom={};
+};
+struct CompleteBitfield {
+    std::uint16_t position;
+    std::uint16_t flags;
+    std::uint8_t bitcount;
+    detail::Kind holder_type;
+    std::string name;
+    bool has_annotations=false;
+    AppliedAnnotationSeq ann_custom={};
+    std::optional&lt;AppliedBuiltinMemberAnnotations&gt; ann_builtin={};
+};
+struct CompleteBitsetType {
+    std::uint16_t flags;
+    CompleteTypeDetail detail;
+    std::vector&lt;CompleteBitfield&gt; fields;
+    std::optional&lt;std::uint32_t&gt; unbased_extent={};
+    AppliedAnnotationSeq ann_custom={};
+};
+struct CompleteAnnotationParameter {
+    std::uint16_t flags;
+    TypeIdentifier type;
+    std::string name;
+    detail::Kind value_kind;
+    detail::AnnotationValue default_value;
+    std::optional&lt;bool&gt; explicit_default={};
+};
+struct CompleteAnnotationType {
+    std::uint16_t flags;
+    CompleteTypeDetail detail;
+    std::vector&lt;CompleteAnnotationParameter&gt; parameters;
+    std::optional&lt;std::vector&lt;std::size_t&gt;&gt; declaration_order={};
+};
+using CompleteTypeObject=std::variant&lt;CompleteAliasType,CompleteStructType,CompleteUnionType,
+    CompleteSequenceType,CompleteMapType,CompleteArrayType,CompleteEnumeratedType,
+    CompleteBitmaskType,CompleteBitsetType,CompleteAnnotationType&gt;;
+using CompleteDependencies=std::map&lt;std::array&lt;std::uint8_t,14&gt;,CompleteTypeObject&gt;;
+using CompleteComponents=std::map&lt;std::array&lt;std::uint8_t,14&gt;,std::vector&lt;CompleteTypeObject&gt;&gt;;
+struct MinimalAliasType { std::uint16_t flags,related_flags; TypeIdentifier related_type; };
+struct MinimalStructMember { std::uint32_t id; std::uint16_t flags; TypeIdentifier type; detail::NameHash name_hash; };
+struct MinimalStructType { std::uint16_t flags; TypeIdentifier base; std::vector&lt;MinimalStructMember&gt; members; };
+struct MinimalUnionMember { std::uint32_t id; std::uint16_t flags; TypeIdentifier type; std::vector&lt;std::int32_t&gt; labels; detail::NameHash name_hash; };
+struct MinimalUnionType { std::uint16_t flags,discriminator_flags; TypeIdentifier discriminator; std::vector&lt;MinimalUnionMember&gt; members; };
+struct MinimalSequenceType { std::uint16_t flags; std::uint32_t bound; std::uint16_t element_flags; TypeIdentifier element; };
+struct MinimalMapType { std::uint16_t flags; std::uint32_t bound; std::uint16_t key_flags; TypeIdentifier key; std::uint16_t element_flags; TypeIdentifier element; };
+struct MinimalArrayType { std::uint16_t flags; std::vector&lt;std::uint32_t&gt; dimensions; std::uint16_t element_flags; TypeIdentifier element; };
+struct MinimalEnumeratedLiteral { std::int32_t value; std::uint16_t flags; detail::NameHash name_hash; };
+struct MinimalEnumeratedType { std::uint16_t flags,bit_bound; std::vector&lt;MinimalEnumeratedLiteral&gt; literals; };
+struct MinimalBitflag { std::uint16_t position,flags; detail::NameHash name_hash; };
+struct MinimalBitmaskType { std::uint16_t flags,bit_bound; std::vector&lt;MinimalBitflag&gt; bits; };
+struct MinimalBitfield { std::uint16_t position,flags; std::uint8_t bitcount; detail::Kind holder_type; detail::NameHash name_hash; };
+struct MinimalBitsetType { std::uint16_t flags; std::vector&lt;MinimalBitfield&gt; fields; };
+struct MinimalAnnotationParameter { std::uint16_t flags; TypeIdentifier type; detail::NameHash name_hash; detail::Kind value_kind; detail::AnnotationValue default_value; };
+struct MinimalAnnotationType { std::uint16_t flags; std::vector&lt;MinimalAnnotationParameter&gt; parameters; };
+using MinimalTypeObject=std::variant&lt;MinimalAliasType,MinimalStructType,MinimalUnionType,MinimalSequenceType,
+    MinimalMapType,MinimalArrayType,MinimalEnumeratedType,MinimalBitmaskType,MinimalBitsetType,MinimalAnnotationType&gt;;
+using MinimalDependencies=std::map&lt;EquivalenceHash,MinimalTypeObject&gt;;
+using MinimalComponents=std::map&lt;EquivalenceHash,std::vector&lt;MinimalTypeObject&gt;&gt;;
+}</pre></details></article></section></main></div><footer><a href="#top">맨 위로 ↑</a>Copyright © 2026–2027 ryudegel. All rights reserved.<br>SDK daa6eb00 · LicenseRef-ryudegel-Proprietary · 사용 및 배포 조건은 동봉한 LICENSE 참조</footer>
+<script>
+const $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s));
+const query=$('#query'), articles=all('article');
+$('#filter').hidden=$('.tools').hidden=false;
+for(const article of articles){
+ const pre=article.querySelector('pre');
+ article.source=pre.textContent;
+ article.text=article.textContent.toLowerCase();
+ article.querySelector('details').open=false;
+}
+function filter(){
+ const word=query.value.trim().toLowerCase();
+ let count=0;
+ for(const a of articles){
+  const visible=!word||a.text.includes(word);
+  a.hidden=!visible;
+  document.querySelector('nav a[href="#'+a.id+'"]').hidden=!visible;
+  const pre=a.querySelector('pre');
+  pre.textContent=a.source;
+  if(visible){
+   count++;
+   a.querySelector('details').open=!!word;
+   if(word){
+    const text=a.source,lower=text.toLowerCase();
+    let i=0,pos;
+    pre.textContent='';
+    while((pos=lower.indexOf(word,i))!==-1){
+     const mark=document.createElement('mark');
+     mark.textContent=text.slice(pos,pos+word.length);
+     pre.append(text.slice(i,pos),mark);
+     i=pos+word.length;
+    }
+    pre.append(text.slice(i));
+   }
+  }
+ }
+ for(const group of all('section,.group'))group.hidden=!group.querySelector('article:not([hidden]),a:not([hidden])');
+ $('#count').textContent=count?count+' / 21개 헤더':'검색 결과가 없습니다.';
+}
+function clearFilter(){query.value='';filter();}
+query.oninput=filter;
+$('#reset').onclick=()=>{clearFilter();query.focus();};
+$('#openAll').onclick=()=>all('article:not([hidden]) details').forEach(d=>d.open=true);
+$('#closeAll').onclick=()=>all('details').forEach(d=>d.open=false);
+for(const a of all('a[href^="#"]'))a.addEventListener('click',()=>{const t=document.getElementById(a.hash.slice(1));if(t.hidden)clearFilter();});
+let before=[];
+window.addEventListener('beforeprint',()=>{before=all('details').map(d=>d.open);all('details').forEach(d=>d.open=true);});
+window.addEventListener('afterprint',()=>all('details').forEach((d,i)=>d.open=before[i]));
+</script></body></html>

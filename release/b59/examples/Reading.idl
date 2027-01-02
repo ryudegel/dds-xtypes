@@ -1,0 +1,7 @@
+// Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ryudegel-Proprietary
+module Demo {
+    struct Reading {
+        long rpm;
+    };
+};

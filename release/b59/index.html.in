@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DDS XTypes · @PLATFORM@ SDK</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f7;color:#142d42;font:16px/1.68 system-ui,"Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+.wrap{max-width:1100px;padding:0 5%;margin:auto}
+a{color:#00675f;text-underline-offset:4px}
+a:hover{color:#174996}
+a:focus-visible{outline:3px solid #26a798;outline-offset:3px}
+header{background:#102b40;color:white;border-top:5px solid #29bfa9}
+.top,footer,.hero{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.top{padding:20px 0 16px;border-bottom:1px solid #ffffff30;font-size:14px;letter-spacing:.045em}
+.top span{color:#92ecdc;font-family:monospace}
+.hero{padding:32px 0 42px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(36px,6vw,56px);line-height:1.15;letter-spacing:-.05em}
+.hero p{margin-top:13px;color:#dbe8ef}
+.hero aside{border-left:2px solid #40c9b7;padding-left:24px;flex-shrink:0}
+.hero aside small{display:block;color:#9cd8d1}
+main{padding-bottom:28px}
+h2{font-size:22px;letter-spacing:-.03em;margin:30px 0 12px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+nav a{padding:18px 20px;background:white;border:1px solid #d5e0e6;border-radius:9px;text-decoration:none}
+nav a:hover{border-color:#158678}
+nav strong{font-size:18px}nav strong:after{content:" →";float:right}
+nav span{display:block;color:#42596b;font-size:14px;margin-top:6px}
+code,pre{font:14px/1.6 ui-monospace,Consolas,monospace}
+pre{padding:14px 18px;background:#142f43;color:#f6f9fb;border-radius:7px;overflow:auto;margin:12px 0}
+pre.output{background:#e2efed;color:#09564e}
+ol{padding-left:1.4em}
+li+li{margin-top:14px}
+.note{padding:16px 0;border-top:1px solid #d5e0e6;color:#435765;font-size:14px}
+footer{padding:18px 0;border-top:1px solid #cbd9dc;font-size:13px;color:#4d6477;flex-wrap:wrap}
+@media(max-width:700px){.hero{align-items:start;flex-direction:column;padding:24px 0}.hero aside{padding-left:12px}nav{grid-template-columns:1fr}nav a{padding:12px 16px}.top{font-size:12px}pre{white-space:pre-wrap;word-break:break-word}}
+@media print{body,header,pre{background:white!important;color:black!important}.hero p,.hero aside small,.top span{color:black}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="top"><b>DDS XTypes &nbsp; / &nbsp; SDK</b><span>v2.4.0-rc.1</span></div>
+<div class="hero"><div><h1>DDS XTypes</h1><p>@PLATFORM@ &nbsp; · &nbsp; C++17 &nbsp; · &nbsp; Traditional / Modern</p></div>
+<aside><small>릴리스 후보</small>공개 헤더 21개<br>내장 XML 리더 · XCDR1 / 2</aside></div>
+</div></header>
+<div class="wrap">
+<main>
+<h2>문서</h2>
+<nav aria-label="오프라인 설명서">
+<a href="docs/XTypes-User-R2.4.ko.html"><strong>사용자 매뉴얼</strong><span>설치부터 타입을 읽고 값을 쓰는 첫 프로그램까지</span></a>
+<a href="docs/API.ko.html"><strong>공개 API 참조</strong><span>헤더별 선언과 메서드 검색, 반환값과 오류 처리</span></a>
+<a href="docs/XTypes-Developer-R2.4.ko.html#rc59"><strong>개발자 매뉴얼</strong><span>엔진 구조, API 호환성, 성능과 회귀시험 결과</span></a>
+</nav>
+<h2>예제 실행</h2>
+<p>@RUNTIME@ <code>index.html</code>이 있는 폴더에서 @SHELL@을 열어 아래 명령을 실행하세요.</p>
+<ol>
+<li>먼저 포함된 파일의 SHA-256을 확인합니다.<pre>@VERIFY@</pre></li>
+<li>@RUNHELP@<pre>@RUN@</pre></li>
+<li>아래 세 줄이 출력되는지 확인합니다.<pre class="output">XCDR1 rpm=1500 PASS
+XCDR2 rpm=1500 PASS
+XML rpm=1500 -&gt; 1800 PASS</pre></li>
+</ol>
+<p><a href="examples/Reading.idl">IDL</a>은 두 형식의 직렬화·역직렬화에, <a href="examples/Reading.xml">XML</a>은 샘플 복제 검증에 사용합니다. <a href="examples/README.ko.md">예제 소스 빌드 방법</a></p>
+<h2>구성과 제약</h2>
+<p>@BINARY@ 공개 헤더는 <code>include/dds</code> 아래에 있습니다. API와 라이브러리의 ABI 버전은 <code>0x00020004</code>입니다.</p>
+<p class="note">Bitset 샘플의 와이어 전송은 지원하지 않습니다. OMG XSD 검증은 제외됩니다. 실시간 통신의 알려진 제약과 성능 경고는 <a href="RELEASE-NOTES.ko.md">릴리스 노트</a>에서 확인하세요.</p>
+<p class="note">사용 조건과 제3자 고지 &nbsp; <a href="share/licenses/dds_xtypes/LICENSE.ko.md">DDS XTypes</a> · <a href="share/licenses/dds_cdr/LICENSE.ko.md">DDS CDR</a> · <a href="share/licenses/dds_xtypes/THIRD_PARTY_NOTICES.md">DDS XTypes 고지</a> · <a href="share/licenses/dds_cdr/THIRD_PARTY_NOTICES.md">DDS CDR 고지</a></p>
+</main>
+<footer><span>© 2026–2027 ryudegel</span><span>DDS XTypes daa6eb00 &nbsp; · &nbsp; DDS CDR cc73df35</span></footer>
+</div></body></html>
