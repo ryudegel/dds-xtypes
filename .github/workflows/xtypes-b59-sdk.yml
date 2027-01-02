@@ -1,0 +1,162 @@
+# Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-ryudegel-Proprietary
+name: DDS XTypes B59 SDK verification
+run-name: B59 examples · Windows and Linux · 3f6556e8 / daa6eb00
+on:
+  push:
+    branches: [ci/b59-sdk-3f6556e8]
+    paths: ['.github/workflows/xtypes-b59-sdk.yml']
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  consumer:
+    name: ${{ matrix.label }}
+    if: github.repository == 'ryudegel/dds-xtypes'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: 'Windows · MSVC script and examples', runner: windows-2022, platform: windows, mode: script}
+          - {label: 'Windows · CMake Release and CTest', runner: windows-2022, platform: windows, mode: cmake}
+          - {label: 'Linux · CMake Release and CTest', runner: ubuntu-24.04, platform: linux, mode: cmake}
+    env:
+      SOURCE: 3f6556e808f76aefce1aaefbd096b693d53f05b0
+      SDK_PLATFORM: ${{ matrix.platform }}
+      PYTHONUTF8: '1'
+    steps:
+      - name: Preserve source bytes on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+
+      - name: Fetch the pinned SDK from B56 run 53234626953
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          mkdir evidence
+          if [[ "$SDK_PLATFORM" == windows ]]; then
+            id=18440117634
+          else
+            id=18440483078
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > b56.zip
+          echo "B56 artifact $id" > evidence/source.txt
+
+      - name: Verify the B56 artifact and stage the B59 consumer files in a path with spaces
+        shell: python -B {0}
+        run: |
+          from pathlib import Path
+          import io, os, sys, zipfile
+          sys.path.insert(0, str(Path("release/b59").resolve()))
+          import package as pkg
+
+          platform = os.environ["SDK_PLATFORM"]
+          outer, expected = {
+              "windows": ("48b7e91dd78a3f8c76afd4a954788269753c6f248f0f036444310e15e1aa7ab5",
+                          "06029a7ec6af76926afeb89bc11728c31c88122cb040d24df3e40fd3773fb72a"),
+              "linux": ("51c3c4a797453abd0ae80d6df52e12e49f5524417b12c8d74d505abc173fcfe7",
+                        "f7d2f65da7ecdacfebb49bb206e3ba20ce3fc08ccdf341112fe5f21c81d0144b")
+          }[platform]
+          if pkg.sha(Path("b56.zip").read_bytes()) != outer:
+              raise ValueError("B56 outer ZIP mismatch")
+          inner = Path("sdk.zip")
+          with zipfile.ZipFile("b56.zip") as a:
+              inner.write_bytes(a.read("sdk.zip"))
+          original = pkg.sdk(platform, inner)
+          name, payload = pkg.make(platform, original.copy())
+          root = Path("B59 SDK")
+          with zipfile.ZipFile(io.BytesIO(payload)) as z:
+              for member in z.namelist():
+                  file = root / Path(member).relative_to(Path(name).stem)
+                  file.parent.mkdir(parents=True, exist_ok=True)
+                  file.write_bytes(z.read(member))
+          files = {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+          if files.pop("SHA256SUMS") != pkg.checksums(files) or any(files[n] != b for n, b in original.items()):
+              raise ValueError("Staged SDK or manifest changed")
+          # Only the two locally rebuilt Linux examples depend on the runner compiler.
+          # CMake builds both again from source, in a clean build tree.
+          if platform == "linux":
+              for program in pkg.PROGRAMS:
+                  files.pop("bin/" + program)
+                  (root / "bin" / program).chmod(0o755)
+          if pkg.sha(pkg.checksums(files)) != expected:
+              raise ValueError("B59 input files differ from the issued package")
+          Path("evidence/inputs.sha256").write_bytes(pkg.checksums(files))
+          with open("evidence/source.txt", "a", encoding="utf-8") as log:
+              print("B59", os.environ["SOURCE"], "B56 daa6eb0015d5419a65d68b5e7d22867d9bf0124f", file=log)
+              print("sdk.zip", pkg.PIN[platform], "consumer input manifest", expected, file=log)
+          print(Path("evidence/source.txt").read_text(encoding="utf-8"))
+
+      - name: Run the packaged Windows checksum verifier
+        if: matrix.mode == 'script'
+        shell: pwsh
+        working-directory: B59 SDK
+        run: .\verify.ps1
+
+      - name: Build and run Traditional IDL and Modern XML with the published MSVC script
+        if: matrix.mode == 'script'
+        shell: pwsh
+        working-directory: B59 SDK
+        run: |
+          $output = & .\examples\run-windows.cmd
+          $result = $LASTEXITCODE
+          $output | Tee-Object -FilePath ../evidence/msvc.txt
+          if ($result -ne 0) { throw "run-windows.cmd failed with $result" }
+          foreach ($line in 'XCDR1 rpm=1500 PASS', 'XCDR2 rpm=1500 PASS', 'XML rpm=1500 -> 1800 PASS') {
+            if ($output -cnotcontains $line) { throw "Missing output $line" }
+          }
+
+      - name: Configure C++17 and build Release examples from the SDK
+        if: matrix.mode == 'cmake'
+        working-directory: B59 SDK
+        shell: python -B {0}
+        run: |
+          import sys, subprocess
+          def run(*args):
+              subprocess.run(args, check=True)
+          run("cmake", "--version")
+          args = ["-G", "Visual Studio 17 2022", "-A", "x64"] if sys.platform == "win32" else ["-DCMAKE_BUILD_TYPE=Release"]
+          run("cmake", "-S", "examples", "-B", "build-examples", *args)
+          run("cmake", "--build", "build-examples", "--config", "Release", "--parallel", "2", "--verbose")
+
+      - name: Execute both CMake-built programs and verify their outputs
+        if: matrix.mode == 'cmake'
+        working-directory: B59 SDK
+        shell: python -B {0}
+        run: |
+          from pathlib import Path
+          import subprocess, xml.etree.ElementTree as ET
+          report = Path("../evidence/ctest.xml").resolve()
+          subprocess.run(["ctest", "--test-dir", "build-examples", "-C", "Release",
+                          "--no-tests=error", "--output-on-failure", "-V",
+                          "--output-junit", str(report)], check=True)
+          cases = ET.parse(report).findall(".//testcase")
+          expected = {"traditional_idl": ["XCDR1 rpm=1500 PASS", "XCDR2 rpm=1500 PASS"],
+                      "modern_xml": ["XML rpm=1500 -> 1800 PASS"]}
+          if sorted(x.get("name") for x in cases) != sorted(expected):
+              raise ValueError("Incomplete CTest inventory")
+          for case in cases:
+              if case.find("skipped") is not None or case.find("failure") is not None:
+                  raise ValueError("Example skipped or failed")
+              output = case.findtext("system-out") or ""
+              if not all(line in output for line in expected[case.get("name")]):
+                  raise ValueError("Missing example output")
+
+      - name: Preserve source IDs, input digests and example results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: b59-${{ matrix.platform }}-${{ matrix.mode }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 30
