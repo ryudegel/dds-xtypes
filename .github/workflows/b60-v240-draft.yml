@@ -1,0 +1,120 @@
+# Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-ryudegel-Proprietary
+name: DDS XTypes v2.4.0 draft
+on:
+  push:
+    branches: ['ci/release-v240-381be644']
+    paths: ['.github/workflows/b60-v240-draft.yml']
+permissions: {}
+jobs:
+  draft:
+    if: >-
+      github.repository == 'ryudegel/dds-xtypes' &&
+      github.event.before == '381be64449c827a2531ccfa7d90ded7635883b28' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      release: ${{ steps.prepare.outputs.release }}
+    steps:
+      - name: Guard main and create only the approved tag and unpublished draft
+        id: prepare
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: '381be64449c827a2531ccfa7d90ded7635883b28'
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          api="repos/$repo"
+          tag=v2.4.0
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "$SOURCE"
+          gh api --paginate "$api/releases?per_page=100" --jq '.[].tag_name' > existing
+          if grep -Fxq "$tag" existing; then echo 'Release already exists'; exit 1; fi
+          gh api "$api/git/matching-refs/tags/$tag" --jq '.[].ref' > tags
+          if ! grep -Fxq "refs/tags/$tag" tags; then
+            gh api -X POST "$api/git/refs" -f ref="refs/tags/$tag" -f sha="$SOURCE" --silent
+          fi
+          test "$(gh api "$api/git/ref/tags/$tag" --jq .object.sha)" = "$SOURCE"
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "$SOURCE"
+          gh api "$api/contents/release/b60/RELEASE-NOTES.ko.md?ref=$SOURCE" --jq .content | base64 -d > source.md
+          test -s source.md
+          sed -e "s|(share/licenses/dds_xtypes/|(https://github.com/$repo/blob/$SOURCE/|g" \
+              -e 's|(share/licenses/dds_cdr/|(https://github.com/ryudegel/dds-cdr/blob/cc73df350accb257f7ae67bb81c49b812f474cde/|g' source.md > notes.md
+          printf '\n[SHA-256](https://github.com/%s/blob/%s/release/b60/SHA256SUMS.txt) · [배포 기록](https://github.com/%s/blob/%s/design/r2_4/B60.ko.md)\n' "$repo" "$SOURCE" "$repo" "$SOURCE" >> notes.md
+          jq -n --rawfile body notes.md --arg sha "$SOURCE" --arg tag "$tag" \
+            '{tag_name:$tag,target_commitish:$sha,name:("DDS XTypes "+$tag),body:$body,draft:true,prerelease:false}' > request.json
+          gh api -X POST "$api/releases" --input request.json > receipt.json
+          jq -e --arg tag "$tag" '.draft == true and .published_at == null and .tag_name == $tag' receipt.json >/dev/null
+          echo "release=$(jq -r .id receipt.json)" >> "$GITHUB_OUTPUT"
+
+  attach:
+    needs: draft
+    if: needs.draft.outputs.release != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: write
+    env:
+      SOURCE: '381be64449c827a2531ccfa7d90ded7635883b28'
+      RC: '3f6556e808f76aefce1aaefbd096b693d53f05b0'
+      RELEASE_ID: ${{ needs.draft.outputs.release }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: '381be64449c827a2531ccfa7d90ded7635883b28'
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate pinned source and the two B56 SDKs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^)" = "$RC"
+          mkdir -p work/b59 work/b60 work/inputs
+          git archive "$RC" docs/manual product/public-headers.txt release/b59 | tar -x -C work/b59
+          git archive "$SOURCE" docs/manual release/b59/SHA256SUMS.txt release/b60 | tar -x -C work/b60
+          for entry in linux:18440483078 windows:18440117634; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/${entry#*:}/zip" > sdk-outer.zip
+            unzip -p sdk-outer.zip sdk.zip > "work/inputs/${entry%:*}.zip"
+          done
+          echo '81a9057717e0b6411517b4b59ddc53a5cf8505454e103a017e0daf95caea4927  work/inputs/linux.zip' | sha256sum -c -
+          echo 'bc6ec67987e93ec6bd49f140776e980a1181c54391202e5e3c59f33a45bb6730  work/inputs/windows.zip' | sha256sum -c -
+      - name: Reproduce the exact release archives without rebuilding the SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD/work:/work" -w /work debian:trixie-slim sh -ec '
+            apt-get -qq update
+            apt-get -qq install -y --no-install-recommends g++ python3 >/dev/null
+            python3 b59/release/b59/package.py --linux inputs/linux.zip --windows inputs/windows.zip --out rc
+            (cd rc && sha256sum -c ../b59/release/b59/SHA256SUMS.txt)
+            python3 b60/release/b60/package.py --rc-dir rc --out dist
+          '
+          cmp release/b60/SHA256SUMS.txt work/dist/SHA256SUMS.txt
+          (cd work/dist && sha256sum -c ../../release/b60/SHA256SUMS.txt)
+      - name: Upload only to the verified unpublished draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$api/git/ref/tags/v2.4.0" --jq .object.sha)" = "$SOURCE"
+          for file in work/dist/DDS-XTypes-v2.4.0-{linux,windows}-x64.zip work/dist/SHA256SUMS.txt; do
+            gh api "$api/releases/$RELEASE_ID" > draft.json
+            jq -e '.draft == true and .published_at == null and .tag_name == "v2.4.0"' draft.json >/dev/null
+            name=$(basename "$file")
+            url="https://uploads.github.com/$api/releases/$RELEASE_ID/assets?name=$name"
+            type=application/zip
+            if [[ "$name" == SHA256SUMS.txt ]]; then type=text/plain; fi
+            curl --fail --silent --show-error -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: $type" --data-binary "@$file" "$url" > asset.json
+            sha=$(sha256sum "$file" | cut -d' ' -f1)
+            jq -e --arg digest "sha256:$sha" '.state == "uploaded" and .digest == $digest' asset.json >/dev/null
+          done
+          gh api "$api/releases/$RELEASE_ID" | jq -e '.draft == true and .published_at == null and (.assets | length) == 3' >/dev/null
