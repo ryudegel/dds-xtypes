@@ -1,0 +1,41 @@
+name: DDS XTypes B56 RC1 request
+run-name: Start B56 on daa6eb00
+on:
+  push:
+    branches: [ci/b56-rc1-daa6eb00]
+    paths: ['.github/workflows/request-b56-rc1.yml']
+permissions: {}
+jobs:
+  request:
+    if: >-
+      github.repository == 'ryudegel/dds-xtypes' &&
+      github.event.before == 'daa6eb0015d5419a65d68b5e7d22867d9bf0124f' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Dispatch only the reviewed B56 regression once
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RC: release/xtypes-v2.4.0-rc.1
+          SOURCE: daa6eb0015d5419a65d68b5e7d22867d9bf0124f
+          WORKFLOW: xtypes-r23-verification.yml
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          head=$(gh api "repos/$repo/git/ref/heads/$RC" --jq '.object.sha')
+          test "$head" = "$SOURCE"
+          count=$(gh api --method GET "repos/$repo/actions/workflows/$WORKFLOW/runs" \
+            -f head_sha="$SOURCE" -f event=workflow_dispatch -F per_page=100 \
+            --jq '[.workflow_runs[] | select(.display_title | startswith("B56 regression"))] | length')
+          if [[ "$count" != 0 ]]; then
+            echo "B56 request already registered for $SOURCE"
+            exit 0
+          fi
+          gh workflow run "$WORKFLOW" -R "$repo" --ref "$RC" \
+            -f suite=full -f source_sha="$SOURCE" -f bench_profile=release
+          echo "Requested B56 for $SOURCE" >> "$GITHUB_STEP_SUMMARY"
