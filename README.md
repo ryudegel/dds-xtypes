@@ -6,7 +6,7 @@ OMG DDS XTypes 1.3을 기준으로 Traditional 및 Modern C++17 API를 제공한
 
 - [사용자 매뉴얼](docs/manual/XTypes-User-R2.4.ko.html) · [개발자 매뉴얼](docs/manual/XTypes-Developer-R2.4.ko.html) · [IDL 생성기](tools/codegen/README.ko.md)
 - Windows DLL·LIB 및 Linux SO와 [공개 헤더 21개](product/public-headers.txt)를 사용한다. SDK는 순수 C++17 DDS CDR을 사용하며 외부 XML 라이브러리를 요구하지 않는다.
-- B56 전체 회귀와 B57 벤더 비교 결과를 기다리고 있다. Bitset 샘플 와이어 전송은 미지원이며 최종 배포 승인은 보류 중이다.
+- [B58 시험 베이스라인](design/r2_4/B58.ko.md) · B56 전체 회귀 및 B57 벤더 비교 통과. Bitset 샘플 와이어 전송은 미지원이며 최종 배포 승인은 보류 중이다.
 
 ## SDK 빌드
 
