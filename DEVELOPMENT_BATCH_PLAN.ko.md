@@ -1,3 +1,11 @@
+## 2027-01-02 · DDS XTypes v2.4.0-rc.1 · B55
+
+[후보 변경 근거와 B56·B57 실행 방법](design/r2_4/B55.ko.md) · [B54 수정](design/r2_4/B54.ko.md) · [B53 성능 기준](design/r2_4/B53.ko.md)
+
+후보 브랜치는 `release/xtypes-v2.4.0-rc.1`이다. 개발본 05f66974와 main 783cd290을 통합하고 DDS CDR cc73df35를 고정했다. B54 Clang 후속 두 건 통과와 후보 전체 검증을 구분한다. B56 full과 B57 both-vendors는 동일한 40자리 후보 SHA로 별도 수동 실행한다. 두 시험은 결과 대기 중이다. B06 Bitset 샘플 전송과 B33 최종 승인을 보류한다. 독립 검토는 면제했다. B58 베이스라인과 main 병합은 미확정이다.
+
+### 이전 기록
+
 ## 2026-12-30 · DCR-877~882 · 측정 편차와 정적 비교 범위
 
 기반 bb69b5c1. #75에서 동일 바이너리로 214 → 217/344였다. UMAA 비교는 16쌍, 정적 29종으로 확장한다. 기존 344건과 추가 60건의 점수를 분리한다. Record128 묶음 쓰기 전인 59d09176과 같은 측정 코드로 비교한다. comparison-stability.csv의 same_binary와 전후반 변화율을 먼저 확인한다. design/r2_3/VENDOR_882.ko.md 참조. 제품 코드, Core 508825bf, B06·B18 결정 유지. B28 IN_PROGRESS, B32 HOLD, 제품 NO-GO.

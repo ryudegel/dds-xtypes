@@ -1,3 +1,11 @@
+## 2027-01-02 · DDS XTypes v2.4.0-rc.1 · B55
+
+[후보 변경 근거와 B56·B57 실행 방법](design/r2_4/B55.ko.md) · [B54 수정](design/r2_4/B54.ko.md) · [B53 성능 기준](design/r2_4/B53.ko.md)
+
+후보 브랜치는 `release/xtypes-v2.4.0-rc.1`이다. 개발본 05f66974와 main 783cd290을 통합하고 DDS CDR cc73df35를 고정했다. B54 Clang 후속 두 건 통과와 후보 전체 검증을 구분한다. B56 full과 B57 both-vendors는 동일한 40자리 후보 SHA로 별도 수동 실행한다. 두 시험은 결과 대기 중이다. B06 Bitset 샘플 전송과 B33 최종 승인을 보류한다. 독립 검토는 면제했다. B58 베이스라인과 main 병합은 미확정이다.
+
+### 이전 기록
+
 ## 2026-12-31 · DCR-909~911 · B32 릴리스 전 운영체제별 검증
 
 [#87](https://github.com/ryudegel/dds-xtypes/actions/runs/52864782968)은 작업 성공. [확대 검증 범위](design/r2_3/B32_RELEASE_VENDOR_911.ko.md)에 따라 GitHub Actions에서 같은 후보의 Linux 메모리 검사와 Windows·Linux 벤더 비교를 실행한다. OS별 점수와 개별 실측값을 구분하고 미측정은 별도 기록한다. B31 완료와 외부 연동 제약 유지. B32 진행 중, B33 HOLD, 제품 출시 NO-GO. Core 508825bf, RTI 실행 보류, B06·B18 결정 유지. 아래는 이전 기록이다.
